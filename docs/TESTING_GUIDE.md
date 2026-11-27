@@ -335,6 +335,16 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) The form explains the three times (Morning 7:00-11:30 AM · Afternoon 11:30 AM-4:00 PM · Evening 4:00-8:30 PM; none ticked means any time). The Faculty list shows *Evening* for that teacher, the profile shows "Evening (4:00-8:30 PM)", and the conflict count rises straight away (the *Faculty unavailable* row: one per class outside the evening). (2) Only that teacher's daytime classes move, all into evening periods, and the schedule is conflict-free again.
 ☐ Pass ☐ Fail
 
+**E8. Find teachers: summary cards, search, filters and sorting**
+1. With a generated schedule (for example from `SchedWiseAI-teaching-time-sample.xlsx`), open **Faculty**. Read the four cards above the list.
+2. On the *Teaching time* card click **Evening**, then click it again.
+3. Type part of a subject area in the search box (for example `math`), then press **Clear filters**.
+4. Choose **Part-time** under employment, then **Sort: Most loaded first**. Press **Export CSV**.
+5. In **Settings → Testing tools** press **Teacher overload**, come back to **Faculty** and click the number on the *Overloaded* card.
+
+*Expected:* (1) *Teachers* shows the total and a chip per employment status; *Teaching time* shows Morning, Afternoon, Evening and Any time counts; *Overloaded* and *Without classes* show counts (a dash before any schedule exists). (2) Only teachers whose teaching time includes the evening are listed, "Showing N of M" agrees, and the chip is highlighted; the second click shows everyone again. (3) Teachers whose name or subject area contains the text are listed; Clear filters empties the box and shows everyone. (4) Only part-time teachers, the busiest (largest share of their maximum) first; the CSV holds exactly the teachers shown. (5) The list shows just the overloaded teacher and the load status filter reads *Overloaded*. With a school-sized list (153 teachers) the page opens and filters without a noticeable delay.
+☐ Pass ☐ Fail
+
 ---
 
 ## F. Subjects and rooms
@@ -824,7 +834,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | B. Generation and approval | 8 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
-| E. Faculty | 7 | | | |
+| E. Faculty | 8 | | | |
 | F. Subjects and rooms | 9 | | | |
 | G. CSV | 5 | | | |
 | H. Workload and departments | 3 | | | |
@@ -835,7 +845,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 9 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **99** | | | |
+| **Total** | **100** | | | |
 
 **Defect log**
 

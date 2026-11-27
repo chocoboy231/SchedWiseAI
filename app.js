@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-27T07:48:17.307Z with Babel 7.23.5. source-hash: fd8d086371dd8 */
+   Built 2026-11-27T12:56:19.363Z with Babel 7.23.5. source-hash: 156ddc3ed27258 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -5861,9 +5861,24 @@ function assignedUnits(facultyMember, sections, result) {
   return result.genes.reduce((sum, g, i) => g.facultyId === facultyMember.id && sections[i] ? sum + sections[i].units : sum, 0);
 }
 // averageUnits(faculty, sections, result): all assigned units ÷ number of teachers.
+// loadStatusFor asks for it once per teacher, so it is worked out once per schedule and
+// list (one pass over the classes) and remembered: recomputing it for each of 153 teachers
+// took about 0.4 s every time the Faculty page opened. The app replaces these lists with
+// new ones when anything changes, so a remembered value is never out of date.
+const averageCache = new WeakMap(); // result -> { faculty, sections, avg }
 function averageUnits(faculty, sections, result) {
   if (!result || !faculty || faculty.length === 0) return 0;
-  return faculty.reduce((a, f) => a + assignedUnits(f, sections, result), 0) / faculty.length;
+  const hit = averageCache.get(result);
+  if (hit && hit.faculty === faculty && hit.sections === sections) return hit.avg;
+  const ids = new Set(faculty.map(f => f.id));
+  const total = result.genes.reduce((sum, g, i) => ids.has(g.facultyId) && sections[i] ? sum + sections[i].units : sum, 0);
+  const avg = total / faculty.length;
+  averageCache.set(result, {
+    faculty,
+    sections,
+    avg
+  });
+  return avg;
 }
 
 // `faculty` (the whole list) is needed for the Light load comparison. Every
@@ -5932,6 +5947,134 @@ function loadStatusFor(facultyMember, sections, result, faculty) {
 //   "Leave & Availability" — all requests with the requested time slots.
 //                            Admin/Chair can Approve (blocks those slots for the
 //                            teacher), Deny, or End an approved leave.
+// ---------------------------------------------------------------------
+// Faculty List: search, filters and sorting, and the summary cards above it.
+//   filterFaculty(faculty, statusById, filter) -> the matching teachers, sorted.
+//   filter = { text, area, time, employment, status, sort }   ("" = any)
+//     text  matches a name or a subject area (any capitals)
+//     time  "Morning" / "Afternoon" / "Evening" (listed in their teaching time)
+//           or "Any time" (no teaching time set)
+//     status  a load status from loadStatusFor ("Overloaded", "Underloaded"...)
+//     sort  "name", "loadHigh" (largest share of their maximum first) or "loadLow"
+// Clicking a number or chip on a summary card sets that one filter (again: clears it).
+// ---------------------------------------------------------------------
+const NO_FACULTY_FILTER = {
+  text: "",
+  area: "",
+  time: "",
+  employment: "",
+  status: "",
+  sort: "name"
+};
+const FACULTY_SORTS = [["name", "Name (A–Z)"], ["loadHigh", "Most loaded first"], ["loadLow", "Least loaded first"]];
+const LOAD_STATUS_FILTERS = [["Overloaded", "Overloaded"], ["Near capacity", "Near capacity"], ["Balanced", "Balanced"], ["Light load", "Light load"], ["Underloaded", "Underloaded (no classes)"]];
+const filterCls = "border border-slate-200 rounded-lg px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-50";
+function filterFaculty(faculty, statusById, f) {
+  const text = (f.text || "").trim().toLowerCase();
+  const shown = faculty.filter(x => {
+    if (text && !x.name.toLowerCase().includes(text) && !x.specializations.some(s => s.toLowerCase().includes(text))) return false;
+    if (f.area && !x.specializations.includes(f.area)) return false;
+    const times = teachingTimesOrAny(x.teachingTimes);
+    if (f.time === "Any time" ? times.length > 0 : f.time && !times.includes(f.time)) return false;
+    if (f.employment && (x.employmentStatus || "") !== f.employment) return false;
+    if (f.status && statusById[x.id].label !== f.status) return false;
+    return true;
+  });
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const load = x => statusById[x.id].pct;
+  return shown.sort(f.sort === "loadHigh" ? (a, b) => load(b) - load(a) || byName(a, b) : f.sort === "loadLow" ? (a, b) => load(a) - load(b) || byName(a, b) : byName);
+}
+
+// FacultySummary: four cards (teachers by employment, by teaching time, overloaded,
+// without classes) whose numbers and chips filter the Faculty List.
+function FacultySummary({
+  faculty,
+  statusById,
+  hasSchedule,
+  filter,
+  setFilter
+}) {
+  const count = test => faculty.filter(test).length;
+  // One card filter at a time; clicking the active one clears it. The sort order is kept.
+  const pick = (key, value) => setFilter({
+    ...NO_FACULTY_FILTER,
+    sort: filter.sort,
+    [key]: filter[key] === value ? "" : value
+  });
+  const chip = (key, value, label, n) => {
+    const on = filter[key] === value;
+    return /*#__PURE__*/React.createElement("button", {
+      key: value,
+      type: "button",
+      onClick: () => pick(key, value),
+      "aria-pressed": on,
+      title: "Show only: " + label,
+      className: "text-xs font-medium px-2 py-1 rounded-full border " + (on ? "bg-amber-100 border-amber-300 text-amber-900" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100")
+    }, label, " ", /*#__PURE__*/React.createElement("span", {
+      className: "font-semibold"
+    }, n));
+  };
+  const big = (key, value, n, color, label) => /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => pick(key, value),
+    "aria-pressed": filter[key] === value,
+    title: "Show only: " + label,
+    className: "text-2xl font-bold rounded-lg px-1 -mx-1 " + (filter[key] === value ? "bg-amber-100" : "hover:bg-slate-50"),
+    style: {
+      color
+    }
+  }, n);
+  const box = "bg-white rounded-2xl p-5 shadow-sm border border-slate-100";
+  const statuses = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(s => s && count(f => f.employmentStatus === s));
+  const times = E.TEACHING_TIMES.map(t => t.name).concat(["Any time"]);
+  const inTime = (f, t) => {
+    const l = teachingTimesOrAny(f.teachingTimes);
+    return t === "Any time" ? !l.length : l.includes(t);
+  };
+  const over = count(f => statusById[f.id].label === "Overloaded"),
+    none = count(f => statusById[f.id].label === "Underloaded");
+  return /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 no-print"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: box
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-400 text-xs font-medium mb-1"
+  }, "Teachers"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setFilter({
+      ...NO_FACULTY_FILTER,
+      sort: filter.sort
+    }),
+    title: "Show everyone",
+    className: "text-2xl font-bold text-slate-900 rounded-lg px-1 -mx-1 hover:bg-slate-50"
+  }, faculty.length), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-1.5 mt-2"
+  }, statuses.map(s => chip("employment", s, s, count(f => f.employmentStatus === s))))), /*#__PURE__*/React.createElement("div", {
+    className: box
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-400 text-xs font-medium mb-2"
+  }, "Teaching time"), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-1.5"
+  }, times.map(t => chip("time", t, t, count(f => inTime(f, t))))), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-slate-400 mt-2"
+  }, "A teacher with two teaching times counts in both.")), /*#__PURE__*/React.createElement("div", {
+    className: box
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-400 text-xs font-medium mb-1"
+  }, "Overloaded"), hasSchedule ? big("status", "Overloaded", over, over ? "#be123c" : "#047857", "Overloaded") : /*#__PURE__*/React.createElement("div", {
+    className: "text-2xl font-bold text-slate-300"
+  }, "\u2014"), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-slate-400 mt-1"
+  }, hasSchedule ? "Over their maximum units" : "No schedule yet")), /*#__PURE__*/React.createElement("div", {
+    className: box
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-400 text-xs font-medium mb-1"
+  }, "Without classes"), hasSchedule ? big("status", "Underloaded", none, none ? "#475569" : "#047857", "Underloaded (no classes)") : /*#__PURE__*/React.createElement("div", {
+    className: "text-2xl font-bold text-slate-300"
+  }, "\u2014"), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-slate-400 mt-1"
+  }, hasSchedule ? "No classes in the current schedule" : "No schedule yet")));
+}
 function FacultyPage({
   faculty,
   sections,
@@ -5956,6 +6099,17 @@ function FacultyPage({
   onUpdateSchedule
 }) {
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
+  // Each teacher's load status, worked out once per change (the list, the filters and the cards all use it).
+  const statusById = useMemo(() => Object.fromEntries(faculty.map(f => [f.id, loadStatusFor(f, sections, result, faculty)])), [faculty, sections, result]);
+  const [filter, setFilter] = useState(NO_FACULTY_FILTER);
+  const shown = filterFaculty(faculty, statusById, filter);
+  const filtered = ["text", "area", "time", "employment", "status"].some(k => filter[k]);
+  const areas = Array.from(new Set(faculty.flatMap(f => f.specializations))).sort((a, b) => a.localeCompare(b));
+  const employment = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(Boolean);
+  const set = (key, value) => setFilter({
+    ...filter,
+    [key]: value
+  });
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4"
   }, /*#__PURE__*/React.createElement("div", {
@@ -5968,16 +6122,93 @@ function FacultyPage({
     className: "text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-1.5 " + (tab === "requests" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
   }, "Leave & Availability", leaveRequests.filter(r => r.status === "Pending").length > 0 && /*#__PURE__*/React.createElement("span", {
     className: "text-[10px] font-semibold rounded-full w-5 h-5 flex items-center justify-center " + (tab === "requests" ? "bg-white/20 text-white" : "bg-rose-600 text-white")
-  }, leaveRequests.filter(r => r.status === "Pending").length))), tab === "list" && /*#__PURE__*/React.createElement(TableShell, {
+  }, leaveRequests.filter(r => r.status === "Pending").length))), tab === "list" && faculty.length > 0 && /*#__PURE__*/React.createElement(FacultySummary, {
+    faculty: faculty,
+    statusById: statusById,
+    hasSchedule: !!result,
+    filter: filter,
+    setFilter: setFilter
+  }), tab === "list" && /*#__PURE__*/React.createElement(TableShell, {
     title: "Faculty (" + faculty.length + ")",
     onAdd: onAdd,
     addLabel: "Add Faculty",
     onImport: onImport,
-    onExport: () => downloadCSV("faculty.csv", ["Name", "Specializations", "Max Units", "Current Load", "Status", "Preferred Days", "Teaching Time", "Employment Status", "Academic Rank"], faculty.map(f => {
-      const st = loadStatusFor(f, sections, result, faculty);
+    onExport: () => downloadCSV("faculty.csv", ["Name", "Specializations", "Max Units", "Current Load", "Status", "Preferred Days", "Teaching Time", "Employment Status", "Academic Rank"], shown.map(f => {
+      const st = statusById[f.id];
       return [f.name, f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || "", f.academicRank || ""];
     }))
   }, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    className: filterCls + " w-full sm:w-56",
+    placeholder: "Search name or subject area",
+    "aria-label": "Search faculty",
+    value: filter.text,
+    onChange: e => set("text", e.target.value)
+  }), /*#__PURE__*/React.createElement("select", {
+    className: filterCls,
+    "aria-label": "Subject area",
+    value: filter.area,
+    onChange: e => set("area", e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All subject areas"), areas.map(a => /*#__PURE__*/React.createElement("option", {
+    key: a,
+    value: a
+  }, a))), /*#__PURE__*/React.createElement("select", {
+    className: filterCls,
+    "aria-label": "Teaching time",
+    value: filter.time,
+    onChange: e => set("time", e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All teaching times"), E.TEACHING_TIMES.map(t => /*#__PURE__*/React.createElement("option", {
+    key: t.name,
+    value: t.name
+  }, t.name)), /*#__PURE__*/React.createElement("option", {
+    value: "Any time"
+  }, "Any time (none set)")), /*#__PURE__*/React.createElement("select", {
+    className: filterCls,
+    "aria-label": "Employment status",
+    value: filter.employment,
+    onChange: e => set("employment", e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All employment"), employment.map(s => /*#__PURE__*/React.createElement("option", {
+    key: s,
+    value: s
+  }, s))), /*#__PURE__*/React.createElement("select", {
+    className: filterCls,
+    "aria-label": "Load status",
+    value: filter.status,
+    onChange: e => set("status", e.target.value),
+    disabled: !result,
+    title: result ? "" : "Generate a schedule first"
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All load statuses"), LOAD_STATUS_FILTERS.map(([v, label]) => /*#__PURE__*/React.createElement("option", {
+    key: v,
+    value: v
+  }, label))), /*#__PURE__*/React.createElement("select", {
+    className: filterCls,
+    "aria-label": "Sort",
+    value: filter.sort,
+    onChange: e => set("sort", e.target.value)
+  }, FACULTY_SORTS.map(([v, label]) => /*#__PURE__*/React.createElement("option", {
+    key: v,
+    value: v
+  }, "Sort: ", label))), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-slate-500",
+    "aria-live": "polite"
+  }, "Showing ", shown.length, " of ", faculty.length), filtered && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setFilter({
+      ...NO_FACULTY_FILTER,
+      sort: filter.sort
+    }),
+    className: "text-xs font-medium text-blue-800 hover:underline"
+  }, "Clear filters")), /*#__PURE__*/React.createElement("div", {
     className: "overflow-x-auto"
   }, /*#__PURE__*/React.createElement("table", {
     className: "w-full text-sm"
@@ -5997,8 +6228,18 @@ function FacultyPage({
     className: "px-6 py-3 font-medium"
   }, "Teaching Time"), /*#__PURE__*/React.createElement("th", {
     className: "px-6 py-3 font-medium"
-  }))), /*#__PURE__*/React.createElement("tbody", null, faculty.map(f => {
-    const status = loadStatusFor(f, sections, result, faculty);
+  }))), /*#__PURE__*/React.createElement("tbody", null, shown.length === 0 && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
+    colSpan: 7,
+    className: "px-6 py-10 text-center text-sm text-slate-400"
+  }, faculty.length === 0 ? "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules." : "No teacher matches these filters.", filtered && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setFilter({
+      ...NO_FACULTY_FILTER,
+      sort: filter.sort
+    }),
+    className: "ml-2 text-blue-800 hover:underline"
+  }, "Clear filters"))), shown.map(f => {
+    const status = statusById[f.id];
     return /*#__PURE__*/React.createElement("tr", {
       key: f.id,
       className: "border-b border-slate-50 hover:bg-slate-50/50"

@@ -44,9 +44,14 @@
 
   /* PRINT MODE — used by the "Print / Save PDF" buttons.
      Anything with class "no-print" (sidebar, header, buttons) is hidden,
-     so only the schedule or reports end up on paper / in the PDF. */
+     so only the schedule or reports end up on paper / in the PDF.
+     Anything with class "print-only" (headings, the section timetables) shows only on
+     paper, and "page-break" starts the next section's timetable on a new page. */
+  .print-only { display: none; }
   @media print {
     .no-print { display: none !important; }
+    .print-only { display: block !important; }
+    .page-break { break-after: page; page-break-after: always; }
     #root, .print-main { display: block !important; }
     body { background: white !important; }
     .print-area { box-shadow: none !important; border: none !important; }

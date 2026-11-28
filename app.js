@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-28T16:03:36.068Z with Babel 7.23.5. source-hash: fc89e14bdf50c */
+   Built 2026-11-28T16:35:51.037Z with Babel 7.23.5. source-hash: 1e2cd170d7edb4 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -1412,8 +1412,8 @@ function FormError({
 }
 // Same text, ignoring capitals and extra spaces: used to spot duplicate names.
 const sameText = (a, b) => String(a || "").trim().replace(/\s+/g, " ").toLowerCase() === String(b || "").trim().replace(/\s+/g, " ").toLowerCase();
-// countOf(1, "room") -> "1 room", countOf(3, "room") -> "3 rooms".
-const countOf = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+// countOf(1, "room") -> "1 room", countOf(3, "room") -> "3 rooms"; countOf(2, "class", "classes") -> "2 classes".
+const countOf = (n, word, plural) => n + " " + (n === 1 ? word : plural || word + "s");
 
 // CheckboxGroup: a grid of checkboxes for picking several options
 // (used for Specializations and Preferred Days).
@@ -4979,7 +4979,8 @@ function App() {
     onUpdateSchedule: handleUpdateSchedule,
     myFacultyId: myFaculty ? myFaculty.id : null,
     leaveRequests: leaveRequests,
-    onNewRequest: openRequestPicker
+    onNewRequest: openRequestPicker,
+    accountId: me ? me.id : null
   }), onPage("history") && /*#__PURE__*/React.createElement(HistoryPage, {
     history: scheduleHistory,
     currentId: result ? result.id : null,
@@ -7600,6 +7601,207 @@ function MyAvailabilitySection({
   }, r.status)))));
 }
 
+// ---------- Course and section views of the one timetable ----------
+// The college has ONE timetable: teachers and labs are shared between courses, so the AI
+// schedules every course together and no two courses can book the same teacher or room at
+// once. A course's or a section's schedule is a view of it. A course is a class's Program
+// (BSIT, BSN, ...); a section is its section name (BSN-1A). view = { course, section },
+// each "all" or a name.
+const ALL_CLASSES = {
+  course: "all",
+  section: "all"
+};
+const naturalOrder = (a, b) => a.localeCompare(b, undefined, {
+  numeric: true,
+  sensitivity: "base"
+}); // BSN-2A before BSN-10A
+const courseOf = s => (s.program || "").trim();
+const sectionOf = s => (s.sectionName || "").trim();
+// "1st Semester" stays as it is (uploads and samples store it so); a bare "1st" gets the word.
+const semesterText = s => {
+  const t = String(s || "").trim();
+  return !t ? "" : /semester$/i.test(t) ? t : t + " Semester";
+};
+function courseOptions(sections) {
+  return Array.from(new Set(sections.map(courseOf).filter(Boolean))).sort(naturalOrder);
+}
+function sectionOptions(sections, course) {
+  return Array.from(new Set(sections.filter(s => courseOf(s) === course).map(sectionOf).filter(Boolean))).sort(naturalOrder);
+}
+// Is this class in the view? A class with no section name shows only under "All sections".
+function inCourseView(section, view) {
+  if (!view || view.course === "all") return true;
+  if (courseOf(section) !== view.course) return false;
+  return view.section === "all" || sectionOf(section) === view.section;
+}
+// One printable timetable per section of a course (for students): cells[day][period] = the
+// classes there (subject, room, teacher); count = classes placed, unscheduled = not placed yet.
+// semester and schoolYear are given when every class of the section shares them.
+function sectionTimetables(sections, genes, course, slotById, facultyById, roomById) {
+  return sectionOptions(sections, course).map(name => {
+    const mine = sections.map((s, i) => ({
+      s,
+      g: genes[i]
+    })).filter(x => courseOf(x.s) === course && sectionOf(x.s) === name);
+    const cells = {};
+    let count = 0,
+      unscheduled = 0;
+    mine.forEach(({
+      s,
+      g
+    }) => {
+      const slot = g && g.facultyId !== -1 ? slotById[g.slotId] : null;
+      if (!slot) {
+        unscheduled++;
+        return;
+      }
+      const f = facultyById[g.facultyId];
+      const day = cells[slot.day] = cells[slot.day] || {};
+      (day[slot.period] = day[slot.period] || []).push({
+        code: s.subjectCode,
+        name: s.subjectName || "",
+        room: roomLabel(g.roomId, roomById),
+        teacher: f ? f.name : "—"
+      });
+      count++;
+    });
+    const shared = key => {
+      const v = Array.from(new Set(mine.map(x => x.s[key] || "")));
+      return v.length === 1 ? v[0] : "";
+    };
+    return {
+      section: name,
+      semester: shared("semester"),
+      schoolYear: shared("schoolYear"),
+      cells,
+      count,
+      unscheduled
+    };
+  });
+}
+// The chosen course and section are remembered for each account in this browser, so a
+// Nursing chair's Class Schedules opens on Nursing. (A preference, not school data: it is
+// not in backups. A course that no longer exists falls back to all classes.)
+const COURSE_VIEW_KEY = "schedwiseai_course_view_v1";
+function loadCourseView(accountId) {
+  try {
+    const v = (JSON.parse(localStorage.getItem(COURSE_VIEW_KEY) || "{}") || {})[accountId];
+    return v && typeof v.course === "string" && typeof v.section === "string" ? {
+      course: v.course,
+      section: v.section
+    } : ALL_CLASSES;
+  } catch (e) {
+    return ALL_CLASSES;
+  }
+}
+function saveCourseView(accountId, view) {
+  if (!accountId) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(COURSE_VIEW_KEY) || "{}") || {};
+    all[accountId] = {
+      course: view.course,
+      section: view.section
+    };
+    localStorage.setItem(COURSE_VIEW_KEY, JSON.stringify(all));
+  } catch (e) {/* storage blocked: the choice lasts until the page is closed */}
+}
+
+// SectionTimetablesPrint: "Print section timetables" (for students). One page per section of
+// the chosen course: Monday to Saturday across, the nine periods down, and in each class's
+// cell its subject, room and teacher. It is shown only on paper (class "print-only").
+function SectionTimetablesPrint({
+  course,
+  timetables,
+  timeSlots
+}) {
+  const periods = Array.from({
+    length: E.PERIODS
+  }, (_, k) => k + 1);
+  const timeOf = p => {
+    const s = timeSlots.find(x => x.day === E.DAYS[0] && x.period === p);
+    return s ? s.time : "P" + p;
+  };
+  const printed = new Date().toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  });
+  const cell = {
+    border: "1px solid #cbd5e1",
+    padding: "4px 5px",
+    verticalAlign: "top"
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "print-only"
+  }, timetables.map((t, k) => /*#__PURE__*/React.createElement("section", {
+    key: t.section,
+    className: k < timetables.length - 1 ? "page-break" : ""
+  }, /*#__PURE__*/React.createElement("h1", {
+    style: {
+      fontSize: "18px",
+      fontWeight: 700,
+      margin: "0 0 2px"
+    }
+  }, t.section, " \u2014 Class schedule"), /*#__PURE__*/React.createElement("p", {
+    style: {
+      fontSize: "12px",
+      color: "#475569",
+      margin: "0 0 8px"
+    }
+  }, course, t.semester ? " · " + semesterText(t.semester) : "", t.schoolYear ? " · School year " + t.schoolYear : "", " · ", countOf(t.count, "class", "classes"), t.unscheduled ? " (" + t.unscheduled + " not scheduled yet)" : ""), /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      fontSize: "10px",
+      tableLayout: "fixed"
+    }
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    style: {
+      ...cell,
+      width: "13%",
+      textAlign: "left",
+      background: "#f1f5f9"
+    }
+  }, "Time"), E.DAYS.map(d => /*#__PURE__*/React.createElement("th", {
+    key: d,
+    style: {
+      ...cell,
+      textAlign: "left",
+      background: "#f1f5f9"
+    }
+  }, d)))), /*#__PURE__*/React.createElement("tbody", null, periods.map(p => /*#__PURE__*/React.createElement("tr", {
+    key: p
+  }, /*#__PURE__*/React.createElement("td", {
+    style: {
+      ...cell,
+      whiteSpace: "nowrap",
+      color: "#334155"
+    }
+  }, timeOf(p)), E.DAYS.map(d => /*#__PURE__*/React.createElement("td", {
+    key: d,
+    style: cell
+  }, ((t.cells[d] || {})[p] || []).map((c, j) => /*#__PURE__*/React.createElement("div", {
+    key: j,
+    style: {
+      marginBottom: "3px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700
+    }
+  }, c.code), /*#__PURE__*/React.createElement("div", null, c.name), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: "#475569"
+    }
+  }, c.room, " \xB7 ", c.teacher))))))))), /*#__PURE__*/React.createElement("p", {
+    style: {
+      fontSize: "9px",
+      color: "#64748b",
+      marginTop: "6px"
+    }
+  }, "Printed from SchedWiseAI on ", printed, "."))));
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • Approval panel (Approve/Reject for Admin & Chair, Export CSV, Print/PDF)
 //   • Convergence chart for the latest run
@@ -7631,7 +7833,8 @@ function SchedulesPage({
   myFacultyId,
   leaveRequests,
   onNewRequest,
-  onUpdateSchedule
+  onUpdateSchedule,
+  accountId
 }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
@@ -7643,7 +7846,30 @@ function SchedulesPage({
   const [approvalComment, setApprovalComment] = useState("");
   const [showChart, setShowChart] = useState(true); // "Hide chart" toggle in the convergence card
   const me = faculty.find(f => f.id === myFacultyId) || null; // the signed-in faculty member (Faculty role)
-
+  // Course and section view of the timetable (those who see the whole timetable; see
+  // courseOptions). Remembered for this account. A course or section that no longer exists
+  // in the data falls back to all classes / all sections.
+  const [view, setView] = useState(() => loadCourseView(accountId));
+  useEffect(() => {
+    saveCourseView(accountId, view);
+  }, [accountId, view.course, view.section]);
+  const courses = seeWhole ? courseOptions(sections) : [];
+  const courseView = !seeWhole || view.course !== "all" && !courses.includes(view.course) ? ALL_CLASSES : view.section === "all" || sectionOptions(sections, view.course).includes(view.section) ? view : {
+    course: view.course,
+    section: "all"
+  };
+  const inView = i => !!sections[i] && inCourseView(sections[i], courseView);
+  // "Print section timetables": render one page per section (SectionTimetablesPrint), print,
+  // then go back. window.print() returns when the print dialog closes.
+  const [printingSections, setPrintingSections] = useState(false);
+  useEffect(() => {
+    if (!printingSections) return;
+    const t = setTimeout(() => {
+      window.print();
+      setPrintingSections(false);
+    }, 60);
+    return () => clearTimeout(t);
+  }, [printingSections]);
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
       className: "space-y-5"
@@ -7685,6 +7911,7 @@ function SchedulesPage({
     const slot = slotById[g.slotId];
     if (!slot || g.facultyId === -1) return; // removed or impossible classes have no place in the grid
     if (!shownGene(g)) return; // a Faculty Member's grid holds only their own classes
+    if (!inView(i)) return; // the chosen course and section (Administrator, Chair)
     (grid[slot.day][slot.period] = grid[slot.day][slot.period] || []).push({
       section: sections[i],
       faculty: facultyById[g.facultyId],
@@ -7704,8 +7931,20 @@ function SchedulesPage({
   const overloadedTeachers = faculty.filter(f => assignedUnits(f, sections, result) > f.maxUnits);
   // Classes moved by the last "Update affected classes" get an amber outline in the grid.
   const movedSet = new Set(result.kind === "update" && result.updateSummary ? result.updateSummary.changes.map(c => c.index) : []);
-  return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-5"
+  // For the printed heading: the semester and school year when every class shown shares them.
+  const viewSections = sections.filter((s, i) => inView(i));
+  const viewShared = key => {
+    const v = Array.from(new Set(viewSections.map(s => s[key] || "")));
+    return v.length === 1 ? v[0] : "";
+  };
+  // The section timetables to print: every section of the chosen course, or the chosen section.
+  const printTimetables = printingSections && courseView.course !== "all" ? sectionTimetables(sections, result.genes, courseView.course, slotById, facultyById, roomById).filter(t => courseView.section === "all" || t.section === courseView.section) : [];
+  return /*#__PURE__*/React.createElement(React.Fragment, null, printingSections && /*#__PURE__*/React.createElement(SectionTimetablesPrint, {
+    course: courseView.course,
+    timetables: printTimetables,
+    timeSlots: timeSlots
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "space-y-5" + (printingSections ? " no-print" : "")
   }, /*#__PURE__*/React.createElement(RegenerationBanner, {
     result: result,
     canEdit: canEdit,
@@ -7764,9 +8003,11 @@ function SchedulesPage({
           slot = g.facultyId === -1 ? null : slotById[g.slotId];
         if (!sec) return null; // safety: a gene with no matching subject is skipped
         if (!shownGene(g)) return null; // a Faculty Member exports only their own classes
+        if (!inView(i)) return null; // the chosen course and section
         return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)];
       }).filter(Boolean);
-      downloadCSV("timetable.csv", ["Day", "Time", "Program", "Code", "Subject", "Section", "Year Level", "Class Type", "Faculty", "Room"], rows);
+      const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
+      downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day", "Time", "Program", "Code", "Subject", "Section", "Year Level", "Class Type", "Faculty", "Room"], rows);
     },
     className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
   }, /*#__PURE__*/React.createElement(IconDownload, {
@@ -7836,7 +8077,29 @@ function SchedulesPage({
     className: "flex items-center gap-1"
   }, /*#__PURE__*/React.createElement("span", {
     className: "w-3 h-3 rounded bg-amber-50 border border-amber-200 inline-block"
-  }), "Laboratory"), canEdit && /*#__PURE__*/React.createElement("span", null, "\xB7 Click any class to edit or remove it"))), tab === "grid" && /*#__PURE__*/React.createElement("div", {
+  }), "Laboratory"), canEdit && /*#__PURE__*/React.createElement("span", null, "\xB7 Click any class to edit or remove it"))), tab === "grid" && seeWhole && courses.length > 0 && /*#__PURE__*/React.createElement(CourseViewBar, {
+    sections: sections,
+    courses: courses,
+    view: courseView,
+    onChange: setView,
+    shown: sections.filter((s, i) => inView(i)).length,
+    total: sections.length,
+    onPrintSections: () => setPrintingSections(true)
+  }), tab === "grid" && courseView.course !== "all" && /*#__PURE__*/React.createElement("div", {
+    className: "print-only"
+  }, /*#__PURE__*/React.createElement("h1", {
+    style: {
+      fontSize: "18px",
+      fontWeight: 700,
+      margin: 0
+    }
+  }, courseView.section === "all" ? courseView.course : courseView.section, " \u2014 Class schedule"), /*#__PURE__*/React.createElement("p", {
+    style: {
+      fontSize: "12px",
+      color: "#475569",
+      margin: "2px 0 8px"
+    }
+  }, [courseView.section === "all" ? "All sections" : courseView.course, semesterText(viewShared("semester")), viewShared("schoolYear") && "School year " + viewShared("schoolYear")].filter(Boolean).join(" · "))), tab === "grid" && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto"
   }, /*#__PURE__*/React.createElement("table", {
     className: "w-full text-xs border-collapse"
@@ -7933,7 +8196,60 @@ function SchedulesPage({
     }, slot ? slot.label : "—"));
   }), result.genes.filter(g => g.facultyId === activeFacultyId).length === 0 && /*#__PURE__*/React.createElement("div", {
     className: "text-sm text-slate-400 text-center py-6"
-  }, "No sections assigned to this faculty member in the current schedule."))));
+  }, "No sections assigned to this faculty member in the current schedule.")))));
+}
+
+// CourseViewBar: the Course and Section filters above the Weekly Grid, how many classes are
+// shown, and "Print section timetables" (one page per section of the chosen course, for students).
+function CourseViewBar({
+  sections,
+  courses,
+  view,
+  onChange,
+  shown,
+  total,
+  onPrintSections
+}) {
+  const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
+  const sel = "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
+  return /*#__PURE__*/React.createElement("div", {
+    className: "no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-center gap-3"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2 text-sm text-slate-600"
+  }, "Course", /*#__PURE__*/React.createElement("select", {
+    className: sel,
+    value: view.course,
+    onChange: e => onChange({
+      course: e.target.value,
+      section: "all"
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "all"
+  }, "All courses"), courses.map(c => /*#__PURE__*/React.createElement("option", {
+    key: c,
+    value: c
+  }, c)))), view.course !== "all" && /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2 text-sm text-slate-600"
+  }, "Section", /*#__PURE__*/React.createElement("select", {
+    className: sel,
+    value: view.section,
+    onChange: e => onChange({
+      course: view.course,
+      section: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "all"
+  }, "All sections"), sectionList.map(s => /*#__PURE__*/React.createElement("option", {
+    key: s,
+    value: s
+  }, s)))), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-slate-500"
+  }, "Showing ", shown, " of ", countOf(total, "class", "classes")), view.course !== "all" && sectionList.length > 0 && /*#__PURE__*/React.createElement("button", {
+    onClick: onPrintSections,
+    className: "sm:ml-auto flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconPrinter, {
+    size: 15
+  }), " ", view.section === "all" ? "Print section timetables (" + sectionList.length + ")" : "Print " + view.section + " timetable"));
 }
 
 // HistoryPage: every generated version (newest first). "Best" = highest

@@ -219,6 +219,23 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* A new schedule replaces the old one and the status is Pending Review. In **Schedule History** there is one more version.
 ☐ Pass 
 
+**B9. A course's and a section's schedule** *(use Settings → Testing tools → Expanded multi-program sample, then Generate Schedule)*
+1. On **Class Schedules → Weekly Grid**, choose **Course: BSCS**. Then choose a **Section**, for example BSCS-2A.
+2. Press **Export CSV**.
+3. Reload the page and open Class Schedules again. Then sign in as `chair1` and open Class Schedules.
+4. Sign in as `teacher1` and open Class Schedules.
+
+*Expected:* (1) The Course list shows BSCS, BSIS and BSIT. With BSCS the grid shows only BSCS classes and the bar says "Showing 16 of 48 classes"; the Section list shows BSCS-1A to BSCS-4A in order. With a section, only that section's classes show (for example "Showing 4 of 48 classes"). (2) The file is named after the section (`timetable-BSCS-2A.csv`) and holds only its classes. (3) The Administrator's choice is still there after the reload; `chair1` starts on All courses and keeps their own choice (each account remembers its own). (4) A Faculty Member has no Course or Section filter (they see only their own classes).
+☐ Pass ☐ Fail
+
+**B10. Printing section timetables for students**
+1. With **Course: BSCS** and **All sections** chosen, press **Print section timetables (4)**. Look at the print preview, then cancel or save it as a PDF.
+2. Choose **Section: BSCS-2A** and press **Print BSCS-2A timetable**.
+3. With a section chosen, press **Print / Save PDF** in the header instead.
+
+*Expected:* (1) Four pages, one per section (BSCS-1A to BSCS-4A), each headed "BSCS-1A — Class schedule" with "BSCS · 1st Semester · School year … · N classes", and a table with Monday to Saturday across and the nine periods (7:00–8:30 AM … 7:00–8:30 PM) down; each class shows its code, name, room (or Online) and teacher. No sidebar, buttons or other parts of the page are printed. (2) One page, for BSCS-2A only. (3) The usual page prints with only that section's classes in the grid, headed "BSCS-2A — Class schedule".
+☐ Pass ☐ Fail
+
 ---
 
 ## C. Conflicts
@@ -843,7 +860,7 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Functional suitability** | Does it do what it should, correctly and completely? | B, C, D, E, F, G, H, I, J, M, N, S1, S2 |
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
-| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
+| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8, C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
 | **Security** | Is access limited to the right people? | A1–A11, A13 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A13: each role sees only what its work needs, from one permission table with automated tests), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
@@ -868,7 +885,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
 | A. Sign-in, accounts and access | 13 | | | |
-| B. Generation and approval | 8 | | | |
+| B. Generation and approval | 10 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
 | E. Faculty | 8 | | | |
@@ -882,7 +899,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **104** | | | |
+| **Total** | **106** | | | |
 
 **Defect log**
 

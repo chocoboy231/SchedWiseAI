@@ -845,8 +845,8 @@ function FormError({ message }) {
 }
 // Same text, ignoring capitals and extra spaces: used to spot duplicate names.
 const sameText = (a, b) => String(a || "").trim().replace(/\s+/g, " ").toLowerCase() === String(b || "").trim().replace(/\s+/g, " ").toLowerCase();
-// countOf(1, "room") -> "1 room", countOf(3, "room") -> "3 rooms".
-const countOf = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+// countOf(1, "room") -> "1 room", countOf(3, "room") -> "3 rooms"; countOf(2, "class", "classes") -> "2 classes".
+const countOf = (n, word, plural) => n + " " + (n === 1 ? word : plural || word + "s");
 
 // CheckboxGroup: a grid of checkboxes for picking several options
 // (used for Specializations and Preferred Days).
@@ -3183,6 +3183,7 @@ function App() {
               myFacultyId={myFaculty ? myFaculty.id : null}
               leaveRequests={leaveRequests}
               onNewRequest={openRequestPicker}
+              accountId={me ? me.id : null}
             />
           )}
 
@@ -5078,6 +5079,119 @@ function MyAvailabilitySection({ me, leaveRequests, slotById, onNewRequest }) {
   );
 }
 
+// ---------- Course and section views of the one timetable ----------
+// The college has ONE timetable: teachers and labs are shared between courses, so the AI
+// schedules every course together and no two courses can book the same teacher or room at
+// once. A course's or a section's schedule is a view of it. A course is a class's Program
+// (BSIT, BSN, ...); a section is its section name (BSN-1A). view = { course, section },
+// each "all" or a name.
+const ALL_CLASSES = { course: "all", section: "all" };
+const naturalOrder = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });   // BSN-2A before BSN-10A
+const courseOf = s => (s.program || "").trim();
+const sectionOf = s => (s.sectionName || "").trim();
+// "1st Semester" stays as it is (uploads and samples store it so); a bare "1st" gets the word.
+const semesterText = s => { const t = String(s || "").trim(); return !t ? "" : /semester$/i.test(t) ? t : t + " Semester"; };
+function courseOptions(sections) {
+  return Array.from(new Set(sections.map(courseOf).filter(Boolean))).sort(naturalOrder);
+}
+function sectionOptions(sections, course) {
+  return Array.from(new Set(sections.filter(s => courseOf(s) === course).map(sectionOf).filter(Boolean))).sort(naturalOrder);
+}
+// Is this class in the view? A class with no section name shows only under "All sections".
+function inCourseView(section, view) {
+  if (!view || view.course === "all") return true;
+  if (courseOf(section) !== view.course) return false;
+  return view.section === "all" || sectionOf(section) === view.section;
+}
+// One printable timetable per section of a course (for students): cells[day][period] = the
+// classes there (subject, room, teacher); count = classes placed, unscheduled = not placed yet.
+// semester and schoolYear are given when every class of the section shares them.
+function sectionTimetables(sections, genes, course, slotById, facultyById, roomById) {
+  return sectionOptions(sections, course).map(name => {
+    const mine = sections.map((s, i) => ({ s, g: genes[i] })).filter(x => courseOf(x.s) === course && sectionOf(x.s) === name);
+    const cells = {};
+    let count = 0, unscheduled = 0;
+    mine.forEach(({ s, g }) => {
+      const slot = g && g.facultyId !== -1 ? slotById[g.slotId] : null;
+      if (!slot) { unscheduled++; return; }
+      const f = facultyById[g.facultyId];
+      const day = cells[slot.day] = cells[slot.day] || {};
+      (day[slot.period] = day[slot.period] || []).push({ code: s.subjectCode, name: s.subjectName || "", room: roomLabel(g.roomId, roomById), teacher: f ? f.name : "—" });
+      count++;
+    });
+    const shared = key => { const v = Array.from(new Set(mine.map(x => x.s[key] || ""))); return v.length === 1 ? v[0] : ""; };
+    return { section: name, semester: shared("semester"), schoolYear: shared("schoolYear"), cells, count, unscheduled };
+  });
+}
+// The chosen course and section are remembered for each account in this browser, so a
+// Nursing chair's Class Schedules opens on Nursing. (A preference, not school data: it is
+// not in backups. A course that no longer exists falls back to all classes.)
+const COURSE_VIEW_KEY = "schedwiseai_course_view_v1";
+function loadCourseView(accountId) {
+  try {
+    const v = (JSON.parse(localStorage.getItem(COURSE_VIEW_KEY) || "{}") || {})[accountId];
+    return v && typeof v.course === "string" && typeof v.section === "string" ? { course: v.course, section: v.section } : ALL_CLASSES;
+  } catch (e) { return ALL_CLASSES; }
+}
+function saveCourseView(accountId, view) {
+  if (!accountId) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(COURSE_VIEW_KEY) || "{}") || {};
+    all[accountId] = { course: view.course, section: view.section };
+    localStorage.setItem(COURSE_VIEW_KEY, JSON.stringify(all));
+  } catch (e) { /* storage blocked: the choice lasts until the page is closed */ }
+}
+
+// SectionTimetablesPrint: "Print section timetables" (for students). One page per section of
+// the chosen course: Monday to Saturday across, the nine periods down, and in each class's
+// cell its subject, room and teacher. It is shown only on paper (class "print-only").
+function SectionTimetablesPrint({ course, timetables, timeSlots }) {
+  const periods = Array.from({ length: E.PERIODS }, (_, k) => k + 1);
+  const timeOf = p => { const s = timeSlots.find(x => x.day === E.DAYS[0] && x.period === p); return s ? s.time : "P" + p; };
+  const printed = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  const cell = { border: "1px solid #cbd5e1", padding: "4px 5px", verticalAlign: "top" };
+  return (
+    <div className="print-only">
+      {timetables.map((t, k) => (
+        <section key={t.section} className={k < timetables.length - 1 ? "page-break" : ""}>
+          <h1 style={{ fontSize: "18px", fontWeight: 700, margin: "0 0 2px" }}>{t.section} — Class schedule</h1>
+          <p style={{ fontSize: "12px", color: "#475569", margin: "0 0 8px" }}>
+            {course}{t.semester ? " · " + semesterText(t.semester) : ""}{t.schoolYear ? " · School year " + t.schoolYear : ""}
+            {" · "}{countOf(t.count, "class", "classes")}{t.unscheduled ? " (" + t.unscheduled + " not scheduled yet)" : ""}
+          </p>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px", tableLayout: "fixed" }}>
+            <thead>
+              <tr>
+                <th style={{ ...cell, width: "13%", textAlign: "left", background: "#f1f5f9" }}>Time</th>
+                {E.DAYS.map(d => <th key={d} style={{ ...cell, textAlign: "left", background: "#f1f5f9" }}>{d}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {periods.map(p => (
+                <tr key={p}>
+                  <td style={{ ...cell, whiteSpace: "nowrap", color: "#334155" }}>{timeOf(p)}</td>
+                  {E.DAYS.map(d => (
+                    <td key={d} style={cell}>
+                      {((t.cells[d] || {})[p] || []).map((c, j) => (
+                        <div key={j} style={{ marginBottom: "3px" }}>
+                          <div style={{ fontWeight: 700 }}>{c.code}</div>
+                          <div>{c.name}</div>
+                          <div style={{ color: "#475569" }}>{c.room} · {c.teacher}</div>
+                        </div>
+                      ))}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ fontSize: "9px", color: "#64748b", marginTop: "6px" }}>Printed from SchedWiseAI on {printed}.</p>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • Approval panel (Approve/Reject for Admin & Chair, Export CSV, Print/PDF)
 //   • Convergence chart for the latest run
@@ -5085,7 +5199,7 @@ function MyAvailabilitySection({ me, leaveRequests, slotById, onNewRequest }) {
 //   • "By Faculty" / "My Schedule": one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role).
 // For the Faculty role, the person shown is always myFacultyId.
-function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, canUpload, onOpenSetup, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule }) {
+function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, canUpload, onOpenSetup, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule, accountId }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
@@ -5096,6 +5210,23 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   const [approvalComment, setApprovalComment] = useState("");
   const [showChart, setShowChart] = useState(true);     // "Hide chart" toggle in the convergence card
   const me = faculty.find(f => f.id === myFacultyId) || null;   // the signed-in faculty member (Faculty role)
+  // Course and section view of the timetable (those who see the whole timetable; see
+  // courseOptions). Remembered for this account. A course or section that no longer exists
+  // in the data falls back to all classes / all sections.
+  const [view, setView] = useState(() => loadCourseView(accountId));
+  useEffect(() => { saveCourseView(accountId, view); }, [accountId, view.course, view.section]);
+  const courses = seeWhole ? courseOptions(sections) : [];
+  const courseView = !seeWhole || (view.course !== "all" && !courses.includes(view.course)) ? ALL_CLASSES
+    : view.section === "all" || sectionOptions(sections, view.course).includes(view.section) ? view : { course: view.course, section: "all" };
+  const inView = i => !!sections[i] && inCourseView(sections[i], courseView);
+  // "Print section timetables": render one page per section (SectionTimetablesPrint), print,
+  // then go back. window.print() returns when the print dialog closes.
+  const [printingSections, setPrintingSections] = useState(false);
+  useEffect(() => {
+    if (!printingSections) return;
+    const t = setTimeout(() => { window.print(); setPrintingSections(false); }, 60);
+    return () => clearTimeout(t);
+  }, [printingSections]);
 
   if (!result) {
     return (
@@ -5138,6 +5269,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     const slot = slotById[g.slotId];
     if (!slot || g.facultyId === -1) return;   // removed or impossible classes have no place in the grid
     if (!shownGene(g)) return;                 // a Faculty Member's grid holds only their own classes
+    if (!inView(i)) return;                    // the chosen course and section (Administrator, Chair)
     (grid[slot.day][slot.period] = grid[slot.day][slot.period] || []).push(
       { section: sections[i], faculty: facultyById[g.facultyId], roomId: g.roomId, index: i });
   });
@@ -5153,9 +5285,19 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   const overloadedTeachers = faculty.filter(f => assignedUnits(f, sections, result) > f.maxUnits);
   // Classes moved by the last "Update affected classes" get an amber outline in the grid.
   const movedSet = new Set(result.kind === "update" && result.updateSummary ? result.updateSummary.changes.map(c => c.index) : []);
+  // For the printed heading: the semester and school year when every class shown shares them.
+  const viewSections = sections.filter((s, i) => inView(i));
+  const viewShared = key => { const v = Array.from(new Set(viewSections.map(s => s[key] || ""))); return v.length === 1 ? v[0] : ""; };
+  // The section timetables to print: every section of the chosen course, or the chosen section.
+  const printTimetables = printingSections && courseView.course !== "all"
+    ? sectionTimetables(sections, result.genes, courseView.course, slotById, facultyById, roomById)
+        .filter(t => courseView.section === "all" || t.section === courseView.section)
+    : [];
 
   return (
-    <div className="space-y-5">
+    <>
+    {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} timeSlots={timeSlots} />}
+    <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
       <RegenerationBanner result={result} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdateSchedule}
         myFacultyId={myFacultyId} />
       <UpdateSummary result={result} sections={sections} facultyById={facultyById} slotById={slotById}
@@ -5204,9 +5346,11 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                   const sec = sections[i], fac = facultyById[g.facultyId], slot = g.facultyId === -1 ? null : slotById[g.slotId];
                   if (!sec) return null;   // safety: a gene with no matching subject is skipped
                   if (!shownGene(g)) return null;   // a Faculty Member exports only their own classes
+                  if (!inView(i)) return null;       // the chosen course and section
                   return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)];
                 }).filter(Boolean);
-                downloadCSV("timetable.csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"], rows);
+                const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
+                downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"], rows);
               }}
               className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
               <IconDownload size={15} /> Export CSV
@@ -5260,6 +5404,23 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           {canEdit && <span>· Click any class to edit or remove it</span>}
         </div>
       </div>
+
+      {/* Course and section view (Administrator and Chair): the Weekly Grid, Export CSV and
+          Print show only these classes; students' timetables print one page per section. */}
+      {tab === "grid" && seeWhole && courses.length > 0 && (
+        <CourseViewBar sections={sections} courses={courses} view={courseView} onChange={setView}
+          shown={sections.filter((s, i) => inView(i)).length} total={sections.length}
+          onPrintSections={() => setPrintingSections(true)} />
+      )}
+      {tab === "grid" && courseView.course !== "all" && (
+        <div className="print-only">
+          <h1 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>{courseView.section === "all" ? courseView.course : courseView.section} — Class schedule</h1>
+          <p style={{ fontSize: "12px", color: "#475569", margin: "2px 0 8px" }}>
+            {[courseView.section === "all" ? "All sections" : courseView.course, semesterText(viewShared("semester")),
+              viewShared("schoolYear") && "School year " + viewShared("schoolYear")].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      )}
 
       {tab === "grid" && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto">
@@ -5350,6 +5511,39 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
             )}
           </div>
         </div>
+      )}
+    </div>
+    </>
+  );
+}
+
+// CourseViewBar: the Course and Section filters above the Weekly Grid, how many classes are
+// shown, and "Print section timetables" (one page per section of the chosen course, for students).
+function CourseViewBar({ sections, courses, view, onChange, shown, total, onPrintSections }) {
+  const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
+  const sel = "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
+  return (
+    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2 text-sm text-slate-600">Course
+        <select className={sel} value={view.course} onChange={e => onChange({ course: e.target.value, section: "all" })}>
+          <option value="all">All courses</option>
+          {courses.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </label>
+      {view.course !== "all" && (
+        <label className="flex items-center gap-2 text-sm text-slate-600">Section
+          <select className={sel} value={view.section} onChange={e => onChange({ course: view.course, section: e.target.value })}>
+            <option value="all">All sections</option>
+            {sectionList.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+      )}
+      <span className="text-xs text-slate-500">Showing {shown} of {countOf(total, "class", "classes")}</span>
+      {view.course !== "all" && sectionList.length > 0 && (
+        <button onClick={onPrintSections}
+          className="sm:ml-auto flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+          <IconPrinter size={15} /> {view.section === "all" ? "Print section timetables (" + sectionList.length + ")" : "Print " + view.section + " timetable"}
+        </button>
       )}
     </div>
   );

@@ -571,7 +571,7 @@ function saveState(data) {
 const BACKUP_APP = "SchedWiseAI";
 const BACKUP_VERSION = 1;
 const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
-const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "leaveRequests", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "periodsPerDay"];
+const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "leaveRequests", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
 
 // makeBackup(state): the object that is written to the .json file. `periodsPerDay` says how
 // the times in it are numbered (a backup without it was made with six periods a day).
@@ -739,8 +739,10 @@ function parseBackup(text) {
   const badVersion = d.scheduleHistory.findIndex(h => !schedule(h) || !obj(h.violations));
   if (badVersion >= 0) return { error: "Version " + (badVersion + 1) + " in the backup's schedule history does not match its subject list, or is damaged." };
   // datasetKind: which sample is loaded, or "school" for uploaded data (datasetInfo then says which file and when).
+  // sampleChosen: the sample was loaded on purpose, so a schedule may be generated from it (canGenerateFrom).
   if (!optStr(d.chairDept) || !opt(k => ["standard", "expanded", "school"].includes(k))(d.datasetKind)
     || !opt(x => obj(x) && optStr(x.fileName) && optStr(x.uploadedAt))(d.datasetInfo)
+    || !opt(x => typeof x === "boolean")(d.sampleChosen)
     || !opt(n => n === 6 || n === E.PERIODS)(d.periodsPerDay)) return { error: "The settings part of the backup is damaged." };
   const u = upgradeSlots(d);                         // a backup made when days had six periods
   if (u.result && !obj(u.result.violations)) u.result.violations = E.countViolations(u.faculty, u.rooms, u.sections, E.buildTimeSlots(), u.result.genes);
@@ -757,6 +759,14 @@ function freshData(kind) {
   // 48 subjects, 10 labs). Anything else = the standard sample (9 faculty, 18 subjects, 6 labs).
   const d = kind === "expanded" ? E.generateExpandedData(seed) : E.generateSyntheticData(9, 18, 6, seed);
   return { faculty: d.faculty, rooms: d.rooms, sections: d.sections, timeSlots: d.timeSlots, result: null, datasetKind: kind === "expanded" ? "expanded" : "standard" };
+}
+
+// canGenerateFrom(datasetKind, sampleChosen) -> may a schedule be generated from the current data?
+// Only from data someone put in: the school's own (an uploaded workbook, datasetKind "school"),
+// or a sample an Administrator or IT staff member loaded on purpose (Testing tools or Reset
+// Demo Data set sampleChosen). The sample a first visit starts with is for looking around.
+function canGenerateFrom(datasetKind, sampleChosen) {
+  return datasetKind === "school" || sampleChosen === true;
 }
 
 /* ---------------------------------------------------------------------
@@ -2417,6 +2427,10 @@ function App() {
   const [scheduleHistory, setScheduleHistory] = useState(init.scheduleHistory || []);
   const [csvImportKind, setCsvImportKind] = useState(null);
   const [datasetKind, setDatasetKind] = useState(init.datasetKind || "standard");   // "standard" / "expanded" sample, or "school" (uploaded)
+  // A sample loaded on purpose (Testing tools or Reset Demo Data) may be scheduled; the sample a
+  // first visit starts with may not (see canGenerateFrom): Generate waits for the school's workbook.
+  const [sampleChosen, setSampleChosen] = useState(init.sampleChosen === true);
+  const canGenerate = canGenerateFrom(datasetKind, sampleChosen);
   const [datasetInfo, setDatasetInfo] = useState(init.datasetInfo || null);           // { fileName, uploadedAt } of the uploaded school data
   const [testLog, setTestLog] = useState([]);                                         // results of test-conflict buttons
   const [toast, setToast] = useState(null);           // short "what happens next" message (see Toast)
@@ -2427,8 +2441,8 @@ function App() {
   // Save everything to the browser whenever any of these values change.
 
   useEffect(() => {
-    saveState({ faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, periodsPerDay: E.PERIODS });
-  }, [faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo]);
+    saveState({ faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS });
+  }, [faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen]);
 
   // Saves a changed account list. Other open tabs pick it up through the "storage" event below.
   function updateAccounts(next) {
@@ -2495,6 +2509,7 @@ function App() {
   //  4. Saves it as the current schedule AND at the top of history (max 20).
   // ------------------------------------------------------------------
   function handleGenerate() {
+    if (!canGenerate) return;        // only from the school's workbook or a sample loaded on purpose (the buttons say so)
     setGenerating(true);
     setTimeout(() => {
       const settings = { generations: 140, popSize: 50 };
@@ -2810,6 +2825,7 @@ function App() {
     const d = normalizeData(freshData(k));
     setFaculty(d.faculty); setRooms(d.rooms); setSections(d.sections); setResult(null); setLeaveRequests([]); setScheduleHistory([]); setActivityLog([]);
     setDatasetKind(k); setDatasetInfo(null); setTestLog([]);
+    setSampleChosen(true);                                  // loaded on purpose, so it may be scheduled
     setNotifications(prev => prev.map(SA.forStaffOnly));   // new teachers may reuse old teacher numbers
     pushNotification("Loaded " + (k === "expanded" ? "the expanded multi-program sample." : "the standard sample."));
   }
@@ -2847,7 +2863,7 @@ function App() {
   function handleDownloadBackup() {
     const stamp = new Date().toISOString().slice(0, 10);
     downloadJSON("schedwiseai-backup-" + stamp + ".json",
-      makeBackup({ faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo }));
+      makeBackup({ faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen }));
     logActivity("Backup", "schedwiseai-backup-" + stamp + ".json (" + faculty.length + " faculty, " + sections.length + " subjects)");
     return { ok: true, message: "Backup downloaded. Keep the file somewhere safe (for example a USB drive or cloud folder)." };
   }
@@ -2868,6 +2884,7 @@ function App() {
     setScheduleHistory(n.scheduleHistory); setActivityLog(n.activityLog); setChairDept(n.chairDept || "All");
     setDatasetKind(n.datasetKind === "expanded" || n.datasetKind === "school" ? n.datasetKind : "standard");
     setDatasetInfo(n.datasetKind === "school" ? (n.datasetInfo || null) : null);
+    setSampleChosen(n.sampleChosen === true);
     setTestLog([]); setSelectedFacultyId(null);
     pushNotification("Restored data from backup \"" + fileName + "\".");
     return { ok: true, message: "Restored " + c.faculty + " faculty, " + c.sections + " subjects and " + c.rooms + " rooms from \"" + fileName + "\"." };
@@ -3061,7 +3078,7 @@ function App() {
           {page === "dashboard" && (
             <DashboardPage role={role} userName={currentUserName}
               faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById}
-              generating={generating} onGenerate={handleGenerate}
+              generating={generating} onGenerate={handleGenerate} canGenerate={canGenerate}
               leaveRequests={leaveRequests} notifications={myNotifications} scheduleHistory={scheduleHistory}
               activityLog={activityLog} myFaculty={myFaculty}
               chairDept={chairDept} setChairDept={setChairDept}
@@ -3088,7 +3105,7 @@ function App() {
               onNewRequest={() => openRequestPicker(null)}
               onUpdateRequestStatus={handleRequestDecision}
               onEndRequest={handleEndRequest}
-              canEdit={role !== "faculty"} generating={generating} onGenerate={handleGenerate} onUpdateSchedule={handleUpdateSchedule}
+              canEdit={role !== "faculty"} generating={generating} onGenerate={handleGenerate} canGenerate={canGenerate} onUpdateSchedule={handleUpdateSchedule}
               slotById={slotById}
             />
           )}
@@ -3125,6 +3142,7 @@ function App() {
           {page === "schedules" && (
             <SchedulesPage result={result} sections={sections} facultyById={facultyById} roomById={roomById}
               slotById={slotById} timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
+              canGenerate={canGenerate} canUpload={canManageData} onOpenSetup={() => setSchoolDataOpen(true)}
               tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
               selectedFacultyId={selectedFacultyId} setSelectedFacultyId={setSelectedFacultyId}
               onEditAssignment={(index, gene) => setAssignmentModal({ index, gene })}
@@ -3140,7 +3158,8 @@ function App() {
             <HistoryPage history={scheduleHistory} currentId={result ? result.id : null} onRestore={handleRestoreHistory} />
           )}
 
-          {page === "conflicts" && <ConflictsPage result={result} sections={sections} faculty={faculty} rooms={rooms} onGenerate={handleGenerate} generating={generating} />}
+          {page === "conflicts" && <ConflictsPage result={result} sections={sections} faculty={faculty} rooms={rooms} onGenerate={handleGenerate} generating={generating}
+            canGenerate={canGenerate} canUpload={canManageData} onOpenSetup={() => { setSchoolDataOpen(true); goToPage("schedules"); }} />}
 
           {page === "reports" && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById} />}
 
@@ -3280,10 +3299,10 @@ function computeDataHealth(faculty, rooms, sections) {
 // SampleDataBanner: on the Administrator and IT overviews while sample data is loaded,
 // a reminder that the real data can be set up; the link opens the card on Class Schedules
 // (see SchoolDataCard).
-function SampleDataBanner({ onSetup }) {
+function SampleDataBanner({ onSetup, canGenerate }) {
   return (
     <div role="note" className="no-print bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-blue-900">
-      <span>You are looking at sample data.</span>
+      <span>You are looking at sample data.{canGenerate ? "" : " Upload your school's workbook to generate a schedule."}</span>
       <button onClick={onSetup} className="font-semibold text-blue-800 hover:underline text-left">Set up with your school's data →</button>
     </div>
   );
@@ -3329,12 +3348,43 @@ function ApprovalBadge({ status }) {
 }
 
 // The primary "Generate Schedule" button used in the hero of Admin, Chair, and IT overviews.
-function GenerateButton({ generating, onGenerate }) {
+// Until the data is the school's workbook or a sample loaded on purpose (canGenerateFrom), it is
+// "Upload school data" for Administrators and IT (who have onOpenSetup) and a note for a Chair.
+function GenerateButton({ generating, onGenerate, canGenerate, onOpenSetup }) {
+  if (!canGenerate) {
+    return onOpenSetup ? (
+      <button onClick={onOpenSetup}
+        className="bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2">
+        <IconUpload size={15} />Upload school data
+      </button>
+    ) : (
+      <span className="text-sm text-slate-200">Waiting for the school's workbook: an Administrator or IT staff member uploads it.</span>
+    );
+  }
   return (
     <button onClick={onGenerate} disabled={generating}
       className="bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors disabled:opacity-60 flex items-center gap-2">
       <IconZap size={15} />{generating ? "Generating..." : "Generate Schedule"}
     </button>
+  );
+}
+
+// Shown instead of "Generate Schedule" on Class Schedules and Conflict Detection while there is
+// nothing to schedule yet but the sample a first visit starts with (see canGenerateFrom).
+// canUpload: Administrator or IT, who upload the workbook; a Chair is told who can.
+function NeedsWorkbookNote({ canUpload, onOpenSetup }) {
+  if (!canUpload) {
+    return <p className="text-sm text-slate-600">An Administrator or IT staff member needs to upload the school's workbook first.</p>;
+  }
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <p className="text-sm text-slate-600">Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.</p>
+      <button onClick={onOpenSetup}
+        className="bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg flex items-center gap-2">
+        <IconUpload size={15} /> Upload school data
+      </button>
+      <p className="text-xs text-slate-500">Just trying it out? Load a sample in Settings → Testing tools.</p>
+    </div>
   );
 }
 
@@ -3382,7 +3432,7 @@ function IssueList({ issues, max = 5 }) {
 // ---------- ADMIN OVERVIEW ----------
 // Focus: "what needs my decision, and is anything broken institution-wide?"
 function AdminOverview(props) {
-  const { userName, faculty, rooms, sections, result, generating, onGenerate, leaveRequests, notifications, scheduleHistory, onNavigate, onOpenRequests, datasetKind, onOpenSetup } = props;
+  const { userName, faculty, rooms, sections, result, generating, onGenerate, canGenerate, leaveRequests, notifications, scheduleHistory, onNavigate, onOpenRequests, datasetKind, onOpenSetup } = props;
   const { issues } = computeAllDepartments(faculty, sections, result);
   // Prerequisite problems are also institution-wide, so they are merged into the admin's issue list.
   const allIssues = issues.concat(validateCurriculumSequence(sections).map(i => ({ severity: "medium", text: i.text })));
@@ -3395,10 +3445,10 @@ function AdminOverview(props) {
     <div className="space-y-6">
       <OverviewHero eyebrow="Academic Administrator" title={"Welcome back, " + firstName(userName)}
         subtitle="Here's what needs your attention across the institution today.">
-        <GenerateButton generating={generating} onGenerate={onGenerate} />
+        <GenerateButton generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onOpenSetup={onOpenSetup} />
         {result && <span className="text-sm text-slate-200 flex items-center gap-2">Current schedule: <ApprovalBadge status={result.approvalStatus} /></span>}
       </OverviewHero>
-      {datasetKind !== "school" && <SampleDataBanner onSetup={onOpenSetup} />}
+      {datasetKind !== "school" && <SampleDataBanner onSetup={onOpenSetup} canGenerate={canGenerate} />}
 
       <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard label="Pending Approvals" value={pendingVersions} sub="schedule versions awaiting review" color={pendingVersions ? "#c2410c" : "#047857"} />
@@ -3473,7 +3523,7 @@ function AdminOverview(props) {
 // Focus: "act quickly" — approve/reject the schedule and leave requests without leaving the page.
 // A department filter narrows workload, issues, and leave requests to one specialization.
 function ChairOverview(props) {
-  const { userName, faculty, sections, result, generating, onGenerate, leaveRequests, chairDept, setChairDept,
+  const { userName, faculty, sections, result, generating, onGenerate, canGenerate, leaveRequests, chairDept, setChairDept,
     onNavigate, onApprovalDecision, onUpdateRequestStatus } = props;
   const { allSpecs, deptStats, issues } = computeAllDepartments(faculty, sections, result);
 
@@ -3489,7 +3539,7 @@ function ChairOverview(props) {
     <div className="space-y-6">
       <OverviewHero eyebrow="Department Chair" title={"Welcome back, " + firstName(userName)}
         subtitle="Review schedules and faculty requests for your department in one place.">
-        <GenerateButton generating={generating} onGenerate={onGenerate} />
+        <GenerateButton generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} />
         <label className="flex items-center gap-2 text-sm text-slate-200">
           Department:
           <select value={chairDept} onChange={e => setChairDept(e.target.value)}
@@ -3711,7 +3761,7 @@ function FacultyOverview(props) {
 // Focus: technical health — how the AI engine is performing, whether the data is clean,
 // how rooms are being used, and what data operations (imports/exports) happened recently.
 function ITOverview(props) {
-  const { userName, faculty, rooms, sections, result, slotById, generating, onGenerate, scheduleHistory, activityLog, onNavigate, datasetKind, onOpenSetup } = props;
+  const { userName, faculty, rooms, sections, result, slotById, generating, onGenerate, canGenerate, scheduleHistory, activityLog, onNavigate, datasetKind, onOpenSetup } = props;
   const health = computeDataHealth(faculty, rooms, sections);
 
   // Average engine run time across every saved version that recorded a timing.
@@ -3731,13 +3781,13 @@ function ITOverview(props) {
     <div className="space-y-6">
       <OverviewHero eyebrow="IT Professional / Staff" title={"Welcome back, " + firstName(userName)}
         subtitle="System health, AI engine performance, and data operations.">
-        <GenerateButton generating={generating} onGenerate={onGenerate} />
+        <GenerateButton generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onOpenSetup={onOpenSetup} />
         <button onClick={() => onNavigate("reports")}
           className="border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2">
           <IconChart size={15} /> Open Reports
         </button>
       </OverviewHero>
-      {datasetKind !== "school" && <SampleDataBanner onSetup={onOpenSetup} />}
+      {datasetKind !== "school" && <SampleDataBanner onSetup={onOpenSetup} canGenerate={canGenerate} />}
 
       <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard label="Last Run Time" value={result && typeof result.elapsedMs === "number" ? result.elapsedMs + " ms" : "—"}
@@ -4009,7 +4059,7 @@ function FacultySummary({ faculty, statusById, hasSchedule, filter, setFilter })
   );
 }
 
-function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setTab, onImport, onAdd, onEdit, onDelete, onViewProfile, onViewSchedule, onNewRequest, onUpdateRequestStatus, onEndRequest, slotById, canEdit, generating, onGenerate, onUpdateSchedule }) {
+function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setTab, onImport, onAdd, onEdit, onDelete, onViewProfile, onViewSchedule, onNewRequest, onUpdateRequestStatus, onEndRequest, slotById, canEdit, generating, onGenerate, canGenerate, onUpdateSchedule }) {
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   // Each teacher's load status, worked out once per change (the list, the filters and the cards all use it).
   const statusById = useMemo(() => Object.fromEntries(faculty.map(f => [f.id, loadStatusFor(f, sections, result, faculty)])), [faculty, sections, result]);
@@ -4113,7 +4163,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
 
       {/* After approving a request that clashes with a class, the update is offered right here
           (the same banner as on Class Schedules), so nobody has to go looking for it. */}
-      {tab === "requests" && <RegenerationBanner result={result} canEdit={canEdit} generating={generating} onGenerate={onGenerate} onUpdate={onUpdateSchedule} />}
+      {tab === "requests" && <RegenerationBanner result={result} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdateSchedule} />}
       {tab === "requests" && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
@@ -4731,7 +4781,7 @@ function WorkloadPage({ faculty, sections, result, slotById, roomById }) {
 //                               (recommended; everything else stays put).
 //   "Full regenerate"         — builds a brand-new schedule from scratch.
 // Faculty are only told that an update is coming.
-function RegenerationBanner({ result, canEdit, generating, onGenerate, onUpdate }) {
+function RegenerationBanner({ result, canEdit, generating, onGenerate, canGenerate, onUpdate }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
   // (for example a teacher or room was edited directly), so the fix is one click away.
   const flagged = !!(result && result.needsRegeneration);
@@ -4760,7 +4810,7 @@ function RegenerationBanner({ result, canEdit, generating, onGenerate, onUpdate 
             className="flex items-center justify-center gap-1.5 bg-orange-700 hover:bg-orange-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60">
             <IconRefresh size={14} /> {generating ? "Updating..." : "Update affected classes"}
           </button>
-          <button onClick={onGenerate} disabled={generating} className="text-xs text-orange-800 underline">or full regenerate (rebuilds everything)</button>
+          {canGenerate && <button onClick={onGenerate} disabled={generating} className="text-xs text-orange-800 underline">or full regenerate (rebuilds everything)</button>}
         </div>
       ) : <span className="text-xs text-orange-800 shrink-0">Your schedule will be updated soon.</span>}
     </div>
@@ -4866,7 +4916,7 @@ function MyAvailabilitySection({ me, leaveRequests, slotById, onNewRequest }) {
 //   • "By Faculty" / "My Schedule": one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role).
 // For the Faculty role, the person shown is always myFacultyId.
-function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule }) {
+function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, canUpload, onOpenSetup, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule }) {
   // Permissions for this page: faculty can only view; only Admin/Chair approve.
   const canEdit = role !== "faculty";
   const canApprove = role === "admin" || role === "chair";
@@ -4882,12 +4932,19 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
       <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center">
         <IconCalendar size={40} className="mx-auto text-slate-300 mb-4" />
         <h3 className="font-semibold text-slate-900 mb-2">No schedule generated yet</h3>
-        <p className="text-sm text-slate-500 mb-5">Run the AI Optimization Engine to generate a conflict-free schedule from your current faculty, subjects, and rooms.</p>
-        {canEdit && (
-          <button onClick={onGenerate} disabled={generating}
-            className="bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60">
-            {generating ? "Generating..." : "Generate Schedule"}
-          </button>
+        {canEdit && !canGenerate ? (
+          // Nothing to schedule yet but the sample a first visit starts with (see canGenerateFrom).
+          <NeedsWorkbookNote canUpload={canUpload} onOpenSetup={onOpenSetup} />
+        ) : (
+          <>
+            <p className="text-sm text-slate-500 mb-5">Run the AI Optimization Engine to generate a conflict-free schedule from your current faculty, subjects, and rooms.</p>
+            {canEdit && (
+              <button onClick={onGenerate} disabled={generating}
+                className="bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60">
+                {generating ? "Generating..." : "Generate Schedule"}
+              </button>
+            )}
+          </>
         )}
       </div>
       </div>
@@ -4925,7 +4982,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
 
   return (
     <div className="space-y-5">
-      <RegenerationBanner result={result} canEdit={canEdit} generating={generating} onGenerate={onGenerate} onUpdate={onUpdateSchedule} />
+      <RegenerationBanner result={result} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdateSchedule} />
       <UpdateSummary result={result} sections={sections} facultyById={facultyById} slotById={slotById} />
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3 flex-wrap">
@@ -4944,7 +5001,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           <span className="text-sm text-slate-400">Fitness score: {result.fitness.toFixed(1)} · {result.convergence.length} generations</span>
         </div>
         <div className="flex items-center gap-2">
-          {canEdit && (
+          {canEdit && canGenerate && (
             <button onClick={onGenerate} disabled={generating} title="Builds a brand-new schedule from scratch; every class may move."
               className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg disabled:opacity-60">
               <IconRefresh size={14}/> {generating ? "Regenerating..." : "Full Regenerate"}
@@ -5193,16 +5250,22 @@ function HistoryPage({ history, currentId, onRestore }) {
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row
 // per rule, with a plain-language description.
-function ConflictsPage({ result, sections, faculty, rooms, onGenerate, generating }) {
+function ConflictsPage({ result, sections, faculty, rooms, onGenerate, generating, canGenerate, canUpload, onOpenSetup }) {
   if (!result) {
     return (
       <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center">
         <IconAlert size={40} className="mx-auto text-slate-300 mb-4" />
         <h3 className="font-semibold text-slate-900 mb-2">No schedule to check yet</h3>
-        <p className="text-sm text-slate-500 mb-5">Generate a schedule first, then this page will show a full conflict breakdown.</p>
-        <button onClick={onGenerate} disabled={generating} className="bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60">
-          {generating ? "Generating..." : "Generate Schedule"}
-        </button>
+        {canGenerate ? (
+          <>
+            <p className="text-sm text-slate-500 mb-5">Generate a schedule first, then this page will show a full conflict breakdown.</p>
+            <button onClick={onGenerate} disabled={generating} className="bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60">
+              {generating ? "Generating..." : "Generate Schedule"}
+            </button>
+          </>
+        ) : (
+          <NeedsWorkbookNote canUpload={canUpload} onOpenSetup={onOpenSetup} />
+        )}
       </div>
     );
   }

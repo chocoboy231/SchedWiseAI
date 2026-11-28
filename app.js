@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-27T13:36:25.647Z with Babel 7.23.5. source-hash: 17112bd71d4601 */
+   Built 2026-11-28T14:51:03.899Z with Babel 7.23.5. source-hash: 19ddd2d93eeda8 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -1039,7 +1039,7 @@ function saveState(data) {
 const BACKUP_APP = "SchedWiseAI";
 const BACKUP_VERSION = 1;
 const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
-const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "leaveRequests", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "periodsPerDay"];
+const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "leaveRequests", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
 
 // makeBackup(state): the object that is written to the .json file. `periodsPerDay` says how
 // the times in it are numbered (a backup without it was made with six periods a day).
@@ -1269,7 +1269,8 @@ function parseBackup(text) {
     error: "Version " + (badVersion + 1) + " in the backup's schedule history does not match its subject list, or is damaged."
   };
   // datasetKind: which sample is loaded, or "school" for uploaded data (datasetInfo then says which file and when).
-  if (!optStr(d.chairDept) || !opt(k => ["standard", "expanded", "school"].includes(k))(d.datasetKind) || !opt(x => obj(x) && optStr(x.fileName) && optStr(x.uploadedAt))(d.datasetInfo) || !opt(n => n === 6 || n === E.PERIODS)(d.periodsPerDay)) return {
+  // sampleChosen: the sample was loaded on purpose, so a schedule may be generated from it (canGenerateFrom).
+  if (!optStr(d.chairDept) || !opt(k => ["standard", "expanded", "school"].includes(k))(d.datasetKind) || !opt(x => obj(x) && optStr(x.fileName) && optStr(x.uploadedAt))(d.datasetInfo) || !opt(x => typeof x === "boolean")(d.sampleChosen) || !opt(n => n === 6 || n === E.PERIODS)(d.periodsPerDay)) return {
     error: "The settings part of the backup is damaged."
   };
   const u = upgradeSlots(d); // a backup made when days had six periods
@@ -1303,6 +1304,14 @@ function freshData(kind) {
     result: null,
     datasetKind: kind === "expanded" ? "expanded" : "standard"
   };
+}
+
+// canGenerateFrom(datasetKind, sampleChosen) -> may a schedule be generated from the current data?
+// Only from data someone put in: the school's own (an uploaded workbook, datasetKind "school"),
+// or a sample an Administrator or IT staff member loaded on purpose (Testing tools or Reset
+// Demo Data set sampleChosen). The sample a first visit starts with is for looking around.
+function canGenerateFrom(datasetKind, sampleChosen) {
+  return datasetKind === "school" || sampleChosen === true;
 }
 
 /* ---------------------------------------------------------------------
@@ -3904,6 +3913,10 @@ function App() {
   const [scheduleHistory, setScheduleHistory] = useState(init.scheduleHistory || []);
   const [csvImportKind, setCsvImportKind] = useState(null);
   const [datasetKind, setDatasetKind] = useState(init.datasetKind || "standard"); // "standard" / "expanded" sample, or "school" (uploaded)
+  // A sample loaded on purpose (Testing tools or Reset Demo Data) may be scheduled; the sample a
+  // first visit starts with may not (see canGenerateFrom): Generate waits for the school's workbook.
+  const [sampleChosen, setSampleChosen] = useState(init.sampleChosen === true);
+  const canGenerate = canGenerateFrom(datasetKind, sampleChosen);
   const [datasetInfo, setDatasetInfo] = useState(init.datasetInfo || null); // { fileName, uploadedAt } of the uploaded school data
   const [testLog, setTestLog] = useState([]); // results of test-conflict buttons
   const [toast, setToast] = useState(null); // short "what happens next" message (see Toast)
@@ -3927,9 +3940,10 @@ function App() {
       chairDept,
       datasetKind,
       datasetInfo,
+      sampleChosen,
       periodsPerDay: E.PERIODS
     });
-  }, [faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo]);
+  }, [faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen]);
 
   // Saves a changed account list. Other open tabs pick it up through the "storage" event below.
   function updateAccounts(next) {
@@ -4019,6 +4033,7 @@ function App() {
   //  4. Saves it as the current schedule AND at the top of history (max 20).
   // ------------------------------------------------------------------
   function handleGenerate() {
+    if (!canGenerate) return; // only from the school's workbook or a sample loaded on purpose (the buttons say so)
     setGenerating(true);
     setTimeout(() => {
       const settings = {
@@ -4457,6 +4472,7 @@ function App() {
     setDatasetKind(k);
     setDatasetInfo(null);
     setTestLog([]);
+    setSampleChosen(true); // loaded on purpose, so it may be scheduled
     setNotifications(prev => prev.map(SA.forStaffOnly)); // new teachers may reuse old teacher numbers
     pushNotification("Loaded " + (k === "expanded" ? "the expanded multi-program sample." : "the standard sample."));
   }
@@ -4520,7 +4536,8 @@ function App() {
       activityLog,
       chairDept,
       datasetKind,
-      datasetInfo
+      datasetInfo,
+      sampleChosen
     }));
     logActivity("Backup", "schedwiseai-backup-" + stamp + ".json (" + faculty.length + " faculty, " + sections.length + " subjects)");
     return {
@@ -4556,6 +4573,7 @@ function App() {
     setChairDept(n.chairDept || "All");
     setDatasetKind(n.datasetKind === "expanded" || n.datasetKind === "school" ? n.datasetKind : "standard");
     setDatasetInfo(n.datasetKind === "school" ? n.datasetInfo || null : null);
+    setSampleChosen(n.sampleChosen === true);
     setTestLog([]);
     setSelectedFacultyId(null);
     pushNotification("Restored data from backup \"" + fileName + "\".");
@@ -4824,6 +4842,7 @@ function App() {
     slotById: slotById,
     generating: generating,
     onGenerate: handleGenerate,
+    canGenerate: canGenerate,
     leaveRequests: leaveRequests,
     notifications: myNotifications,
     scheduleHistory: scheduleHistory,
@@ -4869,6 +4888,7 @@ function App() {
     canEdit: role !== "faculty",
     generating: generating,
     onGenerate: handleGenerate,
+    canGenerate: canGenerate,
     onUpdateSchedule: handleUpdateSchedule,
     slotById: slotById
   }), page === "workload" && /*#__PURE__*/React.createElement(WorkloadPage, {
@@ -4911,6 +4931,9 @@ function App() {
     timeSlots: timeSlots,
     generating: generating,
     onGenerate: handleGenerate,
+    canGenerate: canGenerate,
+    canUpload: canManageData,
+    onOpenSetup: () => setSchoolDataOpen(true),
     tab: scheduleTab,
     setTab: setScheduleTab,
     role: role,
@@ -4937,7 +4960,13 @@ function App() {
     faculty: faculty,
     rooms: rooms,
     onGenerate: handleGenerate,
-    generating: generating
+    generating: generating,
+    canGenerate: canGenerate,
+    canUpload: canManageData,
+    onOpenSetup: () => {
+      setSchoolDataOpen(true);
+      goToPage("schedules");
+    }
   }), page === "reports" && /*#__PURE__*/React.createElement(ReportsPage, {
     faculty: faculty,
     rooms: rooms,
@@ -5114,12 +5143,13 @@ function computeDataHealth(faculty, rooms, sections) {
 // a reminder that the real data can be set up; the link opens the card on Class Schedules
 // (see SchoolDataCard).
 function SampleDataBanner({
-  onSetup
+  onSetup,
+  canGenerate
 }) {
   return /*#__PURE__*/React.createElement("div", {
     role: "note",
     className: "no-print bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-blue-900"
-  }, /*#__PURE__*/React.createElement("span", null, "You are looking at sample data."), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("span", null, "You are looking at sample data.", canGenerate ? "" : " Upload your school's workbook to generate a schedule."), /*#__PURE__*/React.createElement("button", {
     onClick: onSetup,
     className: "font-semibold text-blue-800 hover:underline text-left"
   }, "Set up with your school's data \u2192"));
@@ -5187,10 +5217,24 @@ function ApprovalBadge({
 }
 
 // The primary "Generate Schedule" button used in the hero of Admin, Chair, and IT overviews.
+// Until the data is the school's workbook or a sample loaded on purpose (canGenerateFrom), it is
+// "Upload school data" for Administrators and IT (who have onOpenSetup) and a note for a Chair.
 function GenerateButton({
   generating,
-  onGenerate
+  onGenerate,
+  canGenerate,
+  onOpenSetup
 }) {
+  if (!canGenerate) {
+    return onOpenSetup ? /*#__PURE__*/React.createElement("button", {
+      onClick: onOpenSetup,
+      className: "bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2"
+    }, /*#__PURE__*/React.createElement(IconUpload, {
+      size: 15
+    }), "Upload school data") : /*#__PURE__*/React.createElement("span", {
+      className: "text-sm text-slate-200"
+    }, "Waiting for the school's workbook: an Administrator or IT staff member uploads it.");
+  }
   return /*#__PURE__*/React.createElement("button", {
     onClick: onGenerate,
     disabled: generating,
@@ -5198,6 +5242,32 @@ function GenerateButton({
   }, /*#__PURE__*/React.createElement(IconZap, {
     size: 15
   }), generating ? "Generating..." : "Generate Schedule");
+}
+
+// Shown instead of "Generate Schedule" on Class Schedules and Conflict Detection while there is
+// nothing to schedule yet but the sample a first visit starts with (see canGenerateFrom).
+// canUpload: Administrator or IT, who upload the workbook; a Chair is told who can.
+function NeedsWorkbookNote({
+  canUpload,
+  onOpenSetup
+}) {
+  if (!canUpload) {
+    return /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-slate-600"
+    }, "An Administrator or IT staff member needs to upload the school's workbook first.");
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col items-center gap-3"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600"
+  }, "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms."), /*#__PURE__*/React.createElement("button", {
+    onClick: onOpenSetup,
+    className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg flex items-center gap-2"
+  }, /*#__PURE__*/React.createElement(IconUpload, {
+    size: 15
+  }), " Upload school data"), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500"
+  }, "Just trying it out? Load a sample in Settings \u2192 Testing tools."));
 }
 
 // Horizontal stacked bar showing how faculty are distributed across load statuses.
@@ -5259,6 +5329,7 @@ function AdminOverview(props) {
     result,
     generating,
     onGenerate,
+    canGenerate,
     leaveRequests,
     notifications,
     scheduleHistory,
@@ -5287,13 +5358,16 @@ function AdminOverview(props) {
     subtitle: "Here's what needs your attention across the institution today."
   }, /*#__PURE__*/React.createElement(GenerateButton, {
     generating: generating,
-    onGenerate: onGenerate
+    onGenerate: onGenerate,
+    canGenerate: canGenerate,
+    onOpenSetup: onOpenSetup
   }), result && /*#__PURE__*/React.createElement("span", {
     className: "text-sm text-slate-200 flex items-center gap-2"
   }, "Current schedule: ", /*#__PURE__*/React.createElement(ApprovalBadge, {
     status: result.approvalStatus
   }))), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
-    onSetup: onOpenSetup
+    onSetup: onOpenSetup,
+    canGenerate: canGenerate
   }), /*#__PURE__*/React.createElement("section", {
     className: "grid grid-cols-2 md:grid-cols-4 gap-4"
   }, /*#__PURE__*/React.createElement(StatCard, {
@@ -5404,6 +5478,7 @@ function ChairOverview(props) {
     result,
     generating,
     onGenerate,
+    canGenerate,
     leaveRequests,
     chairDept,
     setChairDept,
@@ -5432,7 +5507,8 @@ function ChairOverview(props) {
     subtitle: "Review schedules and faculty requests for your department in one place."
   }, /*#__PURE__*/React.createElement(GenerateButton, {
     generating: generating,
-    onGenerate: onGenerate
+    onGenerate: onGenerate,
+    canGenerate: canGenerate
   }), /*#__PURE__*/React.createElement("label", {
     className: "flex items-center gap-2 text-sm text-slate-200"
   }, "Department:", /*#__PURE__*/React.createElement("select", {
@@ -5691,6 +5767,7 @@ function ITOverview(props) {
     slotById,
     generating,
     onGenerate,
+    canGenerate,
     scheduleHistory,
     activityLog,
     onNavigate,
@@ -5713,14 +5790,17 @@ function ITOverview(props) {
     subtitle: "System health, AI engine performance, and data operations."
   }, /*#__PURE__*/React.createElement(GenerateButton, {
     generating: generating,
-    onGenerate: onGenerate
+    onGenerate: onGenerate,
+    canGenerate: canGenerate,
+    onOpenSetup: onOpenSetup
   }), /*#__PURE__*/React.createElement("button", {
     onClick: () => onNavigate("reports"),
     className: "border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2"
   }, /*#__PURE__*/React.createElement(IconChart, {
     size: 15
   }), " Open Reports")), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
-    onSetup: onOpenSetup
+    onSetup: onOpenSetup,
+    canGenerate: canGenerate
   }), /*#__PURE__*/React.createElement("section", {
     className: "grid grid-cols-2 md:grid-cols-4 gap-4"
   }, /*#__PURE__*/React.createElement(StatCard, {
@@ -6119,6 +6199,7 @@ function FacultyPage({
   canEdit,
   generating,
   onGenerate,
+  canGenerate,
   onUpdateSchedule
 }) {
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
@@ -6313,6 +6394,7 @@ function FacultyPage({
     canEdit: canEdit,
     generating: generating,
     onGenerate: onGenerate,
+    canGenerate: canGenerate,
     onUpdate: onUpdateSchedule
   }), tab === "requests" && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"
@@ -7192,6 +7274,7 @@ function RegenerationBanner({
   canEdit,
   generating,
   onGenerate,
+  canGenerate,
   onUpdate
 }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
@@ -7220,7 +7303,7 @@ function RegenerationBanner({
     className: "flex items-center justify-center gap-1.5 bg-orange-700 hover:bg-orange-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60"
   }, /*#__PURE__*/React.createElement(IconRefresh, {
     size: 14
-  }), " ", generating ? "Updating..." : "Update affected classes"), /*#__PURE__*/React.createElement("button", {
+  }), " ", generating ? "Updating..." : "Update affected classes"), canGenerate && /*#__PURE__*/React.createElement("button", {
     onClick: onGenerate,
     disabled: generating,
     className: "text-xs text-orange-800 underline"
@@ -7348,6 +7431,9 @@ function SchedulesPage({
   timeSlots,
   generating,
   onGenerate,
+  canGenerate,
+  canUpload,
+  onOpenSetup,
   tab,
   setTab,
   role,
@@ -7384,13 +7470,19 @@ function SchedulesPage({
       className: "mx-auto text-slate-300 mb-4"
     }), /*#__PURE__*/React.createElement("h3", {
       className: "font-semibold text-slate-900 mb-2"
-    }, "No schedule generated yet"), /*#__PURE__*/React.createElement("p", {
+    }, "No schedule generated yet"), canEdit && !canGenerate ?
+    /*#__PURE__*/
+    // Nothing to schedule yet but the sample a first visit starts with (see canGenerateFrom).
+    React.createElement(NeedsWorkbookNote, {
+      canUpload: canUpload,
+      onOpenSetup: onOpenSetup
+    }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
       className: "text-sm text-slate-500 mb-5"
     }, "Run the AI Optimization Engine to generate a conflict-free schedule from your current faculty, subjects, and rooms."), canEdit && /*#__PURE__*/React.createElement("button", {
       onClick: onGenerate,
       disabled: generating,
       className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60"
-    }, generating ? "Generating..." : "Generate Schedule")));
+    }, generating ? "Generating..." : "Generate Schedule"))));
   }
   const facultyList = role === "faculty" ? faculty.filter(f => f.id === myFacultyId) : faculty;
   const activeFacultyId = role === "faculty" ? myFacultyId : selectedFacultyId != null ? selectedFacultyId : facultyList[0]?.id;
@@ -7429,6 +7521,7 @@ function SchedulesPage({
     canEdit: canEdit,
     generating: generating,
     onGenerate: onGenerate,
+    canGenerate: canGenerate,
     onUpdate: onUpdateSchedule
   }), /*#__PURE__*/React.createElement(UpdateSummary, {
     result: result,
@@ -7450,7 +7543,7 @@ function SchedulesPage({
     className: "text-sm text-slate-400"
   }, "Fitness score: ", result.fitness.toFixed(1), " \xB7 ", result.convergence.length, " generations")), /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-2"
-  }, canEdit && /*#__PURE__*/React.createElement("button", {
+  }, canEdit && canGenerate && /*#__PURE__*/React.createElement("button", {
     onClick: onGenerate,
     disabled: generating,
     title: "Builds a brand-new schedule from scratch; every class may move.",
@@ -7748,7 +7841,10 @@ function ConflictsPage({
   faculty,
   rooms,
   onGenerate,
-  generating
+  generating,
+  canGenerate,
+  canUpload,
+  onOpenSetup
 }) {
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
@@ -7758,13 +7854,16 @@ function ConflictsPage({
       className: "mx-auto text-slate-300 mb-4"
     }), /*#__PURE__*/React.createElement("h3", {
       className: "font-semibold text-slate-900 mb-2"
-    }, "No schedule to check yet"), /*#__PURE__*/React.createElement("p", {
+    }, "No schedule to check yet"), canGenerate ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
       className: "text-sm text-slate-500 mb-5"
     }, "Generate a schedule first, then this page will show a full conflict breakdown."), /*#__PURE__*/React.createElement("button", {
       onClick: onGenerate,
       disabled: generating,
       className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60"
-    }, generating ? "Generating..." : "Generate Schedule"));
+    }, generating ? "Generating..." : "Generate Schedule")) : /*#__PURE__*/React.createElement(NeedsWorkbookNote, {
+      canUpload: canUpload,
+      onOpenSetup: onOpenSetup
+    }));
   }
   const v = result.violations;
   const rows = [["Faculty double-booking", v.facultyConflicts, "A faculty member assigned to two classes at the same time"], ["Room double-booking", v.roomConflicts, "A room assigned to two classes at the same time"], ["Section double-booking", v.sectionConflicts || 0, "One section (the same students) given two classes at the same time"], ["Unqualified assignment", v.unqualified, "Faculty assigned to a subject outside their specialization"], ["Faculty unavailable", v.unavailable, "Faculty scheduled during a declared unavailable time slot, or outside their teaching time"], ["Room type mismatch", v.roomTypeMismatch, "A laboratory class without a lab room, or an online class given a room"], ["Fixed time not respected", v.fixedSlot || 0, "A subject with a fixed day/period is scheduled at a different time"], ["Room capacity exceeded", v.capacityViol, "Enrolled students exceed the assigned room's capacity"], ["Cannot be scheduled", v.unplaceable || 0, "No qualified teacher for the subject, or no laboratory big enough for the class, so no schedule can place it"]];

@@ -41,6 +41,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 - Everything is stored in *your* browser and nothing is sent anywhere. A different browser or computer starts with its own sample data.
 - The sample data is random. **Names, subjects and conflict counts differ each time you load a sample**, so the steps say "any teacher" instead of a name.
 - To start a test from a known state: sign in as **Administrator**, open **Settings → Testing tools → Standard sample** and confirm. That gives 9 faculty, 18 subjects and 6 labs, with no schedule yet. Sign-in accounts are not part of the data: loading a sample keeps every account.
+- **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Demo Data. On the sample a new browser starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
 
 **Roles**
 
@@ -570,7 +571,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **J8. Notifications are personal** *(needs two Faculty Member accounts, linked to two different teachers, A and B)*
-1. Sign in as an Administrator and press **Generate Schedule** (or **Full Regenerate**). In Settings → Testing tools, press any test-conflict button.
+1. Sign in as an Administrator and, on a sample from Testing tools or the school's data, press **Generate Schedule** (or **Full Regenerate**). In Settings → Testing tools, press any test-conflict button.
 2. Sign in as teacher A. On Class Schedules → **My Schedule**, press **Request Availability Change / Leave** and send a request.
 3. Sign in as teacher B and open the bell.
 4. Sign in as the Administrator, open the bell, then approve teacher A's request (Faculty → Leave & Availability). Note the red unread count.
@@ -776,6 +777,15 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 *Expected:* Both copies give the same result as in N3: "✓ 2 teachers · 3 subjects · 1 room", the same warning and the same notes. If you do not have one of the programs, test the other and write which one you skipped under Notes.
 ☐ Pass ☐ Fail
 
+**N10. Generate waits for the school's data** *(use a browser, or a private window, that has never opened the app)*
+1. Create the first Administrator (A1). Look at the **Overview**, then open **Class Schedules** and **Conflict Detection**.
+2. On Class Schedules press the yellow **Upload school data** button.
+3. Make a Department Chair account (A2), sign in with it, and look at its Overview, Class Schedules and Conflict Detection.
+4. Sign in as the Administrator, load **Settings → Testing tools → Standard sample**, and open the Overview and Class Schedules. Reload the page.
+
+*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Chair has no Generate Schedule button: the Overview says it is waiting for the school's workbook, and Class Schedules and Conflict Detection say "An Administrator or IT staff member needs to upload the school's workbook first." (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
+☐ Pass ☐ Fail
+
 ---
 
 ## End-to-end scenarios
@@ -854,9 +864,9 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
-| N. Setting up with a school's data | 9 | | | |
+| N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **101** | | | |
+| **Total** | **102** | | | |
 
 **Defect log**
 

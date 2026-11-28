@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-27T12:56:19.363Z with Babel 7.23.5. source-hash: 156ddc3ed27258 */
+   Built 2026-11-27T13:36:25.647Z with Babel 7.23.5. source-hash: 17112bd71d4601 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -1223,7 +1223,7 @@ function parseBackup(text) {
     rooms: r => num(r.id) && str(r.name) && str(r.type) && num(r.capacity),
     sections: s => num(s.id) && str(s.subjectCode) && optStr(s.subjectName) && str(s.sectionName) && str(s.requiredSpecialization) && ["online", "laboratory", "lecture"].includes(s.roomTypeRequired) && num(s.units) && num(s.enrolledStudents) && optNum(s.yearLevel) && optStr(s.semester) && slotId(s.fixedSlotId) && optStr(s.prerequisiteCode) && optStr(s.program) && optStr(s.schoolYear) && optStr(s.category),
     leaveRequests: r => id(r.id) && num(r.facultyId) && str(r.type) && str(r.status) && optNumArr(r.slotIds) && optNumArr(r.preferredSlotIds) && optNumArr(r.addedSlotIds) && optNumArr(r.addedPreferredSlotIds) && optStr(r.description) && optStr(r.dateFrom) && optStr(r.dateTo) && optStr(r.decidedAt) && optStr(r.endedAt),
-    notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read),
+    notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read) && opt(x => x === "all")(n.audience) && optNum(n.facultyId) && opt(strArr)(n.readBy),
     activityLog: a => id(a.id) && str(a.kind) && str(a.detail) && optStr(a.timestamp)
   };
   const names = {
@@ -3478,8 +3478,17 @@ function Toast({
   })));
 }
 
-// NotificationPanel: the drop-down list under the bell icon.
-// Clicking one marks it read; "Mark all read" clears the badge.
+// Who a notification is for (see SA.canSeeNotification in accounts.js). Schedule news
+// (generated, updated, checked, approved or rejected, restored) is for everyone; a
+// request's notifications carry the teacher's id; anything else is for the staff only.
+const SCHEDULE_NEWS = {
+  audience: "all"
+};
+
+// NotificationPanel: the drop-down list under the bell icon. It gets only the
+// notifications this person may see, each with `unread` worked out for this person
+// (every account has its own read marks). Clicking one marks it read; "Mark all read"
+// clears the badge.
 function NotificationPanel({
   notifications,
   onMarkRead,
@@ -3502,10 +3511,10 @@ function NotificationPanel({
   }, notifications.map(n => /*#__PURE__*/React.createElement("div", {
     key: n.id,
     onClick: () => onMarkRead(n.id),
-    className: "px-4 py-3 text-sm cursor-pointer hover:bg-slate-50 " + (n.read ? "opacity-60" : "")
+    className: "px-4 py-3 text-sm cursor-pointer hover:bg-slate-50 " + (n.unread ? "" : "opacity-60")
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-start gap-2"
-  }, !n.read && /*#__PURE__*/React.createElement("span", {
+  }, n.unread && /*#__PURE__*/React.createElement("span", {
     className: "mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
   }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "text-slate-800"
@@ -3984,16 +3993,19 @@ function App() {
     }
   }, [storedResult]);
 
-  // Adds a new unread notification to the top of the bell list.
+  // Adds a new notification to the top of the bell list, unread for everyone.
+  // `about` says who it is for (see SA.canSeeNotification): SCHEDULE_NEWS for everyone,
+  // { facultyId } for one teacher's request; left out, only the staff see it.
   // Math.random() is added to the id so two notifications in the same
   // millisecond still get unique ids.
-  function pushNotification(message) {
+  function pushNotification(message, about) {
     // Newest first; the oldest are dropped after 100, so a long session cannot fill the browser's storage.
     setNotifications(prev => [{
       id: Date.now() + Math.random(),
       message,
       timestamp: new Date().toISOString(),
-      read: false
+      readBy: [],
+      ...about
     }, ...prev].slice(0, 100));
   }
 
@@ -4034,7 +4046,7 @@ function App() {
       setGenerating(false);
       setPage("schedules");
       const overloaded = faculty.filter(f => assignedUnits(f, sections, stamped) > f.maxUnits).length;
-      pushNotification((stamped.feasible ? "New schedule generated — no rule conflicts, awaiting approval." : "New schedule generated with " + stamped.violations.total + " unresolved conflict(s).") + (overloaded ? " " + overloaded + " teacher(s) are over their maximum units." : ""));
+      pushNotification((stamped.feasible ? "New schedule generated — no rule conflicts, awaiting approval." : "New schedule generated with " + stamped.violations.total + " unresolved conflict(s).") + (overloaded ? " " + overloaded + " teacher(s) are over their maximum units." : ""), SCHEDULE_NEWS);
     }, 60);
   }
 
@@ -4098,7 +4110,7 @@ function App() {
           feasible: r.feasible,
           needsRegeneration: null
         });
-        pushNotification("Schedule checked — no classes needed to move.");
+        pushNotification("Schedule checked — no classes needed to move.", SCHEDULE_NEWS);
         return;
       }
       const stamped = {
@@ -4125,7 +4137,7 @@ function App() {
       setResult(stamped);
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
       setPage("schedules");
-      pushNotification("Schedule updated: " + r.changes.length + " class(es) moved, " + (r.genes.length - r.changes.length) + " unchanged.");
+      pushNotification("Schedule updated: " + r.changes.length + " class(es) moved, " + (r.genes.length - r.changes.length) + " unchanged.", SCHEDULE_NEWS);
     }, 60);
   }
 
@@ -4256,7 +4268,7 @@ function App() {
       approvalStatus: status,
       approvalComment: comment || ""
     });
-    pushNotification("Schedule " + (status === "Approved" ? "approved" : "rejected") + (comment ? " — \"" + comment + "\"" : "") + ".");
+    pushNotification("Schedule " + (status === "Approved" ? "approved" : "rejected") + (comment ? " — \"" + comment + "\"" : "") + ".", SCHEDULE_NEWS);
   }
 
   // Make an older saved version the current schedule again.
@@ -4270,7 +4282,7 @@ function App() {
       feasible: violations.total === 0
     };
     setResult(entry);
-    pushNotification("Restored schedule from " + new Date(entry.generatedAt).toLocaleString() + ".");
+    pushNotification("Restored schedule from " + new Date(entry.generatedAt).toLocaleString() + ".", SCHEDULE_NEWS);
     setPage("schedules");
   }
 
@@ -4283,7 +4295,9 @@ function App() {
   function handleSubmitRequest(req) {
     setLeaveRequests(prev => [req, ...prev]);
     const fac = faculty.find(f => f.id === req.facultyId);
-    pushNotification("New " + req.type.toLowerCase() + " from " + (fac ? fac.name : "faculty") + ": " + requestTimesText(req, slotById) + ".");
+    pushNotification("New " + req.type.toLowerCase() + " from " + (fac ? fac.name : "faculty") + ": " + requestTimesText(req, slotById) + ".", {
+      facultyId: req.facultyId
+    });
     // Say what happens next: nothing changes until the request is approved.
     setToast(role === "faculty" ? "Request sent for approval. Your schedule changes only after a department chair or administrator approves it." : "Request saved as Pending. Approve it in Faculty → Leave & Availability; if it clashes with a class, an Update affected classes button then appears there.");
   }
@@ -4361,7 +4375,9 @@ function App() {
       addedPreferredSlotIds,
       decidedAt: new Date().toISOString()
     } : r));
-    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + " was " + status.toLowerCase() + (status !== "Approved" ? "." : clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." : result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") : "."));
+    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + " was " + status.toLowerCase() + (status !== "Approved" ? "." : clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." : result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") : "."), {
+      facultyId: req.facultyId
+    });
   }
 
   // End an approved request: a LEAVE that is over, or an AVAILABILITY CHANGE that is undone.
@@ -4405,7 +4421,9 @@ function App() {
       ...r,
       addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id])
     } : r));
-    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (result ? ". The current schedule is unchanged; use Full Regenerate if you want the AI to use the freed times." : "."));
+    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (result ? ". The current schedule is unchanged; use Full Regenerate if you want the AI to use the freed times." : "."), {
+      facultyId: req.facultyId
+    });
   }
 
   // Opens the picker. lockedId = the only faculty member the request may be for
@@ -4439,6 +4457,7 @@ function App() {
     setDatasetKind(k);
     setDatasetInfo(null);
     setTestLog([]);
+    setNotifications(prev => prev.map(SA.forStaffOnly)); // new teachers may reuse old teacher numbers
     pushNotification("Loaded " + (k === "expanded" ? "the expanded multi-program sample." : "the standard sample."));
   }
 
@@ -4455,7 +4474,8 @@ function App() {
     })).then(() => logActivity("Export", name + " (" + faculty.length + " faculty, " + sections.length + " subjects, " + rooms.length + " rooms)"));
   }
   // Replaces the data with a checked upload, all at once. Like Reset Demo Data it clears the
-  // schedule, its saved versions and the requests; notifications and the activity log are kept.
+  // schedule, its saved versions and the requests; notifications and the activity log are kept,
+  // but earlier notifications become staff-only (new teachers may reuse old teacher numbers).
   function handleApplySchoolData(data, fileName) {
     if (!canManageData) return;
     const d = normalizeData({
@@ -4470,6 +4490,7 @@ function App() {
     setScheduleHistory([]);
     setLeaveRequests([]);
     setTestLog([]);
+    setNotifications(prev => prev.map(SA.forStaffOnly));
     setChairDept("All");
     setSelectedFacultyId(null);
     setDatasetKind("school");
@@ -4620,7 +4641,15 @@ function App() {
   // Backup and restore and Testing tools in Settings, and the Accounts page.
   const canManageData = role === "admin" || role === "it";
   const currentUserName = me ? me.name : "";
-  const unreadCount = notifications.filter(n => !n.read).length;
+  // The notifications this person may see: a Faculty Member gets schedule news and their
+  // own requests, never another teacher's; the staff see all. Read marks are per account.
+  const myFacultyId = myFaculty ? myFaculty.id : null;
+  const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
+  const myNotifications = notifications.filter(canSee).map(n => ({
+    ...n,
+    unread: SA.isUnreadFor(n, me ? me.id : null)
+  }));
+  const unreadCount = myNotifications.filter(n => n.unread).length;
 
   // Change page and close the mobile sidebar.
   function goToPage(key) {
@@ -4773,15 +4802,9 @@ function App() {
   }), unreadCount > 0 && /*#__PURE__*/React.createElement("span", {
     className: "absolute -top-1 -right-1 bg-rose-600 text-white text-[10px] font-semibold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center"
   }, unreadCount)), notificationsOpen && /*#__PURE__*/React.createElement(NotificationPanel, {
-    notifications: notifications,
-    onMarkRead: id => setNotifications(prev => prev.map(n => n.id === id ? {
-      ...n,
-      read: true
-    } : n)),
-    onMarkAllRead: () => setNotifications(prev => prev.map(n => ({
-      ...n,
-      read: true
-    }))),
+    notifications: myNotifications,
+    onMarkRead: id => setNotifications(prev => prev.map(n => n.id === id ? SA.markReadFor(n, me.id) : n)),
+    onMarkAllRead: () => setNotifications(prev => prev.map(n => canSee(n) ? SA.markReadFor(n, me.id) : n)),
     onClose: () => setNotificationsOpen(false)
   })), /*#__PURE__*/React.createElement("div", {
     className: "text-right hidden lg:block shrink-0"
@@ -4802,7 +4825,7 @@ function App() {
     generating: generating,
     onGenerate: handleGenerate,
     leaveRequests: leaveRequests,
-    notifications: notifications,
+    notifications: myNotifications,
     scheduleHistory: scheduleHistory,
     activityLog: activityLog,
     myFaculty: myFaculty,
@@ -5361,7 +5384,7 @@ function AdminOverview(props) {
     key: n.id,
     className: "py-2 flex items-start justify-between gap-3 text-sm"
   }, /*#__PURE__*/React.createElement("span", {
-    className: n.read ? "text-slate-500" : "text-slate-900 font-medium"
+    className: n.unread ? "text-slate-900 font-medium" : "text-slate-500"
   }, n.message), /*#__PURE__*/React.createElement("span", {
     className: "text-xs text-slate-400 shrink-0"
   }, new Date(n.timestamp).toLocaleTimeString([], {

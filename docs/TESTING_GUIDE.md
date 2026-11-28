@@ -569,6 +569,17 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* Your own class is listed under "My classes", and choosing it opens **My Schedule**. Classes of other teachers are never listed.
 ☐ Pass ☐ Fail
 
+**J8. Notifications are personal** *(needs two Faculty Member accounts, linked to two different teachers, A and B)*
+1. Sign in as an Administrator and press **Generate Schedule** (or **Full Regenerate**). In Settings → Testing tools, press any test-conflict button.
+2. Sign in as teacher A. On Class Schedules → **My Schedule**, press **Request Availability Change / Leave** and send a request.
+3. Sign in as teacher B and open the bell.
+4. Sign in as the Administrator, open the bell, then approve teacher A's request (Faculty → Leave & Availability). Note the red unread count.
+5. Sign in as teacher A, open the bell and press **Mark all read**. Then sign in as the Administrator again.
+6. As the Administrator, load a sample (Settings → Testing tools) or upload a workbook. Then sign in as teacher B and open the bell.
+
+*Expected:* (3) Teacher B's bell lists the schedule news ("New schedule generated …") but not teacher A's request and not the test conflict. (4) The Administrator sees every notification, including teacher A's request and the test conflict. (5) Teacher A's bell lists the schedule news, their own request and its approval, and nothing about other teachers or the test conflict. After Mark all read, teacher A's count is zero, but the Administrator's unread count is the same as in step 4: each person has their own read marks. (6) Teacher B's bell shows none of the earlier notifications (they were about the old data); the Administrator still sees them all.
+☐ Pass ☐ Fail
+
 ---
 
 ## K. Saving, backup and reset
@@ -678,7 +689,7 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 1. With Node.js: from the project folder run `node tests/engine.test.js`, then `node tests/importer.test.js`.
 2. Without Node.js: serve the folder and open `/tests/run.html`. It runs all three.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, and the *Accounts tests* with `13 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` too; it needs Node.js 19 or newer). A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, and the *Accounts tests* with `16 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` too; it needs Node.js 19 or newer). A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -808,7 +819,7 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8, C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out), I9, J7, S4, N8 (role limits); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
@@ -839,13 +850,13 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | G. CSV | 5 | | | |
 | H. Workload and departments | 3 | | | |
 | I. Availability and leave | 9 | | | |
-| J. History, reports, notifications, search | 7 | | | |
+| J. History, reports, notifications, search | 8 | | | |
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 9 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **100** | | | |
+| **Total** | **101** | | | |
 
 **Defect log**
 

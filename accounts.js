@@ -279,6 +279,42 @@
       ? Object.assign({}, a, { facultyName: String(newName).trim() }) : a);
   }
 
+  // ---------------------------------------------------------------------
+  // Notifications: who may see them, and who has read them
+  // ---------------------------------------------------------------------
+  // Everyone shares one list in this browser, so each notification says who it is for:
+  //   audience: "all" -> schedule news (generated, updated, approved, restored): everyone;
+  //   facultyId: N    -> about teacher N's own request: the staff and that teacher;
+  //   neither         -> staff only (data uploads, imports, samples, test conflicts).
+  // Administrators, Department Chairs and IT staff see every notification. A Faculty
+  // Member sees schedule news and the notifications about their own requests, never
+  // another teacher's. Notifications saved before this rule existed say nothing about
+  // who they are for, so they stay with the staff.
+  function canSeeNotification(n, role, facultyId) {
+    if (!n || !ROLE_KEYS.includes(role)) return false;
+    if (role !== "faculty") return true;
+    if (n.audience === "all") return true;
+    return facultyId != null && n.facultyId === facultyId;
+  }
+  // Each person has their own read marks: readBy lists the accounts that have read it.
+  // (Older notifications had one "read" flag for everybody; read: true still counts.)
+  function isUnreadFor(n, accountId) {
+    return !(n.read === true || (Array.isArray(n.readBy) && n.readBy.includes(accountId)));
+  }
+  // A copy marked read for this account (the same object when it is read already).
+  function markReadFor(n, accountId) {
+    if (!isUnreadFor(n, accountId)) return n;
+    return Object.assign({}, n, { readBy: (Array.isArray(n.readBy) ? n.readBy : []).concat(accountId) });
+  }
+  // A copy for the staff only. Used when the school's data is replaced (a sample or an
+  // uploaded workbook): the new teachers can reuse the old teacher numbers, so a teacher
+  // must not see notifications about whoever had their number before.
+  function forStaffOnly(n) {
+    const copy = Object.assign({}, n);
+    delete copy.audience; delete copy.facultyId;
+    return copy;
+  }
+
   // normalizeAccounts(list): the saved accounts that are complete and well-formed
   // (anything damaged is dropped, a repeated id is kept once).
   function normalizeAccounts(raw) {
@@ -332,6 +368,7 @@
     canonicalName, normalizeUsername, checkName, checkUsername, checkPassword,
     makeAccount, verifyPassword, withNewPassword, findByUsername,
     activeAdmins, managerCount, checkChange, linkedFaculty, relinkAfterRename, normalizeAccounts,
+    canSeeNotification, isUnreadFor, markReadFor, forStaffOnly,
     loadAccounts, saveAccounts, loadSession, saveSession,
   };
 })();

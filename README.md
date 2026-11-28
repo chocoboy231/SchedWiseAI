@@ -61,7 +61,7 @@ The first time it opens, SchedWiseAI asks you to create the first **Administrato
 | **Reports** | Faculty Teaching Load, Room Utilization (with room × day heatmap), Department Summary, and Conflict Report. Every report exports to CSV; everything can be printed or saved as PDF. |
 | **Schedule History** | Keeps up to 20 versions (full and update) with a fitness comparison chart. Any version can be restored. |
 | **Search** | The search box in the top bar finds faculty, subjects and rooms as you type and opens the one you pick (keyboard: arrows, Enter, Esc). A Faculty Member searches their own classes. |
-| **Notifications** | Bell icon with unread count for schedule, approval, request, import and upload events. |
+| **Notifications** | Bell icon with unread count for schedule, approval, request, import and upload events. Notifications are personal: a Faculty Member sees only schedule news (a new, updated, approved or restored schedule) and the notifications about their own requests, never another teacher's; data uploads, imports and testing tools stay with the Administrator, Chair and IT staff. Each person has their own unread marks, so reading a notification or pressing *Mark all read* changes nobody else's count. When the school's data is replaced (an uploaded workbook or a sample), earlier notifications stay with the staff only, because the new teachers can get the old teachers' id numbers. |
 | **Sign-in and accounts** | Everyone signs in with their own username and password, and the account decides the role; there is no role switch. The first visit creates the first Administrator. Administrators and IT staff add accounts (a Faculty Member account is linked to one teacher by name), edit them, reset forgotten passwords, turn accounts off or on, and delete them. A new or reset password is temporary: the person chooses their own at the next sign-in. There is always at least one active Administrator, and nobody can delete, turn off or change the role of their own account. Anyone can change their own password in Settings. Passwords are stored only as salted PBKDF2-SHA256 hashes; closing the browser signs the person out. Account changes appear in the IT overview's *Recent Activity*. |
 | **Role-specific Overview pages** | A different landing page for each role showing what that role acts on. |
 | **Bulk CSV import/export** | Faculty, subjects and rooms. Each import page has a built-in example template. Exported text that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so Excel or Google Sheets shows it as text instead of running it as a formula. |
@@ -90,6 +90,7 @@ There are four roles, matching the study's respondent groups. Each person's acco
 | Settings: backup and restore, testing tools; Reset Demo Data | ✅ | – | – | ✅ |
 | Accounts: add, edit, reset passwords, turn off or on, delete | ✅ | – | – | ✅ |
 | Settings: change your own password | ✅ | ✅ | ✅ | ✅ |
+| Notifications (bell) | all | all | schedule news and own requests | all |
 
 ---
 
@@ -271,6 +272,7 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `checkUsername()`, `checkPassword()`, `checkName()` | Usernames: 3–32 letters, digits, `.`, `-` or `_`, unique ignoring capitals. Passwords: 8–128 characters, not only spaces, not the username. |
 | `checkChange(accounts, actorId, targetId, change)` | Stops lock-outs: always one active Administrator, and nobody can delete, turn off or change the role of their own account. |
 | `linkedFaculty(account, faculty)`, `relinkAfterRename()` | The teacher a Faculty Member account belongs to (by name, ignoring capitals and extra spaces; never another teacher), and keeping the link when a teacher is renamed. |
+| `canSeeNotification(n, role, facultyId)`, `isUnreadFor()`, `markReadFor()`, `forStaffOnly()` | Who may see a notification (the staff see all; a Faculty Member sees schedule news and their own requests; older notifications that do not say who they are for stay with the staff), each person's own read marks, and making earlier notifications staff-only when the school's data is replaced. |
 | `normalizeAccounts()`, `loadAccounts()`, `saveAccounts()`, `loadSession()`, `saveSession()` | Read and save accounts, dropping any damaged entry; who is signed in. |
 
 ### `app.jsx`, the interface
@@ -308,17 +310,17 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 
 **Automated (school data workbook):** 20 tests in `tests/importer.test.js` cover reading each kind of cell, turning a correct workbook into the app's data, every kind of error (each pointing to its sheet, row and column), the warnings (including a file that mixes semesters or school years), the notes about defaults, the Teaching time column (and older workbooks without it), columns in any order, skipped `EXAMPLE` and blank rows, numbers typed as text, text that looks like a formula, words such as `constructor` read as plain names, the template (including where it says to upload it), and a round trip (current data → workbook → the same data).
 
-**Automated (sign-in and accounts):** 13 tests in `tests/accounts.test.js` check the password hash against the standard SHA-256 and PBKDF2 test values, that the browser's `crypto.subtle` and the plain-JavaScript version give the same hash, that an account stores a salted hash and never the password, the username, password and name rules, the rules that stop lock-outs (always one active Administrator; nobody removes, turns off or demotes themselves), teacher links by name (and after a rename), and that damaged saved accounts are dropped.
+**Automated (sign-in and accounts):** 16 tests in `tests/accounts.test.js` check the password hash against the standard SHA-256 and PBKDF2 test values, that the browser's `crypto.subtle` and the plain-JavaScript version give the same hash, that an account stores a salted hash and never the password, the username, password and name rules, the rules that stop lock-outs (always one active Administrator; nobody removes, turns off or demotes themselves), teacher links by name (and after a rename), that damaged saved accounts are dropped, which notifications each role may see (a Faculty Member never sees another teacher's requests), that each person has their own read marks, and that earlier notifications become staff-only when the school's data is replaced.
 
 ```bash
 node tests/engine.test.js        # needs Node.js; ends with "53 passed, 0 failed"
 node tests/importer.test.js      # ends with "20 passed, 0 failed"
-node tests/accounts.test.js      # needs Node.js 19 or newer; ends with "13 passed, 0 failed"
+node tests/accounts.test.js      # needs Node.js 19 or newer; ends with "16 passed, 0 failed"
 ```
 
 No Node.js? Serve the folder (for example with VS Code Live Server) and open `tests/run.html`; it runs the three test files and prints the results on the page.
 
-**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 100 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools** (Admin and IT) to load the standard or the expanded sample and to create deliberate conflicts.
+**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 101 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools** (Admin and IT) to load the standard or the expanded sample and to create deliberate conflicts.
 
 ---
 

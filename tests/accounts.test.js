@@ -2,7 +2,8 @@
    SchedWiseAI — sign-in and account tests  (tests/accounts.test.js)
    ---------------------------------------------------------------------
    Tests for accounts.js: password hashing, the account rules (usernames,
-   passwords, roles, the last administrator) and teacher links.
+   passwords, roles, the last administrator), teacher links, and who may
+   see and has read each notification.
 
    RUN WITH NODE (from the repository folder, Node 19 or newer):
        node tests/accounts.test.js
@@ -172,6 +173,50 @@
     eq(kept.length, 2); eq(kept[0].id, admin.id); eq(kept[1].id, it.id);
     eq(A.normalizeAccounts("not a list").length, 0);
     eq(A.normalizeAccounts([admin, admin]).length, 1, "a repeated id is kept once");
+  });
+
+  test("a Faculty Member sees schedule news and their own requests, nothing else", () => {
+    const list = [
+      { id: 1, message: "New schedule generated — no rule conflicts, awaiting approval.", audience: "all" },
+      { id: 2, message: "New leave request from Ana Cruz: Mon 7:00-8:30 AM.", facultyId: 3 },
+      { id: 3, message: "New leave request from Ben Lim: Tue 7:00-8:30 AM.", facultyId: 4 },
+      { id: 4, message: "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room." },
+      { id: 5, message: "Leave Request for Ben Lim was approved.", read: false },   // saved before notifications said who they are for
+    ];
+    const seen = (role, facultyId) => list.filter(n => A.canSeeNotification(n, role, facultyId)).map(n => n.id).join(",");
+    eq(seen("faculty", 3), "1,2", "teacher 3 sees the schedule news and their own request");
+    eq(seen("faculty", 4), "1,3", "teacher 4 sees the schedule news and their own request");
+    eq(seen("faculty", null), "1", "a Faculty Member account with no linked teacher sees only schedule news");
+    for (const role of ["admin", "chair", "it"]) eq(seen(role, null), "1,2,3,4,5", role + " sees every notification");
+    eq(seen(null, null), "", "nobody signed in sees nothing");
+    eq(A.canSeeNotification(null, "admin", null), false, "a missing notification is not shown");
+  });
+
+  test("each person has their own read marks", () => {
+    const n = { id: 1, message: "Schedule approved.", audience: "all", readBy: [] };
+    assert(A.isUnreadFor(n, "acc-ana") && A.isUnreadFor(n, "acc-admin"), "a new notification is unread for everyone");
+    const read = A.markReadFor(n, "acc-ana");
+    assert(!A.isUnreadFor(read, "acc-ana"), "read once the teacher reads it");
+    assert(A.isUnreadFor(read, "acc-admin"), "still unread for the administrator");
+    eq(n.readBy.length, 0, "the original is not changed");
+    eq(A.markReadFor(read, "acc-ana"), read, "reading it again changes nothing");
+    assert(!A.isUnreadFor({ id: 2, message: "old", read: true }, "acc-ana"), "an old notification marked read stays read");
+    assert(A.isUnreadFor({ id: 3, message: "old", read: false }, "acc-ana"), "an old unread notification is unread");
+    eq(A.markReadFor({ id: 4, message: "old" }, "acc-ana").readBy.join(), "acc-ana", "an old notification gets its first read mark");
+  });
+
+  test("after the school's data is replaced, earlier notifications stay with the staff", () => {
+    const before = [
+      { id: 1, message: "New schedule generated — no rule conflicts, awaiting approval.", audience: "all", readBy: ["acc-ana"] },
+      { id: 2, message: "New leave request from Ana Cruz: Mon 7:00-8:30 AM.", facultyId: 0 },
+      { id: 3, message: "Test conflict(s) added: 1. Conflicts now: 1." },
+    ];
+    const after = before.map(A.forStaffOnly);
+    eq(after.filter(n => A.canSeeNotification(n, "faculty", 0)).length, 0, "no teacher sees them (teacher 0 may now be someone else)");
+    eq(after.filter(n => A.canSeeNotification(n, "admin", null)).length, 3, "the staff still see all of them");
+    eq(after[0].readBy.join(), "acc-ana", "read marks are kept");
+    eq(after[1].message, before[1].message, "the message is kept");
+    eq(before[1].facultyId, 0, "the old list is not changed");
   });
 
   // ---------------- run ----------------

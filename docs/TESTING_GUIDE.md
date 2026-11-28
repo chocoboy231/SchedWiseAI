@@ -148,6 +148,13 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* Each account has a `salt` and a `hash` (long strings of letters and digits), and none of the passwords you typed appears anywhere. Session Storage holds only the signed-in account's id under `schedwiseai_session_v1`.
 ☐ Pass ☐ Fail
 
+**A12. A faculty member's Overview: Today and My details**
+1. With a generated schedule, sign in as `teacher1` and look at the **Overview**.
+2. In **My details** press **Request an availability change**, then close the form.
+
+*Expected:* (1) A **Today** card names today's weekday and lists that day's classes in time order, each marked *Done*, *Now* or *Later* (or says "No classes today"), and a highlighted box shows the class in progress ("Now, until …") or the **Next class** with its day ("Today", "Tomorrow" or the weekday), time and room (or Online). On Sunday the card says there are no classes and the next class is on Monday. **My details** lists the teacher's subject areas, maximum units, employment, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) The availability request form opens for that teacher only, with times outside their teaching time greyed out.
+☐ Pass ☐ Fail
+
 ---
 
 ## B. Schedule generation and approval
@@ -851,7 +858,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts and access | 11 | | | |
+| A. Sign-in, accounts and access | 12 | | | |
 | B. Generation and approval | 8 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
@@ -866,7 +873,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **102** | | | |
+| **Total** | **103** | | | |
 
 **Defect log**
 

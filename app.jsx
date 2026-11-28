@@ -3642,6 +3642,111 @@ function ChairOverview(props) {
 // ---------- FACULTY OVERVIEW ----------
 // Focus: "what am I teaching, how heavy is my load, and did my requests go through?"
 // Faculty never generate schedules, so there is no Generate button here.
+// todayAndNext(classes, now): a teacher's classes today and their next class, read from the
+// weekly timetable (classes = [{ g, sec, slot }]). The week repeats, so after Saturday the
+// next class is the first one of the week (Sunday has no classes).
+//   -> { day: "Tue" (null on Sunday),
+//        today: the day's classes in time order, each with state "done", "now" or "later",
+//        next:  the class going on now or the next one, with daysAhead (0 = today, 1 = tomorrow...)
+//               or null when the teacher has no classes }
+function todayAndNext(classes, now) {
+  const jsDay = now.getDay();                                   // 0 = Sunday, 1 = Monday ... 6 = Saturday
+  const day = jsDay === 0 ? null : E.DAYS[jsDay - 1];
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const inOrder = list => list.slice().sort((a, b) => a.slot.start - b.slot.start);
+  const today = day ? inOrder(classes.filter(c => c.slot.day === day))
+    .map(c => ({ ...c, state: minutes >= c.slot.end ? "done" : minutes >= c.slot.start ? "now" : "later" })) : [];
+  const left = today.find(c => c.state !== "done");
+  if (left) return { day, today, next: { ...left, daysAhead: 0 } };
+  for (let ahead = 1; ahead <= 7; ahead++) {                     // up to the same weekday next week
+    const d = (jsDay + ahead) % 7;
+    if (d === 0) continue;                                        // Sunday
+    const first = inOrder(classes.filter(c => c.slot.day === E.DAYS[d - 1]))[0];
+    if (first) return { day, today, next: { ...first, state: "later", daysAhead: ahead } };
+  }
+  return { day, today, next: null };
+}
+const DAY_NAMES = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday" };
+
+// TodayPanel: "Now" / "Next class" and today's classes for the signed-in teacher. It keeps its
+// own clock and refreshes every minute, so "now" and "done" stay right while the page is open.
+function TodayPanel({ myClasses, roomById, hasSchedule }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60 * 1000); return () => clearInterval(t); }, []);
+  const { day, today, next } = todayAndNext(myClasses, now);
+  const room = c => (c.g.roomId === E.ONLINE_ROOM_ID ? "Online" : (roomById[c.g.roomId] || {}).name || "Room");
+  const when = c => (c.state === "now" ? "Now, until " + E.clockLabel(c.slot.end)
+    : (c.daysAhead === 0 ? "Today" : c.daysAhead === 1 ? "Tomorrow" : DAY_NAMES[c.slot.day]) + ", " + c.slot.time);
+  return (
+    <Panel title={"Today" + (day ? ", " + DAY_NAMES[day] : ", Sunday")}>
+      {!hasSchedule ? <EmptyNote>No schedule has been generated yet.</EmptyNote>
+        : myClasses.length === 0 ? <EmptyNote>You have no classes in the current schedule.</EmptyNote> : (
+        <div className="space-y-3">
+          {next && (
+            <div className={"rounded-xl border px-4 py-3 " + (next.state === "now" ? "bg-emerald-50 border-emerald-100" : "bg-amber-50 border-amber-100")}>
+              <div className={"text-xs font-semibold uppercase tracking-wide " + (next.state === "now" ? "text-emerald-700" : "text-amber-800")}>
+                {next.state === "now" ? "Class in progress" : "Next class"}
+              </div>
+              <div className="text-sm font-semibold text-slate-900 mt-0.5">{next.sec.subjectCode} · {next.sec.sectionName} — {next.sec.subjectName}</div>
+              <div className="text-xs text-slate-600 mt-0.5">{when(next)} · {room(next)}</div>
+            </div>
+          )}
+          {today.length === 0 ? (
+            <div className="text-sm text-slate-500">{day ? "No classes today." : "No classes on Sunday."}</div>
+          ) : (
+            <ul className="space-y-1.5">
+              {today.map((c, i) => (
+                <li key={i} className={"flex items-center justify-between gap-3 border border-slate-100 rounded-lg px-3 py-2 " + (c.state === "done" ? "opacity-60" : "")}>
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-slate-900 truncate">{c.sec.subjectCode} · {c.sec.sectionName}</div>
+                    <div className="text-xs text-slate-500">{c.slot.time} · {room(c)}</div>
+                  </div>
+                  <span className={"shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full " + (c.state === "now" ? "bg-emerald-100 text-emerald-800"
+                    : c.state === "done" ? "bg-slate-100 text-slate-500" : "bg-blue-50 text-blue-800")}>
+                    {c.state === "now" ? "Now" : c.state === "done" ? "Done" : "Later"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="text-[11px] text-slate-400">From the weekly timetable, which repeats every week.</div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only), with
+// the way to ask for an availability change. Other details are changed by a chair or administrator.
+function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
+  const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
+  const rows = [
+    ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"],
+    ["Maximum units", myFaculty.maxUnits],
+    ["Employment", [myFaculty.employmentStatus, myFaculty.academicRank].filter(Boolean).join(" · ") || "—"],
+    ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")],
+    ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)],
+    ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None"],
+  ].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById)]] : []);
+  return (
+    <Panel title="My details">
+      <dl className="space-y-2">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[11px] font-medium text-slate-400">{label}</dt>
+            <dd className="text-sm text-slate-800">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <button type="button" onClick={() => onNewRequest(myFaculty.id)}
+        className="mt-4 w-full flex items-center justify-center gap-1.5 border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-800 text-sm font-medium px-3 py-2 rounded-lg">
+        <IconPlus size={14} /> Request an availability change
+      </button>
+      <p className="text-[11px] text-slate-400 mt-2">To change your subject areas, maximum units or teaching time, ask your department chair or an administrator.</p>
+    </Panel>
+  );
+}
+
 function FacultyOverview(props) {
   const { myFaculty, sections, result, slotById, leaveRequests, onNavigate, onNewRequest } = props;
   if (!myFaculty) return <EmptyNote>Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask an Administrator or IT staff member to check your account on the Accounts page.</EmptyNote>;
@@ -3701,6 +3806,13 @@ function FacultyOverview(props) {
         <StatCard label="Classes This Week" value={myClasses.length} />
         <StatCard label="Preference Match" value={myClasses.length ? prefPct + "%" : "—"}
           sub={myClasses.length ? prefHits + " of " + myClasses.length + " on preferred days" : "no classes yet"} />
+      </section>
+
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2">
+          <TodayPanel myClasses={myClasses} roomById={Object.fromEntries((props.rooms || []).map(r => [r.id, r]))} hasSchedule={!!result} />
+        </div>
+        <MyDetailsPanel myFaculty={myFaculty} slotById={slotById} onNewRequest={onNewRequest} />
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">

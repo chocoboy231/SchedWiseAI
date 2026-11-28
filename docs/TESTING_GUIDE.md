@@ -484,8 +484,9 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **I2. Approve a request that clashes with a class**
 1. As Administrator open **Faculty → Leave & Availability**. Approve a request that blocks a time when that teacher has a class.
+2. Sign in as that teacher and look at the **Overview**; then as a Faculty Member linked to another teacher.
 
-*Expected:* The status becomes **Approved**. An orange banner "Schedule needs an update" ("… availability changed … N current class(es) now clash") appears right there on the Leave & Availability tab, with an **Update affected classes** button. The same banner is on Class Schedules, and the conflict count shows the clashes.
+*Expected:* (1) The status becomes **Approved**. An orange banner "Schedule needs an update" ("… availability changed … N current class(es) now clash") appears right there on the Leave & Availability tab, with an **Update affected classes** button. The same banner is on Class Schedules, and the conflict count shows the clashes. (2) The teacher whose request it was sees "Your approved request affects some of your classes. Only those classes will be moved in the next update." The other teacher sees "The schedule is being updated after recent changes. Only the affected classes will be moved.", which names nobody. (A test conflict, a removed teacher or room, or a new subject gives every teacher that second line.)
 ☐ Pass ☐ Fail
 
 **I3. Update affected classes after an approval**

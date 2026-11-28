@@ -3747,6 +3747,18 @@ function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
   );
 }
 
+// updateNoticeFor(needsRegeneration, facultyId): what a teacher's Overview says while the schedule
+// waits for "Update affected classes". Their own approved request is named (it is only flagged
+// when it clashes with their classes); any other cause (a test conflict, a removed teacher or
+// room, a new subject, another teacher's request) gets a general line that names nobody.
+function updateNoticeFor(needsRegeneration, facultyId) {
+  const triggers = (needsRegeneration && needsRegeneration.triggers) || [];
+  const mine = facultyId != null && triggers.some(t => t && t.kind === "blocked" && t.facultyId === facultyId);
+  return mine
+    ? "Your approved request affects some of your classes. Only those classes will be moved in the next update."
+    : "The schedule is being updated after recent changes. Only the affected classes will be moved.";
+}
+
 function FacultyOverview(props) {
   const { myFaculty, sections, result, slotById, leaveRequests, onNavigate, onNewRequest } = props;
   if (!myFaculty) return <EmptyNote>Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask an Administrator or IT staff member to check your account on the Accounts page.</EmptyNote>;
@@ -3790,7 +3802,7 @@ function FacultyOverview(props) {
       {approval && (
         <div className={"rounded-2xl p-4 border text-sm " + (approval === "Approved" ? "bg-emerald-50 border-emerald-100 text-emerald-800"
           : approval === "Rejected" ? "bg-rose-50 border-rose-100 text-rose-800" : "bg-orange-50 border-orange-100 text-orange-800")}>
-          {result.needsRegeneration ? "Availability was updated — only the affected classes will be moved in the next update."
+          {result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, myFaculty.id)
             : approval === "Approved" ? "Your schedule has been approved and is final."
             : approval === "Rejected" ? "The current schedule was rejected and is being revised."
             : "The current schedule is still pending review and may change."}

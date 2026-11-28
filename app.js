@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-28T15:11:14.215Z with Babel 7.23.5. source-hash: c2f63bedfad11 */
+   Built 2026-11-28T15:18:49.894Z with Babel 7.23.5. source-hash: 1af46e21573dfb */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -5769,6 +5769,16 @@ function MyDetailsPanel({
     className: "text-[11px] text-slate-400 mt-2"
   }, "To change your subject areas, maximum units or teaching time, ask your department chair or an administrator."));
 }
+
+// updateNoticeFor(needsRegeneration, facultyId): what a teacher's Overview says while the schedule
+// waits for "Update affected classes". Their own approved request is named (it is only flagged
+// when it clashes with their classes); any other cause (a test conflict, a removed teacher or
+// room, a new subject, another teacher's request) gets a general line that names nobody.
+function updateNoticeFor(needsRegeneration, facultyId) {
+  const triggers = needsRegeneration && needsRegeneration.triggers || [];
+  const mine = facultyId != null && triggers.some(t => t && t.kind === "blocked" && t.facultyId === facultyId);
+  return mine ? "Your approved request affects some of your classes. Only those classes will be moved in the next update." : "The schedule is being updated after recent changes. Only the affected classes will be moved.";
+}
 function FacultyOverview(props) {
   const {
     myFaculty,
@@ -5820,7 +5830,7 @@ function FacultyOverview(props) {
     size: 15
   }), " Request Availability Change / Leave")), approval && /*#__PURE__*/React.createElement("div", {
     className: "rounded-2xl p-4 border text-sm " + (approval === "Approved" ? "bg-emerald-50 border-emerald-100 text-emerald-800" : approval === "Rejected" ? "bg-rose-50 border-rose-100 text-rose-800" : "bg-orange-50 border-orange-100 text-orange-800")
-  }, result.needsRegeneration ? "Availability was updated — only the affected classes will be moved in the next update." : approval === "Approved" ? "Your schedule has been approved and is final." : approval === "Rejected" ? "The current schedule was rejected and is being revised." : "The current schedule is still pending review and may change."), /*#__PURE__*/React.createElement("section", {
+  }, result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, myFaculty.id) : approval === "Approved" ? "Your schedule has been approved and is final." : approval === "Rejected" ? "The current schedule was rejected and is being revised." : "The current schedule is still pending review and may change."), /*#__PURE__*/React.createElement("section", {
     className: "grid grid-cols-2 md:grid-cols-4 gap-4"
   }, /*#__PURE__*/React.createElement(StatCard, {
     label: "My Current Load",

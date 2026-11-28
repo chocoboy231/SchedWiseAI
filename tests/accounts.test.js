@@ -144,9 +144,9 @@
     assert(A.checkChange(list, it.id, admin.id, { kind: "role", role: "chair" }), "the only Administrator keeps the role");
     eq(A.checkChange(list, admin.id, it.id, { kind: "delete" }), null, "another account can be deleted");
     const second = Object.assign({}, admin, { id: "acc-second", username: "admin2", disabled: false });
-    eq(A.checkChange([admin, it, second], it.id, admin.id, { kind: "delete" }), null, "with two Administrators one may go");
+    eq(A.checkChange([admin, it, second], second.id, admin.id, { kind: "delete" }), null, "with two Administrators one may go");
     const off = Object.assign({}, second, { disabled: true });
-    assert(A.checkChange([admin, it, off], it.id, admin.id, { kind: "disable" }), "a turned-off Administrator does not count");
+    assert(A.checkChange([admin, it, off], off.id, admin.id, { kind: "disable" }), "a turned-off Administrator does not count");
     eq(A.managerCount([admin, it, off]), 2, "active Administrator and IT accounts");
   });
 
@@ -187,7 +187,7 @@
     eq(seen("faculty", 3), "1,2", "teacher 3 sees the schedule news and their own request");
     eq(seen("faculty", 4), "1,3", "teacher 4 sees the schedule news and their own request");
     eq(seen("faculty", null), "1", "a Faculty Member account with no linked teacher sees only schedule news");
-    for (const role of ["admin", "chair", "it"]) eq(seen(role, null), "1,2,3,4,5", role + " sees every notification");
+    for (const role of ["admin", "chair"]) eq(seen(role, null), "1,2,3,4,5", role + " sees every notification");
     eq(seen(null, null), "", "nobody signed in sees nothing");
     eq(A.canSeeNotification(null, "admin", null), false, "a missing notification is not shown");
   });
@@ -217,6 +217,71 @@
     eq(after[0].readBy.join(), "acc-ana", "read marks are kept");
     eq(after[1].message, before[1].message, "the message is kept");
     eq(before[1].facultyId, 0, "the old list is not changed");
+    eq(after.filter(n => A.canSeeNotification(n, "it", null)).map(n => n.id).join(), "1", "IT staff keep the old schedule news, never the old request");
+  });
+
+  // ====================================================================
+  // 5. WHAT EACH ROLE MAY SEE AND DO (the permission table)
+  // ====================================================================
+  test("each role sees only the pages it needs", () => {
+    const pages = role => A.PAGES.filter(p => A.canSeePage(role, p)).join(" ");
+    eq(pages("admin"), "dashboard faculty workload subjects schedules history rooms departments conflicts reports accounts settings");
+    eq(pages("chair"), "dashboard faculty workload subjects schedules history rooms conflicts reports settings");
+    eq(pages("faculty"), "dashboard schedules settings");
+    eq(pages("it"), "dashboard accounts settings");
+    eq(pages(null), "", "nobody signed in sees no page");
+    eq(A.canSeePage("admin", "no-such-page"), false, "an unknown page is never shown");
+  });
+
+  test("each role may do only what it needs", () => {
+    const who = action => A.ROLE_KEYS.filter(r => A.can(r, action)).join(" ");
+    eq(who("editSchedule"), "admin chair", "generate, update and edit the schedule");
+    eq(who("approveSchedule"), "admin chair");
+    eq(who("decideRequests"), "admin chair", "IT staff do not decide teachers' requests");
+    eq(who("seeRequestNotices"), "admin chair", "notices about teachers' requests");
+    eq(who("seeWholeTimetable"), "admin chair", "a Faculty Member sees only their own classes");
+    eq(who("search"), "admin chair faculty");
+    eq(who("uploadData"), "admin it");
+    eq(who("backup"), "admin it");
+    eq(who("testingTools"), "admin it");
+    eq(who("makeTestConflicts"), "admin", "breaking the schedule on purpose: only for those who see Conflict Detection");
+    eq(who("resetData"), "admin it");
+    eq(who("manageAccounts"), "admin it");
+    eq(who("manageAdmins"), "admin");
+    eq(A.can("admin", "no-such-action"), false, "an unknown action is never allowed");
+    eq(A.can(undefined, "search"), false, "nobody signed in may do nothing");
+  });
+
+  test("only an Administrator can create, change or remove an Administrator account", async () => {
+    const [admin, it] = await base();
+    const admin2 = Object.assign({}, admin, { id: "acc-admin2", username: "admin2" });
+    const chair = Object.assign({}, it, { id: "acc-chair", username: "chair1", role: "chair" });
+    const list = [admin, admin2, it, chair];
+    for (const kind of ["edit", "password", "disable", "delete"]) assert(A.checkChange(list, it.id, admin.id, { kind }), "IT staff cannot " + kind + " an Administrator account");
+    assert(A.checkChange(list, it.id, admin.id, { kind: "role", role: "chair" }), "IT staff cannot change an Administrator's role");
+    assert(A.checkChange(list, it.id, chair.id, { kind: "role", role: "admin" }), "IT staff cannot make someone an Administrator");
+    eq(A.checkChange(list, it.id, chair.id, { kind: "role", role: "faculty" }), null, "IT staff can change other roles");
+    eq(A.checkChange(list, it.id, chair.id, { kind: "password" }), null, "IT staff can reset other passwords");
+    eq(A.checkChange(list, admin.id, admin2.id, { kind: "password" }), null, "an Administrator can reset another Administrator's password");
+    eq(A.checkChange(list, admin.id, chair.id, { kind: "role", role: "admin" }), null, "an Administrator can make someone an Administrator");
+    assert(A.checkChange(list, chair.id, it.id, { kind: "password" }), "a Department Chair does not manage accounts");
+    eq(A.canGiveRole("it", "admin"), false); eq(A.canGiveRole("it", "chair"), true);
+    eq(A.canGiveRole("admin", "admin"), true); eq(A.canGiveRole("chair", "faculty"), false);
+    eq(A.canManageAccount("it", "admin"), false); eq(A.canManageAccount("it", "faculty"), true);
+    eq(A.canManageAccount("admin", "admin"), true); eq(A.canManageAccount("faculty", "faculty"), false);
+  });
+
+  test("IT staff see schedule news and data notices, never a teacher's request", () => {
+    const list = [
+      { id: 1, message: "New schedule generated — no rule conflicts, awaiting approval.", audience: "all", readBy: [] },
+      { id: 2, message: "New leave request from Ana Cruz: Mon 7:00-8:30 AM.", facultyId: 3, readBy: [] },
+      { id: 3, message: "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room.", readBy: [] },
+      { id: 4, message: "Leave Request for Ben Lim was approved.", read: false },   // saved before notices said who they are for
+      A.forStaffOnly({ id: 5, message: "Leave Request for Ana Cruz was approved.", facultyId: 3, readBy: [] }),   // after the data was replaced
+    ];
+    const seen = role => list.filter(n => A.canSeeNotification(n, role, null)).map(n => n.id).join(",");
+    eq(seen("it"), "1,3", "IT staff: the schedule news and the upload only");
+    eq(seen("admin"), "1,2,3,4,5"); eq(seen("chair"), "1,2,3,4,5");
   });
 
   // ---------------- run ----------------

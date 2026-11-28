@@ -50,9 +50,9 @@ A step-by-step manual test plan for the whole system. It is written for responde
 | Academic Administrator | Overview, Faculty, Workload Management, Subjects, Class Schedules, Schedule History, Rooms, Departments, Conflict Detection, Reports, Accounts |
 | Department Chair | Same as Administrator, **without Departments and Accounts** |
 | Faculty Member | Overview and Class Schedules only |
-| IT Professional / Staff | Same as Administrator |
+| IT Professional / Staff | Overview and Accounts only (IT runs the system: accounts, the school's data file, backups and testing tools) |
 
-Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password. Only Administrator and IT also see **Reset Demo Data** there, *Backup and restore* and *Testing tools* in Settings, and the *Set up with your school's data* card at the top of **Class Schedules**.
+Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password. Only Administrator and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Administrator only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Administrator, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
 
 **Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens in a browser, it asks for the first Administrator account (test A1). Then make one account for each other role (test A2): a Department Chair (`chair1`), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Administrator" (or another role) means "sign in with that role's test account".
 
@@ -96,7 +96,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A4. Sidebar pages per role**
 1. For each role, compare the sidebar with the table in section 1.
 
-*Expected:* Faculty Member sees only Overview and Class Schedules. Department Chair has no Departments and no Accounts. Administrator and IT see all eleven pages, including Accounts. **Reset Demo Data** is shown only to Administrator and IT.
+*Expected:* Faculty Member sees only Overview and Class Schedules. Department Chair has no Departments and no Accounts. The Administrator sees all eleven pages, including Accounts. IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Administrator and IT.
 ☐ Pass ☐ Fail
 
 **A5. Faculty see only their own classes**
@@ -122,9 +122,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **A8. Nobody can lock the school out**
 1. As Administrator, find your own row in **Accounts** (marked "(you)") and press **Edit**.
-2. Sign in as `it1`. While `msantos` is the only Administrator, press **Delete** and then **Turn off** on its row.
+2. Sign in as `it1` and look at the `msantos` row (the only Administrator).
 
-*Expected:* (1) Your own row has only **Edit**, and its Role cannot be changed. (2) Both show "SchedWiseAI needs at least one active Administrator account…", and `msantos` stays Active.
+*Expected:* (1) Your own row has only **Edit**, and its Role cannot be changed. (2) The row says "Administrator only": IT staff cannot edit, reset the password of, turn off or delete an Administrator's account, so nobody but another Administrator can remove `msantos`, and the last active Administrator can never be removed (A13 covers the rest).
 ☐ Pass ☐ Fail
 
 **A9. Changing your own password**
@@ -153,6 +153,14 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. In **My details** press **Request an availability change**, then close the form.
 
 *Expected:* (1) A **Today** card names today's weekday and lists that day's classes in time order, each marked *Done*, *Now* or *Later* (or says "No classes today"), and a highlighted box shows the class in progress ("Now, until …") or the **Next class** with its day ("Today", "Tomorrow" or the weekday), time and room (or Online). On Sunday the card says there are no classes and the next class is on Monday. **My details** lists the teacher's subject areas, maximum units, employment, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) The availability request form opens for that teacher only, with times outside their teaching time greyed out.
+☐ Pass ☐ Fail
+
+**A13. Each role sees only what its work needs** *(with a generated schedule, and a pending request from `teacher1`)*
+1. Sign in as `it1`. Look at the sidebar, the top bar, the **Overview** and the bell. Press **School data**. Open **Accounts**: look at the `msantos` row and press **Add account** to see the Role list.
+2. Sign in as `teacher1` and open **Class Schedules**: the **Weekly Grid**, then **Export CSV**.
+3. Sign in as `chair1` and open **Faculty → Leave & Availability**, then **Settings**.
+
+*Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings with the *Set up with your school's data* steps; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Administrator only", a note explains that only an Administrator can change an Administrator's account, and the Role list has no Academic Administrator. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
 ☐ Pass ☐ Fail
 
 ---
@@ -467,7 +475,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **H3. Departments**
-1. Open **Departments** (Administrator or IT).
+1. Open **Departments** (Administrator).
 
 *Expected:* Each subject area found in the data (the teachers' and the subjects') appears as a department with load %, overload and conflict counts, and an "Issues Requiring Attention" list. Department Chair does not see this page.
 ☐ Pass ☐ Fail
@@ -565,7 +573,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* The red unread count drops as you read items, and goes to zero after Mark all read.
 ☐ Pass ☐ Fail
 
-**J6. Search (Administrator, Chair or IT)**
+**J6. Search (Administrator or Chair)**
 1. Click the search box in the top bar and type part of a teacher's name. Use the arrow keys and press **Enter**.
 2. Search for a subject code, then a room name, and click a result. Then type nonsense such as `qqq`, and press **Esc**.
 
@@ -698,7 +706,7 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 1. With Node.js: from the project folder run `node tests/engine.test.js`, then `node tests/importer.test.js`.
 2. Without Node.js: serve the folder and open `/tests/run.html`. It runs all three.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, and the *Accounts tests* with `16 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` too; it needs Node.js 19 or newer). A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, and the *Accounts tests* with `20 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` too; it needs Node.js 19 or newer). A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -711,7 +719,7 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 
 ## N. Setting up with a school's data
 
-*Start from a fresh Standard sample, signed in as Administrator, and generate a schedule (B1) so there is something to replace. The card **Set up with your school's data** is at the top of **Class Schedules**. IT sees the same card; Department Chair and Faculty Member do not.* The tests use one small example school, built in N3.
+*Start from a fresh Standard sample, signed in as Administrator, and generate a schedule (B1) so there is something to replace. The card **Set up with your school's data** is at the top of **Class Schedules**. IT has the same card in **Settings**; Department Chair and Faculty Member do not have it.* The tests use one small example school, built in N3.
 
 **N1. Download the blank template**
 1. Open **Class Schedules**. In the card **Set up with your school's data** at the top, press **Upload school data**, then **Download blank template**. Open the file in Excel.
@@ -774,7 +782,7 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 2. Open **Settings → Testing tools → Standard sample** and confirm. Open **Overview** again and press **Set up with your school's data →**.
 3. Sign in as `it1`, `chair1` and `teacher1` in turn and look at their overviews.
 
-*Expected:* With the school's data there is no reminder. With the sample loaded, the Administrator overview shows "You are looking at sample data." and the link opens Class Schedules with the card's steps showing; the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder; Department Chair and Faculty Member never see it.
+*Expected:* With the school's data there is no reminder. With the sample loaded, the Administrator overview shows "You are looking at sample data." and the link opens Class Schedules with the card's steps showing; the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder, and its link opens the card in Settings; Department Chair and Faculty Member never see it.
 ☐ Pass ☐ Fail
 
 **N9. Workbooks saved by Google Sheets and LibreOffice**
@@ -837,7 +845,7 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8, C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11, A13 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A13: each role sees only what its work needs, from one permission table with automated tests), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
@@ -859,7 +867,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts and access | 12 | | | |
+| A. Sign-in, accounts and access | 13 | | | |
 | B. Generation and approval | 8 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
@@ -874,7 +882,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **103** | | | |
+| **Total** | **104** | | | |
 
 **Defect log**
 

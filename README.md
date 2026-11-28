@@ -62,7 +62,7 @@ The first time it opens, SchedWiseAI asks you to create the first **Administrato
 | **Schedule History** | Keeps up to 20 versions (full and update) with a fitness comparison chart. Any version can be restored. |
 | **Search** | The search box in the top bar finds faculty, subjects and rooms as you type and opens the one you pick (keyboard: arrows, Enter, Esc). A Faculty Member searches their own classes. |
 | **Notifications** | Bell icon with unread count for schedule, approval, request, import and upload events. Notifications are personal: a Faculty Member sees only schedule news (a new, updated, approved or restored schedule) and the notifications about their own requests, never another teacher's; data uploads, imports and testing tools stay with the Administrator, Chair and IT staff. Each person has their own unread marks, so reading a notification or pressing *Mark all read* changes nobody else's count. When the school's data is replaced (an uploaded workbook or a sample), earlier notifications stay with the staff only, because the new teachers can get the old teachers' id numbers. |
-| **Sign-in and accounts** | Everyone signs in with their own username and password, and the account decides the role; there is no role switch. The first visit creates the first Administrator. Administrators and IT staff add accounts (a Faculty Member account is linked to one teacher by name), edit them, reset forgotten passwords, turn accounts off or on, and delete them. A new or reset password is temporary: the person chooses their own at the next sign-in. There is always at least one active Administrator, and nobody can delete, turn off or change the role of their own account. Anyone can change their own password in Settings. Passwords are stored only as salted PBKDF2-SHA256 hashes; closing the browser signs the person out. Account changes appear in the IT overview's *Recent Activity*. |
+| **Sign-in and accounts** | Everyone signs in with their own username and password, and the account decides the role; there is no role switch. The first visit creates the first Administrator. Administrators and IT staff add accounts (a Faculty Member account is linked to one teacher by name), edit them, reset forgotten passwords, turn accounts off or on, and delete them; only an Administrator can add an Administrator or change an Administrator's account. A new or reset password is temporary: the person chooses their own at the next sign-in. There is always at least one active Administrator, and nobody can delete, turn off or change the role of their own account. Anyone can change their own password in Settings. Passwords are stored only as salted PBKDF2-SHA256 hashes; closing the browser signs the person out. Account changes appear in the IT overview's *Recent Activity*. |
 | **Role-specific Overview pages** | A different landing page for each role showing what that role acts on. A faculty member's Overview shows **Today** (that day's classes marked Done, Now or Later, and the class in progress or the next class with its day, time and room) and **My details** (subject areas, maximum units, employment, preferred days, teaching time and unavailable times, with a button to request an availability change). |
 | **Bulk CSV import/export** | Faculty, subjects and rooms. Each import page has a built-in example template. Exported text that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so Excel or Google Sheets shows it as text instead of running it as a formula. |
 | **Backup and restore** (Settings, Admin and IT) | Download all data (faculty, subjects, rooms, schedule, history, requests) as one `.json` file and restore it later, in the same or another browser. A restore file is fully checked first (every entry and every displayed field), and nothing changes unless it is valid and you confirm. If saved data is ever damaged anyway, the app shows a recovery screen (download the saved data, or reset) instead of a blank page. Who is signed in is not part of a backup. |
@@ -72,25 +72,27 @@ The first time it opens, SchedWiseAI asks you to create the first **Administrato
 
 ## User roles
 
-There are four roles, matching the study's respondent groups. Each person's account decides their role. Access is controlled by the sidebar and by which action buttons are shown.
+There are four roles, matching the study's respondent groups. Each person's account decides their role, and each role sees only what its work needs. All of the rules are in **one permission table** (`PERMISSIONS` in `accounts.js`); the sidebar, every page and every button ask it (`canSeePage`, `can`), and the automated tests check it. The Administrator runs the academic side and is the only role that manages Administrator accounts. The Department Chair does the academic work. A Faculty Member sees their own teaching. IT staff run the system: accounts, the school's data file, backups and testing tools, not the timetable or people's records.
 
 | Page / action | Academic Administrator | Department Chair | Faculty Member | IT Professional / Staff |
 |---|:-:|:-:|:-:|:-:|
-| Overview (role-specific) | ✅ | ✅ | ✅ | ✅ |
-| Faculty, Workload, Subjects, Rooms | ✅ | ✅ | – | ✅ |
-| Class Schedules (view) | ✅ | ✅ | own classes only | ✅ |
-| Generate / Update / edit schedule | ✅ | ✅ | – | ✅ |
+| Overview (role-specific) | ✅ | ✅ | ✅ | ✅ (system health only) |
+| Faculty, Workload, Subjects, Rooms | ✅ | ✅ | – | – |
+| Class Schedules (view) | ✅ | ✅ | own classes only (grid, Export CSV, "What changed") | – |
+| Generate / Update / edit schedule | ✅ | ✅ | – | – |
 | **Approve / reject a schedule** | ✅ | ✅ | – | – |
-| Approve / deny leave and availability requests | ✅ | ✅ | – | ✅ *(see known issues)* |
-| Submit an availability change or leave | on behalf of anyone | on behalf of anyone | own only | on behalf of anyone |
-| Schedule History | ✅ | ✅ | – | ✅ |
-| Departments | ✅ | – | – | ✅ |
-| Conflict Detection, Reports | ✅ | ✅ | – | ✅ |
-| Class Schedules: set up with your school's data (upload a workbook) | ✅ | – | – | ✅ |
-| Settings: backup and restore, testing tools; Reset Demo Data | ✅ | – | – | ✅ |
-| Accounts: add, edit, reset passwords, turn off or on, delete | ✅ | – | – | ✅ |
+| Approve / deny leave and availability requests | ✅ | ✅ | – | – |
+| Submit an availability change or leave | on behalf of anyone | on behalf of anyone | own only | – |
+| Schedule History, Conflict Detection, Reports | ✅ | ✅ | – | – |
+| Departments | ✅ | – | – | – |
+| Search box | faculty, subjects, rooms | faculty, subjects, rooms | own classes | – |
+| Set up with your school's data (upload a workbook) | ✅ (on Class Schedules) | – | – | ✅ (Settings → School data) |
+| Settings: backup and restore, sample data; Reset Demo Data | ✅ | – | – | ✅ |
+| Settings: create test conflicts | ✅ | – | – | – |
+| Accounts: add, edit, reset passwords, turn off or on, delete | ✅ | – | – | ✅ except Administrator accounts |
+| Give the Administrator role | ✅ | – | – | – |
 | Settings: change your own password | ✅ | ✅ | ✅ | ✅ |
-| Notifications (bell) | all | all | schedule news and own requests | all |
+| Notifications (bell) | all | all | schedule news and own requests | schedule news and data notices, never a teacher's request |
 
 ---
 
@@ -270,9 +272,11 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `verifyPassword(account, password)`, `withNewPassword(account, password, mustChange)` | Check a password; replace it with a new salt and hash (a temporary one when `mustChange` is true). |
 | `hashPassword()`, `pbkdf2Sha256()`, `sha256()` | The hash. The browser's `crypto.subtle` is used when the page has it; a page served over plain `http://` on a school network has none, so the same calculation is also written in plain JavaScript (same result, about 0.2 s instead of 0.03 s). |
 | `checkUsername()`, `checkPassword()`, `checkName()` | Usernames: 3–32 letters, digits, `.`, `-` or `_`, unique ignoring capitals. Passwords: 8–128 characters, not only spaces, not the username. |
-| `checkChange(accounts, actorId, targetId, change)` | Stops lock-outs: always one active Administrator, and nobody can delete, turn off or change the role of their own account. |
+| `PERMISSIONS`, `canSeePage(role, page)`, `can(role, action)` | **The permission table**: the pages and the actions (`editSchedule`, `approveSchedule`, `decideRequests`, `seeRequestNotices`, `seeWholeTimetable`, `search`, `uploadData`, `backup`, `testingTools`, `makeTestConflicts`, `resetData`, `manageAccounts`, `manageAdmins`) each role has. The sidebar, every page and every button ask it; nothing else decides by role. |
+| `canGiveRole(actorRole, role)`, `canManageAccount(actorRole, targetRole)` | Administrators and IT staff manage accounts, but only an Administrator gives the Administrator role or changes an Administrator's account (otherwise IT staff could make themselves an Administrator, or reset one's password and sign in as them). |
+| `checkChange(accounts, actorId, targetId, change)` | The checks for each account change (edit, password, role, turn off, delete): the rules above, always one active Administrator, and nobody can delete, turn off or change the role of their own account. |
 | `linkedFaculty(account, faculty)`, `relinkAfterRename()` | The teacher a Faculty Member account belongs to (by name, ignoring capitals and extra spaces; never another teacher), and keeping the link when a teacher is renamed. |
-| `canSeeNotification(n, role, facultyId)`, `isUnreadFor()`, `markReadFor()`, `forStaffOnly()` | Who may see a notification (the staff see all; a Faculty Member sees schedule news and their own requests; older notifications that do not say who they are for stay with the staff), each person's own read marks, and making earlier notifications staff-only when the school's data is replaced. |
+| `canSeeNotification(n, role, facultyId)`, `isUnreadFor()`, `markReadFor()`, `forStaffOnly()` | Who may see a notification (the Administrator and Chair see all; a Faculty Member sees schedule news and their own requests; IT staff see schedule news and data notices, never a teacher's request; older notifications that do not say who they are for stay with the Administrator and Chair), each person's own read marks, and making earlier notifications staff-only when the school's data is replaced. |
 | `normalizeAccounts()`, `loadAccounts()`, `saveAccounts()`, `loadSession()`, `saveSession()` | Read and save accounts, dropping any damaged entry; who is signed in. |
 
 ### `app.jsx`, the interface
@@ -311,17 +315,17 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 
 **Automated (school data workbook):** 20 tests in `tests/importer.test.js` cover reading each kind of cell, turning a correct workbook into the app's data, every kind of error (each pointing to its sheet, row and column), the warnings (including a file that mixes semesters or school years), the notes about defaults, the Teaching time column (and older workbooks without it), columns in any order, skipped `EXAMPLE` and blank rows, numbers typed as text, text that looks like a formula, words such as `constructor` read as plain names, the template (including where it says to upload it), and a round trip (current data → workbook → the same data).
 
-**Automated (sign-in and accounts):** 16 tests in `tests/accounts.test.js` check the password hash against the standard SHA-256 and PBKDF2 test values, that the browser's `crypto.subtle` and the plain-JavaScript version give the same hash, that an account stores a salted hash and never the password, the username, password and name rules, the rules that stop lock-outs (always one active Administrator; nobody removes, turns off or demotes themselves), teacher links by name (and after a rename), that damaged saved accounts are dropped, which notifications each role may see (a Faculty Member never sees another teacher's requests), that each person has their own read marks, and that earlier notifications become staff-only when the school's data is replaced.
+**Automated (sign-in, accounts and role permissions):** 20 tests in `tests/accounts.test.js` check the password hash against the standard SHA-256 and PBKDF2 test values, that the browser's `crypto.subtle` and the plain-JavaScript version give the same hash, that an account stores a salted hash and never the password, the username, password and name rules, the rules that stop lock-outs (always one active Administrator; nobody removes, turns off or demotes themselves), teacher links by name (and after a rename), that damaged saved accounts are dropped, which notifications each role may see (a Faculty Member never sees another teacher's requests), that each person has their own read marks, that earlier notifications become staff-only when the school's data is replaced, and the permission table: the pages and actions of each role, that only an Administrator gives the Administrator role or changes an Administrator's account, and which notices IT staff see.
 
 ```bash
 node tests/engine.test.js        # needs Node.js; ends with "53 passed, 0 failed"
 node tests/importer.test.js      # ends with "20 passed, 0 failed"
-node tests/accounts.test.js      # needs Node.js 19 or newer; ends with "16 passed, 0 failed"
+node tests/accounts.test.js      # needs Node.js 19 or newer; ends with "20 passed, 0 failed"
 ```
 
 No Node.js? Serve the folder (for example with VS Code Live Server) and open `tests/run.html`; it runs the three test files and prints the results on the page.
 
-**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 103 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools** (Admin and IT) to load the standard or the expanded sample and to create deliberate conflicts.
+**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 104 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools**: Administrators and IT staff load the standard or the expanded sample, and Administrators create deliberate conflicts.
 
 ---
 
@@ -358,7 +362,7 @@ This is a research prototype. Please read this list before relying on it.
 - **A teacher who prefers one day gets their classes on that day.** Preferred days come first when the week is spread, so a teacher whose only preferred day is Friday can get four or five classes that Friday. Remove or widen the preferred days to spread them out.
 - **Load status mixes two comparisons.** Overloaded and Near capacity compare a teacher with their own maximum; Light load compares them with colleagues (fewer than half the average units per teacher). The 80% cutoff and the "half the average" line are prototype settings, and only teaching units are counted. The Workload page explains the rules with the current numbers.
 - **Overload is a warning, not a conflict.** A teacher above their maximum units shows as *Overloaded* on the Workload, Faculty and Departments pages, and the schedule page adds an orange "teachers over maximum units" badge next to the *Conflict-free* label. The engine avoids it: subjects go to teachers who still have room, and every unit over a maximum costs more in the score than any preference. It only remains when a subject's teachers do not have enough units between them, and then the badge shows it. (A school-sized test with 153 teachers and 624 subjects went from 15 teachers over their maximum, the worst at 42 of 21 units, to none.)
-- IT staff can approve or deny leave requests, although schedule approval is limited to administrators and chairs.
+- **A Department Chair is not limited to their own department.** A chair sees and changes every department's teachers, subjects, rooms and requests; the department is only a filter on their Overview. Limiting a chair to one department would need a department on each chair account.
 - CSV import rejects rows with a missing code or name, a missing subject area, a subject area longer than 120 characters, or an invalid number. Any subject area name is accepted, so a misspelled one becomes a new area that no teacher has (that subject then shows as *Cannot be scheduled*).
 - **Uploading a workbook replaces everything**: faculty, subjects and rooms are replaced and the schedule, its versions and the requests are cleared. There is no merge. To change a few things, use **Download current data**, edit the file and upload it again, or edit in the app.
 - **Subject areas are matched by name.** A teacher can teach a subject only if one of their subject areas is the subject's area. In an uploaded workbook, capitals and extra spaces do not matter (`accounting` and `Accounting` become one area, and a note says so), and the forms pick the existing spelling; a CSV import keeps names exactly as written. The upload check warns about a subject area that no teacher has.

@@ -28,7 +28,45 @@
   "use strict";
 
   const ROLE_KEYS = ["admin", "chair", "faculty", "it"];
-  const MANAGER_ROLES = ["admin", "it"];          // may manage accounts
+
+  // ---------------------------------------------------------------------
+  // What each role may see and do: THE permission table
+  // ---------------------------------------------------------------------
+  // Every page and button in the app asks this table (canSeePage, can) instead of
+  // checking role names itself. Each role gets only what its work needs:
+  //   Academic Administrator  everything; the only role that manages Administrator accounts.
+  //   Department Chair        the academic work: schedules, requests, faculty, subjects, rooms.
+  //   Faculty Member          their own classes, requests and details.
+  //   IT Professional/Staff   running the system: accounts, the school's data file, backups
+  //                           and testing tools; not the academic work or people's records.
+  const PAGES = Object.freeze(["dashboard", "faculty", "workload", "subjects", "schedules", "history", "rooms",
+    "departments", "conflicts", "reports", "accounts", "settings"]);
+  const PERMISSIONS = deepFreeze({
+    admin: {
+      pages: PAGES.slice(),
+      actions: ["editSchedule", "approveSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search",
+        "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins"],
+    },
+    chair: {
+      pages: ["dashboard", "faculty", "workload", "subjects", "schedules", "history", "rooms", "conflicts", "reports", "settings"],
+      actions: ["editSchedule", "approveSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search"],
+    },
+    faculty: {
+      pages: ["dashboard", "schedules", "settings"],
+      actions: ["search"],                        // their own classes only
+    },
+    it: {
+      pages: ["dashboard", "accounts", "settings"],
+      actions: ["uploadData", "backup", "testingTools", "resetData", "manageAccounts"],
+    },
+  });
+  function deepFreeze(o) { Object.values(o).forEach(v => { if (v && typeof v === "object") deepFreeze(v); }); return Object.freeze(o); }
+  // The table row for a role, or null (nobody signed in, or an unknown role).
+  function permissionsOf(role) { return ROLE_KEYS.includes(role) ? PERMISSIONS[role] : null; }
+  function canSeePage(role, page) { const p = permissionsOf(role); return !!p && p.pages.includes(page); }
+  function can(role, action) { const p = permissionsOf(role); return !!p && p.actions.includes(action); }
+  const MANAGER_ROLES = ROLE_KEYS.filter(r => can(r, "manageAccounts"));   // may manage accounts
+
   const ITERATIONS = 100000;                      // PBKDF2 rounds for new passwords
   const ACCOUNTS_KEY = "schedwiseai_accounts_v1";
   const SESSION_KEY = "schedwiseai_session_v1";
@@ -247,18 +285,35 @@
   const activeAdmins = accounts => accounts.filter(a => a.role === "admin" && !a.disabled).length;
   const managerCount = accounts => accounts.filter(a => MANAGER_ROLES.includes(a.role) && !a.disabled).length;
 
+  // Administrators and IT staff manage accounts, but only an Administrator may give the
+  // Administrator role or change an Administrator's account. (Otherwise IT staff could make
+  // themselves an Administrator, or reset an Administrator's password and sign in as them.)
+  function canGiveRole(actorRole, role) {
+    return can(actorRole, "manageAccounts") && ROLE_KEYS.includes(role) && (role !== "admin" || can(actorRole, "manageAdmins"));
+  }
+  function canManageAccount(actorRole, targetRole) {
+    return can(actorRole, "manageAccounts") && (targetRole !== "admin" || can(actorRole, "manageAdmins"));
+  }
+
   // checkChange(accounts, actorId, targetId, change) -> null when allowed, else the reason.
-  // change: { kind: "delete" } | { kind: "disable" } | { kind: "role", role }.
-  // Nobody can delete, turn off or change the role of their own account, and the
-  // last active Administrator cannot be removed, turned off or given another role.
+  // change: { kind: "edit" | "password" | "disable" | "delete" } | { kind: "role", role }.
+  // Only account managers change accounts (see canManageAccount and canGiveRole). Nobody can
+  // delete, turn off or change the role of their own account, and the last active
+  // Administrator cannot be removed, turned off or given another role.
   function checkChange(accounts, actorId, targetId, change) {
     const target = accounts.find(a => a.id === targetId);
     if (!target) return "That account no longer exists.";
+    const actor = accounts.find(a => a.id === actorId);
+    const actorRole = actor ? actor.role : null;
+    const askOther = "Ask another " + (target.role === "admin" ? "Administrator." : "Administrator or IT staff member.");
     if (actorId === targetId) {
-      if (change.kind === "delete") return "You cannot delete your own account. Ask another Administrator or IT staff member.";
+      if (change.kind === "delete") return "You cannot delete your own account. " + askOther;
       if (change.kind === "disable") return "You cannot turn off your own account.";
-      if (change.kind === "role" && change.role !== target.role) return "You cannot change your own role. Ask another Administrator or IT staff member.";
+      if (change.kind === "role" && change.role !== target.role) return "You cannot change your own role. " + askOther;
     }
+    if (!can(actorRole, "manageAccounts")) return "Only an Administrator or IT staff member can change accounts.";
+    if (!canManageAccount(actorRole, target.role)) return "Only an Administrator can change an Administrator's account.";
+    if (change.kind === "role" && change.role === "admin" && !can(actorRole, "manageAdmins")) return "Only an Administrator can make someone an Administrator.";
     const removesAdmin = target.role === "admin" && !target.disabled &&
       (change.kind === "delete" || change.kind === "disable" || (change.kind === "role" && change.role !== "admin"));
     if (removesAdmin && activeAdmins(accounts) <= 1) return "SchedWiseAI needs at least one active Administrator account. Add or turn on another Administrator first.";
@@ -284,17 +339,18 @@
   // ---------------------------------------------------------------------
   // Everyone shares one list in this browser, so each notification says who it is for:
   //   audience: "all" -> schedule news (generated, updated, approved, restored): everyone;
-  //   facultyId: N    -> about teacher N's own request: the staff and that teacher;
-  //   neither         -> staff only (data uploads, imports, samples, test conflicts).
-  // Administrators, Department Chairs and IT staff see every notification. A Faculty
-  // Member sees schedule news and the notifications about their own requests, never
-  // another teacher's. Notifications saved before this rule existed say nothing about
-  // who they are for, so they stay with the staff.
+  //   facultyId: N    -> about teacher N's own request: Administrator, Chair and that teacher;
+  //   request: true   -> was about a teacher's request (see forStaffOnly): Administrator, Chair;
+  //   none of these   -> data and system notices (uploads, imports, samples, test conflicts).
+  // Administrators and Chairs (seeRequestNotices) see every notification. A Faculty Member
+  // sees schedule news and their own requests. IT staff see schedule news and data and
+  // system notices, never a teacher's request. Notifications saved before notices said who
+  // they are for (they have no readBy list) may be about anyone: Administrator and Chair only.
   function canSeeNotification(n, role, facultyId) {
     if (!n || !ROLE_KEYS.includes(role)) return false;
-    if (role !== "faculty") return true;
-    if (n.audience === "all") return true;
-    return facultyId != null && n.facultyId === facultyId;
+    if (can(role, "seeRequestNotices")) return true;
+    if (role === "faculty") return n.audience === "all" || (facultyId != null && n.facultyId === facultyId);
+    return n.facultyId == null && !n.request && Array.isArray(n.readBy);
   }
   // Each person has their own read marks: readBy lists the accounts that have read it.
   // (Older notifications had one "read" flag for everybody; read: true still counts.)
@@ -311,6 +367,7 @@
   // must not see notifications about whoever had their number before.
   function forStaffOnly(n) {
     const copy = Object.assign({}, n);
+    if (copy.facultyId != null) copy.request = true;   // still about someone's request: never for IT staff
     delete copy.audience; delete copy.facultyId;
     return copy;
   }
@@ -368,6 +425,7 @@
     canonicalName, normalizeUsername, checkName, checkUsername, checkPassword,
     makeAccount, verifyPassword, withNewPassword, findByUsername,
     activeAdmins, managerCount, checkChange, linkedFaculty, relinkAfterRename, normalizeAccounts,
+    PAGES, PERMISSIONS, canSeePage, can, canGiveRole, canManageAccount,
     canSeeNotification, isUnreadFor, markReadFor, forStaffOnly,
     loadAccounts, saveAccounts, loadSession, saveSession,
   };

@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-28T15:18:49.894Z with Babel 7.23.5. source-hash: 1af46e21573dfb */
+   Built 2026-11-28T16:03:36.068Z with Babel 7.23.5. source-hash: fc89e14bdf50c */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -373,61 +373,53 @@ const ROLES = [{
   key: "it",
   label: "IT Professional/Staff"
 }];
+
+// The sidebar's pages. WHO sees each one is not decided here: the permission table in
+// accounts.js (SA.canSeePage) says which pages each role gets.
 const NAV_ITEMS = [{
   key: "dashboard",
   label: "Overview",
-  icon: IconHome,
-  roles: ["admin", "chair", "faculty", "it"]
+  icon: IconHome
 }, {
   key: "faculty",
   label: "Faculty",
-  icon: IconUsers,
-  roles: ["admin", "chair", "it"]
+  icon: IconUsers
 }, {
   key: "workload",
   label: "Workload Management",
-  icon: IconGauge,
-  roles: ["admin", "chair", "it"]
+  icon: IconGauge
 }, {
   key: "subjects",
   label: "Subjects",
-  icon: IconBook,
-  roles: ["admin", "chair", "it"]
+  icon: IconBook
 }, {
   key: "schedules",
   label: "Class Schedules",
-  icon: IconCalendar,
-  roles: ["admin", "chair", "faculty", "it"]
+  icon: IconCalendar
 }, {
   key: "history",
   label: "Schedule History",
-  icon: IconHistory,
-  roles: ["admin", "chair", "it"]
+  icon: IconHistory
 }, {
   key: "rooms",
   label: "Rooms",
-  icon: IconDoor,
-  roles: ["admin", "chair", "it"]
+  icon: IconDoor
 }, {
   key: "departments",
   label: "Departments",
-  icon: IconBuilding,
-  roles: ["admin", "it"]
+  icon: IconBuilding
 }, {
   key: "conflicts",
   label: "Conflict Detection",
-  icon: IconAlert,
-  roles: ["admin", "chair", "it"]
+  icon: IconAlert
 }, {
   key: "reports",
   label: "Reports",
-  icon: IconChart,
-  roles: ["admin", "chair", "it"]
+  icon: IconChart
 }, {
   key: "accounts",
   label: "Accounts",
-  icon: IconKey,
-  roles: ["admin", "it"]
+  icon: IconKey
 }];
 
 /* ---------------------------------------------------------------------
@@ -1223,7 +1215,7 @@ function parseBackup(text) {
     rooms: r => num(r.id) && str(r.name) && str(r.type) && num(r.capacity),
     sections: s => num(s.id) && str(s.subjectCode) && optStr(s.subjectName) && str(s.sectionName) && str(s.requiredSpecialization) && ["online", "laboratory", "lecture"].includes(s.roomTypeRequired) && num(s.units) && num(s.enrolledStudents) && optNum(s.yearLevel) && optStr(s.semester) && slotId(s.fixedSlotId) && optStr(s.prerequisiteCode) && optStr(s.program) && optStr(s.schoolYear) && optStr(s.category),
     leaveRequests: r => id(r.id) && num(r.facultyId) && str(r.type) && str(r.status) && optNumArr(r.slotIds) && optNumArr(r.preferredSlotIds) && optNumArr(r.addedSlotIds) && optNumArr(r.addedPreferredSlotIds) && optStr(r.description) && optStr(r.dateFrom) && optStr(r.dateTo) && optStr(r.decidedAt) && optStr(r.endedAt),
-    notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read) && opt(x => x === "all")(n.audience) && optNum(n.facultyId) && opt(strArr)(n.readBy),
+    notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read) && opt(x => x === "all")(n.audience) && optNum(n.facultyId) && opt(strArr)(n.readBy) && opt(x => typeof x === "boolean")(n.request),
     activityLog: a => id(a.id) && str(a.kind) && str(a.detail) && optStr(a.timestamp)
   };
   const names = {
@@ -1257,7 +1249,7 @@ function parseBackup(text) {
   // and every value the Schedules, History and Reports pages show must have the right type.
   const n = d.sections.length;
   const trigger = t => obj(t) && optStr(t.kind) && optStr(t.reason) && optNum(t.facultyId) && optNumArr(t.slotIds) && optNumArr(t.preferredSlotIds);
-  const honoured = h => obj(h) && optStr(h.name) && optStr(h.slots) && optStr(h.prefSlots) && optNum(h.clashes) && optNum(h.moved) && optNum(h.inPref) && opt(strArr)(h.notes);
+  const honoured = h => obj(h) && optNum(h.facultyId) && optStr(h.name) && optStr(h.slots) && optStr(h.prefSlots) && optNum(h.clashes) && optNum(h.moved) && optNum(h.inPref) && opt(strArr)(h.notes);
   const change = c => obj(c) && Number.isInteger(c.index) && c.index >= 0 && c.index < n && gene(c.from) && gene(c.to);
   const summary = u => obj(u) && arrOf(change)(u.changes) && optNum(u.moved) && optNum(u.unchanged) && optNum(u.shifted) && opt(arrOf(honoured))(u.honoured) && opt(strArr)(u.reasons);
   const schedule = s => obj(s) && Array.isArray(s.genes) && s.genes.length === n && s.genes.every(gene) && arrOf(c => obj(c) && num(c.best) && num(c.avg))(s.convergence) && num(s.fitness) && opt(v => obj(v) && Object.values(v).every(num) && num(v.total))(s.violations) && optStr(s.approvalStatus) && optStr(s.approvalComment) && optStr(s.generatedAt) && optStr(s.kind) && opt(id)(s.id) && optNum(s.elapsedMs) && opt(obj)(s.settings) && opt(r => obj(r) && optStr(r.reason) && opt(arrOf(trigger))(r.triggers))(s.needsRegeneration) && opt(summary)(s.updateSummary);
@@ -2888,8 +2880,14 @@ function AccountModal({
         return;
       }
     }
+    if (!editing && !SA.canGiveRole(me.role, role)) {
+      setError("Only an Administrator can make someone an Administrator.");
+      return;
+    }
     if (editing) {
-      const err = SA.checkName(name) || (role !== initial.role ? SA.checkChange(accounts, me.id, initial.id, {
+      const err = SA.checkName(name) || SA.checkChange(accounts, me.id, initial.id, {
+        kind: "edit"
+      }) || (role !== initial.role ? SA.checkChange(accounts, me.id, initial.id, {
         kind: "role",
         role
       }) : null);
@@ -2951,7 +2949,7 @@ function AccountModal({
     value: role,
     onChange: e => setRole(e.target.value),
     disabled: self
-  }, ROLES.map(r => /*#__PURE__*/React.createElement("option", {
+  }, ROLES.filter(r => r.key === role || SA.canGiveRole(me.role, r.key)).map(r => /*#__PURE__*/React.createElement("option", {
     key: r.key,
     value: r.key
   }, r.label)))), role === "faculty" && /*#__PURE__*/React.createElement(Field, {
@@ -2992,6 +2990,8 @@ function AccountModal({
 // ResetPasswordModal: gives an account a new temporary password (for someone who forgot theirs).
 function ResetPasswordModal({
   account,
+  accounts,
+  me,
   onSave,
   onClose
 }) {
@@ -3001,7 +3001,9 @@ function ResetPasswordModal({
   async function save(e) {
     e.preventDefault();
     if (busy) return;
-    const err = SA.checkPassword(password, account.username);
+    const err = SA.checkChange(accounts, me.id, account.id, {
+      kind: "password"
+    }) || SA.checkPassword(password, account.username);
     if (err) {
       setError(err);
       return;
@@ -3100,7 +3102,10 @@ function AccountsPage({
   }, "Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Administrator or IT staff account."), unlinked.length > 0 && /*#__PURE__*/React.createElement("div", {
     role: "note",
     className: note + " bg-amber-50 border-amber-200 text-amber-900"
-  }, countOf(unlinked.length, "teacher account"), " ", unlinked.length === 1 ? "is" : "are", " not linked to anyone in the Faculty list (", unlinked.map(a => a.username).join(", "), ").", " ", unlinked.length === 1 ? "That person sees" : "They see", " no schedule until you edit the account and choose the teacher."), msg && /*#__PURE__*/React.createElement("div", {
+  }, countOf(unlinked.length, "teacher account"), " ", unlinked.length === 1 ? "is" : "are", " not linked to anyone in the Faculty list (", unlinked.map(a => a.username).join(", "), ").", " ", unlinked.length === 1 ? "That person sees" : "They see", " no schedule until you edit the account and choose the teacher."), !SA.can(me.role, "manageAdmins") && /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    className: note + " bg-slate-50 border-slate-200 text-slate-700"
+  }, "Only an Administrator can add an Administrator or change an Administrator's account (including resetting its password)."), msg && /*#__PURE__*/React.createElement("div", {
     role: msg.ok ? "status" : "alert",
     className: note + (msg.ok ? " bg-emerald-50 border-emerald-100 text-emerald-800" : " bg-rose-50 border-rose-100 text-rose-800")
   }, msg.text), /*#__PURE__*/React.createElement("div", {
@@ -3169,7 +3174,7 @@ function AccountsPage({
       className: "inline-block text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")
     }, a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active")), /*#__PURE__*/React.createElement("td", {
       className: "px-5 sm:px-6 py-3 text-xs font-medium"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, SA.canManageAccount(me.role, a.role) ? /*#__PURE__*/React.createElement("div", {
       className: "flex flex-wrap justify-end gap-x-3 gap-y-1"
     }, /*#__PURE__*/React.createElement("button", {
       onClick: () => {
@@ -3195,7 +3200,9 @@ function AccountsPage({
     }, a.disabled ? "Turn on" : "Turn off"), !self && /*#__PURE__*/React.createElement("button", {
       onClick: () => remove(a),
       className: "text-rose-700 hover:underline"
-    }, "Delete"))));
+    }, "Delete")) : /*#__PURE__*/React.createElement("div", {
+      className: "text-right font-normal text-slate-400"
+    }, "Administrator only")));
   })))), /*#__PURE__*/React.createElement("p", {
     className: "px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed"
   }, "Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept in this browser, apart from the school's data: Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. To change your own password, open Settings.")), modal && modal.kind === "add" && /*#__PURE__*/React.createElement(AccountModal, {
@@ -3213,6 +3220,8 @@ function AccountsPage({
     onSave: (account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text)
   }), modal && modal.kind === "reset" && /*#__PURE__*/React.createElement(ResetPasswordModal, {
     account: modal.account,
+    accounts: accounts,
+    me: me,
     onClose: () => setModal(null),
     onSave: (account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text)
   }));
@@ -3989,14 +3998,14 @@ function App() {
     return () => window.removeEventListener("schedwise:export", onExport);
   }, []);
 
-  // Sidebar items this role may see (RBAC). If the role changes and the current
-  // page isn't allowed anymore, jump to the first allowed page.
-  const visibleNav = NAV_ITEMS.filter(n => n.roles.includes(role));
-  // Runs ONLY when the role changes (on purpose), so it can't fight normal navigation.
-  // Settings lives in the Account menu, not NAV_ITEMS, and every role may open it.
+  // Sidebar items this role may see: the permission table in accounts.js decides (SA.canSeePage).
+  // If the role changes and the current page isn't allowed anymore, jump to the first allowed
+  // page. Runs ONLY when the role changes (on purpose), so it can't fight normal navigation.
+  // Settings lives in the Account menu, not NAV_ITEMS; the table gives it to every role.
+  const visibleNav = NAV_ITEMS.filter(n => SA.canSeePage(role, n.key));
   useEffect(() => {
     if (!role) return; // nobody signed in: the sign-in screen is showing
-    if (page !== "settings" && !visibleNav.find(n => n.key === page)) setPage(visibleNav[0].key);
+    if (!SA.canSeePage(role, page)) setPage(visibleNav[0].key);
   }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the matching history entry in sync with the live schedule, so approvals and
@@ -4033,7 +4042,7 @@ function App() {
   //  4. Saves it as the current schedule AND at the top of history (max 20).
   // ------------------------------------------------------------------
   function handleGenerate() {
-    if (!canGenerate) return; // only from the school's workbook or a sample loaded on purpose (the buttons say so)
+    if (!canGenerate || !SA.can(role, "editSchedule")) return; // the right data, and a role that schedules (the buttons say so)
     setGenerating(true);
     setTimeout(() => {
       const settings = {
@@ -4073,7 +4082,7 @@ function App() {
   // request is actually respected, and records exactly what moved.
   // ------------------------------------------------------------------
   function handleUpdateSchedule() {
-    if (!result) return;
+    if (!result || !SA.can(role, "editSchedule")) return;
     setGenerating(true);
     setTimeout(() => {
       const t0 = performance.now();
@@ -4104,6 +4113,7 @@ function App() {
           return s.subjectCode + " · " + s.sectionName + " went to " + describeSlots([r.genes[c.index].slotId], slotById) + " instead. " + shown.join(" ") + (why.length > 3 ? " (" + (why.length - 3) + " more asked-for times were taken too.)" : "");
         });
         return {
+          facultyId: t.facultyId,
           name: fac ? fac.name : "Faculty",
           slots: describeSlots(t.slotIds, slotById),
           clashes,
@@ -4277,7 +4287,7 @@ function App() {
   // Approve / Reject the current schedule (Admin & Chair only; the buttons
   // aren't shown to other roles). Also sends a notification.
   function handleApprovalDecision(status, comment) {
-    if (!result) return;
+    if (!result || !SA.can(role, "approveSchedule")) return;
     setResult({
       ...result,
       approvalStatus: status,
@@ -4348,6 +4358,7 @@ function App() {
   // `addedSlotIds` remembers which slots THIS request added, so a leave can
   // be undone precisely later without touching other blocked times.
   function handleRequestDecision(id, status) {
+    if (!SA.can(role, "decideRequests")) return; // the buttons are hidden for the other roles too
     const req = leaveRequests.find(r => r.id === id);
     if (!req) return;
     const fac = faculty.find(f => f.id === req.facultyId);
@@ -4400,6 +4411,7 @@ function App() {
   // saved), so the teacher can be given classes in those times by the next full regenerate.
   // A time that another still-approved request of the same teacher also blocks stays blocked.
   function handleEndRequest(id) {
+    if (!SA.can(role, "decideRequests")) return;
     const req = leaveRequests.find(r => r.id === id);
     if (!req || req.status !== "Approved") return;
     const isLeave = req.type === "Leave Request";
@@ -4456,7 +4468,7 @@ function App() {
   // `kind` = "standard" or "expanded"; the sidebar's Reset keeps whichever sample is loaded,
   // and after an upload (kind "school") it loads the standard sample.
   function resetDemoData(kind) {
-    if (!canManageData) return; // Chair and Faculty cannot wipe the data (the button is hidden for them too)
+    if (!SA.can(role, "resetData")) return; // only roles the permission table allows (the button is hidden for the others)
     const k = kind === "expanded" || kind === "standard" ? kind : datasetKind === "expanded" ? "expanded" : "standard";
     const label = k === "expanded" ? "the expanded multi-program sample (about 22 faculty, 48 subjects, 10 labs)" : "the standard sample (9 faculty, 18 subjects, 6 labs)";
     const question = datasetKind === "school" ? "Replace your school's data" + (datasetInfo ? " (uploaded from " + datasetInfo.fileName + ")" : "") + " with " + label + "?\n\n" + "This clears your faculty, subjects, rooms, requests, history and the current schedule, and cannot be undone. " + "If you may need your school's data later, press Cancel and download a backup first (Settings → Backup and restore)." : "Replace all data with " + label + "? This clears faculty, subjects, rooms, requests, history and the current schedule.";
@@ -4493,7 +4505,7 @@ function App() {
   // schedule, its saved versions and the requests; notifications and the activity log are kept,
   // but earlier notifications become staff-only (new teachers may reuse old teacher numbers).
   function handleApplySchoolData(data, fileName) {
-    if (!canManageData) return;
+    if (!SA.can(role, "uploadData")) return;
     const d = normalizeData({
       faculty: data.faculty,
       sections: data.sections,
@@ -4518,8 +4530,13 @@ function App() {
     pushNotification("Uploaded school data from " + fileName + ": " + counts + ".");
     logActivity("Upload", fileName + " (" + counts + ")");
     setSchoolDataOpen(false); // fold the card away: Generate Schedule is right below it
-    setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
-    goToPage("schedules");
+    if (SA.can(role, "editSchedule")) {
+      setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
+      goToPage("schedules");
+    } else {
+      // IT staff upload from Settings; the academic staff schedule it
+      setToast("Your school's data is in: " + counts + ". An Administrator or Department Chair can now generate the schedule.");
+    }
   }
 
   // Backup: download everything as a .json file (see section 4b above).
@@ -4548,6 +4565,10 @@ function App() {
   // Restore: the file is fully checked first; nothing changes unless it is valid AND the user confirms.
   // Replaces the data only. Who is signed in, and as which role, stays as it is.
   function handleRestoreBackup(text, fileName) {
+    if (!SA.can(role, "backup")) return {
+      ok: false,
+      message: "Your role cannot restore backups."
+    };
     const p = parseBackup(text);
     if (p.error) return {
       ok: false,
@@ -4587,7 +4608,7 @@ function App() {
   // The result is recounted, sent back to "Pending Review", and flagged so testers can
   // try "Update affected classes" on it. Each step is logged and notified.
   function handleCreateTestConflict(kind) {
-    if (!result) return;
+    if (!result || !SA.can(role, "makeTestConflicts")) return;
     const kinds = kind === "all" ? TEST_CONFLICT_KINDS.map(k => k[0]) : [kind];
     let data = {
       faculty,
@@ -4655,12 +4676,10 @@ function App() {
   // on the Accounts page). There is no fallback: an account that is not linked sees a
   // message, never another teacher's schedule.
   const myFaculty = role === "faculty" ? SA.linkedFaculty(me, faculty) : null;
-  // Only Administrator and IT may replace all data (Reset Demo Data), the same roles that see
-  // Backup and restore and Testing tools in Settings, and the Accounts page.
-  const canManageData = role === "admin" || role === "it";
   const currentUserName = me ? me.name : "";
-  // The notifications this person may see: a Faculty Member gets schedule news and their
-  // own requests, never another teacher's; the staff see all. Read marks are per account.
+  // The notifications this person may see (SA.canSeeNotification): a Faculty Member gets
+  // schedule news and their own requests; IT staff schedule news and data notices; the
+  // Administrator and Chair all of them. Read marks are per account.
   const myFacultyId = myFaculty ? myFaculty.id : null;
   const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
   const myNotifications = notifications.filter(canSee).map(n => ({
@@ -4669,11 +4688,32 @@ function App() {
   }));
   const unreadCount = myNotifications.filter(n => n.unread).length;
 
-  // Change page and close the mobile sidebar.
+  // Change page and close the mobile sidebar. A page this role may not see (permission
+  // table) is never opened, whatever link asked for it.
   function goToPage(key) {
+    if (!SA.canSeePage(role, key)) return;
     setPage(key);
     setSidebarOpen(false);
   }
+  // Opens the school-data card: on Class Schedules for those who also build the schedule,
+  // in Settings for IT staff (who upload the data but do not see the schedule).
+  function openSchoolData() {
+    setSchoolDataOpen(true);
+    goToPage(SA.canSeePage(role, "schedules") ? "schedules" : "settings");
+  }
+  // The page shown: the chosen one if this role may see it, otherwise the Overview.
+  const shownPage = SA.canSeePage(role, page) ? page : "dashboard";
+  const onPage = key => shownPage === key;
+  const schoolDataCard = /*#__PURE__*/React.createElement(SchoolDataCard, {
+    open: schoolDataOpen,
+    onToggle: () => setSchoolDataOpen(o => !o),
+    datasetKind: datasetKind,
+    datasetInfo: datasetInfo,
+    onDownloadTemplate: handleDownloadTemplate,
+    onDownloadCurrent: handleDownloadCurrentData,
+    onApply: handleApplySchoolData,
+    onDownloadBackup: handleDownloadBackup
+  });
   // Replaces one account in the list (after a password change) and records it.
   function saveOwnAccount(updated, detail) {
     updateAccounts(accounts.map(a => a.id === updated.id ? updated : a));
@@ -4756,7 +4796,7 @@ function App() {
     className: "px-5 pb-2 pt-6 text-[11px] tracking-wide text-slate-500 font-medium"
   }, "Account"), /*#__PURE__*/React.createElement("nav", {
     className: "px-3 space-y-0.5"
-  }, canManageData && /*#__PURE__*/React.createElement("button", {
+  }, SA.can(role, "resetData") && /*#__PURE__*/React.createElement("button", {
     onClick: () => resetDemoData(),
     className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5"
   }, /*#__PURE__*/React.createElement(IconRefresh, {
@@ -4794,7 +4834,7 @@ function App() {
   }, /*#__PURE__*/React.createElement(IconMenu, {
     size: 18,
     className: "text-slate-600"
-  })), /*#__PURE__*/React.createElement(GlobalSearch, {
+  })), SA.can(role, "search") ? /*#__PURE__*/React.createElement(GlobalSearch, {
     role: role,
     faculty: faculty,
     sections: sections,
@@ -4808,6 +4848,8 @@ function App() {
       setScheduleTab("faculty");
       goToPage("schedules");
     }
+  }) : /*#__PURE__*/React.createElement("div", {
+    className: "flex-1"
   }), /*#__PURE__*/React.createElement("div", {
     className: "relative shrink-0"
   }, /*#__PURE__*/React.createElement("button", {
@@ -4832,7 +4874,7 @@ function App() {
     className: "text-slate-400 text-[12px] leading-tight"
   }, "Data is local to your browser"))), /*#__PURE__*/React.createElement("main", {
     className: "flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6"
-  }, page === "dashboard" && /*#__PURE__*/React.createElement(DashboardPage, {
+  }, onPage("dashboard") && /*#__PURE__*/React.createElement(DashboardPage, {
     role: role,
     userName: currentUserName,
     faculty: faculty,
@@ -4856,15 +4898,12 @@ function App() {
       goToPage("faculty");
     },
     datasetKind: datasetKind,
-    onOpenSetup: () => {
-      setSchoolDataOpen(true);
-      goToPage("schedules");
-    },
+    onOpenSetup: openSchoolData,
     onUpdateSchedule: handleUpdateSchedule,
     onApprovalDecision: handleApprovalDecision,
     onUpdateRequestStatus: handleRequestDecision,
     onNewRequest: openRequestPicker
-  }), page === "faculty" && /*#__PURE__*/React.createElement(FacultyPage, {
+  }), onPage("faculty") && /*#__PURE__*/React.createElement(FacultyPage, {
     faculty: faculty,
     sections: sections,
     result: result,
@@ -4885,44 +4924,35 @@ function App() {
     onNewRequest: () => openRequestPicker(null),
     onUpdateRequestStatus: handleRequestDecision,
     onEndRequest: handleEndRequest,
-    canEdit: role !== "faculty",
+    canEdit: SA.can(role, "editSchedule"),
     generating: generating,
     onGenerate: handleGenerate,
     canGenerate: canGenerate,
     onUpdateSchedule: handleUpdateSchedule,
     slotById: slotById
-  }), page === "workload" && /*#__PURE__*/React.createElement(WorkloadPage, {
+  }), onPage("workload") && /*#__PURE__*/React.createElement(WorkloadPage, {
     faculty: faculty,
     sections: sections,
     result: result,
     slotById: slotById,
     roomById: roomById
-  }), page === "subjects" && /*#__PURE__*/React.createElement(SubjectsPage, {
+  }), onPage("subjects") && /*#__PURE__*/React.createElement(SubjectsPage, {
     sections: sections,
     onImport: () => setCsvImportKind("subjects"),
     onAdd: () => setSectionModal("new"),
     onEdit: s => setSectionModal(s),
     onDelete: handleDeleteSection
-  }), page === "rooms" && /*#__PURE__*/React.createElement(RoomsPage, {
+  }), onPage("rooms") && /*#__PURE__*/React.createElement(RoomsPage, {
     rooms: rooms,
     onImport: () => setCsvImportKind("rooms"),
     onAdd: () => setRoomModal("new"),
     onEdit: r => setRoomModal(r),
     onDelete: handleDeleteRoom
-  }), page === "departments" && /*#__PURE__*/React.createElement(DepartmentsPage, {
+  }), onPage("departments") && /*#__PURE__*/React.createElement(DepartmentsPage, {
     faculty: faculty,
     sections: sections,
     result: result
-  }), page === "schedules" && canManageData && /*#__PURE__*/React.createElement(SchoolDataCard, {
-    open: schoolDataOpen,
-    onToggle: () => setSchoolDataOpen(o => !o),
-    datasetKind: datasetKind,
-    datasetInfo: datasetInfo,
-    onDownloadTemplate: handleDownloadTemplate,
-    onDownloadCurrent: handleDownloadCurrentData,
-    onApply: handleApplySchoolData,
-    onDownloadBackup: handleDownloadBackup
-  }), page === "schedules" && /*#__PURE__*/React.createElement(SchedulesPage, {
+  }), onPage("schedules") && SA.can(role, "uploadData") && schoolDataCard, onPage("schedules") && /*#__PURE__*/React.createElement(SchedulesPage, {
     result: result,
     sections: sections,
     facultyById: facultyById,
@@ -4932,7 +4962,7 @@ function App() {
     generating: generating,
     onGenerate: handleGenerate,
     canGenerate: canGenerate,
-    canUpload: canManageData,
+    canUpload: SA.can(role, "uploadData"),
     onOpenSetup: () => setSchoolDataOpen(true),
     tab: scheduleTab,
     setTab: setScheduleTab,
@@ -4950,11 +4980,11 @@ function App() {
     myFacultyId: myFaculty ? myFaculty.id : null,
     leaveRequests: leaveRequests,
     onNewRequest: openRequestPicker
-  }), page === "history" && /*#__PURE__*/React.createElement(HistoryPage, {
+  }), onPage("history") && /*#__PURE__*/React.createElement(HistoryPage, {
     history: scheduleHistory,
     currentId: result ? result.id : null,
     onRestore: handleRestoreHistory
-  }), page === "conflicts" && /*#__PURE__*/React.createElement(ConflictsPage, {
+  }), onPage("conflicts") && /*#__PURE__*/React.createElement(ConflictsPage, {
     result: result,
     sections: sections,
     faculty: faculty,
@@ -4962,18 +4992,15 @@ function App() {
     onGenerate: handleGenerate,
     generating: generating,
     canGenerate: canGenerate,
-    canUpload: canManageData,
-    onOpenSetup: () => {
-      setSchoolDataOpen(true);
-      goToPage("schedules");
-    }
-  }), page === "reports" && /*#__PURE__*/React.createElement(ReportsPage, {
+    canUpload: SA.can(role, "uploadData"),
+    onOpenSetup: openSchoolData
+  }), onPage("reports") && /*#__PURE__*/React.createElement(ReportsPage, {
     faculty: faculty,
     rooms: rooms,
     sections: sections,
     result: result,
     slotById: slotById
-  }), page === "accounts" && canManageData && /*#__PURE__*/React.createElement(AccountsPage, {
+  }), onPage("accounts") && /*#__PURE__*/React.createElement(AccountsPage, {
     accounts: accounts,
     me: me,
     faculty: faculty,
@@ -4981,11 +5008,12 @@ function App() {
       updateAccounts(next);
       logActivity("Account", text + " — by " + me.username);
     }
-  }), page === "settings" && /*#__PURE__*/React.createElement(SettingsPage, {
+  }), onPage("settings") && /*#__PURE__*/React.createElement(SettingsPage, {
     role: role,
     me: me,
     hasSchedule: !!result,
     datasetKind: datasetKind,
+    schoolData: SA.can(role, "uploadData") && !SA.canSeePage(role, "schedules") ? schoolDataCard : null,
     onChangeOwnPassword: updated => saveOwnAccount(updated, "“" + updated.username + "” changed their password"),
     violationsTotal: result ? result.violations.total : 0,
     onLoadDataset: resetDemoData,
@@ -4994,10 +5022,7 @@ function App() {
     onRestoreBackup: handleRestoreBackup,
     testLog: testLog,
     onGoTo: goToPage,
-    onOpenSchoolData: () => {
-      setSchoolDataOpen(true);
-      goToPage("schedules");
-    }
+    onOpenSchoolData: openSchoolData
   }))), /*#__PURE__*/React.createElement(Toast, {
     message: toast,
     onClose: () => setToast(null)
@@ -5921,9 +5946,6 @@ function ITOverview(props) {
     rooms,
     sections,
     result,
-    slotById,
-    generating,
-    onGenerate,
     canGenerate,
     scheduleHistory,
     activityLog,
@@ -5945,17 +5967,17 @@ function ITOverview(props) {
     eyebrow: "IT Professional / Staff",
     title: "Welcome back, " + firstName(userName),
     subtitle: "System health, AI engine performance, and data operations."
-  }, /*#__PURE__*/React.createElement(GenerateButton, {
-    generating: generating,
-    onGenerate: onGenerate,
-    canGenerate: canGenerate,
-    onOpenSetup: onOpenSetup
-  }), /*#__PURE__*/React.createElement("button", {
-    onClick: () => onNavigate("reports"),
-    className: "border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2"
-  }, /*#__PURE__*/React.createElement(IconChart, {
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: onOpenSetup,
+    className: "bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2"
+  }, /*#__PURE__*/React.createElement(IconUpload, {
     size: 15
-  }), " Open Reports")), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
+  }), " School data"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => onNavigate("accounts"),
+    className: "border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2"
+  }, /*#__PURE__*/React.createElement(IconKey, {
+    size: 15
+  }), " Accounts")), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
     onSetup: onOpenSetup,
     canGenerate: canGenerate
   }), /*#__PURE__*/React.createElement("section", {
@@ -5978,9 +6000,7 @@ function ITOverview(props) {
   })), /*#__PURE__*/React.createElement("section", {
     className: "grid grid-cols-1 lg:grid-cols-2 gap-5"
   }, /*#__PURE__*/React.createElement(Panel, {
-    title: "Last AI Engine Run",
-    action: "Convergence chart",
-    onAction: () => onNavigate("schedules")
+    title: "Last AI Engine Run"
   }, !result ? /*#__PURE__*/React.createElement(EmptyNote, null, "The engine hasn't been run yet.") : /*#__PURE__*/React.createElement("table", {
     className: "w-full text-sm"
   }, /*#__PURE__*/React.createElement("tbody", null, engineRows.map(([k, v]) => /*#__PURE__*/React.createElement("tr", {
@@ -6003,14 +6023,6 @@ function ITOverview(props) {
     })),
     max: 6
   }))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Room Utilization Overview",
-    action: "Full report",
-    onAction: () => onNavigate("reports")
-  }, result ? /*#__PURE__*/React.createElement(RoomHeatmap, {
-    rooms: rooms,
-    result: result,
-    slotById: slotById
-  }) : /*#__PURE__*/React.createElement(EmptyNote, null, "Generate a schedule to see room usage.")), /*#__PURE__*/React.createElement(Panel, {
     title: "Recent Activity"
   }, activityLog.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No imports, exports or account changes yet.") : /*#__PURE__*/React.createElement("ul", {
     className: "divide-y divide-slate-50"
@@ -6588,13 +6600,13 @@ function FacultyPage({
       className: "flex items-center gap-2 shrink-0"
     }, /*#__PURE__*/React.createElement("span", {
       className: "text-xs font-medium px-2 py-1 rounded-full " + statusColor
-    }, r.status), role !== "faculty" && r.status === "Pending" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    }, r.status), SA.can(role, "decideRequests") && r.status === "Pending" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
       onClick: () => onUpdateRequestStatus(r.id, "Approved"),
       className: "text-xs font-medium text-emerald-700 hover:underline"
     }, "Approve"), /*#__PURE__*/React.createElement("button", {
       onClick: () => onUpdateRequestStatus(r.id, "Denied"),
       className: "text-xs font-medium text-rose-700 hover:underline"
-    }, "Deny")), role !== "faculty" && r.status === "Approved" && /*#__PURE__*/React.createElement("button", {
+    }, "Deny")), SA.can(role, "decideRequests") && r.status === "Approved" && /*#__PURE__*/React.createElement("button", {
       onClick: () => onEndRequest(r.id),
       className: "text-xs font-medium text-slate-600 hover:underline"
     }, r.type === "Leave Request" ? "End Leave" : "Undo change")));
@@ -7426,13 +7438,16 @@ function WorkloadPage({
 //                               (recommended; everything else stays put).
 //   "Full regenerate"         — builds a brand-new schedule from scratch.
 // Faculty are only told that an update is coming.
+// The staff read the exact reason (it can name a teacher and the times they blocked); someone
+// who cannot edit the schedule (a Faculty Member) reads the neutral line of updateNoticeFor.
 function RegenerationBanner({
   result,
   canEdit,
   generating,
   onGenerate,
   canGenerate,
-  onUpdate
+  onUpdate,
+  myFacultyId
 }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
   // (for example a teacher or room was edited directly), so the fix is one click away.
@@ -7452,7 +7467,7 @@ function RegenerationBanner({
     className: "text-orange-700 shrink-0 mt-0.5"
   }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "font-semibold"
-  }, flagged ? "Schedule needs an update" : onlyImpossible ? "Some subjects cannot be scheduled" : "Conflicts found in this schedule"), /*#__PURE__*/React.createElement("div", null, flagged ? result.needsRegeneration.reason + (n > 1 ? " (+" + (n - 1) + " earlier change" + (n > 2 ? "s" : "") + ")" : "") : onlyImpossible ? impossible + " subject(s) have no qualified teacher or no laboratory big enough. Conflict Detection lists them and what to change." : result.violations.total + " rule violation(s) in this schedule. Update affected classes moves only the classes involved."))), onlyImpossible ? null : canEdit ? /*#__PURE__*/React.createElement("div", {
+  }, flagged ? "Schedule needs an update" : onlyImpossible ? "Some subjects cannot be scheduled" : "Conflicts found in this schedule"), /*#__PURE__*/React.createElement("div", null, flagged ? canEdit ? result.needsRegeneration.reason + (n > 1 ? " (+" + (n - 1) + " earlier change" + (n > 2 ? "s" : "") + ")" : "") : updateNoticeFor(result.needsRegeneration, myFacultyId) : onlyImpossible ? impossible + " subject(s) have no qualified teacher or no laboratory big enough. Conflict Detection lists them and what to change." : result.violations.total + " rule violation(s) in this schedule. Update affected classes moves only the classes involved."))), onlyImpossible ? null : canEdit ? /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col items-stretch sm:items-end gap-1.5 shrink-0"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: onUpdate,
@@ -7471,15 +7486,26 @@ function RegenerationBanner({
 
 // UpdateSummary: after an "Update affected classes", lists exactly which
 // classes moved (from → to), how many stayed put, and confirms that every
-// approved blocked-times request is respected.
+// approved blocked-times request is respected. onlyFacultyId (a Faculty Member, who
+// does not see the whole timetable): only their own moved classes and their own request.
 function UpdateSummary({
   result,
   sections,
   facultyById,
-  slotById
+  slotById,
+  onlyFacultyId
 }) {
-  const u = result.updateSummary;
-  if (result.kind !== "update" || !u) return null;
+  const all = result.updateSummary;
+  if (result.kind !== "update" || !all) return null;
+  const mine = g => g && g.facultyId === onlyFacultyId;
+  const u = onlyFacultyId === undefined ? all : {
+    ...all,
+    honoured: (all.honoured || []).filter(h => h.facultyId != null && h.facultyId === onlyFacultyId).map(h => ({
+      ...h,
+      notes: []
+    })),
+    changes: all.changes.filter(c => mine(c.from) || mine(c.to))
+  };
   const where = g => {
     if (!g || g.slotId === -1 || g.isNew) return "not scheduled";
     const f = facultyById[g.facultyId];
@@ -7505,7 +7531,9 @@ function UpdateSummary({
   }, h.inPref === h.moved ? "All " + h.moved + " moved class(es) went to the preferred times (" + h.prefSlots + ")." : h.inPref + " of " + h.moved + " moved class(es) went to the preferred times (" + h.prefSlots + ")." + (h.notes ? "" : " The rest went elsewhere, because those times were taken by other classes or rooms."), (h.notes || []).map((n, k) => /*#__PURE__*/React.createElement("div", {
     key: k,
     className: "mt-0.5"
-  }, n))))), /*#__PURE__*/React.createElement("ul", {
+  }, n))))), onlyFacultyId !== undefined && u.changes.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500"
+  }, "None of your classes moved."), /*#__PURE__*/React.createElement("ul", {
     className: "divide-y divide-slate-50"
   }, u.changes.map(c => {
     const sec = sections[c.index];
@@ -7605,9 +7633,13 @@ function SchedulesPage({
   onNewRequest,
   onUpdateSchedule
 }) {
-  // Permissions for this page: faculty can only view; only Admin/Chair approve.
-  const canEdit = role !== "faculty";
-  const canApprove = role === "admin" || role === "chair";
+  // Permissions for this page come from the permission table (accounts.js): who may generate
+  // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
+  // their own classes: in the grid, in Export CSV and in "What changed").
+  const canEdit = SA.can(role, "editSchedule");
+  const canApprove = SA.can(role, "approveSchedule");
+  const seeWhole = SA.can(role, "seeWholeTimetable");
+  const shownGene = g => seeWhole || myFacultyId != null && g.facultyId === myFacultyId;
   const [approvalComment, setApprovalComment] = useState("");
   const [showChart, setShowChart] = useState(true); // "Hide chart" toggle in the convergence card
   const me = faculty.find(f => f.id === myFacultyId) || null; // the signed-in faculty member (Faculty role)
@@ -7641,8 +7673,8 @@ function SchedulesPage({
       className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60"
     }, generating ? "Generating..." : "Generate Schedule"))));
   }
-  const facultyList = role === "faculty" ? faculty.filter(f => f.id === myFacultyId) : faculty;
-  const activeFacultyId = role === "faculty" ? myFacultyId : selectedFacultyId != null ? selectedFacultyId : facultyList[0]?.id;
+  const facultyList = seeWhole ? faculty : faculty.filter(f => f.id === myFacultyId);
+  const activeFacultyId = !seeWhole ? myFacultyId : selectedFacultyId != null ? selectedFacultyId : facultyList[0]?.id;
 
   // Build the weekly grid: grid["Mon"][3] = a LIST of every class held Monday
   // period 3. It must be a list: several sections can run at the same time in
@@ -7652,6 +7684,7 @@ function SchedulesPage({
   result.genes.forEach((g, i) => {
     const slot = slotById[g.slotId];
     if (!slot || g.facultyId === -1) return; // removed or impossible classes have no place in the grid
+    if (!shownGene(g)) return; // a Faculty Member's grid holds only their own classes
     (grid[slot.day][slot.period] = grid[slot.day][slot.period] || []).push({
       section: sections[i],
       faculty: facultyById[g.facultyId],
@@ -7679,12 +7712,14 @@ function SchedulesPage({
     generating: generating,
     onGenerate: onGenerate,
     canGenerate: canGenerate,
-    onUpdate: onUpdateSchedule
+    onUpdate: onUpdateSchedule,
+    myFacultyId: myFacultyId
   }), /*#__PURE__*/React.createElement(UpdateSummary, {
     result: result,
     sections: sections,
     facultyById: facultyById,
-    slotById: slotById
+    slotById: slotById,
+    onlyFacultyId: seeWhole ? undefined : myFacultyId
   }), /*#__PURE__*/React.createElement("div", {
     className: "flex items-center justify-between flex-wrap gap-3"
   }, /*#__PURE__*/React.createElement("div", {
@@ -7728,6 +7763,7 @@ function SchedulesPage({
           fac = facultyById[g.facultyId],
           slot = g.facultyId === -1 ? null : slotById[g.slotId];
         if (!sec) return null; // safety: a gene with no matching subject is skipped
+        if (!shownGene(g)) return null; // a Faculty Member exports only their own classes
         return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)];
       }).filter(Boolean);
       downloadCSV("timetable.csv", ["Day", "Time", "Program", "Code", "Subject", "Section", "Year Level", "Class Type", "Faculty", "Room"], rows);
@@ -7864,7 +7900,7 @@ function SchedulesPage({
     onNewRequest: onNewRequest
   }), tab === "faculty" && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl shadow-sm border border-slate-100 p-6"
-  }, role !== "faculty" && /*#__PURE__*/React.createElement("select", {
+  }, seeWhole && /*#__PURE__*/React.createElement("select", {
     value: activeFacultyId,
     onChange: e => setSelectedFacultyId(Number(e.target.value)),
     className: "border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
@@ -8535,10 +8571,11 @@ function SchoolDataCard({
   }, "Cancel")))));
 }
 
-// SettingsPage: "Your account" and "About this prototype", plus, for Admin and IT,
-// Backup and restore, and Testing tools (the school-data card is on Class Schedules):
+// SettingsPage: "Your account" and "About this prototype", plus what the permission table
+// allows: School data (`schoolData`: the upload card, for IT staff, who do not see Class
+// Schedules), Backup and restore, and Testing tools:
 //   • Sample data: load the standard or the expanded multi-program sample.
-//   • Create test conflicts: break one rule on purpose (see makeTestConflict),
+//   • Create test conflicts (Administrator): break one rule on purpose (see makeTestConflict),
 //     then check Conflict Detection and try "Update affected classes".
 function SettingsPage({
   role,
@@ -8553,9 +8590,12 @@ function SettingsPage({
   onRestoreBackup,
   testLog,
   onGoTo,
-  onOpenSchoolData
+  onOpenSchoolData,
+  schoolData
 }) {
-  const canTest = role === "admin" || role === "it";
+  const canBackup = SA.can(role, "backup"),
+    canTest = SA.can(role, "testingTools"),
+    canTestConflicts = SA.can(role, "makeTestConflicts");
   const [backupMsg, setBackupMsg] = useState(null); // { ok, message } shown under the backup buttons
   // Reads the chosen file as text and hands it to the app, which checks and restores it.
   function onPickBackup(e) {
@@ -8584,7 +8624,7 @@ function SettingsPage({
     className: "text-sm text-slate-500 leading-relaxed mb-3"
   }, "This is a working prototype of SchedWiseAI built for respondent testing as part of a capstone research study. The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs entirely in your browser \u2014 no data is sent to a server. Everything you enter is stored only in this browser's local storage."), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-500 leading-relaxed"
-  }, "Each person signs in with their own account, and the account's role (Academic Administrator, Department Chair, Faculty Member or IT Professional/Staff) decides what they can see and do. Administrators and IT staff create accounts and reset forgotten passwords on the Accounts page. Accounts are kept in this browser too: anyone with full access to this computer could still read or change what it stores.")), canTest && /*#__PURE__*/React.createElement("div", {
+  }, "Each person signs in with their own account, and the account's role (Academic Administrator, Department Chair, Faculty Member or IT Professional/Staff) decides what they can see and do. Administrators and IT staff create accounts and reset forgotten passwords on the Accounts page; only an Administrator can change an Administrator's account. Accounts are kept in this browser too: anyone with full access to this computer could still read or change what it stores.")), schoolData, canBackup && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100 space-y-4"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
     className: "font-semibold text-slate-900"
@@ -8631,7 +8671,7 @@ function SettingsPage({
   }, "To use your school's own teachers, subjects and rooms instead, use", " ", /*#__PURE__*/React.createElement("button", {
     className: "text-blue-800 hover:underline font-medium",
     onClick: onOpenSchoolData
-  }, "Set up with your school's data"), " on the Class Schedules page."), /*#__PURE__*/React.createElement("div", {
+  }, "Set up with your school's data"), schoolData ? " above." : " on the Class Schedules page."), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 sm:grid-cols-2 gap-2"
   }, /*#__PURE__*/React.createElement("button", {
     className: btn,
@@ -8647,7 +8687,7 @@ function SettingsPage({
     className: "font-medium"
   }, "Expanded multi-program sample"), /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-500"
-  }, "About 22 faculty (6 part-time) \xB7 48 subjects \xB7 10 labs. BSIT, BSCS and BSIS, 1st to 4th year, with GE minors.")))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
+  }, "About 22 faculty (6 part-time) \xB7 48 subjects \xB7 10 labs. BSIT, BSCS and BSIS, 1st to 4th year, with GE minors.")))), canTestConflicts && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
     className: "text-sm font-semibold text-slate-800 mb-1"
   }, "Create test conflicts"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mb-2"

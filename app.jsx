@@ -2310,19 +2310,38 @@ function SetupKeyStep({ setupKey, username }) {
 }
 
 // TwoStepSection (Settings → Your account): turns two-step sign-in on or off for oneself.
-// On: a new random key is shown (as a QR code and as 32 letters, see SetupKeyStep) for the person
-// to add to an authenticator app on their phone, then a code from the app proves it was added
-// correctly before anything is saved.
-// Off: needs the current password, so someone at a computer left signed in cannot turn it off.
+// Both start by asking for the current password, so someone at a computer left signed in can
+// neither turn it off nor tie the account to their own phone. A wrong password counts toward
+// the lockout, like one at the sign-in screen (onPasswordCheck).
+// On: only after the password is a new random key made and shown (as a QR code and as 32
+// letters, see SetupKeyStep), and a code from the app must prove it was added correctly before
+// anything is saved.
 function TwoStepSection({ me, onChange, onPasswordCheck }) {
-  const [setupKey, setSetupKey] = useState(null);   // the new key while turning on, or null
+  // mode: null (nothing open), "confirm-on" (password, before turning on), "setup" (the key is
+  // shown, waiting for a code) or "confirm-off" (password, before turning off).
+  const [mode, setMode] = useState(null);
+  const [setupKey, setSetupKey] = useState(null);   // the new key during "setup", or null
   const [code, setCode] = useState("");
-  const [offOpen, setOffOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const on = !!me.totpSecret;
-  function close() { setSetupKey(null); setOffOpen(false); setCode(""); setPassword(""); }
+  function close() { setMode(null); setSetupKey(null); setCode(""); setPassword(""); }
+  // Checks the typed password; `where` names the form in the security log. True when it is right.
+  async function passwordIsRight(where) {
+    if (!password) { setMsg({ ok: false, text: "Enter your password." }); return false; }
+    setBusy(true); setMsg(null);
+    const right = await SA.verifyPassword(me, password);
+    setBusy(false); setPassword("");
+    onPasswordCheck(right, where);
+    if (!right) setMsg({ ok: false, text: "Your password is not right." });
+    return right;
+  }
+  async function confirmPasswordForOn(e) {
+    e.preventDefault();
+    if (busy || !(await passwordIsRight("Settings, turn on two-step"))) return;
+    setSetupKey(SA.newTotpSecret()); setCode(""); setMode("setup");   // the key is made and shown only now
+  }
   function confirmOn(e) {
     e.preventDefault();
     if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) { setMsg({ ok: false, text: "Type the 6 digits the app shows." }); return; }
@@ -2334,19 +2353,27 @@ function TwoStepSection({ me, onChange, onPasswordCheck }) {
   }
   async function confirmOff(e) {
     e.preventDefault();
-    if (busy) return;
-    if (!password) { setMsg({ ok: false, text: "Enter your password." }); return; }
-    setBusy(true); setMsg(null);
-    const right = await SA.verifyPassword(me, password);
-    setBusy(false); setPassword("");
-    onPasswordCheck(right, "Settings, turn off two-step");
-    if (!right) { setMsg({ ok: false, text: "Your password is not right." }); return; }
+    if (busy || !(await passwordIsRight("Settings, turn off two-step"))) return;
     onChange({ ...me, totpSecret: null, totpLastStep: null, twoStepSince: null }, "Turned off two-step sign-in");
     close();
     setMsg({ ok: true, text: "Two-step sign-in is off. Signing in now asks only for your password." });
   }
   const smallBtn = "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50";
   const darkBtn = "bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60";
+  const open = next => { setMode(next); setPassword(""); setMsg(null); };
+  // The password form both modes share (a plain function, not a component, so the box keeps focus while typing).
+  const passwordForm = (onSubmit, submitLabel, note) => (
+    <form onSubmit={onSubmit} noValidate className="mt-3">
+      {note && <p className="text-sm text-slate-600 mb-2">{note}</p>}
+      <div className="max-w-xs">
+        <Field label="Your password"><input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" /></Field>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={darkBtn}>{busy ? "Checking…" : submitLabel}</button>
+        <button type="button" onClick={() => { close(); setMsg(null); }} className={smallBtn}>Cancel</button>
+      </div>
+    </form>
+  );
   return (
     <div className="mt-6 pt-5 border-t border-slate-100">
       <div className="flex items-center gap-2 flex-wrap">
@@ -2360,10 +2387,11 @@ function TwoStepSection({ me, onChange, onPasswordCheck }) {
           : "Add a second step after your password: a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), which changes every 30 seconds. Someone who learns your password still cannot sign in without your phone."}
       </p>
       {msg && <div role={msg.ok ? "status" : "alert"} className={"text-sm rounded-lg px-3 py-2 mt-3 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{msg.text}</div>}
-      {!on && !setupKey && (
-        <button type="button" onClick={() => { setSetupKey(SA.newTotpSecret()); setCode(""); setMsg(null); }} className={darkBtn + " mt-3"}>Turn on two-step sign-in</button>
+      {!on && !mode && (
+        <button type="button" onClick={() => open("confirm-on")} className={darkBtn + " mt-3"}>Turn on two-step sign-in</button>
       )}
-      {!on && setupKey && (
+      {!on && mode === "confirm-on" && passwordForm(confirmPasswordForOn, "Continue", "First, enter your password to confirm it is you.")}
+      {!on && mode === "setup" && setupKey && (
         <form onSubmit={confirmOn} noValidate className="mt-3 space-y-3">
           <ol className="list-decimal pl-5 text-sm text-slate-600 space-y-2">
             <SetupKeyStep setupKey={setupKey} username={me.username} />
@@ -2379,20 +2407,10 @@ function TwoStepSection({ me, onChange, onPasswordCheck }) {
           </div>
         </form>
       )}
-      {on && !offOpen && (
-        <button type="button" onClick={() => { setOffOpen(true); setMsg(null); }} className={smallBtn + " mt-3"}>Turn off two-step sign-in</button>
+      {on && !mode && (
+        <button type="button" onClick={() => open("confirm-off")} className={smallBtn + " mt-3"}>Turn off two-step sign-in</button>
       )}
-      {on && offOpen && (
-        <form onSubmit={confirmOff} noValidate className="mt-3">
-          <div className="max-w-xs">
-            <Field label="Your password"><input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" /></Field>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy} className={darkBtn}>{busy ? "Checking…" : "Turn off"}</button>
-            <button type="button" onClick={() => { close(); setMsg(null); }} className={smallBtn}>Cancel</button>
-          </div>
-        </form>
-      )}
+      {on && mode === "confirm-off" && passwordForm(confirmOff, "Turn off")}
     </div>
   );
 }

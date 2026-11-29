@@ -33,7 +33,7 @@ The app already had salted PBKDF2 password hashes, per-person accounts, the test
   - **Viewing:** a filter by kind, a search, and Export CSV.
   - **Storage:** kept apart from the school's data (`schedwiseai_security_log_v1`, newest 500), like the accounts, so Reset Demo Data and uploads do not erase it.
 - **Two-step sign-in (optional):** Settings → Your account → Two-step sign-in.
-  - **Turning it on:** shows a QR code and the same key as 32 letters, then asks for a current code to confirm.
+  - **Turning it on:** asks for the current password first, then shows a QR code and the same key as 32 letters, then asks for a current code to confirm.
   - **Turning it off:** needs the current password.
   - **At sign-in:** after the right password comes a code step. Codes from 30 seconds before or after are accepted for clock drift, and a code is never accepted twice.
   - **Lost phone:** on the Accounts page, an Administrator or IT staff member can turn off a person's two-step sign-in. IT cannot do this for Administrators (canManageAccount).
@@ -58,6 +58,7 @@ The app already had salted PBKDF2 password hashes, per-person accounts, the test
 - **Attempts while locked are refused without being logged**, so nobody can push the real entries out of the 500 by pressing Sign In over and over.
 - **Pressing Sign In with an empty box** only asks for both, and does not count.
 - **A wrong current password in Settings** (change password, turn off two-step) counts toward the same lockout; the fifth in a row signs the person out. Otherwise a computer left signed in would allow unlimited guessing.
+- **Turning two-step on asks for the password first** (added later the same day, when the user asked for it). The new key is made and shown only after the right password. Without this, someone at a computer left signed in could tie the account to their own phone, and the owner would need an Administrator to undo it. A wrong password here counts toward the lockout, like the other Settings forms.
 - **While the idle warning shows, only "Stay signed in" (or closing the box) continues.** Moving the mouse does not dismiss it, so the warning is always seen. The first movement after the 15 minutes have passed signs out instead of counting as activity.
 - **The QR code** (added after the user said "yes download it"):
   - The library is qrcode-generator 1.4.4 (MIT), `vendor/qrcode.min.js`, 20,387 bytes from cdnjs. Its SHA-512 matched the hash cdnjs publishes. The minified file has no notice in it, so the license is in `vendor/qrcode-generator-LICENSE.txt`.
@@ -85,4 +86,9 @@ The app already had salted PBKDF2 password hashes, per-person accounts, the test
   - The library is fetched once, even after Cancel and a second Turn on.
   - With the file hidden (the server returned 404), only the key showed and the setup still worked. The file was put back with the same hash.
   - At phone width the QR (192 px) stacks above the key.
-  - This browser cannot read QR codes, so a scan with a real phone (testing guide A15) is still to be done.
+  - This browser cannot read QR codes. The user scanned the QR with a real phone on 2026-11-29 and it worked (testing guide A15).
+- **Password before turning on (in the app):**
+  - Three checks were written first and seen failing on the old build: the password is asked first with no key shown; a wrong password shows no key and counts toward the lockout; the right password shows the QR code and the key and clears the count.
+  - Five checks for what already worked passed before and after: Cancel; the QR matching square for square; turning on with a code; a wrong and a right password when turning off.
+  - Five wrong passwords at this step sign the person out and lock the username.
+  - Seen at desktop and phone width.

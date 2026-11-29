@@ -173,11 +173,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A15. Turning on two-step sign-in** *(needs a phone with Google Authenticator, Microsoft Authenticator or a similar app)*
-1. Sign in as `chair1` and open **Settings → Your account**. Under **Two-step sign-in** (marked *Off*), press **Turn on two-step sign-in**, then **Cancel**, then **Turn on two-step sign-in** again.
+1. Sign in as `chair1` and open **Settings → Your account**. Under **Two-step sign-in** (marked *Off*), press **Turn on two-step sign-in**. Type a wrong password and press **Continue**, then press **Cancel**. Press **Turn on two-step sign-in** again, type `chair1`'s password and press **Continue**.
 2. In the authenticator app, add an account by scanning the QR code on the screen. If you have a second app or phone, add it there too with **Enter a setup key**, typing the 32-letter key shown (the spaces do not matter; choose *Time based* if asked).
 3. Type `123` and press **Confirm and turn on**. Then type the 6-digit code the app shows and press it again.
 
-*Expected:* (1) Cancel leaves it *Off*; each time, numbered steps with a QR code and a new key in groups of four letters and digits appear. (2) The app adds **SchedWiseAI (chair1)** and shows a 6-digit code that changes every 30 seconds; the typed key gives the same codes as the scanned one. (3) `123` is refused with "Type the 6 digits the app shows." The right code turns it on: "Two-step sign-in is on…", and the label shows *On since* today's date.
+*Expected:* (1) **Turn on** first asks for your password, and no key is shown yet. The wrong password shows "Your password is not right." and still no key (it counts toward the lockout, like A14); Cancel leaves it *Off*. After the right password, numbered steps with a QR code and a new key in groups of four letters and digits appear. (2) The app adds **SchedWiseAI (chair1)** and shows a 6-digit code that changes every 30 seconds; the typed key gives the same codes as the scanned one. (3) `123` is refused with "Type the 6 digits the app shows." The right code turns it on: "Two-step sign-in is on…", and the label shows *On since* today's date.
 ☐ Pass ☐ Fail
 
 **A16. Signing in with a code**

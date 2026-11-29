@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-29T02:54:07.906Z with Babel 7.23.5. source-hash: 192213a06ca6e7 */
+   Built 2026-11-29T03:14:09.776Z with Babel 7.23.5. source-hash: 192861e535d634 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -3682,27 +3682,59 @@ function SetupKeyStep({
 }
 
 // TwoStepSection (Settings → Your account): turns two-step sign-in on or off for oneself.
-// On: a new random key is shown (as a QR code and as 32 letters, see SetupKeyStep) for the person
-// to add to an authenticator app on their phone, then a code from the app proves it was added
-// correctly before anything is saved.
-// Off: needs the current password, so someone at a computer left signed in cannot turn it off.
+// Both start by asking for the current password, so someone at a computer left signed in can
+// neither turn it off nor tie the account to their own phone. A wrong password counts toward
+// the lockout, like one at the sign-in screen (onPasswordCheck).
+// On: only after the password is a new random key made and shown (as a QR code and as 32
+// letters, see SetupKeyStep), and a code from the app must prove it was added correctly before
+// anything is saved.
 function TwoStepSection({
   me,
   onChange,
   onPasswordCheck
 }) {
-  const [setupKey, setSetupKey] = useState(null); // the new key while turning on, or null
+  // mode: null (nothing open), "confirm-on" (password, before turning on), "setup" (the key is
+  // shown, waiting for a code) or "confirm-off" (password, before turning off).
+  const [mode, setMode] = useState(null);
+  const [setupKey, setSetupKey] = useState(null); // the new key during "setup", or null
   const [code, setCode] = useState("");
-  const [offOpen, setOffOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const on = !!me.totpSecret;
   function close() {
+    setMode(null);
     setSetupKey(null);
-    setOffOpen(false);
     setCode("");
     setPassword("");
+  }
+  // Checks the typed password; `where` names the form in the security log. True when it is right.
+  async function passwordIsRight(where) {
+    if (!password) {
+      setMsg({
+        ok: false,
+        text: "Enter your password."
+      });
+      return false;
+    }
+    setBusy(true);
+    setMsg(null);
+    const right = await SA.verifyPassword(me, password);
+    setBusy(false);
+    setPassword("");
+    onPasswordCheck(right, where);
+    if (!right) setMsg({
+      ok: false,
+      text: "Your password is not right."
+    });
+    return right;
+  }
+  async function confirmPasswordForOn(e) {
+    e.preventDefault();
+    if (busy || !(await passwordIsRight("Settings, turn on two-step"))) return;
+    setSetupKey(SA.newTotpSecret());
+    setCode("");
+    setMode("setup"); // the key is made and shown only now
   }
   function confirmOn(e) {
     e.preventDefault();
@@ -3735,27 +3767,7 @@ function TwoStepSection({
   }
   async function confirmOff(e) {
     e.preventDefault();
-    if (busy) return;
-    if (!password) {
-      setMsg({
-        ok: false,
-        text: "Enter your password."
-      });
-      return;
-    }
-    setBusy(true);
-    setMsg(null);
-    const right = await SA.verifyPassword(me, password);
-    setBusy(false);
-    setPassword("");
-    onPasswordCheck(right, "Settings, turn off two-step");
-    if (!right) {
-      setMsg({
-        ok: false,
-        text: "Your password is not right."
-      });
-      return;
-    }
+    if (busy || !(await passwordIsRight("Settings, turn off two-step"))) return;
     onChange({
       ...me,
       totpSecret: null,
@@ -3770,6 +3782,42 @@ function TwoStepSection({
   }
   const smallBtn = "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50";
   const darkBtn = "bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60";
+  const open = next => {
+    setMode(next);
+    setPassword("");
+    setMsg(null);
+  };
+  // The password form both modes share (a plain function, not a component, so the box keeps focus while typing).
+  const passwordForm = (onSubmit, submitLabel, note) => /*#__PURE__*/React.createElement("form", {
+    onSubmit: onSubmit,
+    noValidate: true,
+    className: "mt-3"
+  }, note && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600 mb-2"
+  }, note), /*#__PURE__*/React.createElement("div", {
+    className: "max-w-xs"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Your password"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    type: "password",
+    value: password,
+    onChange: e => setPassword(e.target.value),
+    autoComplete: "current-password"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    disabled: busy,
+    className: darkBtn
+  }, busy ? "Checking…" : submitLabel), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      close();
+      setMsg(null);
+    },
+    className: smallBtn
+  }, "Cancel")));
   return /*#__PURE__*/React.createElement("div", {
     className: "mt-6 pt-5 border-t border-slate-100"
   }, /*#__PURE__*/React.createElement("div", {
@@ -3783,15 +3831,11 @@ function TwoStepSection({
   }, on ? "Signing in asks for your password and the 6-digit code from the authenticator app on your phone. If you lose your phone, an Administrator or IT staff member can turn it off for you." : "Add a second step after your password: a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), which changes every 30 seconds. Someone who learns your password still cannot sign in without your phone."), msg && /*#__PURE__*/React.createElement("div", {
     role: msg.ok ? "status" : "alert",
     className: "text-sm rounded-lg px-3 py-2 mt-3 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")
-  }, msg.text), !on && !setupKey && /*#__PURE__*/React.createElement("button", {
+  }, msg.text), !on && !mode && /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => {
-      setSetupKey(SA.newTotpSecret());
-      setCode("");
-      setMsg(null);
-    },
+    onClick: () => open("confirm-on"),
     className: darkBtn + " mt-3"
-  }, "Turn on two-step sign-in"), !on && setupKey && /*#__PURE__*/React.createElement("form", {
+  }, "Turn on two-step sign-in"), !on && mode === "confirm-on" && passwordForm(confirmPasswordForOn, "Continue", "First, enter your password to confirm it is you."), !on && mode === "setup" && setupKey && /*#__PURE__*/React.createElement("form", {
     onSubmit: confirmOn,
     noValidate: true,
     className: "mt-3 space-y-3"
@@ -3823,41 +3867,11 @@ function TwoStepSection({
       setMsg(null);
     },
     className: smallBtn
-  }, "Cancel"))), on && !offOpen && /*#__PURE__*/React.createElement("button", {
+  }, "Cancel"))), on && !mode && /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => {
-      setOffOpen(true);
-      setMsg(null);
-    },
+    onClick: () => open("confirm-off"),
     className: smallBtn + " mt-3"
-  }, "Turn off two-step sign-in"), on && offOpen && /*#__PURE__*/React.createElement("form", {
-    onSubmit: confirmOff,
-    noValidate: true,
-    className: "mt-3"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "max-w-xs"
-  }, /*#__PURE__*/React.createElement(Field, {
-    label: "Your password"
-  }, /*#__PURE__*/React.createElement("input", {
-    className: inputCls,
-    type: "password",
-    value: password,
-    onChange: e => setPassword(e.target.value),
-    autoComplete: "current-password"
-  }))), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap gap-2"
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "submit",
-    disabled: busy,
-    className: darkBtn
-  }, busy ? "Checking…" : "Turn off"), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => {
-      close();
-      setMsg(null);
-    },
-    className: smallBtn
-  }, "Cancel"))));
+  }, "Turn off two-step sign-in"), on && mode === "confirm-off" && passwordForm(confirmOff, "Turn off"));
 }
 
 // GlobalSearch: the search box in the top bar. As the user types it lists matching

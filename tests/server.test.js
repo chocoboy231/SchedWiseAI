@@ -340,14 +340,17 @@ test("a body over the size limit, or one that is not JSON, is refused", async ()
   } finally { await s.close(); }
 });
 
-test("server.js starts on this computer only, creates its database, and answers", async () => {
+test("server.js asks for a database password, starts on this computer only, creates its locked database, and answers", async () => {
   const { spawn } = require("node:child_process"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const LF = require("../server/locked-file.js");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schedwise-srv-"));
-  const child = spawn(process.execPath, [path.join(ROOT, "server", "server.js"), "--port", "0", "--db", path.join(dir, "t.db")], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [path.join(ROOT, "server", "server.js"), "--port", "0", "--db", path.join(dir, "t.db")], { stdio: ["pipe", "pipe", "pipe"] });
+  let out = "";
+  child.stderr.on("data", c => { out += c; });
+  child.stdin.write("zz-db-pass-123\nzz-db-pass-123\n");     // a new database: the password, typed twice
   try {
     const url = await new Promise((resolve, reject) => {
-      let out = "";
-      const timer = setTimeout(() => reject(new Error("no start message: " + out)), 15000);
+      const timer = setTimeout(() => reject(new Error("no start message: " + out)), 20000);
       child.stdout.on("data", c => { out += c; const m = out.match(/running at (http:\/\/localhost:\d+)/); if (m) { clearTimeout(timer); resolve(m[1]); } });
       child.on("exit", code => { clearTimeout(timer); reject(new Error("the server stopped (" + code + "): " + out)); });
     });
@@ -355,7 +358,9 @@ test("server.js starts on this computer only, creates its database, and answers"
     assert.equal((await fetch("http://127.0.0.1:" + port + "/api/health")).status, 200);
     const session = await fetch("http://127.0.0.1:" + port + "/api/session");
     assert.deepEqual([session.status, (await session.json()).setupNeeded], [200, true], "a new database asks for set-up");
-    assert.ok(fs.existsSync(path.join(dir, "t.db")), "the database file is created");
+    assert.equal(LF.kindOf(fs.readFileSync(path.join(dir, "t.db"))), "locked", "the database file is created, locked");
+    assert.match(out, /password/i, "it asked for a password");
+    assert.ok(!out.includes("zz-db-pass-123"), "the password is never shown");
     // From this computer's own network address (as another device would see it), it must not answer.
     const lan = Object.values(os.networkInterfaces()).flat().find(a => a && a.family === "IPv4" && !a.internal);
     if (lan) await assert.rejects(fetch("http://" + lan.address + ":" + port + "/api/health", { signal: AbortSignal.timeout(3000) }), "not reachable from the network");
@@ -1101,6 +1106,268 @@ test("a school-sized dataset round-trips: 153 teachers, 624 subjects and 20 vers
     assert.ok(t1 - t0 < 5000 && t2 - t1 < 5000, "saved in " + (t1 - t0) + " ms, loaded in " + (t2 - t1) + " ms");
     console.log("         (school-sized: saved in " + (t1 - t0) + " ms, loaded in " + (t2 - t1) + " ms)");
   } finally { await s.close(); }
+});
+
+// ---------------- 6. The locked database file (server/locked-file.js) ----------------
+// The file on disk is only ever encrypted; the password is typed when the server starts.
+const DBPW = "zz-db-pass-123";
+
+test("a locked database file opens only with its password, and nothing in it is readable", () => {
+  const LF = require("../server/locked-file.js");
+  const plain = Buffer.from("SQLite format 3\0" + "Maria Santos teaches IT101 · BSIT-2B ".repeat(50), "utf8");
+  const salt = LF.newSalt(), key = LF.deriveKey(DBPW, salt);
+  const file = LF.lock(plain, key, salt);
+  assert.equal(LF.kindOf(file), "locked");
+  assert.ok(!file.includes("Maria Santos") && !file.includes("SQLite format 3"), "nothing readable in the file");
+  const back = LF.unlock(file, DBPW);
+  assert.ok(Buffer.from(back.bytes).equals(plain), "the same bytes come back");
+  assert.deepEqual([Buffer.from(back.salt).toString("hex"), Buffer.from(back.key).toString("hex")], [salt.toString("hex"), key.toString("hex")]);
+  assert.throws(() => LF.unlock(file, "zz-db-pass-124"), e => e.code === "WRONG_PASSWORD");
+});
+
+test("a changed locked file is refused, whether its data or its header was changed", () => {
+  const LF = require("../server/locked-file.js");
+  const salt = LF.newSalt(), key = LF.deriveKey(DBPW, salt);
+  const file = LF.lock(Buffer.from("SQLite format 3\0hello"), key, salt);
+  const flipped = Buffer.from(file); flipped[flipped.length - 1] ^= 1;
+  assert.throws(() => LF.unlock(flipped, DBPW), e => e.code === "WRONG_PASSWORD", "one changed byte of data");
+  const otherIv = Buffer.from(file.toString("latin1").replace(/"iv":"([0-9a-f])/, (m, c) => '"iv":"' + (c === "0" ? "1" : "0")), "latin1");
+  assert.throws(() => LF.unlock(otherIv, DBPW), e => e.code === "WRONG_PASSWORD", "a changed header");
+  const slow = Buffer.from(file.toString("latin1").replace('"iterations":600000', '"iterations":900000000'), "latin1");
+  assert.throws(() => LF.unlock(slow, DBPW), e => e.code === "DAMAGED", "an absurd round count is refused before any work");
+  assert.throws(() => LF.unlock(Buffer.from("SCHEDWISEAI-LOCKED-DB 1\n{not json\n"), DBPW), e => e.code === "DAMAGED");
+});
+
+test("every write of the locked file uses a new random IV", () => {
+  const LF = require("../server/locked-file.js");
+  const salt = LF.newSalt(), key = LF.deriveKey(DBPW, salt);
+  const a = LF.lock(Buffer.from("SQLite format 3\0same"), key, salt), b = LF.lock(Buffer.from("SQLite format 3\0same"), key, salt);
+  assert.ok(!a.equals(b));
+  assert.ok(Buffer.from(LF.unlock(b, DBPW).bytes).equals(Buffer.from("SQLite format 3\0same")));
+});
+
+test("files are told apart (locked, unlocked SQLite, other), and a new password needs 12 characters", () => {
+  const LF = require("../server/locked-file.js");
+  assert.equal(LF.kindOf(Buffer.from("SQLite format 3\0rest", "latin1")), "plain");
+  assert.equal(LF.kindOf(Buffer.from("hello")), "unknown");
+  assert.equal(LF.kindOf(Buffer.alloc(0)), "unknown");
+  assert.equal(LF.MIN_PASSWORD, 12);
+  assert.equal(LF.checkNewPassword(DBPW), null);
+  assert.match(LF.checkNewPassword("short-pass1"), /at least 12 characters/);
+  assert.match(LF.checkNewPassword(" ".repeat(12)), /only spaces/);
+  assert.match(LF.checkNewPassword("x".repeat(1025)), /at most 1024/);
+});
+
+// ---------------- 7. The database in memory, locked on disk (server/store.js) ----------------
+const lockFs = require("node:fs"), lockOs = require("node:os"), lockPath = require("node:path");
+const tempDir = () => lockFs.mkdtempSync(lockPath.join(lockOs.tmpdir(), "schedwise-lock-"));
+const removeDir = dir => { try { lockFs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Windows may still hold a file */ } };
+const waitMs = ms => new Promise(r => setTimeout(r, ms));
+
+test("a new locked store keeps its rows across a restart, and the file holds none of them readably", () => {
+  const ST = require("../server/store.js"), LF = require("../server/locked-file.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    const d = richData();
+    let s = ST.createStore(file, DBPW);
+    DB.saveSchoolData(s.db, d);
+    s.close();
+    const bytes = lockFs.readFileSync(file);
+    assert.equal(LF.kindOf(bytes), "locked");
+    assert.ok(!bytes.includes(d.faculty[0].name) && !bytes.includes(d.sections[0].subjectCode), "no name or subject code in the file");
+    s = ST.openStore(file, DBPW);
+    assert.deepEqual(canon(DB.loadSchoolData(s.db).data), canon(d));
+    assert.equal(count(s.db, "SELECT count(*) AS n FROM time_slots"), E.buildTimeSlots().length);
+    s.close();
+  } finally { removeDir(dir); }
+});
+
+test("an unlocked database is converted: its rows are kept, the file is locked, and its side files are gone", () => {
+  const ST = require("../server/store.js"), LF = require("../server/locked-file.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    const plain = DB.openDatabase(file), d = richData();
+    DB.saveSchoolData(plain, d);
+    plain.close();
+    lockFs.writeFileSync(file + "-wal", "leftover"); lockFs.writeFileSync(file + "-shm", "leftover");
+    assert.equal(LF.kindOf(lockFs.readFileSync(file)), "plain");
+    assert.throws(() => ST.openStore(file, DBPW), e => e.code === "NOT_LOCKED");
+    const s = ST.createStore(file, DBPW);
+    assert.deepEqual(canon(DB.loadSchoolData(s.db).data), canon(d));
+    s.close();
+    assert.equal(LF.kindOf(lockFs.readFileSync(file)), "locked");
+    assert.deepEqual(lockFs.readdirSync(dir), ["t.db"], "no side files or temporary files left");
+  } finally { removeDir(dir); }
+});
+
+test("every change reaches the locked file soon after, nothing is written without one, and flush writes at once", async () => {
+  const ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    const s = ST.createStore(file, DBPW);
+    const first = lockFs.readFileSync(file);
+    s.noteChanges();
+    await waitMs(500);
+    assert.ok(lockFs.readFileSync(file).equals(first), "no change, no write");
+    DB.setSetting(s.db, "zz.test", 1);
+    s.noteChanges();
+    await waitMs(500);
+    assert.ok(!lockFs.readFileSync(file).equals(first), "written after a change");
+    const reread = () => { const r = ST.openStore(file, DBPW); const v = DB.getSetting(r.db, "zz.test"); r.db.close(); return v; };
+    assert.equal(reread(), 1);
+    DB.setSetting(s.db, "zz.test", 2);
+    s.flush();
+    assert.equal(reread(), 2, "flush writes at once");
+    DB.setSetting(s.db, "zz.test", 3);
+    s.close();
+    assert.equal(reread(), 3, "close writes the last change");
+  } finally { removeDir(dir); }
+});
+
+test("a write that fails is reported and tried again, and the server keeps running", async () => {
+  const ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), problems = [];
+  try {
+    const s = ST.createStore(file, DBPW, { onWriteError: e => problems.push(e.message), retryMs: 300 });
+    lockFs.mkdirSync(file + ".writing");                           // the temporary file cannot be written for now
+    DB.setSetting(s.db, "zz.test", 1);
+    s.noteChanges();
+    await waitMs(500);
+    assert.ok(problems.length >= 1, "the failure was reported");
+    lockFs.rmdirSync(file + ".writing");
+    await waitMs(800);
+    const r = ST.openStore(file, DBPW);
+    assert.equal(DB.getSetting(r.db, "zz.test"), 1, "written by a later try");
+    r.db.close();
+    s.close();
+  } finally { removeDir(dir); }
+});
+
+test("the database password can be changed: the new one opens it, the old one no longer does", () => {
+  const ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    const s = ST.createStore(file, DBPW);
+    assert.throws(() => s.changePassword("too-short"), e => e.code === "WEAK_PASSWORD");
+    s.changePassword("zz-new-db-pass-456");
+    s.close();
+    assert.throws(() => ST.openStore(file, DBPW), e => e.code === "WRONG_PASSWORD");
+    ST.openStore(file, "zz-new-db-pass-456").db.close();
+  } finally { removeDir(dir); }
+});
+
+test("a wrong password, or creating over a locked file, leaves the file exactly as it was", () => {
+  const ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    ST.createStore(file, DBPW).close();
+    const before = lockFs.readFileSync(file);
+    assert.throws(() => ST.openStore(file, "zz-wrong-pass-999"), e => e.code === "WRONG_PASSWORD");
+    assert.throws(() => ST.createStore(file, "zz-other-pass-999"), e => e.code === "ALREADY_LOCKED");
+    lockFs.writeFileSync(lockPath.join(dir, "other.db"), "not a database");
+    assert.throws(() => ST.openStore(lockPath.join(dir, "other.db"), DBPW), e => e.code === "UNKNOWN");
+    assert.throws(() => ST.createStore(lockPath.join(dir, "other.db"), DBPW), e => e.code === "UNKNOWN");
+    assert.ok(lockFs.readFileSync(file).equals(before));
+    assert.deepEqual(lockFs.readdirSync(dir).sort(), ["other.db", "t.db"], "nothing else written");
+  } finally { removeDir(dir); }
+});
+
+// ---------------- 8. Starting with the database password (server/start.js) ----------------
+// askWith(answers, asked): stands in for the window's password question, answering in turn.
+const askWith = (answers, asked) => async question => {
+  if (asked) asked.push(question);
+  if (!answers.length) throw new Error("asked once too often: " + question);
+  return answers.shift();
+};
+const quiet = () => {};
+
+test("starting on a new database asks for a new password twice (again after a mismatch), locks the file and serves", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js"), LF = require("../server/locked-file.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), said = [], asked = [];
+  try {
+    const run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW, "zz-mismatch-pass", "short", DBPW, DBPW], asked), say: t => said.push(t) });
+    assert.equal(asked.length, 5, "asked again after a mismatch and after a short one");
+    assert.match(said.join("\n"), /do not match/);
+    assert.match(said.join("\n"), /at least 12 characters/);
+    assert.equal((await (await fetch(run.url + "/api/session")).json()).setupNeeded, true);
+    assert.equal(LF.kindOf(lockFs.readFileSync(file)), "locked");
+    await run.stop();
+    assert.ok(!said.join("\n").includes(DBPW), "the password is never shown");
+    const st = ST.openStore(file, DBPW);
+    assert.ok(DB.listLog(st.db).some(e => e.kind === "Data" && e.detail === "Locked the database file with a password"));
+    st.db.close();
+  } finally { removeDir(dir); }
+});
+
+test("a locked database starts with the right password; five wrong ones stop it and change nothing", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    ST.createStore(file, DBPW).close();
+    const before = lockFs.readFileSync(file), said = [];
+    await assert.rejects(START.start({ port: 0, dbFile: file, ask: askWith(Array(5).fill("zz-wrong-pass-999")), say: t => said.push(t) }),
+      e => e.code === "TOO_MANY_TRIES");
+    assert.equal(said.filter(t => /not right/.test(t)).length, 5);
+    assert.ok(lockFs.readFileSync(file).equals(before), "the file is untouched");
+    const run = await START.start({ port: 0, dbFile: file, ask: askWith(["zz-wrong-pass-999", DBPW]), say: quiet });
+    assert.equal((await fetch(run.url + "/api/health")).status, 200);
+    await run.stop();
+    const st = ST.openStore(file, DBPW);
+    assert.ok(DB.listLog(st.db).some(e => e.kind === "Data" && e.detail === "The server started; the database was unlocked with its password (after 1 wrong password)"));
+    st.db.close();
+  } finally { removeDir(dir); }
+});
+
+test("a change made just before the server stops is on disk", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    const run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW, DBPW]), say: quiet });
+    const r = await fetch(run.url + "/api/setup", { method: "POST", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Zz Admin", username: "zz-admin", password: PW.admin, acceptPrivacy: true }) });
+    assert.equal(r.status, 200);
+    await run.stop();                                             // at once, before the delayed write
+    const st = ST.openStore(file, DBPW);
+    assert.deepEqual(DB.listAccounts(st.db).map(a => a.username), ["zz-admin"]);
+    st.db.close();
+  } finally { removeDir(dir); }
+});
+
+test("if the last write fails while stopping, stopping says so instead of hiding it", async () => {
+  const START = require("../server/start.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    const run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW, DBPW]), say: quiet });
+    DB.setSetting(run.store.db, "zz.test", 1);                     // a change not written yet
+    lockFs.mkdirSync(file + ".writing");
+    await assert.rejects(run.stop(), e => e.code === "EISDIR");
+    lockFs.rmdirSync(file + ".writing");
+  } finally { removeDir(dir); }
+});
+
+test("--change-password asks for the current password, then a new one twice, and only the new one works", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), NEW = "zz-new-db-pass-456";
+  try {
+    ST.createStore(file, DBPW).close();
+    const done = await START.start({ dbFile: file, changePassword: true, ask: askWith([DBPW, NEW, NEW]), say: quiet });
+    assert.equal(done.changed, true);
+    assert.throws(() => ST.openStore(file, DBPW), e => e.code === "WRONG_PASSWORD");
+    const st = ST.openStore(file, NEW);
+    assert.ok(DB.listLog(st.db).some(e => e.kind === "Data" && e.detail === "Changed the database password"));
+    st.db.close();
+    await assert.rejects(START.start({ dbFile: lockPath.join(dir, "none.db"), changePassword: true, ask: askWith([]), say: quiet }), e => e.code === "MISSING");
+  } finally { removeDir(dir); }
+});
+
+test("a file that is not a SchedWiseAI database is refused and left alone", async () => {
+  const START = require("../server/start.js");
+  const dir = tempDir(), file = lockPath.join(dir, "other.db");
+  try {
+    lockFs.writeFileSync(file, "not a database");
+    await assert.rejects(START.start({ port: 0, dbFile: file, ask: askWith([]), say: quiet }), e => e.code === "UNKNOWN");
+    assert.equal(lockFs.readFileSync(file, "utf8"), "not a database");
+  } finally { removeDir(dir); }
 });
 
 // ---------------- run ----------------

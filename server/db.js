@@ -153,9 +153,10 @@ const SETTING_KEYS = ["chairDept", "datasetKind", "datasetInfo", "sampleChosen",
 // ---------------------------------------------------------------------
 // Opening the database
 // ---------------------------------------------------------------------
-function openDatabase(file) {
-  if (file !== ":memory:") fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-  const db = new DatabaseSync(file);
+// prepareDatabase(db): the tables (made if missing), foreign keys and the time slots, for a database
+// opened from a file or held in memory (server/store.js keeps the server's database in memory and
+// only ever writes it to disk locked with a password).
+function prepareDatabase(db) {
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
   if (db.prepare("SELECT count(*) AS n FROM time_slots").get().n === 0) {
@@ -163,6 +164,10 @@ function openDatabase(file) {
     transaction(db, () => E.buildTimeSlots().forEach(t => add.run(t.id, t.day, t.period, t.start, t.end, t.label)));
   }
   return db;
+}
+function openDatabase(file) {
+  if (file !== ":memory:") fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+  return prepareDatabase(new DatabaseSync(file));
 }
 
 // ---------------------------------------------------------------------
@@ -419,7 +424,7 @@ function markRead(db, accountId, ids) {
 const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(accountId).map(r => idValue(r.notification_id));
 
 module.exports = {
-  LOG_MAX, openDatabase, getSetting, setSetting, saveSchoolData, dataVersion, loadSchoolData,
+  LOG_MAX, prepareDatabase, openDatabase, getSetting, setSetting, saveSchoolData, dataVersion, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
   createSession, findSession, touchSession, updateSession, deleteSession, deleteSessionsOf,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,

@@ -32,14 +32,14 @@ A step-by-step manual test plan for the whole system. It is written for responde
 **What you need**
 
 - A modern browser (Chrome, Edge, Firefox or Safari). No internet connection is needed: the app's libraries and font are stored in the `vendor/` folder.
-- The SchedWiseAI server running on this computer: double-click **`start-server.cmd`** in the SchedWiseAI folder (test A21). It needs [Node.js](https://nodejs.org) 22.13 or newer, and opens the app at `http://localhost:8080`. Opening `index.html` by double-clicking does not work.
+- The SchedWiseAI server running on this computer: double-click **`start-server.cmd`** in the SchedWiseAI folder (test A21). It asks for the **database password** in its window (the first time, you choose one: test A24), needs [Node.js](https://nodejs.org) 22.13 or newer, and opens the app at `http://localhost:8080`. Write the database password on your results sheet, apart from the laptop. Opening `index.html` by double-clicking does not work.
 - For section M: Node.js (the server needs it anyway).
 - For section N: Microsoft Excel or another spreadsheet program that saves `.xlsx` files. For N9, also Google Sheets and LibreOffice Calc if you have them.
 
 **How the data works**
 
 - The server keeps everything (the accounts, the security log and the school's data) in one database file on this computer, `data\schedwiseai.db`. Every browser on this computer that opens `http://localhost:8080` sees the same data after signing in, and nothing is sent over the internet.
-- To start again from nothing (no accounts): close the server's window, delete `data\schedwiseai.db` and start the server again. (Or keep it and start a second, empty one for testing: `node server\server.js --port 8081 --db test.db`.)
+- To start again from nothing (no accounts): close the server's window, delete `data\schedwiseai.db` and start the server again; it asks for a new database password. (Or keep it and start a second, empty one for testing: `node server\server.js --port 8081 --db test.db`, with its own password.)
 - The sample data is random. **Names, subjects and conflict counts differ each time you load a sample**, so the steps say "any teacher" instead of a name.
 - To start a test from a known state: sign in as **Administrator**, open **Settings → Testing tools → Standard sample** and confirm. That gives 9 faculty, 18 subjects and 6 labs, with no schedule yet. Sign-in accounts are not part of the data: loading a sample keeps every account.
 - **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Demo Data. On the sample a new database starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
@@ -228,11 +228,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A21. Starting the server, and when it is not running**
-1. Close any SchedWiseAI server window. Double-click **`start-server.cmd`** in the SchedWiseAI folder.
+1. Close any SchedWiseAI server window. Double-click **`start-server.cmd`** in the SchedWiseAI folder and type the database password.
 2. Close the server's window, then reload the app's page in the browser.
-3. Double-click **`start-server.cmd`** again and press **Try again** on the page.
+3. Double-click **`start-server.cmd`** again, type the password, and press **Try again** on the page.
 
-*Expected:* (1) A window opens and says "SchedWiseAI is running at http://localhost:8080", and the browser opens the app (the set-up screen on a new database, otherwise the sign-in screen). (2) "The SchedWiseAI server is not running", with the steps to start it. (3) The sign-in screen. If Node.js is missing, the window says so and where to get it instead.
+*Expected:* (1) A window opens, asks for the database password (nothing shows while you type), then says "SchedWiseAI is running at http://localhost:8080", and the browser opens the app (the set-up screen on a new database, otherwise the sign-in screen). (2) "The SchedWiseAI server is not running", with the steps to start it. (3) The sign-in screen. If Node.js is missing, the window says so and where to get it instead.
 ☐ Pass ☐ Fail
 
 **A22. The server enforces the roles** *(developer test: needs the browser's developer tools)*
@@ -251,6 +251,29 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 3. As `msantos`, make the same change again.
 
 *Expected:* (2) `msantos` sees "Someone else saved changes first, so your last change was not saved. The newest data is shown now…", and the Rooms page now shows `chair1`'s change and not their own. Nothing is lost silently. (3) It saves: reload either browser and both changes are there.
+☐ Pass ☐ Fail
+
+**A24. Locking the database with a password** *(on a new database: see section 1, "To start again from nothing")*
+1. Double-click **`start-server.cmd`**. Type a password of 11 characters; then a good one and a different one when asked to type it again; then a password of at least 12 characters, twice.
+2. Use the app (set up the first Administrator, A1), then close the server's window.
+3. Open `data\schedwiseai.db` in DB Browser for SQLite (*File → Open Database Read Only…*), or in Notepad.
+
+*Expected:* (1) The window explains that the database will be locked and that a forgotten password cannot be recovered. It refuses the short one ("Use at least 12 characters.") and the different one ("The two passwords do not match."), then starts. (2) Nothing is lost. (3) DB Browser says the file is not a database; Notepad shows only a first line `SCHEDWISEAI-LOCKED-DB 1` and unreadable characters, with no name, username or subject anywhere.
+☐ Pass ☐ Fail
+
+**A25. The database password at every start**
+1. Double-click **`start-server.cmd`** and type a wrong password, then the right one.
+2. As Administrator, open **Accounts → Security log** and choose **Data** in the kind list.
+3. Close the window. Start again and type a wrong password five times.
+
+*Expected:* (1) "That password is not right. Try again.", then the app starts and your data is there. (2) "The server started; the database was unlocked with its password (after 1 wrong password)", and "Locked the database file with a password" from A24. (3) After the fifth: "The password was wrong 5 times, so SchedWiseAI did not start. Nothing was changed." Starting again with the right password still works.
+☐ Pass ☐ Fail
+
+**A26. Changing the database password**
+1. Close the server's window. In the SchedWiseAI folder, open PowerShell and run `.\start-server.cmd --change-password`. Type the current password, then a new one twice.
+2. Double-click **`start-server.cmd`** and type the old password, then the new one.
+
+*Expected:* (1) "The database password was changed. Start SchedWiseAI with the new one." (2) The old password is refused; the new one starts the app with all the data. The security log has "Changed the database password".
 ☐ Pass ☐ Fail
 
 ---
@@ -817,7 +840,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `56 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `72 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -955,8 +978,8 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
-| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A23 (two people editing never overwrite each other silently), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A26 (A24–A26: the database file locked with a password, unreadable without it, with the starts logged; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
@@ -978,7 +1001,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts, access, security, privacy and the server | 23 | | | |
+| A. Sign-in, accounts, access, security, privacy and the server | 26 | | | |
 | B. Generation and approval | 10 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
@@ -993,7 +1016,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **116** | | | |
+| **Total** | **119** | | | |
 
 **Defect log**
 

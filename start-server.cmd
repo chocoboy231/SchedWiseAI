@@ -1,11 +1,14 @@
 @echo off
 rem =====================================================================
 rem  SchedWiseAI - start the app  (start-server.cmd)
-rem  Double-click this file. It starts the SchedWiseAI server on this
-rem  computer and opens the app in your browser. Keep this window open
-rem  while you use SchedWiseAI, and close it to stop the server.
-rem  The data is kept in data\schedwiseai.db, next to this file.
-rem  Options are passed on to the server, e.g.  start-server.cmd --port 8081
+rem  Double-click this file. It asks, in this window, for the database
+rem  password (the first time, it asks you to choose one), then starts
+rem  the SchedWiseAI server on this computer and opens the app in your
+rem  browser. Keep this window open while you use SchedWiseAI, and close
+rem  it to stop the server.
+rem  The data is kept in data\schedwiseai.db, next to this file, locked
+rem  with that password. To change it:  start-server.cmd --change-password
+rem  Other options are passed on to the server, e.g.  start-server.cmd --port 8081
 rem =====================================================================
 title SchedWiseAI server
 cd /d "%~dp0"

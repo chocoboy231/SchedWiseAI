@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-29T12:51:05.647Z with Babel 7.23.5. source-hash: 1dc695f2d3545b */
+   Built 2026-11-29T18:31:35.110Z with Babel 7.23.5. source-hash: 12feea0ccfb1d5 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -9085,13 +9085,16 @@ function SchedulesPage({
       section: sections[i],
       faculty: facultyById[g.facultyId],
       roomId: g.roomId,
-      index: i
+      index: i,
+      time: slot.time
     });
   });
 
   // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...). A period's classes
   // share one block that covers the period's three rows; a free period stays three
-  // separate half-hour cells.
+  // separate half-hour cells. Classes in the same period sit side by side, each card
+  // as tall as the whole period and starting with its time, so a card is as long as its
+  // time on the grid (a busy period makes its day wider; printing stacks them again).
   const rows = E.halfHourRows();
   const rowsPerPeriod = rows.length / E.PERIODS;
   const unscheduledCount = result.violations.unscheduled || 0;
@@ -9300,21 +9303,26 @@ function SchedulesPage({
     if (!row.first) return null; // covered by the block that starts on the period's first row
     return (
       /*#__PURE__*/
-      // h-px lets the inner list use h-full, so the class cards stretch over the
-      // whole block and a 1.5-hour class visibly covers its three rows.
+      // h-px lets the inner list use h-full, so each class card stretches over the
+      // whole block and a 1.5-hour class visibly covers its three rows. Cards of the
+      // same period sit side by side (grid-period / grid-class: stacked when printed).
       React.createElement("td", {
         key: d,
         rowSpan: rowsPerPeriod,
         className: "h-px p-1.5 border border-slate-100 align-top min-w-[140px]"
       }, /*#__PURE__*/React.createElement("div", {
-        className: "h-full flex flex-col gap-1.5"
+        className: "grid-period h-full flex gap-1.5"
       }, cells.map(cell => /*#__PURE__*/React.createElement("div", {
         key: cell.index,
         onClick: () => canEdit && onEditAssignment(cell.index, result.genes[cell.index]),
-        className: (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200") + " flex-1 border rounded-lg p-2 " + (movedSet.has(cell.index) ? "ring-2 ring-orange-400 " : "") + (canEdit ? "cursor-pointer hover:brightness-95 transition" : "")
-      }, movedSet.has(cell.index) && /*#__PURE__*/React.createElement("div", {
-        className: "text-[10px] font-semibold text-orange-700 uppercase"
-      }, "Moved"), /*#__PURE__*/React.createElement("div", {
+        className: (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200") + " grid-class flex-1 min-w-[120px] border rounded-lg p-2 " + (movedSet.has(cell.index) ? "ring-2 ring-orange-400 " : "") + (canEdit ? "cursor-pointer hover:brightness-95 transition" : "")
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "flex flex-wrap items-center justify-between gap-x-1 text-[10px] font-medium text-slate-500"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "whitespace-nowrap"
+      }, cell.time), movedSet.has(cell.index) && /*#__PURE__*/React.createElement("span", {
+        className: "font-semibold text-orange-700 uppercase"
+      }, "Moved")), /*#__PURE__*/React.createElement("div", {
         className: "font-semibold text-slate-900"
       }, cell.section.subjectCode, " \xB7 ", cell.section.sectionName, cell.section.fixedSlotId != null && /*#__PURE__*/React.createElement("span", {
         title: "Fixed day/period",

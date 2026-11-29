@@ -349,6 +349,15 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) Four pages, one per section (BSCS-1A to BSCS-4A), each headed "BSCS-1A — Class schedule" with "BSCS · 1st Semester · School year … · N classes", and a table with Monday to Saturday across and the nine periods (7:00–8:30 AM … 7:00–8:30 PM) down; each class shows its code, name, room (or Online) and teacher. No sidebar, buttons or other parts of the page are printed. (2) One page, for BSCS-2A only. (3) The usual page prints with only that section's classes in the grid, headed "BSCS-2A — Class schedule".
 ☐ Pass ☐ Fail
 
+**B11. Each class's time on the Weekly Grid** *(use Settings → Testing tools → Expanded multi-program sample, then Generate Schedule; Course: All courses)*
+1. In the **Weekly Grid**, find a day and period with two or more classes (the expanded sample always has some), and look at their cards.
+2. Scroll the grid sideways to Saturday.
+3. Choose one section (for example **Course: BSIT**, **Section: BSIT-2A**) and look at its cards.
+4. Choose **All courses** again, press **Print / Save PDF** and look at the print preview, then cancel.
+
+*Expected:* (1) Every class card begins with its time, written as on the left of the grid (for example "8:30-10:00 AM" or "11:30 AM-1:00 PM"), and reaches from the period's first row to its last (a P1 class covers 7:00 to 8:30 AM). Classes held at the same time sit side by side, each as tall as the period, so that day's column is wider. A moved class shows **Moved** next to its time, and clicking a card still opens Edit Assignment. (2) The grid scrolls sideways inside its white box; the rest of the page does not move. (3) One class per period, each card filling its cell and showing its time. (4) On paper the classes of a period are stacked one under another again, and each card still shows its time.
+☐ Pass ☐ Fail
+
 ---
 
 ## C. Conflicts
@@ -977,7 +986,7 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Functional suitability** | Does it do what it should, correctly and completely? | B, C, D, E, F, G, H, I, J, M, N, S1, S2 |
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
-| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
+| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
 | **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A26 (A24–A26: the database file locked with a password, unreadable without it, with the starts logged; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
@@ -1002,7 +1011,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
 | A. Sign-in, accounts, access, security, privacy and the server | 26 | | | |
-| B. Generation and approval | 10 | | | |
+| B. Generation and approval | 11 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
 | E. Faculty | 8 | | | |
@@ -1016,7 +1025,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **119** | | | |
+| **Total** | **120** | | | |
 
 **Defect log**
 

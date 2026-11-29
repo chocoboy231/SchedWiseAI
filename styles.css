@@ -55,4 +55,9 @@
     #root, .print-main { display: block !important; }
     body { background: white !important; }
     .print-area { box-shadow: none !important; border: none !important; }
+    /* The weekly grid: classes of the same period sit side by side on screen (each as tall as
+       its period); on paper they stack again, so the printed grid keeps its old width instead
+       of growing a column per class. Every card says its time, so the printout stays correct. */
+    .grid-period { flex-direction: column !important; }
+    .grid-class { min-width: 0 !important; }
   }

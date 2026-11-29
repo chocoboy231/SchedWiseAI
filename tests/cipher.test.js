@@ -93,7 +93,8 @@
     const file = await C.protectText(SAMPLE, "correct horse 1", FAST);
     assert(C.isProtected(file), "the file says it is protected");
     const raw = JSON.stringify(file);
-    assert(!raw.includes("Maria") && !raw.includes("Pe") && !raw.includes("faculty"), "no names or field names can be read in the file");
+    // Whole names only: random base64 contains short fragments such as "Pe" by chance (about 3% of files).
+    assert(!raw.includes("Maria Santos") && !raw.includes("Peñaflor") && !raw.includes("faculty"), "no names or field names can be read in the file");
     const opened = await C.openProtected(file, "correct horse 1");
     eq(opened.text, SAMPLE, "the right password gives back the same text, accents included");
   });

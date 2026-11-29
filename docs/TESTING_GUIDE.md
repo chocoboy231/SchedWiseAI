@@ -31,17 +31,18 @@ A step-by-step manual test plan for the whole system. It is written for responde
 
 **What you need**
 
-- A modern browser (Chrome, Edge, Firefox or Safari). No internet connection is needed once the app is being served: its libraries and font are stored in the `vendor/` folder.
-- The app open in the browser. Use the published site, or serve the folder and open it (see the README, *Getting started*). Opening `index.html` by double-clicking usually does not work.
-- For section M only: Node.js, or the `tests/run.html` page.
+- A modern browser (Chrome, Edge, Firefox or Safari). No internet connection is needed: the app's libraries and font are stored in the `vendor/` folder.
+- The SchedWiseAI server running on this computer: double-click **`start-server.cmd`** in the SchedWiseAI folder (test A21). It needs [Node.js](https://nodejs.org) 22.13 or newer, and opens the app at `http://localhost:8080`. Opening `index.html` by double-clicking does not work.
+- For section M: Node.js (the server needs it anyway).
 - For section N: Microsoft Excel or another spreadsheet program that saves `.xlsx` files. For N9, also Google Sheets and LibreOffice Calc if you have them.
 
 **How the data works**
 
-- Everything is stored in *your* browser and nothing is sent anywhere. A different browser or computer starts with its own sample data.
+- The server keeps everything (the accounts, the security log and the school's data) in one database file on this computer, `data\schedwiseai.db`. Every browser on this computer that opens `http://localhost:8080` sees the same data after signing in, and nothing is sent over the internet.
+- To start again from nothing (no accounts): close the server's window, delete `data\schedwiseai.db` and start the server again. (Or keep it and start a second, empty one for testing: `node server\server.js --port 8081 --db test.db`.)
 - The sample data is random. **Names, subjects and conflict counts differ each time you load a sample**, so the steps say "any teacher" instead of a name.
 - To start a test from a known state: sign in as **Administrator**, open **Settings → Testing tools → Standard sample** and confirm. That gives 9 faculty, 18 subjects and 6 labs, with no schedule yet. Sign-in accounts are not part of the data: loading a sample keeps every account.
-- **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Demo Data. On the sample a new browser starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
+- **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Demo Data. On the sample a new database starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
 
 **Roles**
 
@@ -54,7 +55,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 
 Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Administrator and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Administrator only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Administrator, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
 
-**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens in a browser, it asks for the first Administrator account (test A1). Then make one account for each other role (test A2): a Department Chair (`chair1`), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Administrator" (or another role) means "sign in with that role's test account".
+**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Administrator account (test A1). Then make one account for each other role (test A2): a Department Chair (`chair1`), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Administrator" (or another role) means "sign in with that role's test account".
 
 **How to record results**
 
@@ -71,7 +72,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ## A. Sign-in and access by role
 
 **A1. The first Administrator account**
-1. Open the app in a browser where nobody has made an account yet. The *Set up SchedWiseAI* screen appears. (If the *Sign in* screen appears instead, an account already exists: sign in with it and go to A2.)
+1. Open the app on a new database, where nobody has made an account yet. The *Set up SchedWiseAI* screen appears. (If the *Sign in* screen appears instead, an account already exists: sign in with it and go to A2.)
 2. Try a password of 7 characters, a username with a space, and two passwords that differ, pressing **Create account and sign in** each time.
 3. Enter the full name `Dr. Maria Santos`, the username `msantos` and a password of at least 8 characters, twice. Press **Create account and sign in** without ticking the box below the password.
 4. Press **Read the privacy notice (Data Privacy Act)**, read it and close it. Tick **I have read the privacy notice…** and press **Create account and sign in**.
@@ -111,7 +112,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. While signed in, reload the page (F5).
 2. Close the browser completely (every window), open it again and go back to the app.
 
-*Expected:* (1) You are still signed in. (2) The *Sign in* screen appears.
+*Expected:* (1) You are still signed in. (2) The *Sign in* screen appears. (If the browser is set to reopen your last tabs, it may keep you signed in; the server still ends the session after 15 minutes without activity, and after 12 hours in any case.)
 ☐ Pass ☐ Fail
 
 **A7. Turning an account off and resetting a password**
@@ -143,10 +144,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) `teacher1` shows the new name (still linked). (2) Every account is still there. The new sample has new teachers, so `teacher1` says "Not linked", a yellow note lists it, and `teacher1` sees a message about the account instead of a schedule (never another teacher's). (3) `teacher1` sees the chosen teacher's Overview.
 ☐ Pass ☐ Fail
 
-**A11. Passwords are never stored**
-1. As Administrator, press **F12** and open **Application** (Chrome, Edge) or **Storage** (Firefox) → **Local Storage** → this site. Look at `schedwiseai_accounts_v1`. Then look at **Session Storage**.
+**A11. Nothing sensitive is kept in the browser** *(developer test: needs the browser's developer tools)*
+1. As Administrator, press **F12** and open **Application** (Chrome, Edge) or **Storage** (Firefox). Look at **Local Storage**, **Session Storage** and **Cookies** for this site.
+2. In the **Console** tab, type `document.cookie` and press Enter.
 
-*Expected:* Each account has a `salt` and a `hash` (long strings of letters and digits), and none of the passwords you typed appears anywhere. Session Storage holds only the signed-in account's id under `schedwiseai_session_v1`.
+*Expected:* (1) No accounts, passwords, hashes or school data: Local Storage holds at most `schedwiseai_course_view_v1` (which course each account last looked at), and the only cookie is `sid`, with **HttpOnly** ticked. (2) `''` (empty): page scripts cannot read the session cookie. The accounts, with a salt and a hash instead of each password, are kept by the server.
 ☐ Pass ☐ Fail
 
 **A12. A faculty member's Overview: Today and My details**
@@ -223,6 +225,32 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. As `msantos`, open **Accounts → Security log** and choose **Privacy** in the kind list.
 
 *Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including request reasons) and what is not (contact details, ID numbers, health information), why, where, who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
+☐ Pass ☐ Fail
+
+**A21. Starting the server, and when it is not running**
+1. Close any SchedWiseAI server window. Double-click **`start-server.cmd`** in the SchedWiseAI folder.
+2. Close the server's window, then reload the app's page in the browser.
+3. Double-click **`start-server.cmd`** again and press **Try again** on the page.
+
+*Expected:* (1) A window opens and says "SchedWiseAI is running at http://localhost:8080", and the browser opens the app (the set-up screen on a new database, otherwise the sign-in screen). (2) "The SchedWiseAI server is not running", with the steps to start it. (3) The sign-in screen. If Node.js is missing, the window says so and where to get it instead.
+☐ Pass ☐ Fail
+
+**A22. The server enforces the roles** *(developer test: needs the browser's developer tools)*
+1. Sign in as `teacher1`, press **F12** and open the **Console**. Type each line and press Enter:
+   `fetch("/api/data").then(r => r.json()).then(d => d.data.faculty.length)`
+   `fetch("/api/accounts").then(r => r.status)`
+   `fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: "{}" }).then(r => r.status)`
+2. Sign in as `chair1` and type `fetch("/api/security-log").then(r => r.status)`.
+
+*Expected:* (1) `1`: the server sends a teacher only their own teacher record, never the other teachers'. Then `403` twice: a teacher cannot list accounts or replace the data, whatever the page asks. (2) `403`: only the Administrator and IT staff read the security log. (The automated server tests check every role this way.)
+☐ Pass ☐ Fail
+
+**A23. Two people editing at once**
+1. Sign in as `chair1` in one browser (for example Chrome), and as `msantos` in another browser or a private window (Edge, or Chrome's *New Incognito window*), both at `http://localhost:8080`. In both, open **Rooms**.
+2. As `chair1`, edit one lab's capacity and save. Without reloading, as `msantos`, edit another lab's capacity and save.
+3. As `msantos`, make the same change again.
+
+*Expected:* (2) `msantos` sees "Someone else saved changes first, so your last change was not saved. The newest data is shown now…", and the Rooms page now shows `chair1`'s change and not their own. Nothing is lost silently. (3) It saves: reload either browser and both changes are there.
 ☐ Pass ☐ Fail
 
 ---
@@ -683,7 +711,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **K1. Data is kept after a reload**
 1. Generate a schedule, then reload the page (F5).
 
-*Expected:* You are still signed in, and the same schedule, faculty, subjects and history are shown.
+*Expected:* You are still signed in, and the same schedule, faculty, subjects and history are shown. They come from the server: sign in from another browser on this computer and you see the same data.
 ☐ Pass ☐ Fail
 
 **K2. Download a password-protected backup**
@@ -729,28 +757,28 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* "Wrong password, or the file has been changed. Nothing was changed." The app keeps working, and the original file from K2 still restores. (The integrity check catches any change to a locked file, so nobody can alter a backup and slip it back in.)
 ☐ Pass ☐ Fail
 
-**K8. Recovery screen** *(developer test: needs the browser's developer tools)*
-1. Download a backup first (K2). Press **F12**, open the **Console** tab, paste this line and press Enter:
-   `s=JSON.parse(localStorage.schedwiseai_prototype_v1); s.notifications.unshift({id:1,message:{},read:false}); localStorage.schedwiseai_prototype_v1=JSON.stringify(s); location.reload()`
-2. Press **Reset to sample data** and confirm. Then restore the backup from step 1 with its password.
+**K8. Damaged data is refused by the server** *(developer test: needs the browser's developer tools)*
+1. As Administrator, press **F12**, open the **Console** tab, paste this line and press Enter:
+   `fetch("/api/data").then(r => r.json()).then(d => { d.data.notifications.unshift({ id: 1, message: {} }); return fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: JSON.stringify({ data: d.data, baseVersion: d.version }) }); }).then(r => r.json()).then(console.log)`
+2. Reload the page.
 
-*Expected:* Instead of a blank page, the app shows "SchedWiseAI could not start" with **Download saved data**, **Reset to sample data** and **Try again**. After Reset the sign-in screen appears, and the backup restores your data.
+*Expected:* (1) `{error: "Entry 1 of the notification list in the data is damaged."}`: the server checks everything it is sent (like a restored backup) and saves nothing. (2) The app works as before. If a page ever does fail to draw, a screen says "SchedWiseAI could not show this page" with **Try again** and **Sign out**, instead of a blank page.
 ☐ Pass ☐ Fail
 
 ---
 
 ## L. Devices, browsers and performance
 
-These must be checked by hand in real browsers and on a real phone.
+These must be checked by hand in real browsers.
 
 **L1. Phone layout**
-1. Open the app on a phone, or make the browser window about 375 px wide.
+1. Make the browser window about 375 px wide, or press **F12** and turn on the device toolbar with a phone size. (The server answers only this computer, so a real phone cannot open it.)
 
 *Expected:* The sidebar collapses behind a menu button. Tables scroll sideways inside their cards instead of stretching the page. Dialogs fit the screen and can be scrolled. There is no sideways scroll of the whole page.
 ☐ Pass ☐ Fail
 
 **L2. Several browsers**
-1. Repeat tests A1, B1, C4 and K3 in at least two different browsers.
+1. Repeat tests B1, C4 and K3 in at least two different browsers on this computer.
 
 *Expected:* The same results in each.
 ☐ Pass ☐ Fail
@@ -768,9 +796,9 @@ These must be checked by hand in real browsers and on a real phone.
 ☐ Pass ☐ Fail
 
 **L5. Works without internet**
-1. Serve the app on the same computer (for example with Live Server or `npx serve`), then switch the internet off (airplane mode or unplug the cable) and reload the page. Sign in and generate a schedule. As Administrator, open **Class Schedules**, press **Upload school data** and **Download blank template**, then upload a filled workbook (N3).
+1. With the server running (`start-server.cmd`), switch the internet off (airplane mode or unplug the cable) and reload the page. Sign in and generate a schedule. As Administrator, open **Class Schedules**, press **Upload school data** and **Download blank template**, then upload a filled workbook (N3).
 
-*Expected:* The app loads fully styled in the Inter font and everything works as normal, including the template download and the upload check. (A copy published on the web needs the internet to reach the page itself; the libraries are not the problem.)
+*Expected:* The app loads fully styled in the Inter font and everything works as normal, including the template download and the upload check. Nothing needs the internet: the server and the libraries are on this computer.
 ☐ Pass ☐ Fail
 
 **L6. Start-up speed**
@@ -783,17 +811,17 @@ These must be checked by hand in real browsers and on a real phone.
 
 ## M. Automated tests
 
-The engine (`engine.js`) and the workbook checker (`importer.js`) have their own tests that you can run in seconds.
+The engine, the workbook checker, the data checks, the account rules, the backup encryption and the server have their own tests that you can run in seconds.
 
 **M1. Run the tests**
-1. With Node.js: from the project folder run `node tests/engine.test.js`, then `node tests/importer.test.js`.
-2. Without Node.js: serve the folder and open `/tests/run.html`. It runs all four.
+1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
+2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, the *Accounts tests* with `28 passed, 0 failed`, and the *Encryption tests* with `10 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` and `node tests/cipher.test.js` too; they need Node.js 19 or newer). A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `56 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
-1. Serve the folder and open `/tools/build.html`. Do this before the defense and after any change to `app.jsx`.
+1. With the server running, open `http://localhost:8080/tools/build.html`. Do this before the defense and after any change to `app.jsx`.
 
 *Expected:* "✓ app.js is up to date with app.jsx." If it says *out of date*, press **Build app.js**, save the downloaded `app.js` into the project folder (replacing the old one) and open the page again: it should now say up to date.
 ☐ Pass ☐ Fail
@@ -904,9 +932,9 @@ Run these after the individual tests. Each should work from start to finish with
 ☐ Pass ☐ Fail
 
 **S3. Moving to another computer**
-1. Download a backup (choose its password). Open the app in a different browser and create the first Administrator account there (backups do not contain accounts). Restore the file with its password. Check faculty, subjects, schedule and history.
+1. Download a backup (choose its password). On another computer with SchedWiseAI (or here, with a second, empty server: `node server\server.js --port 8081 --db test.db`, then open `http://localhost:8081`), create the first Administrator account (backups do not contain accounts). Restore the file with its password. Check faculty, subjects, schedule and history.
 
-*Expected:* Everything matches the original browser. The accounts are only the ones made in this browser; make the others on the Accounts page.
+*Expected:* Everything matches the original. The accounts are only the ones made there; make the others on the Accounts page.
 ☐ Pass ☐ Fail
 
 **S4. Every role in one session**
@@ -927,18 +955,18 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
-| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8, C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A23 (two people editing never overwrite each other silently), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
-**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. But there is no server: the accounts and the data live in the browser on that computer, so someone with full access to it (for example through the browser's developer tools) can still read or change them. Describe it in your paper as access control for a shared computer, not as protection against someone who controls the machine.
+**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. A server on the computer checks every request against the role, sends each role only what it may see, and alone writes the database, so the browser's developer tools can no longer read other people's data, clear the lockout or erase the log. What remains: the server answers only that one computer; the database file is not encrypted by SchedWiseAI, so someone who can open the computer's files can copy it (protect it with Windows BitLocker); and the server checks who may replace the school's data, not which part of it. Describe it in your paper as server-enforced access control on one computer, not as protection against someone who controls the machine.
 
 ---
 
 ## Known limits (do not report these)
 
-Please read the README section *Limitations and known issues*. Examples: data and accounts live only in one browser (people sign in on that computer, not from their own devices), a forgotten password can only be reset by another Administrator or IT account, and the lockout, two-step keys and security log are stored in the browser too (someone using the developer tools can clear them).
+Please read the README section *Limitations and known issues*. Examples: the server answers only the computer it runs on (people sign in on that computer, not from their own devices); a forgotten password can only be reset by another Administrator or IT account; when two people edit at once, the second person's change is refused and must be made again (A23); and a teacher sees others' changes after reloading the page.
 
 ---
 
@@ -950,7 +978,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts, access, security and privacy | 20 | | | |
+| A. Sign-in, accounts, access, security, privacy and the server | 23 | | | |
 | B. Generation and approval | 10 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
@@ -965,7 +993,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **113** | | | |
+| **Total** | **116** | | | |
 
 **Defect log**
 

@@ -6,7 +6,7 @@ SchedWiseAI is a web-based prototype that builds conflict-free class schedules f
 
 Instead of scheduling by hand, an administrator presses **Generate Schedule**. A hybrid *constraint-based seeding + Genetic Algorithm* engine then produces a weekly timetable that respects teacher qualifications, teacher availability, room types and capacity, never gives one section (the same students) two classes at the same time, and spreads classes over the week. When something changes later, for example a teacher's leave is approved, the system can **update only the affected classes** instead of rebuilding everything.
 
-> **Status:** working prototype for research and respondent testing. It runs entirely in the browser, with sample data or with a school's own teachers, subjects and rooms uploaded from an Excel workbook. See [Limitations](#limitations-and-known-issues).
+> **Status:** working prototype for research and respondent testing, with sample data or with a school's own teachers, subjects and rooms uploaded from an Excel workbook. It runs on one computer: a small local server (Node.js, nothing else to install) keeps the accounts, the security log and the school's data in a SQLite database and checks every request against the person's role; the screens and the AI run in the browser. See [How the server works](#how-the-server-works) and [Limitations](#limitations-and-known-issues).
 
 ---
 
@@ -16,6 +16,7 @@ Instead of scheduling by hand, an administrator presses **Generate Schedule**. A
 - [Features](#features)
 - [User roles](#user-roles)
 - [Getting started](#getting-started)
+- [How the server works](#how-the-server-works)
 - [How the AI works](#how-the-ai-works)
 - [Project structure](#project-structure)
 - [Function reference](#function-reference)
@@ -30,11 +31,7 @@ Instead of scheduling by hand, an administrator presses **Generate Schedule**. A
 
 ## Try it
 
-Once this repository is published with **GitHub Pages** (see [Getting started](#getting-started)), the app is available at:
-
-```
-https://<your-username>.github.io/<repository-name>/
-```
+SchedWiseAI runs on the computer that keeps the school's data (for the study, the laptop with the server). Double-click **`start-server.cmd`** and the app opens at `http://localhost:8080`; see [Getting started](#getting-started). A static web host such as GitHub Pages cannot run it, because the server is what keeps the data and checks every request.
 
 The first time it opens, SchedWiseAI asks you to create the first **Administrator account** (full name, username and password). After that everyone signs in with their own account, and Administrators and IT staff create accounts for the others on the **Accounts** page. The first visit loads randomly generated sample data (9 faculty, 18 subjects, 6 laboratory rooms) so you can look around. A schedule is generated only from data someone put in: the school's uploaded workbook (see [Set up with your school's data](#features)), or a sample an Administrator or IT staff member loads on purpose in **Settings → Testing tools** (or with **Reset Demo Data**).
 
@@ -63,11 +60,12 @@ The first time it opens, SchedWiseAI asks you to create the first **Administrato
 | **Schedule History** | Keeps up to 20 versions (full and update) with a fitness comparison chart. Any version can be restored. |
 | **Search** | The search box in the top bar finds faculty, subjects and rooms as you type and opens the one you pick (keyboard: arrows, Enter, Esc). A Faculty Member searches their own classes. |
 | **Notifications** | Bell icon with unread count for schedule, approval, request, import and upload events. Notifications are personal: a Faculty Member sees only schedule news (a new, updated, approved or restored schedule) and the notifications about their own requests, never another teacher's; data uploads, imports and testing tools stay with the Administrator, Chair and IT staff. Each person has their own unread marks, so reading a notification or pressing *Mark all read* changes nobody else's count. When the school's data is replaced (an uploaded workbook or a sample), earlier notifications stay with the staff only, because the new teachers can get the old teachers' id numbers. |
-| **Sign-in and accounts** | Everyone signs in with their own username and password, and the account decides the role; there is no role switch. The first visit creates the first Administrator. Administrators and IT staff add accounts (a Faculty Member account is linked to one teacher by name), edit them, reset forgotten passwords, turn accounts off or on, and delete them; only an Administrator can add an Administrator or change an Administrator's account. A new or reset password is temporary: the person chooses their own at the next sign-in. There is always at least one active Administrator, and nobody can delete, turn off or change the role of their own account. Anyone can change their own password in Settings. Passwords are stored only as salted PBKDF2-SHA256 hashes; closing the browser signs the person out. Account changes appear in the IT overview's *Recent Activity*. |
-| **Security** | **Sign-in lockout:** five wrong passwords or two-step codes in a row lock that username for 5 minutes, even for the right password. Usernames that do not exist are locked the same way, so the screen still reveals nothing about which usernames exist, and five wrong current passwords in Settings sign the person out with the same lock. **Idle sign-out:** after 14 minutes with no mouse, keyboard, touch or scrolling, a *Still there?* box counts down the last minute with **Stay signed in**; at 15 minutes the app signs out and the sign-in screen says why (also when the tab was hidden or the computer asleep). **Two-step sign-in (optional, Settings → Your account):** after the password, a 6-digit code from an authenticator app on the person's phone (Google Authenticator, Microsoft Authenticator or similar; the standard time-based codes of RFC 6238, which work offline). Turning it on first asks for the password (so someone at a computer left signed in cannot tie the account to their own phone), then shows a QR code to scan with the app (and the same key as 32 letters, to type instead), and saves nothing until a code from the app is typed; turning it off needs the password too; each code works only once. For a lost phone, an Administrator or IT staff member presses **Turn off two-step** on the Accounts page (IT not for Administrators). **Security log (Accounts page, Administrator and IT):** sign-ins, failed sign-ins and why, lockouts, sign-outs (by hand or idle), password changes and resets, two-step on and off, account changes, schedule approvals and rejections, request decisions, uploads, samples, and backups downloaded or restored, each with when, who and details; filter by kind, search, **Export CSV**. It is kept apart from the school's data (the newest 500 entries), so Reset Demo Data, uploads and restored backups do not erase it. A username that does not exist is not written down anywhere, because it may be a password typed into the wrong box. |
+| **Sign-in and accounts** | Everyone signs in with their own username and password, and the account decides the role; there is no role switch. The first visit creates the first Administrator. Administrators and IT staff add accounts (a Faculty Member account is linked to one teacher by name), edit them, reset forgotten passwords, turn accounts off or on, and delete them; only an Administrator can add an Administrator or change an Administrator's account. A new or reset password is temporary: the person chooses their own at the next sign-in. There is always at least one active Administrator, and nobody can delete, turn off or change the role of their own account. Anyone can change their own password in Settings. The server keeps the accounts and checks every sign-in: passwords are stored only as salted PBKDF2-SHA256 hashes, and the browser holds only a session cookie that page scripts cannot read. A password reset, turning an account off and deleting it sign that person out everywhere at once. Account changes are recorded in the security log. |
+| **Security** | **Sign-in lockout (kept by the server, so it cannot be cleared from the browser):** five wrong passwords or two-step codes in a row lock that username for 5 minutes, even for the right password. Usernames that do not exist are locked the same way, so the screen still reveals nothing about which usernames exist, and five wrong current passwords in Settings sign the person out with the same lock. **Idle sign-out:** after 14 minutes with no mouse, keyboard, touch or scrolling, a *Still there?* box counts down the last minute with **Stay signed in**; at 15 minutes the app signs out and the sign-in screen says why (also when the tab was hidden or the computer asleep). The server ends a session after 15 minutes without a request too, and any session after 12 hours. **Two-step sign-in (optional, Settings → Your account):** after the password, a 6-digit code from an authenticator app on the person's phone (Google Authenticator, Microsoft Authenticator or similar; the standard time-based codes of RFC 6238, which work offline). Turning it on first asks for the password (so someone at a computer left signed in cannot tie the account to their own phone), then shows a QR code to scan with the app (and the same key as 32 letters, to type instead), and saves nothing until a code from the app is typed; turning it off needs the password too; each code works only once. For a lost phone, an Administrator or IT staff member presses **Turn off two-step** on the Accounts page (IT not for Administrators). **Security log (Accounts page, Administrator and IT):** sign-ins, failed sign-ins and why, lockouts, sign-outs (by hand or idle), password changes and resets, two-step on and off, account changes, schedule approvals and rejections, request decisions, uploads, samples, and backups downloaded or restored, each with when, who and details; filter by kind, search, **Export CSV**. The server writes every entry itself, with who did it taken from the session, and keeps it apart from the school's data (the newest 500 entries), so Reset Demo Data, uploads and restored backups do not erase it. A username that does not exist is not written down anywhere, because it may be a password typed into the wrong box. |
+| **Server and database** | A small local server (`server/`, Node.js built-ins only) keeps everything in one SQLite database file, `data\schedwiseai.db`, with a separate table for each kind of information (teachers, subjects, rooms, schedules and their classes, requests, notifications, accounts, sessions, the security log). It answers only this computer. It checks every request against the person's role, using the same permission table as the screens, and sends each role only what it may see: a Faculty Member's browser receives their own teacher record, requests and notices, never another teacher's. Every save carries the version it was based on, so two people editing at once never overwrite each other silently (the second is told, and sees the newest data). Data sent to it gets the same checks as a restored backup. |
 | **Role-specific Overview pages** | A different landing page for each role showing what that role acts on. A faculty member's Overview shows **Today** (that day's classes marked Done, Now or Later, and the class in progress or the next class with its day, time and room) and **My details** (subject areas, maximum units, employment, preferred days, teaching time and unavailable times, with a button to request an availability change). |
 | **Bulk CSV import/export** | Faculty, subjects and rooms. Each import page has a built-in example template. Exported text that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so Excel or Google Sheets shows it as text instead of running it as a formula. |
-| **Backup and restore** (Settings, Admin and IT) | Download all data (faculty, subjects, rooms, schedule, history, requests) as one `.json` file and restore it later, in the same or another browser. **Every backup is locked with a password** (at least 8 characters, typed twice) because it holds personal information and leaves the computer: the file is encrypted with AES-256, with a key made from the password by PBKDF2-SHA256 (600,000 rounds), and an integrity check (HMAC-SHA256) catches a wrong password or any change to the file before anything is decrypted. Nothing in the file is readable without the password, and a forgotten backup password cannot be recovered. Restoring asks for the password; backups made before this change (not locked) still restore, and the confirmation says they are not protected. A restore file is fully checked first (every entry and every displayed field), and nothing changes unless it is valid and you confirm. If saved data is ever damaged anyway, the app shows a recovery screen (download the saved data, or reset) instead of a blank page. Who is signed in is not part of a backup. |
+| **Backup and restore** (Settings, Admin and IT) | Download all data (faculty, subjects, rooms, schedule, history, requests) as one `.json` file and restore it later, on this or another computer. **Every backup is locked with a password** (at least 8 characters, typed twice) because it holds personal information and leaves the computer: the file is encrypted with AES-256, with a key made from the password by PBKDF2-SHA256 (600,000 rounds), and an integrity check (HMAC-SHA256) catches a wrong password or any change to the file before anything is decrypted. Nothing in the file is readable without the password, and a forgotten backup password cannot be recovered. Restoring asks for the password; backups made before this change (not locked) still restore, and the confirmation says they are not protected. A restore file is fully checked first (every entry and every displayed field), and nothing changes unless it is valid and you confirm; the server checks it again before saving it. If a page ever fails to draw, a screen says so with **Try again** and **Sign out** instead of a blank page. Accounts and who is signed in are not part of a backup. |
 | **Privacy notice** (Data Privacy Act of 2012, RA 10173) | A plain-language notice says what SchedWiseAI keeps about teachers and account holders (and what it does not: no contact details, ID numbers or health information), why, where it is kept, who can see it, how long it is kept, how it is protected, and people's rights (to be informed, to access, to object, to correct, to erase or block, to data portability, to damages, and to complain to the National Privacy Commission). It is linked from the set-up screen, the sign-in screen and Settings. The first Administrator must accept it before creating the account (who and when is recorded, and logged). An Administrator names the school's **Data Protection Officer** (name and contact) in Settings, and the notice shows them. The request form's **Reason** field asks people not to write health or other sensitive details. |
 | **Mobile-friendly** | Collapsible sidebar and scrolling tables and pop-ups on phones. |
 
@@ -75,7 +73,7 @@ The first time it opens, SchedWiseAI asks you to create the first **Administrato
 
 ## User roles
 
-There are four roles, matching the study's respondent groups. Each person's account decides their role, and each role sees only what its work needs. All of the rules are in **one permission table** (`PERMISSIONS` in `accounts.js`); the sidebar, every page and every button ask it (`canSeePage`, `can`), and the automated tests check it. The Administrator runs the academic side and is the only role that manages Administrator accounts. The Department Chair does the academic work. A Faculty Member sees their own teaching. IT staff run the system: accounts, the school's data file, backups and testing tools, not the timetable or people's records.
+There are four roles, matching the study's respondent groups. Each person's account decides their role, and each role sees only what its work needs. All of the rules are in **one permission table** (`PERMISSIONS` in `accounts.js`); the sidebar, every page and every button ask it (`canSeePage`, `can`), the server checks it again on every request (so a page cannot be talked into more), and the automated tests check it. The Administrator runs the academic side and is the only role that manages Administrator accounts. The Department Chair does the academic work. A Faculty Member sees their own teaching. IT staff run the system: accounts, the school's data file, backups and testing tools, not the timetable or people's records.
 
 | Page / action | Academic Administrator | Department Chair | Faculty Member | IT Professional / Staff |
 |---|:-:|:-:|:-:|:-:|
@@ -108,27 +106,24 @@ There are four roles, matching the study's respondent groups. Each person's acco
 
 ### Requirements
 
+- **[Node.js](https://nodejs.org) 22.13 or newer** (the LTS version is fine). Nothing else is installed: no packages and no database server, because the database (SQLite) is built into Node.js.
 - A modern browser (Chrome, Edge, Firefox or Safari)
-- **No internet needed to run the app** once it is being served: React, Babel, Tailwind CSS, SheetJS (for Excel files), qrcode-generator (for the two-step sign-in QR code) and the Inter font are stored in the `vendor/` folder
-- To run `npx serve` or the Node test commands: [Node.js](https://nodejs.org) 16 or newer, 19 or newer for the accounts tests *(optional)*
+- **No internet needed**: React, Babel, Tailwind CSS, SheetJS (for Excel files), qrcode-generator (for the two-step sign-in QR code) and the Inter font are stored in the `vendor/` folder
 
-### Option A: publish with GitHub Pages (recommended)
+### Start SchedWiseAI
 
-1. Push this repository to GitHub.
-2. Go to **Settings → Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**, select branch `main` and folder `/ (root)`, then **Save**.
-4. After a minute the site is live at `https://<your-username>.github.io/<repository-name>/`.
+1. Double-click **`start-server.cmd`** in the SchedWiseAI folder. A window opens and says *SchedWiseAI is running at http://localhost:8080*, and the app opens in the browser.
+2. Keep that window open while SchedWiseAI is in use. Close it to stop the server.
 
-### Option B: run locally
+Only this computer can open the app: the server answers on this computer's own address (`127.0.0.1`), not on the network. Everything is kept in one database file, **`data\schedwiseai.db`**, next to `start-server.cmd`; it is created on the first start, and it is never committed to git (`.gitignore`). If Node.js is missing or too old, `start-server.cmd` says so and where to get it. If port 8080 is taken (SchedWiseAI may already be running), the window says so.
 
-The app must be **served over HTTP**. Opening `index.html` by double-clicking usually fails, because the browser blocks the separate interface files from loading.
+By hand, from the SchedWiseAI folder:
 
 ```bash
-# from the repository folder (needs Node.js)
-npx serve
+node server/server.js --open                 # start and open the browser
+node server/server.js --port 8081            # another port
+node server/server.js --db D:\test\try.db    # another database file
 ```
-
-Then open the address it prints. Without Node.js, use the **Live Server** extension in VS Code, or copy the folder into XAMPP's `htdocs` folder (Apache serves the files as they are).
 
 ### First use
 
@@ -140,7 +135,92 @@ Then open the address it prints. Without Node.js, use the **Live Server** extens
 
 > **Tip:** ask everyone, at least the Administrator and IT staff, to turn on **two-step sign-in** in **Settings → Your account**. It needs an authenticator app on their phone (Google Authenticator, Microsoft Authenticator or similar).
 
-> **Tip:** a teacher's account follows the teacher by name. After uploading a school's data or resetting to sample data, check **Accounts**: a teacher account whose teacher is no longer in the Faculty list says *Not linked*, and that person sees no schedule until you edit the account and choose their teacher.
+> **Tip:** a teacher's account follows the teacher by name, also when the teacher is renamed on the Faculty page. After uploading a school's data or resetting to sample data, check **Accounts**: a teacher account whose teacher is no longer in the Faculty list says *Not linked*, and that person sees no schedule until you edit the account and choose their teacher.
+
+### Moving data from the browser-only version
+
+In the old version, download a password-protected backup (**Settings → Backup and restore**). Start the server version, set up the first Administrator, then **Settings → Backup and restore → Restore** that file. Accounts are not in backups, so make them again on the **Accounts** page.
+
+---
+
+## How the server works
+
+```
+Browser (the screens, the AI)  ──JSON over http, this computer only──>  server/server.js  ──>  data\schedwiseai.db (SQLite)
+  app.js: signs in, shows pages,                                         checks every request:        one file, never committed
+  runs the scheduling engine                                             who is signed in, what their (.gitignore)
+                                                                         role may do and may see
+```
+
+- **Built-ins only.** Node.js 22.13 or newer with nothing installed: `node:http` for the server and `node:sqlite` for the database. The server loads the app's own rule files (`accounts.js`, `engine.js`, `datacheck.js`), so the screens and the server follow the same rules and the same tests check them.
+- **This computer only.** It listens on `127.0.0.1` (and `::1`), so no other device can reach it and nothing travels over a network. It serves only the app's own files: never `data/`, `server/`, `.git/` or `test-data/`.
+- **The AI still runs in the browser**, unchanged. The server stores the result.
+
+### The database
+
+Every kind of information has its own table, and the lists inside a record (a teacher's subject areas, the times of a request) have their own small tables, so every column holds one value (`server/db.js`).
+
+```mermaid
+erDiagram
+  accounts ||--o{ sessions : "signs in with"
+  accounts ||--o{ notification_reads : "has read"
+  faculty ||--o{ faculty_subject_areas : has
+  faculty ||--o{ faculty_days : "prefers (days)"
+  faculty ||--o{ faculty_teaching_times : "teaches in"
+  faculty ||--o{ faculty_slots : "unavailable / prefers (times)"
+  faculty ||--o{ requests : files
+  requests ||--o{ request_slots : covers
+  schedules ||--o{ schedule_classes : contains
+  subjects ||--o{ schedule_classes : "is placed as"
+  faculty ||--o{ schedule_classes : teaches
+  rooms ||--o{ schedule_classes : hosts
+  time_slots ||--o{ schedule_classes : "at"
+  notifications ||--o{ notification_reads : "read by"
+```
+
+| Table | Columns (main ones) |
+|---|---|
+| `faculty` | id PK, position, name, max_units, employment_status, academic_rank |
+| `faculty_subject_areas`, `faculty_days`, `faculty_teaching_times` | faculty_id → faculty (cascade), position, area / day / time |
+| `faculty_slots` | faculty_id → faculty (cascade), kind (unavailable / preferred), position, slot_id |
+| `rooms` | id PK, position, name, type, capacity |
+| `subjects` | id PK, position, subject_code, subject_name, section_name, program, required_specialization, room_type, units, enrolled_students, year_level, semester, school_year, category, fixed_slot_id, prerequisite_code |
+| `time_slots` | id PK, day, period, start_minutes, end_minutes, label (54 rows, from `engine.js`) |
+| `schedules` | row_id PK, role (current / version), position, version_id, kind, generated_at, approval_status, approval_comment, fitness, feasible, elapsed_ms, and JSON for figures read whole: settings, violations, convergence, needs_regeneration, update_summary |
+| `schedule_classes` | schedule_row_id → schedules (cascade), position, subject_id, faculty_id, room_id, slot_id |
+| `requests` | id PK, position, faculty_id, type, status, reason, date_from, date_to, created_at, decided_at, ended_at |
+| `request_slots` | request_id → requests (cascade), kind (blocked / preferred / added / added-preferred), position, slot_id |
+| `notifications`, `notification_reads` | id PK, position, message, created_at, audience, faculty_id, about_request; who has read which (each person's own read marks) |
+| `activity_log` | id PK, position, kind, detail, at |
+| `accounts` | id PK, username UNIQUE, name, role, faculty_name, password_salt, password_hash, password_iterations, must_change_password, disabled, created_at, password_changed_at, totp_secret, totp_last_step, two_step_since |
+| `sessions` | token_hash PK (a SHA-256 of the cookie, never the cookie itself), account_id → accounts (cascade), stage (code / signed-in), created_at, last_seen_at, pending_totp_secret |
+| `signin_attempts` | key PK (a scrambled username), failures, locked_until, last_at |
+| `security_log` | seq PK, id, at, kind, who, detail (the newest 500) |
+| `settings` | key PK, value: the data's version, which data is loaded, the chair department, periods per day, the Data Protection Officer, the privacy acceptance |
+
+Positions keep every list in its order, ids keep their type, and a field the tables do not name is kept in the record's `extra` column, so nothing is dropped. Foreign keys are enforced for the parts of a record; a saved schedule version may still point at a subject that was later removed, as the app allows.
+
+### The server's rules (API)
+
+Every change must carry the header `X-SchedWiseAI: 1`, which another website cannot add, so other sites cannot send requests to it. Answers are JSON and never cached.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/session` | anyone | Set-up needed? Signed in (as whom)? Waiting for a two-step code? The privacy notice details. |
+| `POST /api/setup` | only while there are no accounts | Creates the first Administrator; the privacy notice must be accepted (recorded and logged). |
+| `POST /api/login`, `POST /api/login/code` | anyone | The password, then the code if two-step is on. The lockout is checked and everything is logged here. |
+| `POST /api/logout`, `POST /api/session/touch` | signed in | Sign out (by hand or idle); "still active" once a minute while the person is active. |
+| `GET /api/data` | signed in | The school's data and its version, **only what the role may see**. The Administrator, Chair and IT staff, who save the data back, get all of it; a Faculty Member gets their own teacher record and requests, the notifications meant for them, all subjects and rooms, and the timetable (other teachers by number only), with no history or activity log. |
+| `PUT /api/data` | Administrator, Chair, IT | Replaces the data in one transaction. Refused if someone else saved since (version check), or if anything has the wrong type (the checks of a backup restore, `datacheck.js`). It can carry the security-log lines of the actions it saves, and renamed teachers, whose accounts then follow. |
+| `POST /api/requests` | Faculty Member, Administrator, Chair | Files a leave or availability request. A Faculty Member's always goes to their own teacher, whatever the browser says; the server writes the notification. |
+| `POST /api/notifications/read` | signed in | Marks notifications read for this account only, and only those it may see. |
+| `/api/accounts…` (GET, POST, PUT, DELETE) | Administrator, IT | List (never a password hash or two-step key), add, edit, reset a password, turn off or on, delete, turn off someone's two-step. The rules of `accounts.js` (`checkChange`), checked here. |
+| `POST /api/me/password`, `/api/me/two-step/…` | signed in | Your own password (the current one is needed; wrong ones count toward the lockout) and two-step sign-in (the password, then a code from the app). |
+| `GET /api/security-log` | Administrator, IT | The newest 500 entries. |
+| `GET`/`PUT /api/privacy` | anyone / Administrator | The privacy notice details; the Data Protection Officer. |
+| `POST /api/audit` | the roles each kind belongs to | One log line for an action done in the browser, such as downloading a locked backup. Only those kinds. |
+
+**Other protections:** the session cookie is `HttpOnly` (page scripts cannot read it) and `SameSite=Strict`; only a SHA-256 of it is stored. A session ends after 15 minutes without a request and after 12 hours in any case. Bodies are limited to 64 KB (20 MB for the data). Every answer carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. A request must name this computer (`localhost`, `127.0.0.1` or `[::1]`): a website that points its own name at this computer ("DNS rebinding") is refused, so it cannot try passwords or set SchedWiseAI up first.
 
 ---
 
@@ -198,15 +278,28 @@ In one check on 40 generated sample datasets (955 classes in total), where one t
 
 ```
 schedwiseai/
-├── index.html              Entry page: loads libraries, engine.js, importer.js, accounts.js, then loader.js
+├── start-server.cmd        Double-click to start: checks Node.js, starts the server, opens the app
+├── index.html              Entry page: loads libraries, engine.js, importer.js, datacheck.js, accounts.js, cipher.js, then loader.js
 ├── engine.js               The scheduling engine (Genetic Algorithm, rule checker, update logic)
 ├── importer.js             Reads and checks a school data workbook, and writes the template (no libraries)
-├── accounts.js             Sign-in accounts: rules, password hashing (PBKDF2-SHA256), two-step codes, lockout, security log (no libraries)
+├── datacheck.js            The checks on the school's data (a restored backup, and every save on the server)
+├── accounts.js             The account rules: permission table, password hashing (PBKDF2-SHA256), two-step codes, lockout (no libraries)
 ├── cipher.js               Locks backup files with a password: AES-256, HMAC-SHA256, base64 (no libraries; needs accounts.js)
 ├── app.jsx                 The user interface (React): all pages, forms and state. EDIT THIS ONE.
 ├── app.js                  app.jsx compiled to plain JavaScript by tools/build.html (do not edit)
 ├── loader.js               Starts the interface: app.js if it is up to date, otherwise compiles app.jsx
 ├── styles.css              Global styles, colours and print rules
+├── server/                 The local server (Node.js built-ins only)
+│   ├── server.js           Starts it: --port, --db, --open; this computer only
+│   ├── app.js              The request handler: the app's files, the API's frame, security headers, size limits
+│   ├── apis.js             The list of API parts below (the server and the tests use the same list)
+│   ├── api-auth.js         Set-up, sign-in and the code step, sessions, your own password and two-step, privacy, the log
+│   ├── api-accounts.js     Managing accounts (Administrator and IT)
+│   ├── api-data.js         The school's data (what each role receives, saving with the version check), requests, read marks
+│   ├── auth.js             Sessions, permissions, the lockout and the security log, shared by the API parts
+│   ├── db.js               The SQLite database: the tables, and turning the app's lists into rows and back
+│   └── shared.js           Loads engine.js, accounts.js and datacheck.js into Node.js
+├── data/                   The database, data\schedwiseai.db (made on the first start; never committed)
 ├── vendor/                 Third-party libraries and the Inter font, stored locally so the app works offline
 │   ├── xlsx.full.min.js    SheetJS, reads and writes Excel files; loaded only when the school-data card needs it
 │   └── qrcode.min.js       qrcode-generator, draws the two-step sign-in QR code; loaded only when two-step is being turned on
@@ -215,9 +308,11 @@ schedwiseai/
 ├── tests/
 │   ├── engine.test.js      Automated tests for the engine (Node.js or browser, no libraries)
 │   ├── importer.test.js    Automated tests for importer.js (Node.js or browser, no libraries)
+│   ├── datacheck.test.js   Automated tests for datacheck.js (Node.js or browser, no libraries)
 │   ├── accounts.test.js    Automated tests for accounts.js (Node.js 19+ or browser, no libraries)
 │   ├── cipher.test.js      Automated tests for cipher.js (Node.js 19+ or browser, no libraries)
-│   └── run.html            Runs the four test files in a browser page
+│   ├── server.test.js      Automated tests for the server and its database (Node.js 22.13+, temporary databases only)
+│   └── run.html            Runs the five browser test files in a browser page
 └── docs/
     ├── FLOWCHART.md        Flowcharts of the optimization engine (full generation, scoring, update)
     └── TESTING_GUIDE.md    Step-by-step manual test plan, with a results sheet
@@ -229,7 +324,7 @@ Every file has detailed explanatory comments. Start with the header comment in `
 
 The app starts from `app.js`, a ready-compiled copy of `app.jsx`, because compiling JSX in the browser on every visit made the first screen take several seconds. After editing `app.jsx`:
 
-1. Serve the folder and open `/tools/build.html`.
+1. With the server running, open `http://localhost:8080/tools/build.html`.
 2. Press **Build app.js** and save the downloaded `app.js` into the project folder, replacing the old one.
 
 If you forget, nothing breaks: `loader.js` sees that `app.js` was built from an older `app.jsx`, compiles `app.jsx` in the browser instead (a slower start), and says so in the browser console. The build page also tells you whether `app.js` is up to date.
@@ -244,6 +339,7 @@ If you forget, nothing breaks: `loader.js` sees that `app.js` was built from an 
 |---|---|
 | `buildTimeSlots()` | Creates the 54 weekly slots (Mon–Sat × 9 periods, 7:00 AM to 8:30 PM), each with its start and end (minutes after midnight), its time ("7:00-8:30 AM") and a label ("Mon 7:00-8:30 AM"). Sunday has none. |
 | `timeRangeLabel(start, end)` | A 12-hour time range, with AM or PM written once when both times share it: "7:00-8:30 AM", "11:30 AM-1:00 PM". |
+| `describeSlots(slotIds, slotById)`, `requestTimesText(request, slotById)` | Times as short text grouped by day ("Fri P4–P6 · Sat (all day)"), and a request's times ("Can't teach: Mon P1 · Prefers: Wed (all day)"). Shared by the screens and the server, which writes the notification about a new request. |
 | `clockLabel(minutes)` | Turns minutes after midnight into a 12-hour time, for example 780 → "1:00 PM". |
 | `halfHourRows()` | The weekly grid's 27 rows, one per 30 minutes from 7:00 AM to 8:00 PM, each with its period and whether it is the period's first row. |
 | `qualifiedFaculty(faculty, section)` | Ids of teachers whose specializations match the subject. |
@@ -253,6 +349,7 @@ If you forget, nothing breaks: `loader.js` sees that `app.js` was built from an 
 | `greedySeed(...)` | Builds the first, mostly conflict-free schedule (the constraint-based seed), giving each subject to the qualified teacher with the most room left under their maximum units, at the free time that spreads the week best. |
 | `sectionKey(section)` | Which students a class is for: program, section name, semester and school year, ignoring capitals and extra spaces. Two classes with the same key cannot be at the same time. |
 | `countViolations(...)` | The rule checker. Returns a count per rule and a `total`. |
+| `averageUnits(faculty, sections, genes)` | All assigned units ÷ number of teachers. A teacher's load is called light below half of it; the server works it out for a Faculty Member, who does not receive the other teachers' records. |
 | `upgradeSlotId(id, oldPeriods)` / `upgradeSlotList(ids, oldPeriods)` | Convert times saved when days had six periods so they keep their day and period; a whole old day becomes the whole new day. |
 | `TEACHING_TIMES`, `canTeachAt(teacher, slot)` | The three teaching times (Morning P1–P3, Afternoon P4–P6, Evening P7–P9) and whether a time is inside a teacher's teaching time (always, when they have none). |
 | `whyNotAt(...)` | What stops a class from being at a given time: the teacher is unavailable or already teaches then, its section already has a class then, no suitable lab is free, or the subject has a fixed time. The app uses it to explain update results and to warn in the request form. |
@@ -262,6 +359,12 @@ If you forget, nothing breaks: `loader.js` sees that `app.js` was built from an 
 | `repairSchedule(...)` | Incremental update: moves only affected classes. Returns the changes made. |
 | `generateSyntheticData(...)` | Builds solvable sample data from a random seed. |
 | `currentSchoolYear()` / `schoolYearOptions()` | School year labels such as `2026–2027`. |
+
+### `datacheck.js`, the checks on the school's data (exposed as `window.SchedData`)
+
+| Function | Purpose |
+|---|---|
+| `checkData(data, { where })` | `null`, or a message saying what is wrong: every list and every field a page shows must have the right type, ids must not repeat, a schedule must match its subject list, and the settings must be valid. Restoring a backup uses it (`where`: "the backup"), and the server runs it on every save ("the data"). It never changes the data. |
 
 ### `importer.js`, the school data workbook (exposed as `window.SchedImport`)
 
@@ -277,7 +380,7 @@ It works on plain rows (one array per spreadsheet row), so it needs no spreadshe
 
 ### `accounts.js`, sign-in accounts (exposed as `window.SchedAccounts`)
 
-Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`), apart from the school's data, so Reset Demo Data, uploads and backups never touch them. The lockout record (`schedwiseai_signin_guard_v1`) and the security log (`schedwiseai_security_log_v1`) are kept apart the same way. Who is signed in is kept in `sessionStorage`, so closing the browser signs the person out.
+The server uses this file for every account rule, and the screens use it for quick answers before asking the server. The server keeps the accounts, the lockout record and the security log in its database, apart from the school's data, so Reset Demo Data, uploads and backups never touch them. (The `load…`/`save…` functions below keep these in browser storage; they are from the browser-only version, and the server version does not use them.)
 
 | Function | Purpose |
 |---|---|
@@ -290,7 +393,7 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `checkChange(accounts, actorId, targetId, change)` | The checks for each account change (edit, password, role, turn off, delete): the rules above, always one active Administrator, and nobody can delete, turn off or change the role of their own account. |
 | `linkedFaculty(account, faculty)`, `relinkAfterRename()` | The teacher a Faculty Member account belongs to (by name, ignoring capitals and extra spaces; never another teacher), and keeping the link when a teacher is renamed. |
 | `canSeeNotification(n, role, facultyId)`, `isUnreadFor()`, `markReadFor()`, `forStaffOnly()` | Who may see a notification (the Administrator and Chair see all; a Faculty Member sees schedule news and their own requests; IT staff see schedule news and data notices, never a teacher's request; older notifications that do not say who they are for stay with the Administrator and Chair), each person's own read marks, and making earlier notifications staff-only when the school's data is replaced. |
-| `normalizeAccounts()`, `loadAccounts()`, `saveAccounts()`, `loadSession()`, `saveSession()` | Read and save accounts, dropping any damaged entry (including a damaged two-step key, rather than quietly turning two-step off); who is signed in. |
+| `normalizeAccounts()`, `loadAccounts()`, `saveAccounts()`, `loadSession()`, `saveSession()` | Tidy a list of accounts, dropping any damaged entry (including a damaged two-step key, rather than quietly turning two-step off); the browser-storage versions of the accounts and of who is signed in (not used with the server). |
 | `newTotpSecret()`, `checkTotp(secret, code, now, lastStep)`, `totpCode()`, `hotp()`, `otpauthUri()` | Two-step sign-in (TOTP, RFC 6238: HMAC-SHA1, 30-second steps, 6 digits): a random 20-byte key shown as 32 letters, and checking a typed code. Codes from 30 seconds before or after are accepted for clock differences, and a code whose time step is not newer than the last one used is refused, so each code works once. `otpauthUri` is the link a QR code would hold. |
 | `sha1()`, `hmacSha1()`, `base32Encode()`, `base32Decode()` | What the codes are made from, in plain JavaScript (the browser's `crypto.subtle` is missing on plain `http://`), tested against the published test values. |
 | `SIGNIN_LIMIT`, `signInStatus(guard, username, now)`, `afterFailedSignIn()`, `afterSignIn()`, `loadSignInGuard()`, `saveSignInGuard()` | The lockout: 5 wrong attempts in a row lock a username for 5 minutes; a lock that has run out starts the count again, and a sign-in clears it. The record keeps only a scrambled form (SHA-256) of each username, never the typed text, and forgets a username with no lock and no wrong attempt for a day. |
@@ -304,12 +407,24 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `openProtected(file, password)`, `isProtected(file)` | Checks the integrity code first, then decrypts: `{ text }`, or `{ error }` with `wrong-password` (also any change to the file), `damaged` or `newer`. `isProtected` tells a locked file from an older plain backup. |
 | `aesEncryptBlock()`, `aesCtr(key, iv, data)`, `hmacSha256(key, message)`, `toBase64()`, `fromBase64()` | AES-256 (FIPS-197) and CTR mode (NIST SP 800-38A), HMAC-SHA256 (RFC 2104) and base64, in plain JavaScript because a page on plain `http://` has no `crypto.subtle`. The tests check them against the published test values and against the browser's own `crypto.subtle`. |
 
+### `server/`, the server (Node.js)
+
+| Piece | Purpose |
+|---|---|
+| `server.js` | `node server/server.js [--port 8080] [--db data/schedwiseai.db] [--open]`: opens the database, listens on this computer only, and says what to do if the port is taken. |
+| `app.js`: `createApp({ db, root, now, apis })` | The request handler: only the app's own files; the API's routes, with the `X-SchedWiseAI` rule, size limits, JSON answers that are never cached, and the security headers. `now` is a clock the tests can move. |
+| `auth.js` | Sessions (`readSession`, `requireAccount`: 15 minutes idle, 12 hours at most; a must-change account may only choose its password), `requirePermission` (the permission table), the lockout, `checkOwnPassword`, `checkAudit`, and `logEvent`, which writes every security-log line with who did it taken from the session. |
+| `api-auth.js`, `api-accounts.js`, `api-data.js` | The routes in the API table above. `forFaculty(data, account)` in `api-data.js` is what a Faculty Member receives. |
+| `db.js` | `openDatabase(file)`, `saveSchoolData(db, data)` (everything in one transaction; the version goes up by one), `loadSchoolData(db, { readerId })`, and the accounts, sessions (only a SHA-256 of each token), lockout, security-log and read-mark tables. |
+
 ### `app.jsx`, the interface
 
 | Piece | Purpose |
 |---|---|
-| `App()` | Holds all data and actions: generate, update, edit, approve, requests, notifications, history, and who is signed in. Also the idle sign-out (measured by the clock), `audit()`, which writes sensitive actions to the security log, and `handleOwnPasswordCheck()`, which counts a wrong current password in Settings toward the lockout. |
-| `SetupScreen`, `SignInScreen`, `ChangePasswordScreen` | The first Administrator account, signing in (the lockout first, then the password, then the 6-digit code for an account with two-step sign-in), and choosing one's own password after a temporary one. |
+| `api.get(path)`, `api.send(method, path, body)` | Every call to the server: the session cookie and the `X-SchedWiseAI` header are sent, the answer is JSON, and a refusal throws `{ status, message, body }` with the server's own words (status 0 when the server cannot be reached). |
+| `App()` | Who is signed in, from the server (`GET /api/session`): the set-up screen, the sign-in screen with the code step, "choose your own password", or the school's app; `ServerDownScreen` when the server is not running. Also the idle sign-out (measured by the clock; it ends the server session too) and the "still active" message to the server once a minute while the person is active. |
+| `SchoolLoader`, `SchoolApp()` | Loads the school's data from the server (`dataFromServer`), then holds all data and actions: generate, update, edit, approve, requests, notifications, history. Every change is saved to the server half a second after the last one, with the version it was based on; if someone else saved first, the newest data is loaded and a message says the last change was not saved. `audit()` lines travel with the save they belong to. A Faculty Member's app never saves the whole data: it files requests and read marks on their own. |
+| `SetupScreen`, `SignInScreen`, `ChangePasswordScreen` | The first Administrator account, signing in (the password, then the 6-digit code for an account with two-step sign-in), and choosing one's own password after a temporary one. The server checks each and keeps the lockout; the messages are its own. |
 | `countFailedAttempt()`, `lockedText()` | Count a wrong password or code toward the lockout and record it; the "Too many wrong attempts" message. |
 | `IdleWarning` | The *Still there?* box in the last minute before the idle sign-out. |
 | `AccountsPage`, `AccountModal`, `ResetPasswordModal` | Accounts (Administrator and IT): the list with each account's role, teacher and status (and a *Two-step* label), and adding, editing, resetting, turning off or on, turning off two-step sign-in, and deleting. |
@@ -328,11 +443,11 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `loadStatusFor()`, `LOAD_RULES` | The single rule for a teacher's workload status: Overloaded (above maximum), Near capacity (80% or more), Underloaded (0 units), Light load (fewer than half the average units per teacher), otherwise Balanced. Every page uses it, so they always agree. |
 | `GlobalSearch` | The top-bar search: faculty, subjects and rooms (own classes for a Faculty Member). |
 | `Modal`, `Field`, `FormError`, `wholeNumberError()` | Pop-up dialogs (Esc closes, focus is managed), labelled form fields, and the form error messages and number checks. |
-| `AppErrorBoundary` | Shows a recovery screen instead of a blank page if the app cannot start. |
+| `AppErrorBoundary` | If a page fails to draw, says so with *Try again* and *Sign out* instead of showing a blank page. |
 | `normalizeData()` | Upgrades data saved by older versions so nothing is lost. |
 | `makeBackup()`, `parseBackup()` | Build the backup file, and check a chosen file before it replaces any data. |
 | `BackupPasswordForm`, `RestorePasswordModal`, `openBackupText()` | The password a backup is locked with (typed twice; Settings, and "Download a backup first" before replacing data), the password a locked backup asks for when restoring, and opening a chosen file that may be locked (a wrong password changes nothing). |
-| `PrivacyNotice`, `PrivacyNoticeModal`, `PrivacyCard`, `loadPrivacy()`, `savePrivacy()` | The privacy notice under the Data Privacy Act (on the set-up and sign-in screens and in Settings), the Settings card where an Administrator names the Data Protection Officer, and where that and the set-up acceptance are kept (`schedwiseai_privacy_v1`, apart from the data). |
+| `PrivacyNotice`, `PrivacyNoticeModal`, `PrivacyCard` | The privacy notice under the Data Privacy Act (on the set-up and sign-in screens and in Settings), and the Settings card where an Administrator names the Data Protection Officer. The server keeps that and the set-up acceptance, apart from the school's data (`GET`/`PUT /api/privacy`). |
 | `downloadCSV()`, `parseCSV()` | CSV export and import helpers. |
 | `SchoolDataCard`, `UploadIssueList`, `handleApplySchoolData()` | *Set up with your school's data* at the top of Class Schedules (Administrator and IT): what data is loaded, **Upload school data** to open the three steps, the check result grouped by sheet, the "Replace your data?" dialog, and replacing the data. |
 | `loadSheetLibrary()`, `readWorkbookFile()`, `downloadWorkbook()` | Load SheetJS on first use, read a chosen `.xlsx` file into rows (refusing files over 5 MB, files that are not Excel workbooks, and sheets with something past row 2,001 or column CV), and save rows as an `.xlsx` file. |
@@ -344,37 +459,44 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 
 ## Testing
 
-**Automated (engine):** 53 tests in `tests/engine.test.js` cover the time slots (nine a day, to 8:30 PM) and their 12-hour labels, the 30-minute grid rows, converting times saved with six periods a day, teaching loads (nobody over their maximum while a qualified teacher has room, in a full run and in an update), every rule in the rule checker (including a section with two classes at once, and a class outside its teacher's teaching time), teachers kept inside their teaching time in a full run and in an update, the sample-data generators, full generation (checked by a second, independent rule checker on 10 sample datasets plus the multi-program sample, online rooms, fixed times, unavailable times, no section with two classes at once, classes spread over the week rather than piled onto Monday, and over the whole day, evening included) and the incremental update (only affected classes move, never into a time when their section already has a class; a class asked onto another day stays on that day when the exact time is taken; a class that only needs a new room keeps its time; an evening time the teacher asked for is used), plus `whyNotAt`, which names what blocks a time. They take a few seconds. The Genetic Algorithm is random, so the tests check properties of the result, not one exact timetable.
+**Automated (engine):** 56 tests in `tests/engine.test.js` cover the time slots (nine a day, to 8:30 PM) and their 12-hour labels, the 30-minute grid rows, converting times saved with six periods a day, teaching loads (nobody over their maximum while a qualified teacher has room, in a full run and in an update), every rule in the rule checker (including a section with two classes at once, and a class outside its teacher's teaching time), teachers kept inside their teaching time in a full run and in an update, the sample-data generators, full generation (checked by a second, independent rule checker on 10 sample datasets plus the multi-program sample, online rooms, fixed times, unavailable times, no section with two classes at once, classes spread over the week rather than piled onto Monday, and over the whole day, evening included) and the incremental update (only affected classes move, never into a time when their section already has a class; a class asked onto another day stays on that day when the exact time is taken; a class that only needs a new room keeps its time; an evening time the teacher asked for is used), plus `whyNotAt`, which names what blocks a time, and the shared text and load helpers (`describeSlots`, `requestTimesText`, `averageUnits`). They take a few seconds. The Genetic Algorithm is random, so the tests check properties of the result, not one exact timetable.
 
 **Automated (school data workbook):** 20 tests in `tests/importer.test.js` cover reading each kind of cell, turning a correct workbook into the app's data, every kind of error (each pointing to its sheet, row and column), the warnings (including a file that mixes semesters or school years), the notes about defaults, the Teaching time column (and older workbooks without it), columns in any order, skipped `EXAMPLE` and blank rows, numbers typed as text, text that looks like a formula, words such as `constructor` read as plain names, the template (including where it says to upload it), and a round trip (current data → workbook → the same data).
 
 **Automated (sign-in, accounts, security and role permissions):** 28 tests in `tests/accounts.test.js` check the password hash against the standard SHA-256 and PBKDF2 test values, the two-step codes against the published SHA-1, HMAC-SHA1 (RFC 2202), base32 (RFC 4648) and TOTP (RFC 6238) test values, that a code is accepted only within 30 seconds of the clock and only once, the lockout (five wrong attempts lock a username for five minutes, other usernames are not affected, unknown usernames count too, the record keeps no typed text and forgets old entries), the security log (newest 500, newest first), that saved accounts keep their two-step settings, that the browser's `crypto.subtle` and the plain-JavaScript version give the same hash, that an account stores a salted hash and never the password, the username, password and name rules, the rules that stop lock-outs (always one active Administrator; nobody removes, turns off or demotes themselves), teacher links by name (and after a rename), that damaged saved accounts are dropped, which notifications each role may see (a Faculty Member never sees another teacher's requests), that each person has their own read marks, that earlier notifications become staff-only when the school's data is replaced, and the permission table: the pages and actions of each role, that only an Administrator gives the Administrator role or changes an Administrator's account, and which notices IT staff see.
 
+**Automated (data checks):** 6 tests in `tests/datacheck.test.js` check that sample data passes, that a wrong type anywhere a page shows is caught with a message naming it, repeated ids, a schedule that does not match its subject list, damaged settings, and that the checks never change the data.
+
+**Automated (the server and its database):** 56 tests in `tests/server.test.js`, each with a temporary database (never `data\schedwiseai.db`), start the server and check: the database round trip (every table, ids and order kept, nothing dropped), the version, read marks per account; that only the app's own files are served (no `../`, `data/`, `server/`, `.git/`), the security headers, the `X-SchedWiseAI` rule, size limits, that a request for another site's name is refused, and that the server cannot be reached from the computer's network address; set-up, sign-in, the lockout, the code step, idle and 12-hour expiry, sign-out, choosing and changing passwords, two-step on and off, the privacy details and the security log; the accounts rules; and the school's data: what each role receives (a Faculty Member's answer holds no other teacher's name or request reason), that a Faculty Member cannot replace the data, that a stale save is refused, damaged data is refused with the reason, a teacher's request is filed for their own teacher whatever the browser sends, read marks are per account, renamed teachers keep their accounts, audit lines are logged with who saved, a school-sized dataset (153 teachers, 624 subjects, 20 versions) saves and loads in well under a second, and that `start-server.cmd` explains how to get Node.js when it is missing.
+
 **Automated (password-protected backups):** 10 tests in `tests/cipher.test.js` check AES-256 against the FIPS-197 example, AES-256-CTR against the NIST SP 800-38A example, HMAC-SHA256 against RFC 4231, both also against the browser's own `crypto.subtle` (including a counter that wraps around), base64, that a locked file opens with the right password and has nothing readable in it, that a wrong password or any change to the file (ciphertext, IV, salt, check code or round count) is caught, that each file has its own salt and IV and uses 600,000 rounds, and that a locked file is told apart from an older plain backup.
 
 ```bash
-node tests/engine.test.js        # needs Node.js; ends with "53 passed, 0 failed"
+node tests/engine.test.js        # needs Node.js; ends with "56 passed, 0 failed"
 node tests/importer.test.js      # ends with "20 passed, 0 failed"
+node tests/datacheck.test.js     # ends with "6 passed, 0 failed"
 node tests/accounts.test.js      # needs Node.js 19 or newer; ends with "28 passed, 0 failed"
 node tests/cipher.test.js        # needs Node.js 19 or newer; ends with "10 passed, 0 failed"
+node tests/server.test.js        # needs Node.js 22.13 or newer; ends with "56 passed, 0 failed"
 ```
 
-No Node.js? Serve the folder (for example with VS Code Live Server) and open `tests/run.html`; it runs the four test files and prints the results on the page.
+In a browser, with the server running, open `http://localhost:8080/tests/run.html`; it runs the five browser test files (all but the server's) and prints the results on the page.
 
-**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 113 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, lockout, two-step sign-in, idle sign-out, the security log and the privacy notice, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools**: Administrators and IT staff load the standard or the expanded sample, and Administrators create deliberate conflicts.
+**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 116 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, lockout, two-step sign-in, idle sign-out, the security log and the privacy notice, starting the server, the server enforcing the roles, two people editing at once, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone-sized layout and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools**: Administrators and IT staff load the standard or the expanded sample, and Administrators create deliberate conflicts.
 
 ---
 
 ## Data and privacy
 
 - All sample data is **synthetic**. Faculty names are randomly generated.
-- Everything you enter is stored in your own browser's `localStorage` (key `schedwiseai_prototype_v1`). **Nothing is sent to a server**, and each browser or device has its own separate data.
-- **Do not commit real faculty, student or schedule data** to this repository, including filled templates and downloaded data workbooks.
-- An uploaded workbook is read inside the browser. The file is not sent anywhere or kept; the teachers, subjects and rooms in it are saved in this browser like everything else you enter (with the file's name, to show where the data came from).
-- **Sign-in accounts** are saved in the same browser under their own key (`schedwiseai_accounts_v1`), apart from the data. A password is never stored: each account keeps a random salt and a PBKDF2-SHA256 hash of it. Who is signed in is kept only until the browser is closed. Backups do not contain accounts, so on another browser the accounts are made again on the Accounts page.
-- **Two-step keys, the lockout record and the security log** are kept with the accounts, apart from the data, and are not in backups. A two-step key is stored as it is (the app needs it to check codes), like the authenticator app on the phone stores it. Its QR code is drawn in the browser, so the key is never sent to a QR service. The lockout record keeps only a scrambled form of each username, and the security log never records a username that does not exist.
-- To keep a copy of your data, or move it to another browser, use **Settings → Backup and restore**. Backup files contain everything you entered, so they are always locked with a password (AES-256). Keep the password apart from the file; without it the backup cannot be opened by anyone, including you.
-- To clear everything: an Administrator or IT user can use **Reset Demo Data**, or clear this site's storage in your browser's developer tools.
+- Everything you enter is kept by the SchedWiseAI server in one database file on this computer, `data\schedwiseai.db`. **Nothing is sent over the internet**, and no other device can reach the server. The browser keeps only small view choices (which course a person last looked at).
+- **Do not commit real faculty, student or schedule data** to this repository, including filled templates, downloaded data workbooks and the `data/` folder (`.gitignore` leaves it out).
+- An uploaded workbook is read inside the browser. The file itself is not kept; the teachers, subjects and rooms in it are saved by the server like everything else (with the file's name, to show where the data came from).
+- **Each role receives only what it may see.** The server sends a Faculty Member their own teacher record, their own requests and the notices meant for them, and the timetable with other teachers by number only; never another teacher's details, requests, the schedule history or the activity log.
+- **Accounts** are kept by the server apart from the school's data. A password is never stored: each account keeps a random salt and a PBKDF2-SHA256 hash of it. The browser holds only a session cookie that page scripts cannot read; the server stores only a SHA-256 of it. Backups do not contain accounts, so on another computer the accounts are made again on the Accounts page.
+- **Two-step keys, the lockout record and the security log** are kept by the server with the accounts, and are not in backups. A two-step key is stored as it is (the server needs it to check codes), like the authenticator app on the phone stores it. Its QR code is drawn in the browser, so the key is never sent to a QR service. The lockout record keeps only a scrambled form of each username, and the security log never records a username that does not exist.
+- To keep a copy of your data, or move it to another computer, use **Settings → Backup and restore**. Backup files contain everything you entered, so they are always locked with a password (AES-256). Keep the password apart from the file; without it the backup cannot be opened by anyone, including you.
+- To clear the school's data: an Administrator or IT user can use **Reset Demo Data**. To remove everything, accounts included, stop the server and delete `data\schedwiseai.db`; the next start sets SchedWiseAI up from the beginning.
 
 ### Data Privacy Act of 2012 (Republic Act No. 10173)
 
@@ -384,7 +506,7 @@ SchedWiseAI keeps personal information about teachers and account holders, so th
 |---|---|
 | **Transparency**: people are told what is kept and why | The **privacy notice** (set-up, sign-in screen and Settings): what is kept and not kept, why, where, who can see it, how long, how it is protected, people's rights, and the school's Data Protection Officer. The first Administrator accepts it at set-up (recorded and logged). |
 | **Legitimate purpose and proportionality**: only what is needed, for a stated purpose | Only scheduling information is kept: no contact details, ID numbers or health information. The request form asks people to keep reasons short and leave out health and other sensitive details. |
-| **Security measures** (organizational, physical and technical) | Personal accounts with salted PBKDF2-SHA256 password hashes; each role sees only what its work needs (one tested permission table); a lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log of sign-ins and sensitive actions; backups locked with AES-256. |
+| **Security measures** (organizational, physical and technical) | A server on this computer that checks every request against the person's role and sends each role only what it may see, with the data in a database file it alone writes; personal accounts with salted PBKDF2-SHA256 password hashes; each role sees only what its work needs (one tested permission table); a lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log of sign-ins and sensitive actions; backups locked with AES-256. |
 | **People's rights** (informed, access, object, correct, erase or block, portability, damages, complaint to the National Privacy Commission) | Listed in the notice, with whom to contact. An Administrator or Chair corrects a teacher's details in Faculty and removes a teacher who leaves; an Administrator or IT staff member deletes their account; *Download current data* (Administrator and IT) gives a copy in Excel. |
 | **Retention** | The data stays until the school changes or removes it; uploading data or loading a sample replaces it; the security log keeps its newest 500 entries. |
 
@@ -399,20 +521,23 @@ This is a research prototype. Please read this list before relying on it.
 **Scope**
 - One weekly meeting per subject section. Real subjects that meet several times a week are entered as separate sections.
 - Fixed one-and-a-half-hour periods; no student-facing module.
-- **Sign-in works per browser.** Accounts live in the browser that runs SchedWiseAI, like the data, so people sign in on that computer (for example a shared office PC), not from their own phones. There is no server: someone with full access to the computer can open the browser's developer tools and read or change what it stores. The sign-in keeps each person in their own role; it is not protection against that. Signing in from any device needs an online database and sign-in service, a planned later step.
-- **The security features work per browser too.** The lockout, two-step keys and the security log are stored in the browser like the accounts, so someone with the developer tools can clear a lock, read a two-step key or delete the log. They protect against guessing passwords at the sign-in screen, a computer left signed in, and changes nobody can trace, not against someone who controls the computer. Two-step codes need the phone's clock to be within about 30 seconds of the computer's (phones set their time automatically). There are no backup codes: an Administrator or IT staff member turns two-step off for someone who lost their phone, and the only Administrator should keep a second Administrator account for that.
-- **Backups are encrypted; the data inside the browser is not.** Someone with the developer tools on that computer can still read the data in the browser itself. Encrypting it there, or moving it to a server with a database, was discussed as a next step.
+- **One computer.** The server answers only the computer it runs on, so people sign in on that computer (for example the laptop or a shared office PC), not from their own phones. Letting other devices on the network use it would need https (encrypted connections), a later step.
+- **The database file is not encrypted by SchedWiseAI.** Anyone who can open this computer's files (someone with its Windows administrator account, or with the disk) can copy `data\schedwiseai.db`. Protect the computer with a password and turn on Windows BitLocker disk encryption. Backups are always locked with a password.
+- **The server checks who may replace the school's data, not which part.** The Administrator, Chair and IT staff save the data whole. An IT staff member, who may upload and restore data, could therefore change the timetable by calling the server directly; their screens offer no way to, and the security log records who saved.
+- **Two people editing at once.** The second person's change is refused, not merged: the app loads the newest data and says that the last change was not saved, so it must be made again. A teacher filing a request at that moment counts as a change too.
+- **A teacher's screen does not refresh by itself.** A Faculty Member sees what others changed (an approved request, a new schedule) after reloading the page or signing in again.
+- **Two-step codes need the phone's clock** to be within about 30 seconds of the computer's (phones set their time automatically). There are no backup codes: an Administrator or IT staff member turns two-step off for someone who lost their phone, and the only Administrator should keep a second Administrator account for that.
 - **A forgotten backup password cannot be recovered.** There is no way back into a locked backup without its password, by design.
 - **A forgotten password needs another manager.** An Administrator or IT staff member resets it on the Accounts page. If the only Administrator or IT account forgets its password, nobody can reset it in the app (the Accounts page warns while there is only one such account).
 - School year is a **label and filter**. The scheduler places every listed subject; it does not generate one school year or semester at a time. An uploaded workbook whose subjects span both semesters or several school years gets a warning saying to upload one semester at a time.
-- Access control is enforced in the interface, and the data and accounts live in the browser, so this is **not a security model against someone with full access to the computer**.
+- Access control is enforced by the server for everyone who uses the app, but **not against someone with full control of the computer**, who can read the database file or change the server's code.
 
 **Behaviour to be aware of**
 - **Conflict counts are live.** The "Conflict-free" label and the Conflict Detection page are recalculated whenever a teacher, room or subject changes. If an edit creates a conflict, the schedule page shows a banner with **Update affected classes**. (The counts saved in *Schedule History* are a snapshot from when each version was made.)
 - **Fixed times can make a schedule impossible.** If more subjects are pinned to the same day and period than there are qualified teachers, the schedule shows teacher double-booking conflicts. The app reports this rather than hiding it.
 - **Sections are matched by name.** Two classes belong to the same section when their program, section name, semester and school year match (capitals and extra spaces do not matter), so `BSIT-1A` and `BSIT 1A` are two different sections. A class with no section name is never checked against others. (In the school-sized test with 153 teachers and 624 subjects, the old engine gave sections 333 overlapping classes and put about 500 of the 624 classes on Monday; now there are none, with 100 to 107 classes on each day.)
 - **Classes use the whole day.** Classes are spread over all nine periods, 7:00 AM to 8:30 PM, the same way they are spread over the days, so evening periods are used as much as morning ones (in the 153-teacher test, 69 or 70 classes in every period, with no conflicts). A teacher who cannot teach in the evening needs those times marked unavailable, or an approved availability change. Room utilisation in Reports is measured over all 54 periods.
-- **Data saved before the evening periods is converted on its own.** Saved data and backups from the six-period version keep every class, request and time on the same day and period, and a time list that covered a whole day becomes the whole new day (a whole-day leave on Thursday now includes Thursday evening). After that, do not open the six-period version in the same browser: it would misread the converted data. Try new versions in another browser, or download a backup first.
+- **Backups from before the evening periods are converted on their own.** A backup from the six-period version keeps every class, request and time on the same day and period when it is restored, and a time list that covered a whole day becomes the whole new day (a whole-day leave on Thursday now includes Thursday evening).
 - **A teacher who prefers one day gets their classes on that day.** Preferred days come first when the week is spread, so a teacher whose only preferred day is Friday can get four or five classes that Friday. Remove or widen the preferred days to spread them out.
 - **Load status mixes two comparisons.** Overloaded and Near capacity compare a teacher with their own maximum; Light load compares them with colleagues (fewer than half the average units per teacher). The 80% cutoff and the "half the average" line are prototype settings, and only teaching units are counted. The Workload page explains the rules with the current numbers.
 - **Overload is a warning, not a conflict.** A teacher above their maximum units shows as *Overloaded* on the Workload, Faculty and Departments pages, and the schedule page adds an orange "teachers over maximum units" badge next to the *Conflict-free* label. The engine avoids it: subjects go to teachers who still have room, and every unit over a maximum costs more in the score than any preference. It only remains when a subject's teachers do not have enough units between them, and then the badge shows it. (A school-sized test with 153 teachers and 624 subjects went from 15 teachers over their maximum, the worst at 42 of 21 units, to none.)
@@ -431,8 +556,8 @@ This is a research prototype. Please read this list before relying on it.
 - **SheetJS Community Edition** (`vendor/xlsx.full.min.js`) reads and writes the Excel workbooks. It is loaded only when the school-data card on Class Schedules needs it, so it does not slow down the start
 - **qrcode-generator** (`vendor/qrcode.min.js`, MIT) draws the QR code for setting up two-step sign-in, in the browser. It is loaded only when someone turns two-step on
 - Plain JavaScript for the engine, the workbook checker (`importer.js`) and the accounts (`accounts.js`, including SHA-256 and PBKDF2 for pages without `crypto.subtle`, and SHA-1, HMAC-SHA1, base32 and TOTP for the two-step codes) and the backup encryption (`cipher.js`: AES-256-CTR and HMAC-SHA256); charts are hand-drawn SVG
-- The app itself needs only a web browser; Node.js is optional and only used for `npx serve` and the three `node tests/…` commands
-- The whole system is written in **HTML, CSS and JavaScript**, with no server code and no database
+- **Node.js 22.13 or newer** runs the server with its built-in parts only, nothing installed: `node:http`, `node:crypto` and **SQLite** (`node:sqlite`) for the database. The server reuses the app's own `accounts.js`, `engine.js` and `datacheck.js`
+- The whole system is written in **HTML, CSS and JavaScript**, in the browser and on the server, with SQL for the database tables
 
 ---
 

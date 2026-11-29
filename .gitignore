@@ -1,0 +1,3 @@
+# The server's database (server/db.js): it holds the school's personal information
+# and the accounts, so it must never be committed or shared through git.
+data/

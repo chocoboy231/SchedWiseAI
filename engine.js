@@ -134,6 +134,42 @@ function halfHourRows() {
   return rows;
 }
 // ---------------------------------------------------------------------
+// describeSlots(slotIds, slotById) and requestTimesText(request, slotById)
+// Time slots as short readable text, grouped by day; back-to-back periods
+// are shown as a range (P4–P6). Used by the app's screens and by the server
+// (the notification about a new request), so both say the same thing.
+// describeSlots([30,31,...], slotById)  -> "Fri P4–P6 · Sat (all day)"
+// requestTimesText(request, slotById)   -> "Can't teach: Mon (all day) · Prefers: Wed (all day)"
+// ---------------------------------------------------------------------
+function describeSlots(slotIds, slotById) {
+  if (!slotIds || slotIds.length === 0) return "No time slots selected";
+  const byDay = {};
+  slotIds.forEach(id => {
+    const sl = slotById[id];
+    if (!sl) return;
+    (byDay[sl.day] = byDay[sl.day] || []).push(sl.period);
+  });
+  return DAYS.filter(d => byDay[d]).map(d => {
+    const ps = byDay[d].slice().sort((a, b) => a - b);
+    if (ps.length === PERIODS) return d + " (all day)";
+    const parts = [];
+    let start = ps[0], prev = ps[0];
+    for (let i = 1; i <= ps.length; i++) {
+      if (ps[i] === prev + 1) { prev = ps[i]; continue; }
+      parts.push(start === prev ? "P" + start : "P" + start + "–P" + prev);
+      start = prev = ps[i];
+    }
+    return d + " " + parts.join(", ");
+  }).join(" · ");
+}
+// The times a request blocks ("Away" for a leave), plus any "Prefer instead" times it asks for.
+function requestTimesText(r, slotById) {
+  const parts = [];
+  if ((r.slotIds || []).length) parts.push((r.type === "Leave Request" ? "Away: " : "Can't teach: ") + describeSlots(r.slotIds, slotById));
+  if ((r.preferredSlotIds || []).length) parts.push("Prefers: " + describeSlots(r.preferredSlotIds, slotById));
+  return parts.length ? parts.join(" · ") : "No time slots selected";
+}
+// ---------------------------------------------------------------------
 // Teaching time: the part of the day a teacher teaches in (the Faculty sheet's
 // "Teaching time" column, or the Faculty form). It is a hard rule: a class is
 // never placed outside its teacher's teaching time, just as if those periods
@@ -421,6 +457,16 @@ function countViolations(faculty, rooms, sections, timeSlots, genes) {
   const overload = faculty.reduce((s, f) => s + Math.max(0, unitsPerFaculty[f.id] - f.maxUnits), 0);
   const total = facultyConflicts + roomConflicts + sectionConflicts + unqualified + unavailable + roomTypeMismatch + capacityViol + fixedSlot + unplaceable;
   return { facultyConflicts, roomConflicts, sectionConflicts, unqualified, unavailable, roomTypeMismatch, capacityViol, fixedSlot, unplaceable, overload, unscheduled, total };
+}
+// averageUnits(faculty, sections, genes): all assigned units ÷ number of teachers. Classes with no
+// teacher, or with a teacher no longer in the list, are not counted. The app calls a teacher's load
+// light below half of it; the server works it out for a Faculty Member, who does not receive the
+// other teachers' records.
+function averageUnits(faculty, sections, genes) {
+  if (!faculty || faculty.length === 0 || !genes) return 0;
+  const ids = new Set(faculty.map(f => f.id));
+  const total = genes.reduce((sum, g, i) => (ids.has(g.facultyId) && sections[i] ? sum + sections[i].units : sum), 0);
+  return total / faculty.length;
 }
 // ---------------------------------------------------------------------
 // fitness(faculty, rooms, sections, timeSlots, genes, opts)   — the scoring function
@@ -1040,7 +1086,7 @@ function generateExpandedData(seed) {
 // PUBLIC API — everything app.jsx is allowed to use from this file.
 // ---------------------------------------------------------------------
 window.SchedEngine = {
-  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, generateSyntheticData, DAYS, PERIODS,
+  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
   repairSchedule, findConflictingIndices, currentSchoolYear, schoolYearOptions,

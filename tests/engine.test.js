@@ -676,6 +676,31 @@
     eq(JSON.stringify(E.whyNotAt(faculty, [], sections, SLOTS, genes, 0, 0, slotAt("Tue", 2))), "[]", "Tue P2 is in the morning");
   });
 
+  test("describeSlots: times grouped by day, back-to-back periods as a range, whole days named", () => {
+    const byId = Object.fromEntries(SLOTS.map(s => [s.id, s]));
+    const sat = SLOTS.filter(s => s.day === "Sat").map(s => s.id);
+    eq(E.describeSlots([slotAt("Fri", 4), slotAt("Fri", 5), slotAt("Fri", 6)].concat(sat), byId), "Fri P4–P6 · Sat (all day)");
+    eq(E.describeSlots([slotAt("Mon", 5), slotAt("Wed", 1), slotAt("Mon", 1), slotAt("Mon", 2)], byId), "Mon P1–P2, P5 · Wed P1", "days in week order, periods sorted");
+    eq(E.describeSlots([], byId), "No time slots selected");
+    eq(E.describeSlots([slotAt("Tue", 3), 9999], byId), "Tue P3", "an unknown time is left out");
+  });
+
+  test("requestTimesText: the times a request blocks, and the times it prefers", () => {
+    const byId = Object.fromEntries(SLOTS.map(s => [s.id, s]));
+    const wed = SLOTS.filter(s => s.day === "Wed").map(s => s.id);
+    eq(E.requestTimesText({ type: "Leave Request", slotIds: [slotAt("Mon", 1)], preferredSlotIds: [] }, byId), "Away: Mon P1");
+    eq(E.requestTimesText({ type: "Availability Change", slotIds: [slotAt("Mon", 1)], preferredSlotIds: wed }, byId), "Can't teach: Mon P1 · Prefers: Wed (all day)");
+    eq(E.requestTimesText({ type: "Availability Change", slotIds: [], preferredSlotIds: [] }, byId), "No time slots selected");
+  });
+
+  test("averageUnits: all assigned units divided by the number of teachers", () => {
+    const faculty = [{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }];
+    const sections = [{ units: 3 }, { units: 2 }, { units: 3 }, { units: 4 }, { units: 5 }];
+    const genes = [{ facultyId: 0 }, { facultyId: 0 }, { facultyId: 1 }, { facultyId: -1 }, { facultyId: 9 }];
+    eq(E.averageUnits(faculty, sections, genes), 2, "8 units over 4 teachers; no teacher, or one no longer listed, is not counted");
+    eq(E.averageUnits([], sections, genes), 0, "no teachers");
+  });
+
   test("repairSchedule: removing a room that classes used re-places only those classes", () => {
     const { d, genes } = baseSchedule(8);
     const used = genes.find((g, i) => g.roomId !== E.ONLINE_ROOM_ID && g.roomId !== -1).roomId;

@@ -1,0 +1,132 @@
+/* =====================================================================
+   SchedWiseAI — managing accounts  (server/api-accounts.js)
+   ---------------------------------------------------------------------
+   For the Administrator and IT staff (permission manageAccounts):
+     GET    /api/accounts                     everyone who can sign in (never a hash, salt or two-step key)
+     POST   /api/accounts                     add one, with a temporary password
+     PUT    /api/accounts/:id                 name, role, teacher
+     POST   /api/accounts/:id/password        reset to a temporary password
+     POST   /api/accounts/:id/disabled        turn off or on
+     DELETE /api/accounts/:id                 delete
+     POST   /api/accounts/:id/two-step-off    for someone who lost their phone
+   The rules are accounts.js's own (checkChange, canGiveRole): only an
+   Administrator gives the Administrator role or changes an Administrator's
+   account; nobody turns off, deletes or demotes their own account; there is
+   always an active Administrator. A reset, turning an account off and
+   deleting it end that person's sessions at once. Your own password and
+   two-step are changed in Settings, which asks for your password.
+   ===================================================================== */
+"use strict";
+const { SA } = require("./shared.js");
+const DB = require("./db.js");
+const A = require("./auth.js");
+
+const ROLE_LABELS = { admin: "Academic Administrator", chair: "Department Chair", faculty: "Faculty Member", it: "IT Professional/Staff" };
+
+function register({ db, route, HttpError }) {
+  const list = () => DB.listAccounts(db).map(A.publicAccount);
+  function manager(ctx) {
+    const s = A.requireAccount(db, ctx, HttpError);
+    A.requirePermission(s.account, "manageAccounts", HttpError);
+    return s;
+  }
+  function target(id) {
+    const t = DB.findAccountById(db, id);
+    if (!t) throw new HttpError(404, "That account no longer exists.");
+    return t;
+  }
+  function rule(s, id, change) {
+    const err = SA.checkChange(DB.listAccounts(db), s.account.id, id, change);
+    if (err) throw new HttpError(403, err);
+  }
+  function notSelf(s, t, what) {
+    if (t.id === s.account.id) throw new HttpError(403, "Change your own " + what + " in Settings (it asks for your password).");
+  }
+  // One account per teacher (names compared ignoring capitals and extra spaces).
+  function teacherFree(facultyName, exceptId) {
+    const other = DB.listAccounts(db).find(a => a.role === "faculty" && a.id !== exceptId && SA.canonicalName(a.facultyName) === SA.canonicalName(facultyName));
+    if (other) throw new HttpError(400, facultyName.trim() + " already has an account (" + other.username + ").");
+  }
+  const log = (ctx, s, kind, detail) => A.logEvent(db, ctx.now, kind, s.account.username, detail);
+
+  route("GET", "/api/accounts", ctx => { manager(ctx); return { body: { accounts: list() } }; });
+
+  route("POST", "/api/accounts", async ctx => {
+    const s = manager(ctx), b = ctx.body;
+    if (!SA.canGiveRole(s.account.role, b.role)) throw new HttpError(403, "Only an Administrator can make someone an Administrator.");
+    const facultyName = b.role === "faculty" ? String(b.facultyName || "").trim() : "";
+    if (b.role === "faculty") {
+      if (!facultyName) throw new HttpError(400, "Choose the teacher this account belongs to.");
+      teacherFree(facultyName);
+    }
+    const r = await SA.makeAccount({ name: b.name, username: b.username, role: b.role, facultyName, password: b.password, mustChangePassword: true }, DB.listAccounts(db));
+    if (r.error) throw new HttpError(400, r.error);
+    if (DB.findAccountByUsername(db, r.account.username)) throw new HttpError(400, "That username is taken.");   // made meanwhile
+    const account = SA.normalizeAccounts([r.account])[0];
+    DB.insertAccount(db, account);
+    log(ctx, s, "Account", "Created the account “" + account.username + "” (" + (ROLE_LABELS[account.role] || account.role) + ")");
+    return { body: { account: A.publicAccount(account), accounts: list() } };
+  });
+
+  route("PUT", /^\/api\/accounts\/([^/]+)$/, ctx => {
+    const s = manager(ctx), t = target(ctx.params[0]), b = ctx.body;
+    rule(s, t.id, { kind: "edit" });
+    const role = b.role || t.role;
+    if (!SA.ROLE_KEYS.includes(role)) throw new HttpError(400, "That role does not exist.");
+    if (role !== t.role) rule(s, t.id, { kind: "role", role });
+    const nameErr = SA.checkName(b.name);
+    if (nameErr) throw new HttpError(400, nameErr);
+    let facultyName = null;
+    if (role === "faculty") {
+      facultyName = String(b.facultyName || "").trim();
+      if (!facultyName) throw new HttpError(400, "Choose the teacher this account belongs to.");
+      teacherFree(facultyName, t.id);
+    }
+    const updated = Object.assign({}, t, { name: String(b.name).trim().replace(/\s+/g, " "), role, facultyName });
+    DB.updateAccount(db, updated);
+    log(ctx, s, "Account", "Updated the account “" + t.username + "”");
+    return { body: { account: A.publicAccount(updated), accounts: list() } };
+  });
+
+  route("POST", /^\/api\/accounts\/([^/]+)\/password$/, async ctx => {
+    const s = manager(ctx), t = target(ctx.params[0]);
+    notSelf(s, t, "password");
+    rule(s, t.id, { kind: "password" });
+    const err = SA.checkPassword(ctx.body.password, t.username);
+    if (err) throw new HttpError(400, err);
+    const updated = await SA.withNewPassword(DB.findAccountById(db, t.id) || t, String(ctx.body.password), true);
+    DB.updateAccount(db, updated);
+    DB.deleteSessionsOf(db, t.id);
+    log(ctx, s, "Password", "Reset the password of “" + t.username + "”");
+    return { body: { accounts: list() } };
+  });
+
+  route("POST", /^\/api\/accounts\/([^/]+)\/disabled$/, ctx => {
+    const s = manager(ctx), t = target(ctx.params[0]), off = ctx.body.disabled === true;
+    rule(s, t.id, { kind: off ? "disable" : "edit" });
+    DB.updateAccount(db, Object.assign({}, t, { disabled: off }));
+    if (off) DB.deleteSessionsOf(db, t.id);
+    log(ctx, s, "Account", (off ? "Turned off" : "Turned on") + " the account “" + t.username + "”");
+    return { body: { accounts: list() } };
+  });
+
+  route("DELETE", /^\/api\/accounts\/([^/]+)$/, ctx => {
+    const s = manager(ctx), t = target(ctx.params[0]);
+    rule(s, t.id, { kind: "delete" });
+    DB.deleteAccount(db, t.id);                            // its sessions and read marks go with it
+    log(ctx, s, "Account", "Deleted the account “" + t.username + "”");
+    return { body: { accounts: list() } };
+  });
+
+  route("POST", /^\/api\/accounts\/([^/]+)\/two-step-off$/, ctx => {
+    const s = manager(ctx), t = target(ctx.params[0]);
+    notSelf(s, t, "two-step sign-in");
+    rule(s, t.id, { kind: "twoStep" });
+    if (!t.totpSecret) throw new HttpError(409, "Two-step sign-in is already off for “" + t.username + "”.");
+    DB.updateAccount(db, Object.assign({}, t, { totpSecret: null, totpLastStep: null, twoStepSince: null }));
+    log(ctx, s, "Two-step", "Turned off two-step sign-in for “" + t.username + "”");
+    return { body: { accounts: list() } };
+  });
+}
+
+module.exports = { register, ROLE_LABELS };

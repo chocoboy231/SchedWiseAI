@@ -1,18 +1,22 @@
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
    ---------------------------------------------------------------------
-   Written in React (JSX). The browser turns this file into normal
-   JavaScript on the fly using Babel (loaded in index.html), so there is
-   no build step — just open index.html through a web server.
+   Written in React (JSX). tools/build.html compiles it into app.js, which
+   loader.js starts (or, if app.jsx changed since, compiles app.jsx in the
+   browser with Babel). The SchedWiseAI server (server/, started with
+   start-server.cmd) serves the files.
 
    HOW THE PIECES FIT TOGETHER
      engine.js   → the AI scheduling logic (Genetic Algorithm). It exposes
                    `window.SchedEngine`, which this file calls "E".
-     accounts.js → sign-in accounts and password hashing. It exposes
-                   `window.SchedAccounts`, which this file calls "SA".
+     accounts.js → the account rules (roles and permissions, passwords,
+                   two-step codes). It exposes `window.SchedAccounts`,
+                   which this file calls "SA". The server uses the same file.
      app.jsx     → everything you see and click: pages, forms, tables.
+     server/     → the server: accounts, sessions, the security log and the
+                   school's data, in a SQLite database (see `api` below).
      styles.css  → a few global styles (colors, print layout).
-     index.html  → loads the libraries and the three files above.
+     index.html  → loads the libraries and the files above.
 
    HOW REACT WORKS HERE (quick primer)
      • A "component" is a function that returns what should be on screen,
@@ -24,10 +28,12 @@
      • Props are the inputs passed into a component: <Panel title="X" />.
 
    WHERE THE DATA LIVES
-     All data is held in state inside the App() component and saved to the
-     browser's localStorage (see saveState/loadState), so it survives a
-     page refresh. Nothing is sent to a server. Sign-in accounts are kept
-     apart from it, under their own key (see accounts.js).
+     In the server's database on this computer. App() asks the server who
+     is signed in; SchoolApp() holds the school's data in state while it is
+     on screen and saves every change to the server (PUT /api/data), with
+     the version it was based on, so two people cannot overwrite each
+     other's work. Accounts, sessions and the security log are the
+     server's too. The browser keeps only small view choices.
 
    MAP OF THIS FILE (top to bottom)
      1. Icons ........................ small SVG icon components
@@ -35,7 +41,7 @@
      3. CSV / export helpers ......... downloadCSV, parseCSV
     3b. Display & data helpers ....... roomLabel, yearLabel, describeSlots,
                                        normalizeData (upgrades old saved data)
-     4. Saving & loading ............. loadState, saveState, freshData
+     4. Saving & loading ............. dataFromServer, freshData, backups
      5. Form building blocks ......... Modal, Field, CheckboxGroup
      6. Forms (modals) ............... Faculty, Subject, Room, Assignment,
                                        Profile, SlotPicker + Availability/Leave
@@ -44,7 +50,7 @@
                                        ChangePasswordScreen, AccountsPage,
                                        YourAccountCard, NotificationPanel
      8. Charts & cards ............... StatCard, ConvergenceChart, BarChart
-     9. App() ........................ the main component: all state + page switching
+     9. App(), SchoolApp() ........... who is signed in; the main component: all state + page switching
     10. Overview pages ............... one per role (Admin, Chair, Faculty, IT)
     11. Other pages .................. Faculty, Subjects, Rooms, Departments,
                                        Workload, Schedules, History,
@@ -71,6 +77,33 @@ const E = window.SchedEngine;
 const SA = window.SchedAccounts;
 // Shortcut to the backup encryption defined in cipher.js (SC.protectText, SC.openProtected).
 const SC = window.SchedCipher;
+
+// api: the SchedWiseAI server on this computer (server/ in the project folder, started with
+// start-server.cmd). It keeps the accounts, the sessions, the security log and the school's data.
+// Every call sends this browser's session cookie and the header X-SchedWiseAI: the server refuses a
+// change without that header, and another website cannot add it.
+//   api.get(path), api.send(method, path, body) -> the server's JSON answer
+// A refusal throws { status, message, body }: `message` is the server's own words for the screen,
+// `body` its flags (signedOut, locked, changed ...). A server that cannot be reached, or an answer
+// that is not the SchedWiseAI server's, throws status 0.
+const SERVER_DOWN = "The SchedWiseAI server is not answering. Check that its window (start-server.cmd) is still open.";
+const api = {
+  async call(method, path, body) {
+    let r;
+    try {
+      r = await fetch(path, { method, credentials: "same-origin", cache: "no-store",
+        headers: body === undefined ? { "X-SchedWiseAI": "1" } : { "X-SchedWiseAI": "1", "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch (e) { throw { status: 0, message: SERVER_DOWN, body: {} }; }
+    let json = null;
+    try { json = await r.json(); } catch (e) { /* not JSON: not the SchedWiseAI server */ }
+    if (!json || typeof json !== "object") throw { status: 0, message: SERVER_DOWN, body: {} };
+    if (!r.ok) throw { status: r.status, message: json.error || "The server refused this.", body: json };
+    return json;
+  },
+  get(path) { return api.call("GET", path); },
+  send(method, path, body) { return api.call(method, path, body === undefined ? {} : body); },
+};
 
 /* ---------------------------------------------------------------------
    1. ICONS
@@ -236,13 +269,9 @@ const YEAR_LABELS = { 1: "1st Year", 2: "2nd Year", 3: "3rd Year", 4: "4th Year"
 function yearLabel(n) { return YEAR_LABELS[n] || "—"; }
 
 // requestTimesText(request, slotById) -> "Can't teach: Mon (all day) · Prefers: Wed (all day)"
-// The times a request blocks, plus any "Prefer instead" times it asks for.
-function requestTimesText(r, slotById) {
-  const parts = [];
-  if ((r.slotIds || []).length) parts.push((r.type === "Leave Request" ? "Away: " : "Can't teach: ") + describeSlots(r.slotIds, slotById));
-  if ((r.preferredSlotIds || []).length) parts.push("Prefers: " + describeSlots(r.preferredSlotIds, slotById));
-  return parts.length ? parts.join(" · ") : "No time slots selected";
-}
+// The times a request blocks, plus any "Prefer instead" times it asks for. It lives in engine.js,
+// because the server writes the same text in the notification about a new request.
+function requestTimesText(r, slotById) { return E.requestTimesText(r, slotById); }
 
 // Teaching time (see E.TEACHING_TIMES): Morning, Afternoon and Evening with their hours.
 //   teachingTimeHint()              -> "Morning 7:00-11:30 AM · Afternoon 11:30 AM-4:00 PM · Evening 4:00-8:30 PM."
@@ -282,28 +311,8 @@ function whyNotText(reasons, sections, teacher) {
 
 // describeSlots([30,31,...], slotById) -> "Fri P4–P6 · Sat (all day)"
 // Turns a list of time-slot ids into short readable text, grouped by day.
-// Runs of back-to-back periods are shown as a range (P4–P6).
-function describeSlots(slotIds, slotById) {
-  if (!slotIds || slotIds.length === 0) return "No time slots selected";
-  const byDay = {};
-  slotIds.forEach(id => {
-    const sl = slotById[id];
-    if (!sl) return;
-    (byDay[sl.day] = byDay[sl.day] || []).push(sl.period);
-  });
-  return E.DAYS.filter(d => byDay[d]).map(d => {
-    const ps = byDay[d].slice().sort((a, b) => a - b);
-    if (ps.length === E.PERIODS) return d + " (all day)";
-    const parts = [];
-    let start = ps[0], prev = ps[0];
-    for (let i = 1; i <= ps.length; i++) {
-      if (ps[i] === prev + 1) { prev = ps[i]; continue; }
-      parts.push(start === prev ? "P" + start : "P" + start + "–P" + prev);
-      start = prev = ps[i];
-    }
-    return d + " " + parts.join(", ");
-  }).join(" · ");
-}
+// Runs of back-to-back periods are shown as a range (P4–P6). It lives in engine.js (shared with the server).
+function describeSlots(slotIds, slotById) { return E.describeSlots(slotIds, slotById); }
 
 // upgradeSlots(data)
 // Times (teachers' unavailable and asked-for times, fixed times, the classes of the
@@ -347,7 +356,10 @@ function upgradeSlots(d) {
 //   • old leave requests without time slots get an empty slot list
 //   • subjects get a School Year, Major/Minor category, "no fixed time", and a
 //     Program taken from the section name (BSIT-2A -> BSIT)
-function normalizeData(d) {
+// keepCounts: keep the schedules' conflict counts as they are. A Faculty Member's copy of the data
+// holds only their own teacher record, so counting again would call every other class unstaffed.
+function normalizeData(d, options) {
+  const keepCounts = !!(options && options.keepCounts);
   const sections = (d.sections || []).map(s => ({
     ...s,
     roomTypeRequired: s.roomTypeRequired === "lecture" ? "online" : s.roomTypeRequired,
@@ -366,6 +378,7 @@ function normalizeData(d) {
     if (!res || !res.genes || res.genes.length !== sections.length) return res;
     const genes = res.genes.map((g, i) =>
       E.isOnline(sections[i]) && g.facultyId !== -1 ? { ...g, roomId: E.ONLINE_ROOM_ID } : g);
+    if (keepCounts) return { ...res, genes };
     const violations = E.countViolations(faculty, rooms, sections, timeSlots, genes);
     return { ...res, genes, violations, feasible: violations.total === 0 };
   }
@@ -548,26 +561,30 @@ function makeTestConflict(kind, data) {
 
 /* ---------------------------------------------------------------------
    4. SAVING & LOADING
-   All app data is stored in the browser under one key. try/catch is used
-   because some browsers (private mode, storage full) can refuse access —
-   in that case the app simply keeps working without saving.
+   The school's data is kept by the SchedWiseAI server (GET and PUT
+   /api/data; see SchoolLoader and SchoolApp). The Administrator, Chair and
+   IT staff, who edit, upload, reset or restore it, receive all of it and
+   save it back whole; a Faculty Member receives their own part.
    --------------------------------------------------------------------- */
-function loadState() {
-  try {
-    const raw = localStorage.getItem("schedwiseai_prototype_v1");
-    if (raw) return JSON.parse(raw);
-  } catch (e) { console.warn("localStorage read failed", e); }
-  return null;
-}
-function saveState(data) {
-  try { localStorage.setItem("schedwiseai_prototype_v1", JSON.stringify(data)); }
-  catch (e) { console.warn("localStorage write failed", e); }
+const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];
+// canSaveData(role): this role receives the whole data and saves it (the server's rule too).
+const canSaveData = role => SAVE_ACTIONS.some(action => SA.can(role, action));
+
+// dataFromServer({ data, version }, role) -> { initial, version, averageUnits }: the data as the
+// app uses it. Before anything is saved (data null), a role that saves starts from the first-visit
+// sample, which SchoolApp then saves; a Faculty Member starts with nothing to show.
+function dataFromServer(answer, role) {
+  const canSave = canSaveData(role);
+  const raw = answer.data ? upgradeSlots(answer.data)              // upgradeSlots: data saved with six periods a day
+    : canSave ? freshData() : { faculty: [], rooms: [], sections: [], result: null };
+  return { initial: normalizeData(raw, { keepCounts: !canSave }), version: answer.version,
+    averageUnits: answer.data && typeof answer.data.averageUnits === "number" ? answer.data.averageUnits : null };
 }
 
 /* ---------------------------------------------------------------------
    4b. BACKUP & RESTORE (Settings → Backup and restore)
-   All data lives in ONE browser's localStorage, so clearing the browser's data
-   would lose it. A backup is a small .json file the user keeps. It holds the
+   All data lives in the server's database on this computer. A backup is a
+   small .json file the user keeps (or moves to another computer). It holds the
    data (faculty, subjects, rooms, schedule, history, requests, notifications)
    but NOT who is signed in. It holds personal information and leaves the
    computer, so it is always saved locked with a password the person chooses
@@ -623,21 +640,9 @@ async function openBackupText(text, password) {
    The notice (PrivacyNotice) says what SchedWiseAI keeps about people, why, where,
    who can see it, how long, and people's rights. It names the school's Data
    Protection Officer, whom an Administrator enters in Settings. That and who accepted
-   the notice at set-up are kept under their own key, apart from the school's data
-   (like the accounts), so resets, uploads and restored backups keep them.
+   the notice at set-up are kept by the server apart from the school's data (like the
+   accounts), so resets, uploads and restored backups keep them (GET/PUT /api/privacy).
    --------------------------------------------------------------------- */
-const PRIVACY_KEY = "schedwiseai_privacy_v1";
-function loadPrivacy() {
-  const text = (x, max) => (typeof x === "string" ? x.slice(0, max) : "");
-  let p = null;
-  try { p = JSON.parse(localStorage.getItem(PRIVACY_KEY) || "null"); } catch (e) { p = null; }
-  const ok = p && typeof p === "object" && !Array.isArray(p);
-  return { dpoName: ok ? text(p.dpoName, 120) : "", dpoContact: ok ? text(p.dpoContact, 200) : "",
-    acceptedBy: ok ? text(p.acceptedBy, 32) : "", acceptedAt: ok ? text(p.acceptedAt, 40) : "" };
-}
-function savePrivacy(p) {
-  try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
-}
 
 /* ---------------------------------------------------------------------
    4c. EXCEL WORKBOOKS (Class Schedules → Set up with your school's data)
@@ -728,71 +733,16 @@ function parseBackup(text) {
   if (!(b.backupVersion >= 1) || b.backupVersion > BACKUP_VERSION) return { error: "That backup was made by a newer version of SchedWiseAI and cannot be read by this one." };
   const d = {};
   BACKUP_KEYS.forEach(k => { if (b.data[k] !== undefined) d[k] = b.data[k]; });
-  // Every field a page DISPLAYS is checked for the right type, because one wrong type
-  // (for example a notification whose message is an object) would stop the whole app
-  // from drawing, on every reload, until the browser's site data was cleared.
-  const num = Number.isFinite, str = x => typeof x === "string", obj = x => !!x && typeof x === "object" && !Array.isArray(x);
-  const opt = test => x => x == null || test(x);
-  const arrOf = test => x => Array.isArray(x) && x.every(test);
-  const optStr = opt(str), optNum = opt(num), numArr = arrOf(num), optNumArr = opt(numArr), strArr = arrOf(str);
-  const id = x => num(x) || str(x);
-  const gene = x => obj(x) && num(x.facultyId) && num(x.roomId) && num(x.slotId);
-  const periodsInFile = d.periodsPerDay === E.PERIODS ? E.PERIODS : 6;           // six: made before the evening periods
-  const slotId = x => x == null || (Number.isInteger(x) && x >= 0 && x < E.DAYS.length * periodsInFile);
-  const checks = {
-    faculty: f => num(f.id) && str(f.name) && strArr(f.specializations) && num(f.maxUnits) && opt(strArr)(f.preferredDays)
-      && opt(arrOf(x => E.TEACHING_TIMES.some(t => t.name === x)))(f.teachingTimes)
-      && optNumArr(f.unavailableSlotIds) && optNumArr(f.preferredSlotIds) && optStr(f.employmentStatus) && optStr(f.academicRank),
-    rooms: r => num(r.id) && str(r.name) && str(r.type) && num(r.capacity),
-    sections: s => num(s.id) && str(s.subjectCode) && optStr(s.subjectName) && str(s.sectionName) && str(s.requiredSpecialization)
-      && ["online", "laboratory", "lecture"].includes(s.roomTypeRequired) && num(s.units) && num(s.enrolledStudents)
-      && optNum(s.yearLevel) && optStr(s.semester) && slotId(s.fixedSlotId) && optStr(s.prerequisiteCode)
-      && optStr(s.program) && optStr(s.schoolYear) && optStr(s.category),
-    leaveRequests: r => id(r.id) && num(r.facultyId) && str(r.type) && str(r.status) && optNumArr(r.slotIds) && optNumArr(r.preferredSlotIds)
-      && optNumArr(r.addedSlotIds) && optNumArr(r.addedPreferredSlotIds) && optStr(r.description) && optStr(r.dateFrom) && optStr(r.dateTo)
-      && optStr(r.decidedAt) && optStr(r.endedAt),
-    notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read)
-      && opt(x => x === "all")(n.audience) && optNum(n.facultyId) && opt(strArr)(n.readBy) && opt(x => typeof x === "boolean")(n.request),
-    activityLog: a => id(a.id) && str(a.kind) && str(a.detail) && optStr(a.timestamp),
-  };
-  const names = { faculty: "faculty", rooms: "room", sections: "subject", leaveRequests: "request", notifications: "notification", activityLog: "activity log" };
+  // Every field a page DISPLAYS is checked for the right type (datacheck.js: the same checks the
+  // server runs on data it is sent), because one wrong type (for example a notification whose
+  // message is an object) would stop the whole app from drawing.
+  const problem = SchedData.checkData(d, { where: "the backup" });
+  if (problem) return { error: problem };
   for (const k of ["leaveRequests", "notifications", "scheduleHistory", "activityLog"]) d[k] = d[k] == null ? [] : d[k];
-  for (const k of Object.keys(checks)) {
-    if (!Array.isArray(d[k])) return { error: "The " + names[k] + " list in the backup is missing or damaged." };
-    const bad = d[k].findIndex(x => !obj(x) || !checks[k](x));
-    if (bad >= 0) return { error: "Entry " + (bad + 1) + " of the " + names[k] + " list in the backup is damaged." };
-  }
-  for (const k of ["faculty", "rooms", "sections"]) {
-    if (new Set(d[k].map(x => x.id)).size !== d[k].length) return { error: "The " + names[k] + " list in the backup has repeated ids." };
-  }
   d.faculty = d.faculty.map(f => ({ ...f, preferredDays: f.preferredDays || [] }));
-  // A schedule (the current one or a saved version): its classes must match the subject list,
-  // and every value the Schedules, History and Reports pages show must have the right type.
-  const n = d.sections.length;
-  const trigger = t => obj(t) && optStr(t.kind) && optStr(t.reason) && optNum(t.facultyId) && optNumArr(t.slotIds) && optNumArr(t.preferredSlotIds);
-  const honoured = h => obj(h) && optNum(h.facultyId) && optStr(h.name) && optStr(h.slots) && optStr(h.prefSlots) && optNum(h.clashes) && optNum(h.moved) && optNum(h.inPref)
-    && opt(strArr)(h.notes);
-  const change = c => obj(c) && Number.isInteger(c.index) && c.index >= 0 && c.index < n && gene(c.from) && gene(c.to);
-  const summary = u => obj(u) && arrOf(change)(u.changes) && optNum(u.moved) && optNum(u.unchanged) && optNum(u.shifted)
-    && opt(arrOf(honoured))(u.honoured) && opt(strArr)(u.reasons);
-  const schedule = s => obj(s) && Array.isArray(s.genes) && s.genes.length === n && s.genes.every(gene)
-    && arrOf(c => obj(c) && num(c.best) && num(c.avg))(s.convergence) && num(s.fitness)
-    && opt(v => obj(v) && Object.values(v).every(num) && num(v.total))(s.violations)
-    && optStr(s.approvalStatus) && optStr(s.approvalComment) && optStr(s.generatedAt) && optStr(s.kind) && opt(id)(s.id)
-    && optNum(s.elapsedMs) && opt(obj)(s.settings)
-    && opt(r => obj(r) && optStr(r.reason) && opt(arrOf(trigger))(r.triggers))(s.needsRegeneration)
-    && opt(summary)(s.updateSummary);
-  if (d.result != null && !schedule(d.result)) return { error: "The saved schedule in the backup does not match its subject list, or is damaged." };
-  const badVersion = d.scheduleHistory.findIndex(h => !schedule(h) || !obj(h.violations));
-  if (badVersion >= 0) return { error: "Version " + (badVersion + 1) + " in the backup's schedule history does not match its subject list, or is damaged." };
-  // datasetKind: which sample is loaded, or "school" for uploaded data (datasetInfo then says which file and when).
-  // sampleChosen: the sample was loaded on purpose, so a schedule may be generated from it (canGenerateFrom).
-  if (!optStr(d.chairDept) || !opt(k => ["standard", "expanded", "school"].includes(k))(d.datasetKind)
-    || !opt(x => obj(x) && optStr(x.fileName) && optStr(x.uploadedAt))(d.datasetInfo)
-    || !opt(x => typeof x === "boolean")(d.sampleChosen)
-    || !opt(n => n === 6 || n === E.PERIODS)(d.periodsPerDay)) return { error: "The settings part of the backup is damaged." };
   const u = upgradeSlots(d);                         // a backup made when days had six periods
-  if (u.result && !obj(u.result.violations)) u.result.violations = E.countViolations(u.faculty, u.rooms, u.sections, E.buildTimeSlots(), u.result.genes);
+  const hasViolations = !!u.result && !!u.result.violations && typeof u.result.violations === "object" && !Array.isArray(u.result.violations);
+  if (u.result && !hasViolations) u.result.violations = E.countViolations(u.faculty, u.rooms, u.sections, E.buildTimeSlots(), u.result.genes);
   const data = normalizeData(u);
   return { data, exportedAt: b.exportedAt || null,
     counts: { faculty: data.faculty.length, sections: data.sections.length, rooms: data.rooms.length, hasSchedule: !!data.result, versions: data.scheduleHistory.length } };
@@ -1719,7 +1669,7 @@ function AuthCard({ title, subtitle, children }) {
 }
 
 // PrivacyNotice: what SchedWiseAI keeps about people and why, under the Data Privacy Act of 2012
-// (Republic Act No. 10173). `privacy` names the school's Data Protection Officer (see loadPrivacy).
+// (Republic Act No. 10173). `privacy` names the school's Data Protection Officer (from the server, section 4d).
 // Keep it true: it lists only what the app really stores (see normalizeData and accounts.js).
 function PrivacyNotice({ privacy }) {
   const h = "font-semibold text-slate-900 text-sm mt-4 mb-1", p = "text-sm text-slate-600 leading-relaxed";
@@ -1796,9 +1746,10 @@ function PrivacyNoticeModal({ privacy, onClose }) {
   );
 }
 
-// SetupScreen: shown only while there are no accounts at all. Creates the first Administrator,
-// who must first accept the privacy notice (Data Privacy Act); App records who and when.
-function SetupScreen({ onCreate, privacy }) {
+// SetupScreen: shown only while the server has no accounts at all. Creates the first Administrator,
+// who must first accept the privacy notice (Data Privacy Act); the server records who and when, and
+// signs them in. onDone gets the server's new session.
+function SetupScreen({ onDone, privacy }) {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -1812,12 +1763,9 @@ function SetupScreen({ onCreate, privacy }) {
     if (busy) return;
     if (password !== confirm) { setError("The two passwords do not match."); return; }
     setBusy(true); setError("");
-    const r = await SA.makeAccount({ name, username, role: "admin", password }, []);
-    setBusy(false);
-    if (r.error) { setError(r.error); return; }
-    // Checked after the other fields, so their mistakes are reported first; nothing is saved until onCreate.
-    if (!accepted) { setError("Read the privacy notice, then tick the box to accept it."); return; }
-    onCreate(r.account);
+    // The server checks the fields first and the privacy notice after, so their mistakes are reported first.
+    try { onDone(await api.send("POST", "/api/setup", { name, username, password, acceptPrivacy: accepted })); }
+    catch (err) { setError(err.message); setBusy(false); }
   }
   return (
     <AuthCard title="Set up SchedWiseAI" subtitle="Create the first Administrator account. You will use it to sign in and to make accounts for everyone else.">
@@ -1841,90 +1789,52 @@ function SetupScreen({ onCreate, privacy }) {
   );
 }
 
-// The message for a username that is locked after too many wrong attempts (accounts.js: SIGNIN_LIMIT).
-const lockedText = waitMs => "Too many wrong attempts for this username. Try again in " + countOf(Math.max(1, Math.ceil(waitMs / 60000)), "minute") + ".";
-
-// countFailedAttempt(username, who, kind, why): a wrong password or code counts toward the lockout
-// and goes into the security log ("who" is "" for a username that does not exist). Returns the
-// lock message when this attempt locked the username, otherwise "".
-function countFailedAttempt(username, who, kind, why) {
-  const r = SA.afterFailedSignIn(SA.loadSignInGuard(), username, Date.now());
-  SA.saveSignInGuard(r.guard);
-  SA.logSecurity(kind, who, why);
-  if (!r.locked) return "";
-  SA.logSecurity("Locked out", who, SA.SIGNIN_LIMIT.maxFailures + " wrong attempts in a row; locked for 5 minutes");
-  return lockedText(SA.SIGNIN_LIMIT.lockMs);
-}
-
 // SignInScreen: username and password, then, for an account with two-step sign-in, the 6-digit
-// code from the person's authenticator app. An unknown username and a wrong password get the
-// same message, so the screen does not reveal which usernames exist; a turned-off account is
-// only mentioned after the right password. Five wrong passwords or codes in a row lock the
-// username for five minutes, unknown usernames included. Sign-ins, failed sign-ins and lockouts
-// go into the security log; a username that does not exist is not written down, because it may
-// be a password typed into the wrong box. `notice` says why the person was signed out.
-function SignInScreen({ accounts, onSignIn, notice, privacy }) {
+// code from the person's authenticator app. The server checks both and keeps the lockout and the
+// security log, so the messages here are the server's: an unknown username and a wrong password
+// get the same one, so the screen does not reveal which usernames exist; five wrong passwords or
+// codes in a row lock the username for five minutes, unknown usernames included. `codeFor` is the
+// username whose password was right and whose code is awaited (the server remembers it, so a
+// reload keeps the code step). `notice` says why the person was signed out. onSession gets the
+// server's answer; onCancelCode ends the half-finished sign-in.
+function SignInScreen({ notice, privacy, codeFor, onSession, onCancelCode }) {
   const [noticeOpen, setNoticeOpen] = useState(false);   // the privacy notice, readable before signing in
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [pendingId, setPendingId] = useState(null);   // the account whose password was right, waiting for its code
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const pending = pendingId ? accounts.find(a => a.id === pendingId) || null : null;
-  const waitFor = name => SA.signInStatus(SA.loadSignInGuard(), name, Date.now()).waitMs;
-  function finish(account, how) {
-    SA.saveSignInGuard(SA.afterSignIn(SA.loadSignInGuard(), account.username));
-    SA.logSecurity("Sign-in", account.username, how);
-    onSignIn(account);
-  }
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
     const name = username.trim();
     if (!name || !password) { setError("Enter your username and password."); return; }   // not counted: nothing was tried
-    const wait = waitFor(name);
-    if (wait > 0) { setError(lockedText(wait)); setPassword(""); return; }
     setBusy(true); setError("");
-    const account = SA.findByUsername(accounts, name);
-    const ok = !!account && await SA.verifyPassword(account, password);
-    setBusy(false);
-    setPassword("");
-    if (!ok) {
-      setError(countFailedAttempt(name, account ? account.username : "", "Failed sign-in",
-        account ? "Wrong password" : "Unknown username (what was typed is not recorded)") || "Wrong username or password.");
-      return;
-    }
-    if (account.disabled) { SA.logSecurity("Failed sign-in", account.username, "The account is turned off"); setError("This account is turned off. Ask an Administrator or IT staff member."); return; }
-    if (account.totpSecret) { setPendingId(account.id); setCode(""); return; }
-    finish(account, "Password");
+    try { const s = await api.send("POST", "/api/login", { username: name, password }); setPassword(""); setBusy(false); setCode(""); onSession(s); }
+    catch (err) { setPassword(""); setBusy(false); setError(err.message); }
   }
-  function submitCode(e) {
+  async function submitCode(e) {
     e.preventDefault();
-    if (!pending) return;
-    const wait = waitFor(pending.username);
-    if (wait > 0) { setPendingId(null); setError(lockedText(wait)); return; }
+    if (busy) return;
     if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) { setError("Type the 6 digits the app shows."); return; }
-    const r = SA.checkTotp(pending.totpSecret, code, Date.now(), pending.totpLastStep);
-    setCode("");
-    if (!r.ok) {
-      const locked = countFailedAttempt(pending.username, pending.username, "Failed sign-in", r.reused ? "Two-step code already used" : "Wrong two-step code");
-      if (locked) { setPendingId(null); setError(locked); return; }
-      setError(r.reused ? "That code was already used. Wait for the next one (the code changes every 30 seconds)." : "Wrong code. Type the code your authenticator app shows now.");
-      return;
+    setBusy(true); setError("");
+    try { const s = await api.send("POST", "/api/login/code", { code }); setBusy(false); onSession(s); }
+    catch (err) {
+      setCode(""); setBusy(false); setError(err.message);
+      // Locked (five wrong codes) or the half-finished sign-in has ended: back to the password.
+      if (err.body && err.body.signedOut) onSession({ signedIn: false, needsCode: false, codeFor: null, account: null });
     }
-    finish({ ...pending, totpLastStep: r.step }, "Password and two-step code");
   }
-  if (pending) {
+  if (codeFor) {
     return (
-      <AuthCard title="Two-step sign-in" subtitle={"Open the authenticator app on your phone and type the 6-digit code it shows for SchedWiseAI (" + pending.username + ")."}>
+      <AuthCard title="Two-step sign-in" subtitle={"Open the authenticator app on your phone and type the 6-digit code it shows for SchedWiseAI (" + codeFor + ")."}>
         <form onSubmit={submitCode} noValidate>
           <Field label="6-digit code"><input className={inputCls + " font-mono tracking-widest"} value={code} onChange={e => setCode(e.target.value)}
             inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus /></Field>
           <FormError message={error} />
-          <button type="submit" className={authBtn}>Sign In</button>
+          <button type="submit" className={authBtn} disabled={busy}>{busy ? "Checking…" : "Sign In"}</button>
         </form>
-        <button type="button" onClick={() => { setPendingId(null); setCode(""); setError(""); }}
+        <button type="button" onClick={() => { setCode(""); setError(""); onCancelCode(); }}
           className="w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1">Use a different account</button>
         <p className="text-xs text-slate-400 mt-3 text-center">Lost your phone? Ask an Administrator or IT staff member to turn off two-step sign-in for your account.</p>
       </AuthCard>
@@ -1967,9 +1877,31 @@ function IdleWarning({ secondsLeft, onStay, onSignOut }) {
   );
 }
 
+// What the sign-in screen says after the app signed someone out.
+const IDLE_NOTICE = "You were signed out after 15 minutes without activity. Sign in again to continue.";
+const ENDED_NOTICE = "Your session has ended. Sign in again to continue.";
+
+// ServerDownScreen: the SchedWiseAI server is not running (or this page was not opened from it),
+// so there is nothing to sign in to. It says how to start it.
+function ServerDownScreen({ onRetry, checking }) {
+  return (
+    <AuthCard title="The SchedWiseAI server is not running" subtitle="SchedWiseAI keeps its accounts and data in a small server on this computer. The app opens once the server is running.">
+      <ol className="text-sm text-slate-600 leading-relaxed list-decimal pl-5 space-y-1.5 mb-3">
+        <li>Open the SchedWiseAI folder and double-click <strong>start-server.cmd</strong>.</li>
+        <li>Keep the window that opens. It says <em>SchedWiseAI is running at http://localhost:8080</em>, and closing it stops SchedWiseAI.</li>
+        <li>Open that address, or press <strong>Try again</strong> here.</li>
+      </ol>
+      <p className="text-xs text-slate-500 mb-2">If the window says that Node.js is missing, install the LTS version from nodejs.org first.</p>
+      <button type="button" className={authBtn} onClick={onRetry} disabled={checking}>{checking ? "Checking…" : "Try again"}</button>
+    </AuthCard>
+  );
+}
+
 // ChangePasswordScreen: after signing in with a password someone else set, the person
-// chooses their own (different from the one they were given) before going on.
-function ChangePasswordScreen({ account, onSave, onSignOut }) {
+// chooses their own (different from the one they were given) before going on. The server
+// checks it again and saves it; onDone gets its answer, onSignedOut the reason if the
+// session ended meanwhile.
+function ChangePasswordScreen({ account, onDone, onSignOut, onSignedOut }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -1980,10 +1912,11 @@ function ChangePasswordScreen({ account, onSave, onSignOut }) {
     const err = SA.checkPassword(password, account.username) || (password !== confirm ? "The two passwords do not match." : "");
     if (err) { setError(err); return; }
     setBusy(true); setError("");
-    if (await SA.verifyPassword(account, password)) { setBusy(false); setError("Choose a password different from the one you were given."); return; }
-    const updated = await SA.withNewPassword(account, password, false);
-    setBusy(false);
-    onSave(updated);
+    try { onDone(await api.send("POST", "/api/me/password", { next: password })); }
+    catch (e2) {
+      setBusy(false);
+      if (e2.body && e2.body.signedOut) onSignedOut(e2.message); else setError(e2.message);
+    }
   }
   return (
     <AuthCard title="Choose your own password" subtitle={"Hello, " + firstName(account.name) + ". Your password was set by someone else. Choose your own to continue."}>
@@ -2022,7 +1955,9 @@ function TempPasswordField({ value, onChange }) {
 }
 
 // AccountModal: add an account, or edit one's name, role and teacher. A new account
-// gets a temporary password; the person chooses their own at first sign-in.
+// gets a temporary password; the person chooses their own at first sign-in. The rules are
+// checked here for a quick answer, and again by the server, which saves it:
+// onSave(fields) -> null when saved, otherwise the reason.
 function AccountModal({ initial, accounts, me, faculty, onSave, onClose }) {
   const editing = !!initial;
   const self = editing && initial.id === me.id;
@@ -2053,15 +1988,12 @@ function AccountModal({ initial, accounts, me, faculty, onSave, onClose }) {
       const err = SA.checkName(name) || SA.checkChange(accounts, me.id, initial.id, { kind: "edit" })
         || (role !== initial.role ? SA.checkChange(accounts, me.id, initial.id, { kind: "role", role }) : null);
       if (err) { setError(err); return; }
-      onSave({ ...initial, name: name.trim().replace(/\s+/g, " "), role, facultyName: role === "faculty" ? teacher : null },
-        "Updated the account “" + initial.username + "”");
-      return;
     }
     setBusy(true); setError("");
-    const r = await SA.makeAccount({ name, username, role, facultyName: teacher, password, mustChangePassword: true }, accounts);
+    const err = await onSave(editing ? { name: name.trim().replace(/\s+/g, " "), role, facultyName: role === "faculty" ? teacher : null }
+      : { name, username, role, facultyName: role === "faculty" ? teacher : "", password });
     setBusy(false);
-    if (r.error) { setError(r.error); return; }
-    onSave(r.account, "Created the account “" + r.account.username + "” (" + roleLabelOf(r.account.role) + ")");
+    if (err) setError(err);
   }
   return (
     <Modal title={editing ? "Edit account — " + initial.username : "Add account"} onClose={onClose}>
@@ -2101,6 +2033,7 @@ function AccountModal({ initial, accounts, me, faculty, onSave, onClose }) {
 }
 
 // ResetPasswordModal: gives an account a new temporary password (for someone who forgot theirs).
+// The server saves it and signs that person out everywhere: onSave(password) -> null, or the reason.
 function ResetPasswordModal({ account, accounts, me, onSave, onClose }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -2111,9 +2044,9 @@ function ResetPasswordModal({ account, accounts, me, onSave, onClose }) {
     const err = SA.checkChange(accounts, me.id, account.id, { kind: "password" }) || SA.checkPassword(password, account.username);
     if (err) { setError(err); return; }
     setBusy(true); setError("");
-    const updated = await SA.withNewPassword(account, password, true);
+    const failed = await onSave(password);
     setBusy(false);
-    onSave(updated, "Reset the password of “" + account.username + "”");
+    if (failed) setError(failed);
   }
   return (
     <Modal title={"Reset password — " + account.username} onClose={onClose}>
@@ -2133,34 +2066,57 @@ function ResetPasswordModal({ account, accounts, me, onSave, onClose }) {
 }
 
 // AccountsPage (Administrator and IT): everyone who can sign in. Add, edit, reset a
-// password, turn an account off or on, or delete it. The rules that keep the school from
-// being locked out (always one active Administrator; nobody removes, turns off or changes
-// the role of their own account) are in accounts.js (checkChange).
-function AccountsPage({ accounts, me, faculty, onChange, securityLog }) {
+// password, turn an account off or on, or delete it. The accounts are the server's (GET
+// /api/accounts), and every change is made there, which checks the rules again and logs it.
+// The rules that keep the school from being locked out (always one active Administrator;
+// nobody removes, turns off or changes the role of their own account) are in accounts.js
+// (checkChange), used by the server and, for a quick answer, here.
+function AccountsPage({ me, faculty, onSession, onSignedOut }) {
+  const [accounts, setAccounts] = useState(null);   // the server's list (never a password hash or two-step key); null while loading
+  const [securityLog, setSecurityLog] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [modal, setModal] = useState(null);         // { kind: "add" } | { kind: "edit" | "reset", account }
   const [msg, setMsg] = useState(null);             // { ok, text } about the last action
+  const canLog = SA.can(me.role, "viewSecurityLog");
+  // A refused call: a session that has ended signs out; otherwise the server's reason.
+  function reasonOf(e) { if (e.body && e.body.signedOut) { onSignedOut(e.message); return null; } return e.message; }
+  function loadLog() { if (canLog) api.get("/api/security-log").then(r => setSecurityLog(r.log), e => reasonOf(e)); }
+  useEffect(() => {
+    api.get("/api/accounts").then(r => setAccounts(r.accounts), e => setLoadError(reasonOf(e) || ""));
+    loadLog();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // call(method, path, body, text): one change on the server -> null when done, otherwise the reason.
+  async function call(method, path, body, text) {
+    try {
+      const r = await api.send(method, path, body);
+      setAccounts(r.accounts);
+      if (r.account && r.account.id === me.id) onSession({ account: r.account });   // your own name was changed
+      setMsg({ ok: true, text: text + "." }); setModal(null);
+      loadLog();
+      return null;
+    } catch (e) { return reasonOf(e); }
+  }
+  async function act(method, path, body, text) { const err = await call(method, path, body, text); if (err) setMsg({ ok: false, text: err }); }
+  if (!accounts) return <EmptyNote>{loadError || "Loading the accounts…"}</EmptyNote>;
   const sorted = accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
   const unlinked = accounts.filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));
-  // `kind` is the security log's "What" (Account, Password or Two-step).
-  function apply(next, text, kind) { onChange(next, text, kind || "Account"); setMsg({ ok: true, text: text + "." }); setModal(null); }
   // For someone who lost their phone: they sign in with only their password until they turn it on again.
   function turnOffTwoStep(a) {
     const err = SA.checkChange(accounts, me.id, a.id, { kind: "twoStep" });
     if (err) { setMsg({ ok: false, text: err }); return; }
     if (!confirm("Turn off two-step sign-in for “" + a.username + "” (" + a.name + ")?\n\nDo this when they have lost their phone. They will sign in with only their password until they turn it on again in Settings.")) return;
-    apply(accounts.map(x => x.id === a.id ? { ...x, totpSecret: null, totpLastStep: null, twoStepSince: null } : x),
-      "Turned off two-step sign-in for “" + a.username + "”", "Two-step");
+    act("POST", "/api/accounts/" + a.id + "/two-step-off", {}, "Turned off two-step sign-in for “" + a.username + "”");
   }
   function toggle(a) {
     const err = a.disabled ? null : SA.checkChange(accounts, me.id, a.id, { kind: "disable" });
     if (err) { setMsg({ ok: false, text: err }); return; }
-    apply(accounts.map(x => x.id === a.id ? { ...x, disabled: !a.disabled } : x), (a.disabled ? "Turned on" : "Turned off") + " the account “" + a.username + "”");
+    act("POST", "/api/accounts/" + a.id + "/disabled", { disabled: !a.disabled }, (a.disabled ? "Turned on" : "Turned off") + " the account “" + a.username + "”");
   }
   function remove(a) {
     const err = SA.checkChange(accounts, me.id, a.id, { kind: "delete" });
     if (err) { setMsg({ ok: false, text: err }); return; }
     if (!confirm("Delete the account “" + a.username + "” (" + a.name + ")? They will no longer be able to sign in. This cannot be undone.")) return;
-    apply(accounts.filter(x => x.id !== a.id), "Deleted the account “" + a.username + "”");
+    act("DELETE", "/api/accounts/" + a.id, {}, "Deleted the account “" + a.username + "”");
   }
   const note = "rounded-xl px-4 py-3 text-sm border";
   const link = "text-blue-800 hover:underline";
@@ -2223,14 +2179,14 @@ function AccountsPage({ accounts, me, faculty, onChange, securityLog }) {
                       <span className={"inline-block text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")}>
                         {a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active"}
                       </span>
-                      {a.totpSecret && <span title="Two-step sign-in is on" className="ml-1.5 inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800">Two-step</span>}
+                      {a.twoStep && <span title="Two-step sign-in is on" className="ml-1.5 inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800">Two-step</span>}
                     </td>
                     <td className="px-5 sm:px-6 py-3 text-xs font-medium">
                       {SA.canManageAccount(me.role, a.role) ? (
                         <div className="flex flex-wrap justify-end gap-x-3 gap-y-1">
                           <button onClick={() => { setMsg(null); setModal({ kind: "edit", account: a }); }} className={link}>Edit</button>
                           {!self && <button onClick={() => { setMsg(null); setModal({ kind: "reset", account: a }); }} className={link}>Reset password</button>}
-                          {!self && a.totpSecret && <button onClick={() => turnOffTwoStep(a)} className={link}>Turn off two-step</button>}
+                          {!self && a.twoStep && <button onClick={() => turnOffTwoStep(a)} className={link}>Turn off two-step</button>}
                           {!self && <button onClick={() => toggle(a)} className={link}>{a.disabled ? "Turn on" : "Turn off"}</button>}
                           {!self && <button onClick={() => remove(a)} className="text-rose-700 hover:underline">Delete</button>}
                         </div>
@@ -2243,23 +2199,23 @@ function AccountsPage({ accounts, me, faculty, onChange, securityLog }) {
           </table>
         </div>
         <p className="px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed">
-          Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept in this browser, apart from the school's data:
-          Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. To change your own password or turn on
-          two-step sign-in, open Settings.
+          Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the
+          school's data: Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. A password reset, turning an
+          account off and deleting it sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.
         </p>
       </div>
-      {SA.can(me.role, "viewSecurityLog") && <SecurityLogCard log={securityLog || []} />}
+      {canLog && <SecurityLogCard log={securityLog || []} />}
       {modal && modal.kind === "add" && (
         <AccountModal accounts={accounts} me={me} faculty={faculty} onClose={() => setModal(null)}
-          onSave={(account, text) => apply([...accounts, account], text)} />
+          onSave={f => call("POST", "/api/accounts", f, "Created the account “" + SA.normalizeUsername(f.username) + "” (" + roleLabelOf(f.role) + ")")} />
       )}
       {modal && modal.kind === "edit" && (
         <AccountModal initial={modal.account} accounts={accounts} me={me} faculty={faculty} onClose={() => setModal(null)}
-          onSave={(account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text)} />
+          onSave={f => call("PUT", "/api/accounts/" + modal.account.id, f, "Updated the account “" + modal.account.username + "”")} />
       )}
       {modal && modal.kind === "reset" && (
         <ResetPasswordModal account={modal.account} accounts={accounts} me={me} onClose={() => setModal(null)}
-          onSave={(account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text, "Password")} />
+          onSave={password => call("POST", "/api/accounts/" + modal.account.id + "/password", { password }, "Reset the password of “" + modal.account.username + "”")} />
       )}
     </div>
   );
@@ -2289,7 +2245,7 @@ function SecurityLogCard({ log }) {
       <div className="flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100">
         <div>
           <h2 className="font-semibold text-slate-900">Security log ({log.length})</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Sign-ins, failed sign-ins, lockouts and important changes in this browser, newest first. The newest 500 are kept.</p>
+          <p className="text-xs text-slate-500 mt-0.5">Sign-ins, failed sign-ins, lockouts and important changes, recorded by the server, newest first. The newest 500 are kept.</p>
         </div>
         <button onClick={exportCsv} disabled={!rows.length}
           className="text-sm font-medium px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">Export CSV</button>
@@ -2338,9 +2294,11 @@ function SecurityLogCard({ log }) {
 }
 
 // YourAccountCard (Settings, every role): who is signed in, changing one's own password, and
-// two-step sign-in. `onPasswordCheck(right, where)` counts a wrong current password toward the
-// lockout, like one at the sign-in screen (see App: handleOwnPasswordCheck).
-function YourAccountCard({ me, onChangePassword, onChangeTwoStep, onPasswordCheck }) {
+// two-step sign-in. The server checks the current password: a wrong one counts toward the
+// lockout like one at the sign-in screen, and the fifth in a row signs the person out
+// (onSignedOut), so a computer left signed in cannot be used to guess it. onSession gets the
+// server's answer after a change.
+function YourAccountCard({ me, onSession, onSignedOut }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -2353,14 +2311,15 @@ function YourAccountCard({ me, onChangePassword, onChangeTwoStep, onPasswordChec
       || (next !== confirm ? "The two new passwords do not match." : "") || (next === current ? "The new password must be different from the current one." : "");
     if (err) { setMsg({ ok: false, text: err }); return; }
     setBusy(true); setMsg(null);
-    const right = await SA.verifyPassword(me, current);
-    onPasswordCheck(right, "Settings, change password");
-    if (!right) { setBusy(false); setMsg({ ok: false, text: "Your current password is not right." }); return; }
-    const updated = await SA.withNewPassword(me, next, false);
-    setBusy(false);
-    onChangePassword(updated);
-    setCurrent(""); setNext(""); setConfirm("");
-    setMsg({ ok: true, text: "Your password has been changed." });
+    try {
+      const s = await api.send("POST", "/api/me/password", { current, next });
+      setBusy(false); setCurrent(""); setNext(""); setConfirm("");
+      onSession(s);
+      setMsg({ ok: true, text: "Your password has been changed." });
+    } catch (e2) {
+      setBusy(false); setCurrent("");
+      if (e2.body && e2.body.signedOut) onSignedOut(e2.message); else setMsg({ ok: false, text: e2.message });
+    }
   }
   return (
     <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100">
@@ -2377,7 +2336,7 @@ function YourAccountCard({ me, onChangePassword, onChangeTwoStep, onPasswordChec
           </button>
         </div>
       </form>
-      <TwoStepSection me={me} onChange={onChangeTwoStep} onPasswordCheck={onPasswordCheck} />
+      <TwoStepSection me={me} onSession={onSession} onSignedOut={onSignedOut} />
     </div>
   );
 }
@@ -2454,12 +2413,12 @@ function SetupKeyStep({ setupKey, username }) {
 
 // TwoStepSection (Settings → Your account): turns two-step sign-in on or off for oneself.
 // Both start by asking for the current password, so someone at a computer left signed in can
-// neither turn it off nor tie the account to their own phone. A wrong password counts toward
-// the lockout, like one at the sign-in screen (onPasswordCheck).
-// On: only after the password is a new random key made and shown (as a QR code and as 32
-// letters, see SetupKeyStep), and a code from the app must prove it was added correctly before
-// anything is saved.
-function TwoStepSection({ me, onChange, onPasswordCheck }) {
+// neither turn it off nor tie the account to their own phone. The server checks it: a wrong
+// password counts toward the lockout, like one at the sign-in screen.
+// On: only after the password does the server make a new random key, shown here as a QR code
+// and as 32 letters (see SetupKeyStep), and a code from the app must prove it was added
+// correctly before the server saves anything.
+function TwoStepSection({ me, onSession, onSignedOut }) {
   // mode: null (nothing open), "confirm-on" (password, before turning on), "setup" (the key is
   // shown, waiting for a code) or "confirm-off" (password, before turning off).
   const [mode, setMode] = useState(null);
@@ -2468,38 +2427,40 @@ function TwoStepSection({ me, onChange, onPasswordCheck }) {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const on = !!me.totpSecret;
+  const on = !!me.twoStep;
   function close() { setMode(null); setSetupKey(null); setCode(""); setPassword(""); }
-  // Checks the typed password; `where` names the form in the security log. True when it is right.
-  async function passwordIsRight(where) {
-    if (!password) { setMsg({ ok: false, text: "Enter your password." }); return false; }
+  function failed(e) { if (e.body && e.body.signedOut) onSignedOut(e.message); else setMsg({ ok: false, text: e.message }); }
+  // One step on the server; `done(answer)` runs when it worked.
+  async function step(path, body, done) {
     setBusy(true); setMsg(null);
-    const right = await SA.verifyPassword(me, password);
-    setBusy(false); setPassword("");
-    onPasswordCheck(right, where);
-    if (!right) setMsg({ ok: false, text: "Your password is not right." });
-    return right;
+    try { const r = await api.send("POST", path, body); setBusy(false); done(r); }
+    catch (e) { setBusy(false); failed(e); }
   }
-  async function confirmPasswordForOn(e) {
+  function confirmPasswordForOn(e) {
     e.preventDefault();
-    if (busy || !(await passwordIsRight("Settings, turn on two-step"))) return;
-    setSetupKey(SA.newTotpSecret()); setCode(""); setMode("setup");   // the key is made and shown only now
+    if (busy) return;
+    if (!password) { setMsg({ ok: false, text: "Enter your password." }); return; }
+    const typed = password; setPassword("");
+    step("/api/me/two-step/start", { password: typed }, r => { setSetupKey(r.secret); setCode(""); setMode("setup"); });   // the key is made only now
   }
   function confirmOn(e) {
     e.preventDefault();
+    if (busy) return;
     if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) { setMsg({ ok: false, text: "Type the 6 digits the app shows." }); return; }
-    const r = SA.checkTotp(setupKey, code, Date.now(), null);
-    if (!r.ok) { setMsg({ ok: false, text: "That code does not match. Check that the key was typed correctly and that the phone's time is right, then type the code the app shows now." }); return; }
-    onChange({ ...me, totpSecret: setupKey, totpLastStep: r.step, twoStepSince: new Date().toISOString() }, "Turned on two-step sign-in");
-    close();
-    setMsg({ ok: true, text: "Two-step sign-in is on. From now on, signing in also asks for the code from your app." });
+    step("/api/me/two-step/confirm", { code }, s => {
+      onSession(s); close();
+      setMsg({ ok: true, text: "Two-step sign-in is on. From now on, signing in also asks for the code from your app." });
+    });
   }
-  async function confirmOff(e) {
+  function confirmOff(e) {
     e.preventDefault();
-    if (busy || !(await passwordIsRight("Settings, turn off two-step"))) return;
-    onChange({ ...me, totpSecret: null, totpLastStep: null, twoStepSince: null }, "Turned off two-step sign-in");
-    close();
-    setMsg({ ok: true, text: "Two-step sign-in is off. Signing in now asks only for your password." });
+    if (busy) return;
+    if (!password) { setMsg({ ok: false, text: "Enter your password." }); return; }
+    const typed = password; setPassword("");
+    step("/api/me/two-step/off", { password: typed }, s => {
+      onSession(s); close();
+      setMsg({ ok: true, text: "Two-step sign-in is off. Signing in now asks only for your password." });
+    });
   }
   const smallBtn = "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50";
   const darkBtn = "bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60";
@@ -2877,18 +2838,161 @@ function BarChart({ data, colorFn, maxOverride }) {
 }
 
 /* =====================================================================
-   9. App() — THE MAIN COMPONENT
+   9. App() — WHO IS SIGNED IN, and SchoolApp() — THE MAIN COMPONENT
    ---------------------------------------------------------------------
-   Holds ALL of the app's data (faculty, rooms, sections, the current
-   schedule, requests, notifications, history...) and all the actions that
-   change it. Every page component receives just the pieces it needs as
-   props. The page shown is chosen by the `page` state value.
+   App asks the server who is signed in on this browser (GET /api/session)
+   and shows the set-up screen, the sign-in screen (with the code step),
+   "choose your own password", or, once signed in, SchoolApp. The idle
+   sign-out and the "still active" messages to the server are here, so
+   they cover every signed-in screen. If the server cannot be reached,
+   ServerDownScreen says how to start it.
+
+   SchoolApp holds ALL of the app's data (faculty, rooms, sections, the
+   current schedule, requests, notifications, history...) and all the
+   actions that change it. Every page component receives just the pieces
+   it needs as props. The page shown is chosen by the `page` state value.
+   It starts afresh for each sign-in.
    ===================================================================== */
 function App() {
-  // On startup: use saved data if it exists, otherwise generate sample data.
-  // normalizeData() upgrades anything saved by an older version (see its comment).
-  const saved = loadState();
-  const init = normalizeData(saved ? upgradeSlots(saved) : freshData());   // upgradeSlots: data saved with six periods a day
+  const [session, setSession] = useState(null);       // the server's answer about this browser; null while asking
+  const [down, setDown] = useState(false);             // the server could not be reached
+  const [checking, setChecking] = useState(false);
+  const [notice, setNotice] = useState("");            // why the person was signed out, shown on the sign-in screen
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(null);   // the idle warning's countdown; null = no warning
+
+  async function ask() {
+    setChecking(true);
+    try {
+      const s = await api.get("/api/session");
+      setSession(s); setDown(false);
+      if (s.notice) setNotice(s.notice);                 // e.g. the session ended after 15 idle minutes
+    } catch (e) { setDown(true); }
+    setChecking(false);
+  }
+  useEffect(() => { ask(); }, []);
+
+  // The server's newest answer: after set-up, a sign-in, the code, a new password, two-step on or off.
+  function onSession(s) { setSession(prev => ({ ...prev, ...s })); if (s.signedIn) setNotice(""); }
+  // Signed out here: by the person, after 15 idle minutes, or because the session ended on the server
+  // (`message` is then the server's reason).
+  function signedOut(message) {
+    setSession(prev => ({ ...prev, signedIn: false, needsCode: false, codeFor: null, account: null }));
+    setNotice(message === "Sign in first." ? ENDED_NOTICE : message || "");
+    setIdleSecondsLeft(null);
+  }
+  // `why` is "idle" (no activity for 15 minutes); otherwise the person signed out themselves
+  // (or left the code step). The server ends the session and logs it.
+  async function signOut(why) {
+    const idle = why === "idle";
+    try { await api.send("POST", "/api/logout", { idle }); } catch (e) { /* the server ends it after 15 minutes anyway */ }
+    signedOut(idle ? IDLE_NOTICE : "");
+  }
+
+  // ---- Idle sign-out ----
+  // After 14 minutes with no mouse, keyboard, touch or scrolling, a warning counts down the last
+  // minute (IdleWarning); at 15 minutes the app signs out. Idle time is measured by the clock, so
+  // a hidden tab whose timers are slowed down still signs out on time: at the latest when the
+  // person comes back, whose first movement then signs out instead of counting as activity.
+  // While the warning shows, only "Stay signed in" (or closing the warning) continues.
+  const idleRef = useRef({ last: Date.now(), warned: false, done: false });
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
+  const signedInId = session && session.signedIn && session.account ? session.account.id : null;
+  useEffect(() => {
+    if (!signedInId) return undefined;
+    idleRef.current = { last: Date.now(), warned: false, done: false };
+    function check(active) {
+      const s = idleRef.current, idle = Date.now() - s.last;
+      if (s.done) return;
+      if (idle >= IDLE_SIGN_OUT_MS) { s.done = true; signOutRef.current("idle"); return; }
+      if (active && !s.warned) { s.last = Date.now(); return; }
+      if (idle >= IDLE_WARN_MS) { s.warned = true; setIdleSecondsLeft(Math.ceil((IDLE_SIGN_OUT_MS - idle) / 1000)); }
+    }
+    const onActive = () => check(true), onTick = () => check(false);
+    IDLE_EVENTS.forEach(ev => window.addEventListener(ev, onActive, { capture: true, passive: true }));
+    document.addEventListener("visibilitychange", onTick);
+    const timer = setInterval(onTick, 1000);
+    return () => {
+      IDLE_EVENTS.forEach(ev => window.removeEventListener(ev, onActive, { capture: true }));
+      document.removeEventListener("visibilitychange", onTick);
+      clearInterval(timer);
+    };
+  }, [signedInId]);
+  // The server has its own 15-minute limit, counted from the last request, and reading a page sends
+  // none. So while the person is active, the server hears it once a minute (POST /api/session/touch).
+  const touchedRef = useRef(0);
+  function touch() {
+    touchedRef.current = Date.now();
+    api.send("POST", "/api/session/touch").catch(e => { if (e.body && e.body.signedOut) signedOut(e.message); });
+  }
+  useEffect(() => {
+    if (!signedInId) return undefined;
+    touchedRef.current = Date.now();
+    const timer = setInterval(() => { const s = idleRef.current; if (s.last > touchedRef.current && !s.warned && !s.done) touch(); }, 60 * 1000);
+    return () => clearInterval(timer);
+  }, [signedInId]);
+  function stayActive() { idleRef.current = { last: Date.now(), warned: false, done: false }; setIdleSecondsLeft(null); touch(); }
+
+  if (down) return <ServerDownScreen onRetry={ask} checking={checking} />;
+  if (!session) return null;                              // asking the server: a moment
+  const privacy = session.privacy || {};
+  if (session.setupNeeded) return <SetupScreen privacy={privacy} onDone={onSession} />;
+  if (!session.signedIn) {
+    return <SignInScreen notice={notice} privacy={privacy} codeFor={session.needsCode ? session.codeFor : null}
+      onSession={onSession} onCancelCode={() => signOut()} />;
+  }
+  const me = session.account;
+  const idleWarning = idleSecondsLeft != null && (
+    <IdleWarning secondsLeft={idleSecondsLeft} onStay={stayActive} onSignOut={() => signOut()} />
+  );
+  // A password someone else set (a new account or a reset) must be replaced before going on.
+  if (me.mustChangePassword) {
+    return <>
+      <ChangePasswordScreen account={me} onDone={onSession} onSignOut={() => signOut()} onSignedOut={signedOut} />
+      {idleWarning}
+    </>;
+  }
+  return <>
+    <SchoolLoader me={me} privacy={privacy} onSession={onSession} onSignOut={() => signOut()} onSignedOut={signedOut} />
+    {idleWarning}
+  </>;
+}
+
+// SchoolLoader: loads the school's data from the server (GET /api/data), then shows SchoolApp
+// with it (dataFromServer). While loading, a short message; if it fails, why, and Try again.
+function SchoolLoader(props) {
+  const [loaded, setLoaded] = useState(null);         // dataFromServer's answer
+  const [error, setError] = useState("");
+  async function load() {
+    setError("");
+    try { setLoaded(dataFromServer(await api.get("/api/data"), props.me.role)); }
+    catch (e) { if (e.body && e.body.signedOut) props.onSignedOut(e.message); else setError(e.message); }
+  }
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) {
+    return (
+      <AuthCard title="The school's data could not be loaded" subtitle={error}>
+        <button type="button" className={authBtn} onClick={load}>Try again</button>
+        <button type="button" onClick={props.onSignOut} className="w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1">Sign out</button>
+      </AuthCard>
+    );
+  }
+  if (!loaded) return <AuthCard title="Loading…" subtitle="Getting the school's data from the SchedWiseAI server." />;
+  return <SchoolApp {...props} initial={loaded.initial} initialVersion={loaded.version} averageUnits={loaded.averageUnits} />;
+}
+
+// SchoolApp: the app itself, for the signed-in account `me` (the server's public account details),
+// starting from `initial` (the data as loaded, at `initialVersion`). onSession passes on the server's
+// answer after a change to your own account; onSignOut signs out; onSignedOut(message) is for a call
+// the server refused because the session has ended. averageUnits: the school's average load, sent to
+// a Faculty Member (who does not receive the other teachers' records) for their load status.
+function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedOut, initial, initialVersion, averageUnits }) {
+  // The data as loaded from the server (SchoolLoader; normalizeData upgraded anything older).
+  const init = initial;
+  const role = me.role;                                   // the account decides the role
+  // Whether this account has the whole data and saves it (Administrator, Chair, IT). A Faculty
+  // Member's copy holds only their own teacher record, requests and notices (see the server).
+  const canSave = canSaveData(role);
 
   // ---- Core data ----
   const [faculty, setFaculty] = useState(init.faculty);
@@ -2901,27 +3005,16 @@ function App() {
   // specialization, a room's type or size...) updates the "Conflict-free" label and
   // the Conflicts page straight away instead of only after the next generate/edit.
   // The check is skipped if the schedule and subject list are out of step (the saved
-  // counts are kept), because the rule checker reads sections[i] for every gene.
+  // counts are kept), because the rule checker reads sections[i] for every gene, and for a
+  // Faculty Member, whose copy of the data has no other teachers to check against.
   const result = useMemo(() => {
-    if (!storedResult || !storedResult.genes || storedResult.genes.length !== sections.length) return storedResult;
+    if (!canSave || !storedResult || !storedResult.genes || storedResult.genes.length !== sections.length) return storedResult;
     const violations = E.countViolations(faculty, rooms, sections, timeSlots, storedResult.genes);
     return { ...storedResult, violations, feasible: violations.total === 0 };
   }, [storedResult, faculty, rooms, sections, timeSlots]);
-  // ---- Sign-in (accounts.js) ----
-  // Accounts are kept under their own key, apart from the data above, so resets, uploads
-  // and backups never touch them. Who is signed in is kept for this tab only: closing
-  // the browser signs the person out, reloading the page does not.
-  const [accounts, setAccounts] = useState(() => SA.loadAccounts());
-  const [sessionId, setSessionId] = useState(() => SA.loadSession());
-  const me = accounts.find(a => a.id === sessionId && !a.disabled) || null;   // the signed-in account
-  const role = me ? me.role : null;                       // which role is signed in (null: nobody)
   const [page, setPage] = useState("dashboard");          // which page is on screen
-  // The security log (Accounts page): kept under its own key like the accounts (accounts.js: logSecurity).
-  const [securityLog, setSecurityLog] = useState(() => SA.loadSecurityLog());
-  // The privacy notice's Data Protection Officer, and who accepted the notice at set-up (section 4d).
-  const [privacy, setPrivacy] = useState(() => loadPrivacy());
-  const [signInNotice, setSignInNotice] = useState("");   // why the person was signed out, shown on the sign-in screen
-  const [idleSecondsLeft, setIdleSecondsLeft] = useState(null);   // the idle warning's countdown; null = no warning
+  // The privacy notice's Data Protection Officer, and who accepted the notice at set-up (from the server).
+  const [privacy, setPrivacy] = useState(serverPrivacy);
 
   // ---- UI state (which pop-up is open, which tab is selected, etc.) ----
   const [generating, setGenerating] = useState(false);
@@ -2950,95 +3043,107 @@ function App() {
   const [datasetInfo, setDatasetInfo] = useState(init.datasetInfo || null);           // { fileName, uploadedAt } of the uploaded school data
   const [testLog, setTestLog] = useState([]);                                         // results of test-conflict buttons
   const [toast, setToast] = useState(null);           // short "what happens next" message (see Toast)
-  const [activityLog, setActivityLog] = useState(init.activityLog || []);   // imports, exports, uploads and account changes (IT overview)
+  const [activityLog, setActivityLog] = useState(init.activityLog || []);   // imports, exports, uploads and backups (IT overview); account changes are in the security log
   const [chairDept, setChairDept] = useState(init.chairDept || "All");       // department filter (Chair overview)
   const [leaveRequestLockedTo, setLeaveRequestLockedTo] = useState(null);    // faculty id a request form is locked to
 
-  // Save everything to the browser whenever any of these values change.
-
-  useEffect(() => {
-    saveState({ faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS });
-  }, [faculty, rooms, sections, timeSlots, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen]);
-
-  // Saves a changed account list. Other open tabs pick it up through the "storage" event below.
-  function updateAccounts(next) {
-    setAccounts(next);
-    if (!SA.saveAccounts(next)) setToast("The accounts could not be saved in this browser (its storage is blocked or full).");
+  // ---- Saving to the server ----
+  // Every change is sent to the server (PUT /api/data) half a second after the last one, with the
+  // version of the data this browser loaded or last saved. If someone else saved in between, the
+  // server refuses (409): the newest data is loaded and a message says the last change was not
+  // saved, so nobody's work is overwritten without a word. A security-log line (audit) and a
+  // renamed teacher (whose account must follow) travel with the save they belong to, so the log
+  // records only what was really saved. A Faculty Member's browser never saves the whole data:
+  // their requests and read marks have their own calls.
+  const [saveTick, setSaveTick] = useState(0);          // asks for a save without a change in the data (a log line, a retry)
+  const versionRef = useRef(initialVersion);
+  const savedJsonRef = useRef(null);                     // the data as the server has it (JSON), to tell a real change
+  const adoptRef = useRef(initialVersion > 0);           // the next data seen is the server's own: nothing to save
+  const pendingAuditRef = useRef([]);                    // { kind, detail } lines for the next save
+  const pendingRenamesRef = useRef([]);                  // { from, to } teachers renamed since the last save
+  const savingRef = useRef(false), againRef = useRef(false), offlineRef = useRef(false), retryRef = useRef(null), dirtyRef = useRef(false);
+  function dataSnapshot() {
+    return { faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS };
+  }
+  // Records a sensitive action in the security log (the server adds who did it), with the save it belongs to.
+  function audit(kind, detail) { pendingAuditRef.current.push({ kind, detail }); setSaveTick(t => t + 1); }
+  // The newest data from the server replaces what is on screen (after a refused save).
+  function applyData(answer) {
+    const { initial: d, version } = dataFromServer(answer, role);
+    adoptRef.current = true; versionRef.current = version;
+    setFaculty(d.faculty); setRooms(d.rooms); setSections(d.sections); setResult(d.result || null);
+    setLeaveRequests(d.leaveRequests || []); setNotifications(d.notifications || []); setScheduleHistory(d.scheduleHistory || []);
+    setActivityLog(d.activityLog || []); setChairDept(d.chairDept || "All");
+    setDatasetKind(d.datasetKind === "expanded" || d.datasetKind === "school" ? d.datasetKind : "standard");
+    setDatasetInfo(d.datasetInfo || null); setSampleChosen(d.sampleChosen === true);
+    setSaveTick(t => t + 1);
+  }
+  async function save(snapshot, json) {
+    if (savingRef.current) { againRef.current = true; return; }      // one save at a time; the newest data goes next
+    savingRef.current = true;
+    const lines = pendingAuditRef.current, renamed = pendingRenamesRef.current;
+    pendingAuditRef.current = []; pendingRenamesRef.current = [];
+    try {
+      if (json === savedJsonRef.current) {
+        for (const line of lines) await api.send("POST", "/api/audit", line);   // an action to log, with no change to save
+      } else {
+        const r = await api.send("PUT", "/api/data", { data: snapshot, baseVersion: versionRef.current, audit: lines, renamed: renamed.length ? renamed : undefined });
+        versionRef.current = r.version; savedJsonRef.current = json;
+      }
+      dirtyRef.current = false;
+      if (offlineRef.current) { offlineRef.current = false; setToast("Saved. The SchedWiseAI server is answering again."); }
+    } catch (e) {
+      if (e.body && e.body.signedOut) { onSignedOut(e.message); return; }
+      if (e.status === 409) {
+        // The log lines and renames belonged to the change that was refused: they are dropped with it.
+        try { applyData(await api.get("/api/data")); } catch (e2) { /* the next change tries again */ }
+        setToast("Someone else saved changes first, so your last change was not saved. The newest data is shown now: make the change again if it is still needed.");
+      } else if (e.status === 0) {
+        pendingAuditRef.current = lines.concat(pendingAuditRef.current); pendingRenamesRef.current = renamed.concat(pendingRenamesRef.current);
+        if (!offlineRef.current) setToast("The SchedWiseAI server is not answering, so your latest changes are not saved yet. Check that its window (start-server.cmd) is open: saving is tried again every few seconds.");
+        offlineRef.current = true;
+        clearTimeout(retryRef.current);
+        retryRef.current = setTimeout(() => setSaveTick(t => t + 1), 5000);
+      } else {
+        setToast("Your last change could not be saved: " + e.message);
+      }
+    } finally {
+      savingRef.current = false;
+      if (againRef.current) { againRef.current = false; setSaveTick(t => t + 1); }
+    }
   }
   useEffect(() => {
-    function onStorage(e) {
-      if (e.key === null || e.key === SA.ACCOUNTS_KEY) setAccounts(SA.loadAccounts());
-      if (e.key === null || e.key === SA.SECURITY_LOG_KEY) setSecurityLog(SA.loadSecurityLog());
-      if (e.key === null || e.key === PRIVACY_KEY) setPrivacy(loadPrivacy());
-    }
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    if (!canSave) return undefined;
+    const snapshot = dataSnapshot(), json = JSON.stringify(snapshot);
+    if (adoptRef.current) { adoptRef.current = false; savedJsonRef.current = json; if (!pendingAuditRef.current.length) return undefined; }
+    if (json === savedJsonRef.current && !pendingAuditRef.current.length) return undefined;
+    dirtyRef.current = true;
+    const timer = setTimeout(() => save(snapshot, json), 500);
+    return () => clearTimeout(timer);
+  }, [faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the page (closing it, reloading) while a change is not saved yet: the browser asks first.
+  useEffect(() => {
+    function onLeave(e) { if (dirtyRef.current || savingRef.current) { e.preventDefault(); e.returnValue = ""; } }
+    window.addEventListener("beforeunload", onLeave);
+    return () => { window.removeEventListener("beforeunload", onLeave); clearTimeout(retryRef.current); };
   }, []);
-  // Records a sensitive action in the security log, with who did it.
-  function audit(kind, detail) { setSecurityLog(SA.logSecurity(kind, me ? me.username : "", detail)); }
-  function signIn(account) {
-    // A sign-in with a two-step code saves which code it was, so that code cannot be used again.
-    const stored = accounts.find(a => a.id === account.id);
-    if (stored && account.totpLastStep !== stored.totpLastStep) {
-      updateAccounts(accounts.map(a => a.id === account.id ? { ...a, totpLastStep: account.totpLastStep } : a));
-    }
-    SA.saveSession(account.id); setSessionId(account.id); setPage("dashboard");
-    setSignInNotice(""); setSecurityLog(SA.loadSecurityLog());
-  }
-  // `why` is "idle" (no activity for 15 minutes) or "locked" (too many wrong passwords in Settings);
-  // anything else, such as the click of the Sign Out button, means the person signed out themselves.
-  function signOut(why) {
-    const idle = why === "idle", locked = why === "locked";
-    if (me) setSecurityLog(SA.logSecurity("Sign-out", me.username, idle ? "After 15 minutes without activity" : locked ? "After too many wrong passwords" : "Signed out"));
-    SA.saveSession(null); setSessionId(null); setSidebarOpen(false); setIdleSecondsLeft(null);
-    setSignInNotice(idle ? "You were signed out after 15 minutes without activity. Sign in again to continue."
-      : locked ? "You were signed out after " + SA.SIGNIN_LIMIT.maxFailures + " wrong passwords in a row. " + lockedText(SA.SIGNIN_LIMIT.lockMs) : "");
+  // Signing out waits for a change still being saved (at most a few seconds).
+  async function signOutAfterSaving() {
+    for (let i = 0; i < 40 && (dirtyRef.current || savingRef.current) && !offlineRef.current; i++) await new Promise(r => setTimeout(r, 100));
+    onSignOut();
   }
 
-  // ---- Idle sign-out ----
-  // After 14 minutes with no mouse, keyboard, touch or scrolling, a warning counts down the last
-  // minute (IdleWarning); at 15 minutes the app signs out. Idle time is measured by the clock, so
-  // a hidden tab whose timers are slowed down still signs out on time: at the latest when the
-  // person comes back, whose first movement then signs out instead of counting as activity.
-  // While the warning shows, only "Stay signed in" (or closing the warning) continues.
-  const idleRef = useRef({ last: Date.now(), warned: false, done: false });
-  const signOutRef = useRef(signOut);
-  signOutRef.current = signOut;
-  const signedInId = me ? me.id : null;
-  useEffect(() => {
-    if (!signedInId) return undefined;
-    idleRef.current = { last: Date.now(), warned: false, done: false };
-    function check(active) {
-      const s = idleRef.current, idle = Date.now() - s.last;
-      if (s.done) return;
-      if (idle >= IDLE_SIGN_OUT_MS) { s.done = true; signOutRef.current("idle"); return; }
-      if (active && !s.warned) { s.last = Date.now(); return; }
-      if (idle >= IDLE_WARN_MS) { s.warned = true; setIdleSecondsLeft(Math.ceil((IDLE_SIGN_OUT_MS - idle) / 1000)); }
-    }
-    const onActive = () => check(true), onTick = () => check(false);
-    IDLE_EVENTS.forEach(ev => window.addEventListener(ev, onActive, { capture: true, passive: true }));
-    document.addEventListener("visibilitychange", onTick);
-    const timer = setInterval(onTick, 1000);
-    return () => {
-      IDLE_EVENTS.forEach(ev => window.removeEventListener(ev, onActive, { capture: true }));
-      document.removeEventListener("visibilitychange", onTick);
-      clearInterval(timer);
-    };
-  }, [signedInId]);
-  function stayActive() { idleRef.current = { last: Date.now(), warned: false, done: false }; setIdleSecondsLeft(null); }
-
-  // A wrong current password typed in Settings counts toward the lockout like one at the sign-in
-  // screen, so a computer left signed in cannot be used to guess the password: the fifth in a
-  // row signs the person out. The right password clears the count.
-  function handleOwnPasswordCheck(right, where) {
-    if (!me) return;
-    if (right) { SA.saveSignInGuard(SA.afterSignIn(SA.loadSignInGuard(), me.username)); return; }
-    const locked = countFailedAttempt(me.username, me.username, "Password", "Wrong current password (" + where + ")");
-    setSecurityLog(SA.loadSecurityLog());
-    if (locked) signOut("locked");
+  // ---- Read marks: each person's own, kept by the server ----
+  // Marking a notification read is not a change to the school's data (nobody else's count changes),
+  // so it is sent on its own (POST /api/notifications/read) and remembered here for the screen.
+  const [readIds, setReadIds] = useState(() => new Set());
+  function markRead(ids) {
+    if (!ids.length) return;
+    setReadIds(prev => new Set([...prev, ...ids]));
+    api.send("POST", "/api/notifications/read", { ids }).catch(e => { if (e.body && e.body.signedOut) onSignedOut(e.message); });
   }
 
-  // Adds an entry to the activity log: imports, exports, uploads and account changes (newest first, max 30 kept).
+  // Adds an entry to the activity log: imports, exports, uploads and backups (newest first, max 30 kept).
   function logActivity(kind, detail) {
     setActivityLog(prev => [{ id: Date.now() + Math.random(), kind, detail, timestamp: new Date().toISOString() }, ...prev].slice(0, 30));
   }
@@ -3278,7 +3383,20 @@ function App() {
 
   // A new request was submitted from the picker. It stays "Pending" and
   // changes nothing until an Admin or Chair decides on it.
-  function handleSubmitRequest(req) {
+  async function handleSubmitRequest(req) {
+    if (!canSave) {
+      // A Faculty Member: the server files it for their own teacher and writes the notification.
+      try {
+        const r = await api.send("POST", "/api/requests", { type: req.type, description: req.description, slotIds: req.slotIds,
+          preferredSlotIds: req.preferredSlotIds, dateFrom: req.dateFrom, dateTo: req.dateTo });
+        setLeaveRequests(prev => [r.request, ...prev]);
+        setNotifications(prev => [r.notification, ...prev].slice(0, 100));
+        setToast("Request sent for approval. Your schedule changes only after a department chair or administrator approves it.");
+      } catch (e) {
+        if (e.body && e.body.signedOut) onSignedOut(e.message); else setToast("The request was not sent: " + e.message);
+      }
+      return;
+    }
     setLeaveRequests(prev => [req, ...prev]);
     const fac = faculty.find(f => f.id === req.facultyId);
     pushNotification("New " + req.type.toLowerCase() + " from " + (fac ? fac.name : "faculty") + ": " + requestTimesText(req, slotById) + ".", { facultyId: req.facultyId });
@@ -3462,7 +3580,9 @@ function App() {
     catch (e) { return { ok: false, message: "The backup could not be locked, so nothing was downloaded (" + e.message + ")." }; }
     downloadJSON(name, file);
     logActivity("Backup", name + " (password-protected; " + faculty.length + " faculty, " + sections.length + " subjects)");
-    audit("Backup", "Downloaded a password-protected backup of all data (" + name + ")");
+    // The download has happened whatever becomes of the next save, so its log line goes on its own.
+    api.send("POST", "/api/audit", { kind: "Backup", detail: "Downloaded a password-protected backup of all data (" + name + ")" })
+      .catch(e => { if (e.body && e.body.signedOut) onSignedOut(e.message); });
     return { ok: true, message: "Backup downloaded, protected with your password. Keep the password somewhere other than the file: without it the backup cannot be opened." };
   }
   // Restore: a password-protected file is opened with its password first (openBackupText; without
@@ -3479,7 +3599,7 @@ function App() {
     const c = p.counts;
     const when = p.exportedAt ? new Date(p.exportedAt).toLocaleString() : "an unknown date";
     if (!confirm("Restore \"" + fileName + "\" (saved " + when + ")?\n\nIt contains " + c.faculty + " faculty, " + c.sections + " subjects, " + c.rooms + " rooms"
-      + (c.hasSchedule ? ", a schedule and " + c.versions + " saved version(s)" : ", and no schedule") + ".\n\nThis REPLACES all current data in this browser and cannot be undone. Download a backup first if you want to keep it."
+      + (c.hasSchedule ? ", a schedule and " + c.versions + " saved version(s)" : ", and no schedule") + ".\n\nThis REPLACES all of the school's current data in SchedWiseAI, for everyone, and cannot be undone. Download a backup first if you want to keep it."
       + (o.protectedFile ? "" : "\n\nThis backup is not password-protected: anyone with the file can read it. After restoring, download a new (protected) backup and delete this file."))) {
       return { ok: false, message: "Restore cancelled. Nothing was changed." };
     }
@@ -3497,11 +3617,11 @@ function App() {
   }
 
   // The Administrator names the school's Data Protection Officer for the privacy notice (Settings).
-  function handleSavePrivacy(changes) {
-    if (!SA.can(role, "editPrivacyNotice")) return;
-    const next = { ...privacy, dpoName: changes.dpoName, dpoContact: changes.dpoContact };
-    savePrivacy(next); setPrivacy(next);
-    audit("Privacy", "Changed the Data Protection Officer details" + (next.dpoName ? " (" + next.dpoName + ")" : " (none named)"));
+  // The server saves and logs it. Returns null when saved, otherwise the reason.
+  async function handleSavePrivacy(changes) {
+    if (!SA.can(role, "editPrivacyNotice")) return "Your role cannot do that.";
+    try { setPrivacy(await api.send("PUT", "/api/privacy", { dpoName: changes.dpoName, dpoContact: changes.dpoContact })); return null; }
+    catch (e) { if (e.body && e.body.signedOut) { onSignedOut(e.message); return null; } return e.message; }
   }
 
   // Testing tools: deliberately add a conflict (or all of them) to the current schedule.
@@ -3549,7 +3669,7 @@ function App() {
   // Administrator and Chair all of them. Read marks are per account.
   const myFacultyId = myFaculty ? myFaculty.id : null;
   const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
-  const myNotifications = notifications.filter(canSee).map(n => ({ ...n, unread: SA.isUnreadFor(n, me ? me.id : null) }));
+  const myNotifications = notifications.filter(canSee).map(n => ({ ...n, unread: !readIds.has(n.id) && SA.isUnreadFor(n, me.id) }));
   const unreadCount = myNotifications.filter(n => n.unread).length;
 
   // Change page and close the mobile sidebar. A page this role may not see (permission
@@ -3574,43 +3694,6 @@ function App() {
       onDownloadTemplate={handleDownloadTemplate} onDownloadCurrent={handleDownloadCurrentData}
       onApply={handleApplySchoolData} onDownloadBackup={handleDownloadBackup} />
   );
-  // Replaces the signed-in person's own account (a password change, two-step on or off) and
-  // records it: `kind` is the security log's "What", `detail` says what was done.
-  function saveOwnAccount(updated, kind, detail) {
-    updateAccounts(accounts.map(a => a.id === updated.id ? updated : a));
-    logActivity("Account", "“" + updated.username + "” " + detail.charAt(0).toLowerCase() + detail.slice(1));
-    audit(kind, detail);
-  }
-  const idleWarning = idleSecondsLeft != null && (
-    <IdleWarning secondsLeft={idleSecondsLeft} onStay={stayActive} onSignOut={() => signOut()} />
-  );
-
-  // Nobody signed in → the sign-in screen (or, the very first time, the setup screen).
-  if (!me) {
-    if (accounts.length === 0) {
-      return <SetupScreen privacy={privacy} onCreate={account => {
-        updateAccounts([account]);
-        logActivity("Account", "Created the first Administrator account “" + account.username + "”");
-        SA.logSecurity("Account", account.username, "Created the first Administrator account “" + account.username + "”");
-        // The set-up screen only creates the account once the privacy notice is accepted: record who and when.
-        const accepted = { ...privacy, acceptedBy: account.username, acceptedAt: new Date().toISOString() };
-        savePrivacy(accepted); setPrivacy(accepted);
-        SA.logSecurity("Privacy", account.username, "Read and accepted the privacy notice when setting up SchedWiseAI");
-        signIn(account);
-      }} />;
-    }
-    return <SignInScreen accounts={accounts} onSignIn={signIn} notice={signInNotice} privacy={privacy} />;
-  }
-  // A password someone else set (a new account or a reset) must be replaced before going on.
-  if (me.mustChangePassword) {
-    return (
-      <>
-        <ChangePasswordScreen account={me} onSignOut={() => signOut()}
-          onSave={updated => saveOwnAccount(updated, "Password", "Chose their own password")} />
-        {idleWarning}
-      </>
-    );
-  }
 
   return (
     <div className="flex min-h-screen">
@@ -3667,7 +3750,7 @@ function App() {
             <button onClick={() => goToPage("settings")} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
               <IconSettings size={17} /><span>Settings</span>
             </button>
-            <button onClick={() => signOut()} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
+            <button onClick={signOutAfterSaving} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
               <IconLogOut size={17} /><span>Sign Out</span>
             </button>
           </nav>
@@ -3708,14 +3791,14 @@ function App() {
             </button>
             {notificationsOpen && (
               <NotificationPanel notifications={myNotifications}
-                onMarkRead={id => setNotifications(prev => prev.map(n => n.id === id ? SA.markReadFor(n, me.id) : n))}
-                onMarkAllRead={() => setNotifications(prev => prev.map(n => canSee(n) ? SA.markReadFor(n, me.id) : n))}
+                onMarkRead={id => markRead([id])}
+                onMarkAllRead={() => markRead(myNotifications.filter(n => n.unread).map(n => n.id))}
                 onClose={() => setNotificationsOpen(false)} />
             )}
           </div>
           <div className="text-right hidden lg:block shrink-0">
             <div className="text-slate-900 text-sm font-semibold leading-tight">This is a prototype</div>
-            <div className="text-slate-400 text-[12px] leading-tight">Data is local to your browser</div>
+            <div className="text-slate-400 text-[12px] leading-tight">Data is kept on this computer</div>
           </div>
         </header>
 
@@ -3726,7 +3809,7 @@ function App() {
               faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById}
               generating={generating} onGenerate={handleGenerate} canGenerate={canGenerate}
               leaveRequests={leaveRequests} notifications={myNotifications} scheduleHistory={scheduleHistory}
-              activityLog={activityLog} myFaculty={myFaculty}
+              activityLog={activityLog} myFaculty={myFaculty} averageUnits={averageUnits}
               chairDept={chairDept} setChairDept={setChairDept}
               onNavigate={goToPage}
               onOpenRequests={() => { setFacultyTab("requests"); goToPage("faculty"); }}
@@ -3807,16 +3890,13 @@ function App() {
           {onPage("reports") && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById} />}
 
           {onPage("accounts") && (
-            <AccountsPage accounts={accounts} me={me} faculty={faculty} securityLog={securityLog}
-              onChange={(next, text, kind) => { updateAccounts(next); logActivity("Account", text + " — by " + me.username); audit(kind || "Account", text); }} />
+            <AccountsPage me={me} faculty={faculty} onSession={onSession} onSignedOut={onSignedOut} />
           )}
 
           {onPage("settings") && (
             <SettingsPage role={role} me={me} hasSchedule={!!result} datasetKind={datasetKind}
               schoolData={SA.can(role, "uploadData") && !SA.canSeePage(role, "schedules") ? schoolDataCard : null}
-              onChangeOwnPassword={updated => saveOwnAccount(updated, "Password", "Changed their password")}
-              onChangeTwoStep={(updated, detail) => saveOwnAccount(updated, "Two-step", detail)}
-              onPasswordCheck={handleOwnPasswordCheck}
+              onSession={onSession} onSignedOut={onSignedOut}
               violationsTotal={result ? result.violations.total : 0}
               onLoadDataset={resetDemoData} onCreateTestConflict={handleCreateTestConflict}
               onDownloadBackup={handleDownloadBackup} onRestoreBackup={handleRestoreBackup}
@@ -3829,14 +3909,14 @@ function App() {
       </div>
 
       <Toast message={toast} onClose={() => setToast(null)} />
-      {idleWarning}
 
       {facultyModal && (
         <FacultyModal initial={facultyModal === "new" ? null : facultyModal} allFaculty={faculty} subjectAreas={subjectAreasOf(faculty, sections)}
           onSave={f => {
-            // A renamed teacher keeps their sign-in account: accounts are linked by name.
+            // A renamed teacher keeps their sign-in account: accounts are linked by name, so the
+            // server relinks them when it saves the new name (PUT /api/data, `renamed`).
             const old = facultyModal !== "new" && faculty.find(x => x.id === f.id);
-            if (old && !sameText(old.name, f.name)) updateAccounts(SA.relinkAfterRename(accounts, old.name, f.name));
+            if (old && !sameText(old.name, f.name)) pendingRenamesRef.current.push({ from: old.name, to: f.name });
             setFaculty(facultyModal === "new" ? [...faculty, f] : faculty.map(x=>x.id===f.id?f:x));
           }}
           onClose={() => setFacultyModal(null)} />
@@ -4411,7 +4491,7 @@ function FacultyOverview(props) {
   const { myFaculty, sections, result, slotById, leaveRequests, onNavigate, onNewRequest } = props;
   if (!myFaculty) return <EmptyNote>Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask an Administrator or IT staff member to check your account on the Accounts page.</EmptyNote>;
 
-  const status = loadStatusFor(myFaculty, sections, result, props.faculty);
+  const status = loadStatusFor(myFaculty, sections, result, props.faculty, props.averageUnits);
 
   // Collect this faculty member's scheduled classes (skipping manually removed ones).
   const myClasses = result
@@ -4598,7 +4678,7 @@ function ITOverview(props) {
       </section>
 
       <Panel title="Recent Activity">
-        {activityLog.length === 0 ? <EmptyNote>No imports, exports or account changes yet.</EmptyNote> : (
+        {activityLog.length === 0 ? <EmptyNote>No imports, exports, uploads or backups yet. Account changes are in the security log (Accounts page).</EmptyNote> : (
           <ul className="divide-y divide-slate-50">
             {activityLog.slice(0, 8).map(a => (
               <li key={a.id} className="py-2 flex items-center justify-between gap-3 text-sm">
@@ -4694,7 +4774,7 @@ function assignedUnits(facultyMember, sections, result) {
   if (!result) return 0;
   return result.genes.reduce((sum, g, i) => (g.facultyId === facultyMember.id && sections[i] ? sum + sections[i].units : sum), 0);
 }
-// averageUnits(faculty, sections, result): all assigned units ÷ number of teachers.
+// averageUnits(faculty, sections, result): all assigned units ÷ number of teachers (E.averageUnits).
 // loadStatusFor asks for it once per teacher, so it is worked out once per schedule and
 // list (one pass over the classes) and remembered: recomputing it for each of 153 teachers
 // took about 0.4 s every time the Faculty page opened. The app replaces these lists with
@@ -4704,16 +4784,16 @@ function averageUnits(faculty, sections, result) {
   if (!result || !faculty || faculty.length === 0) return 0;
   const hit = averageCache.get(result);
   if (hit && hit.faculty === faculty && hit.sections === sections) return hit.avg;
-  const ids = new Set(faculty.map(f => f.id));
-  const total = result.genes.reduce((sum, g, i) => (ids.has(g.facultyId) && sections[i] ? sum + sections[i].units : sum), 0);
-  const avg = total / faculty.length;
+  const avg = E.averageUnits(faculty, sections, result.genes);
   averageCache.set(result, { faculty, sections, avg });
   return avg;
 }
 
 // `faculty` (the whole list) is needed for the Light load comparison. Every
 // page passes it; if it is ever left out, Light load is simply not checked.
-function loadStatusFor(facultyMember, sections, result, faculty) {
+// `average` is the school's average load when the whole list is not here: a Faculty
+// Member's Overview has only their own record, and the server sends the average.
+function loadStatusFor(facultyMember, sections, result, faculty, average) {
   const max = facultyMember.maxUnits;
   if (!result) {
     return { label: "No assignment yet", assigned: 0, pct: 0, color: "text-slate-400 bg-slate-50",
@@ -4731,8 +4811,8 @@ function loadStatusFor(facultyMember, sections, result, faculty) {
     reason: ofText + ". At or above the " + cut + "% cutoff, but not over the maximum." };
   if (assigned === 0) return { label: "Underloaded", assigned, pct, color: "text-slate-600 bg-slate-100",
     reason: "0 units. This teacher has no classes in the current schedule." };
-  if (faculty && faculty.length > 1) {
-    const avg = averageUnits(faculty, sections, result);
+  if (typeof average === "number" || (faculty && faculty.length > 1)) {
+    const avg = typeof average === "number" ? average : averageUnits(faculty, sections, result);
     const lightBelow = avg * LOAD_RULES.lightLoadShare;
     if (assigned < lightBelow) return { label: "Light load", assigned, pct, color: "text-blue-800 bg-blue-50",
       reason: ofText + ". Fewer than half the average load in this schedule (" + avg.toFixed(1) + " units per teacher, so below " + lightBelow.toFixed(1) + ")." };
@@ -6731,11 +6811,17 @@ function PrivacyCard({ privacy, canEdit, onSave }) {
   const [name, setName] = useState(privacy.dpoName);
   const [contact, setContact] = useState(privacy.dpoContact);
   const [msg, setMsg] = useState(null);
-  function save(e) {
+  const [busy, setBusy] = useState(false);
+  // onSave (the server saves it) -> null when saved, otherwise the reason.
+  async function save(e) {
     e.preventDefault();
+    if (busy) return;
     const n = name.trim().replace(/\s+/g, " "), c = contact.trim().replace(/\s+/g, " ");
     if (n.length > 120 || c.length > 200) { setMsg({ ok: false, text: "Use at most 120 characters for the name and 200 for the contact." }); return; }
-    onSave({ dpoName: n, dpoContact: c });
+    setBusy(true); setMsg(null);
+    const err = await onSave({ dpoName: n, dpoContact: c });
+    setBusy(false);
+    if (err) { setMsg({ ok: false, text: err }); return; }
     setName(n); setContact(c);
     setMsg({ ok: true, text: n ? "Saved. The privacy notice now names " + n + "." : "Saved. The privacy notice now says no officer has been named yet." });
   }
@@ -6760,7 +6846,7 @@ function PrivacyCard({ privacy, canEdit, onSave }) {
           <Field label="Contact (email, phone or office)"><input className={inputCls} value={contact} onChange={e => setContact(e.target.value)} /></Field>
           <div className="sm:col-span-2">
             {msg && <div role={msg.ok ? "status" : "alert"} className={"text-sm rounded-lg px-3 py-2 mb-2 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{msg.text}</div>}
-            <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg">Save officer details</button>
+            <button type="submit" disabled={busy} className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60">{busy ? "Saving…" : "Save officer details"}</button>
           </div>
         </form>
       )}
@@ -6775,7 +6861,7 @@ function PrivacyCard({ privacy, canEdit, onSave }) {
 //   • Sample data: load the standard or the expanded multi-program sample.
 //   • Create test conflicts (Administrator): break one rule on purpose (see makeTestConflict),
 //     then check Conflict Detection and try "Update affected classes".
-function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswordCheck, hasSchedule, datasetKind, violationsTotal, onLoadDataset, onCreateTestConflict, onDownloadBackup, onRestoreBackup,
+function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKind, violationsTotal, onLoadDataset, onCreateTestConflict, onDownloadBackup, onRestoreBackup,
   testLog, onGoTo, onOpenSchoolData, schoolData, privacy, onSavePrivacy }) {
   const canBackup = SA.can(role, "backup"), canTest = SA.can(role, "testingTools"), canTestConflicts = SA.can(role, "makeTestConflicts");
   const [backupMsg, setBackupMsg] = useState(null);     // { ok, message } shown under the backup buttons
@@ -6810,7 +6896,7 @@ function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswo
   const btn = "text-left border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm text-slate-800 disabled:opacity-50 disabled:hover:bg-white";
   return (
     <div className="space-y-5 max-w-3xl">
-      <YourAccountCard me={me} onChangePassword={onChangeOwnPassword} onChangeTwoStep={onChangeTwoStep} onPasswordCheck={onPasswordCheck} />
+      <YourAccountCard me={me} onSession={onSession} onSignedOut={onSignedOut} />
 
       <PrivacyCard privacy={privacy} canEdit={SA.can(role, "editPrivacyNotice")} onSave={onSavePrivacy} />
 
@@ -6818,15 +6904,17 @@ function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswo
         <h2 className="font-semibold text-slate-900 mb-4">About this prototype</h2>
         <p className="text-sm text-slate-500 leading-relaxed mb-3">
           This is a working prototype of SchedWiseAI built for respondent testing as part of a capstone research study.
-          The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs entirely in your browser —
-          no data is sent to a server. Everything you enter is stored only in this browser's local storage.
+          The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs in your browser. Everything is kept
+          by the SchedWiseAI server on this computer, in its database (data\schedwiseai.db); nothing is sent over the internet,
+          and no other device can reach the server.
         </p>
         <p className="text-sm text-slate-500 leading-relaxed">
           Each person signs in with their own account, and the account's role (Academic Administrator, Department Chair,
-          Faculty Member or IT Professional/Staff) decides what they can see and do. Administrators and IT staff create
-          accounts and reset forgotten passwords on the Accounts page; only an Administrator can change an Administrator's
-          account. Accounts are kept in this browser too: anyone with full access to this computer could still read or
-          change what it stores.
+          Faculty Member or IT Professional/Staff) decides what they can see and do. The server checks every request against
+          that role, so a page cannot be talked into showing or changing more. Administrators and IT staff create accounts and
+          reset forgotten passwords on the Accounts page; only an Administrator can change an Administrator's account. Anyone
+          who can open this computer's files could still copy the database file: protect the computer with a password (and
+          Windows BitLocker).
         </p>
       </div>
 
@@ -6837,8 +6925,8 @@ function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswo
           <div>
             <h2 className="font-semibold text-slate-900">Backup and restore</h2>
             <p className="text-xs text-slate-500 mt-1">
-              Your data is stored only in this browser. Clearing the browser's site data, or using another browser or computer, loses it.
-              A backup is a small file you can keep or move to another browser. It holds personal information, so it is always locked with a password.
+              The school's data is kept by the SchedWiseAI server on this computer. A backup is a small file you can keep, or use to move the
+              data to another computer. It holds personal information, so it is always locked with a password.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -6925,28 +7013,18 @@ function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswo
   );
 }
 
-// AppErrorBoundary: if the app ever fails to draw (for example because saved data is
-// damaged), React would otherwise show a blank page on every reload. Instead this shows
-// a recovery screen: download the saved data as it is, then reset to fresh sample data.
+// AppErrorBoundary: if the app ever fails to draw, React would otherwise show a blank page.
+// Instead this says so, with Try again and Sign out. The school's data is safe: the server
+// keeps it and checks everything it is sent (datacheck.js), so nothing is deleted here.
 // It uses plain inline styles so it still looks right if something else failed.
 class AppErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error, info) { console.error("SchedWiseAI could not start:", error, info && info.componentStack); }
-  downloadRaw() {
-    let raw = null;
-    try { raw = localStorage.getItem("schedwiseai_prototype_v1"); } catch (e) { /* storage blocked */ }
-    const blob = new Blob([raw || "{}"], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = "schedwiseai-saved-data-" + new Date().toISOString().slice(0, 10) + ".json";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  reset() {
-    if (!confirm("Delete the saved data in this browser and start again with fresh sample data?\n\nDownload the saved data first if you may need it.")) return;
-    try { localStorage.removeItem("schedwiseai_prototype_v1"); } catch (e) { /* storage blocked */ }
-    location.reload();
+  componentDidCatch(error, info) { console.error("SchedWiseAI could not draw the page:", error, info && info.componentStack); }
+  signOut() {
+    fetch("/api/logout", { method: "POST", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: "{}" })
+      .catch(() => { /* the session ends after 15 minutes anyway */ })
+      .then(() => location.reload());
   }
   render() {
     if (!this.state.error) return this.props.children;
@@ -6954,14 +7032,13 @@ class AppErrorBoundary extends React.Component {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#eef1f8", padding: 16, fontFamily: "system-ui, sans-serif" }}>
         <div role="alert" style={{ background: "#fff", borderRadius: 16, padding: 24, maxWidth: 480, width: "100%", boxShadow: "0 1px 3px rgba(0,0,0,.1)", color: "#0f172a" }}>
-          <h1 style={{ fontSize: 18, fontWeight: 600, margin: "0 0 8px" }}>SchedWiseAI could not start</h1>
+          <h1 style={{ fontSize: 18, fontWeight: 600, margin: "0 0 8px" }}>SchedWiseAI could not show this page</h1>
           <p style={{ fontSize: 14, color: "#475569", lineHeight: 1.5, margin: "0 0 16px" }}>
-            The data saved in this browser seems to be damaged, possibly by a faulty backup file. Download the saved data
-            (to keep a copy, or to send to whoever supports this system), then reset to fresh sample data.
+            Something went wrong while drawing the page. The school's data is kept by the SchedWiseAI server and has not been
+            changed by this. Try again; if it keeps happening, sign out and back in, or tell whoever supports this system.
           </p>
-          <button style={btn} onClick={() => this.downloadRaw()}>Download saved data</button>
-          <button style={{ ...btn, background: "#fbbf24", borderColor: "#fbbf24", fontWeight: 600 }} onClick={() => this.reset()}>Reset to sample data</button>
-          <button style={btn} onClick={() => location.reload()}>Try again</button>
+          <button style={{ ...btn, background: "#fbbf24", borderColor: "#fbbf24", fontWeight: 600 }} onClick={() => location.reload()}>Try again</button>
+          <button style={btn} onClick={() => this.signOut()}>Sign out</button>
         </div>
       </div>
     );

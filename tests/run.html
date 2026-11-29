@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- Runs the automated tests in the browser (use this if Node.js is not installed):
      tests/engine.test.js (the scheduling engine), tests/importer.test.js (the Excel upload),
-     tests/accounts.test.js (sign-in and accounts) and tests/cipher.test.js (password-protected backups).
+     tests/datacheck.test.js (the data checks), tests/accounts.test.js (sign-in and accounts)
+     and tests/cipher.test.js (password-protected backups).
      Serve the repository folder (for example with VS Code Live Server) and open /tests/run.html -->
 <html lang="en">
 <head>
@@ -17,6 +18,8 @@
 <script src="engine.test.js"></script>
 <script src="../importer.js"></script>
 <script src="importer.test.js"></script>
+<script src="../datacheck.js"></script>
+<script src="datacheck.test.js"></script>
 <script src="../accounts.js"></script>
 <script src="accounts.test.js"></script>
 <script src="../cipher.js"></script>

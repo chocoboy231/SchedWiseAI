@@ -1,0 +1,1117 @@
+/* =====================================================================
+   SchedWiseAI — server and database tests  (tests/server.test.js)
+   ---------------------------------------------------------------------
+   Tests for the local server (server/): the database (server/db.js) and
+   the server's rules. Every test uses a temporary database (in memory or
+   a file in the system's temp folder), never data/schedwiseai.db.
+
+   RUN WITH NODE (from the repository folder, Node 22.13 or newer):
+       node tests/server.test.js
+   These tests need Node.js (the server is Node.js); tests/run.html does
+   not run them.
+   ===================================================================== */
+"use strict";
+const assert = require("node:assert/strict");
+const { E, SA, SD } = require("../server/shared.js");
+const DB = require("../server/db.js");
+
+// ---------------- tiny test runner (awaits async tests) ----------------
+const tests = [];
+function test(name, fn) { tests.push({ name, fn }); }
+
+// The same data compared ignoring what the database may leave out: null or missing values, empty
+// lists, and read marks (kept per account by the server, not in the school's data).
+function canon(x) {
+  if (Array.isArray(x)) return x.map(canon);
+  if (x && typeof x === "object") {
+    const out = {};
+    for (const k of Object.keys(x).sort()) {
+      const v = x[k];
+      if (v == null || k === "readBy" || (Array.isArray(v) && v.length === 0)) continue;
+      out[k] = canon(v);
+    }
+    return out;
+  }
+  return x;
+}
+
+// A full dataset such as the app saves: the expanded sample, a schedule with every kind of figure,
+// an older version, requests (approved and pending, number and text ids), notifications (for all,
+// for one teacher, an old-style read one), the activity log, and the settings of an uploaded file.
+function richData() {
+  const s = E.generateExpandedData(11);
+  s.faculty[0].teachingTimes = ["Morning", "Evening"]; s.faculty[0].preferredSlotIds = [3, 4]; s.faculty[0].unavailableSlotIds = [10, 11];
+  s.faculty[1].teachingTimes = []; s.faculty[1].nickname = "kept in extra";   // a field the tables do not name
+  s.sections[0].note = "also kept";
+  const r = E.runGA(s.faculty, s.rooms, s.sections, s.timeSlots, { generations: 10, popSize: 10 });
+  const t = new Date(1764400000000).toISOString();
+  const current = Object.assign({}, r, { id: 1764400000000, kind: "full", generatedAt: t, approvalStatus: "Approved", approvalComment: "Looks good",
+    elapsedMs: 412.5, settings: { popSize: 10, generations: 10 },
+    needsRegeneration: { reason: "x", triggers: [{ kind: "blocked", facultyId: s.faculty[0].id, slotIds: [1, 2], preferredSlotIds: [3], reason: "y" }], at: t },
+    updateSummary: { changes: [{ index: 0, from: r.genes[0], to: r.genes[0] }], moved: 1, unchanged: 47, shifted: 0,
+      honoured: [{ facultyId: s.faculty[0].id, name: "A", slots: "Mon", prefSlots: "", clashes: 1, moved: 1, inPref: 0, notes: ["n"] }], reasons: ["r"] } });
+  const older = Object.assign({}, r, { id: "v-older", kind: "update", generatedAt: t, approvalStatus: "Pending Review", approvalComment: "", affectedCount: 0 });
+  return JSON.parse(JSON.stringify({
+    faculty: s.faculty, rooms: s.rooms, sections: s.sections, result: current, scheduleHistory: [current, older],
+    leaveRequests: [
+      { id: 1764400000001, facultyId: s.faculty[0].id, type: "Leave Request", status: "Approved", description: "Conference", slotIds: [0, 1], preferredSlotIds: [],
+        dateFrom: "2026-12-01", dateTo: "2026-12-02", createdAt: t, decidedAt: t, addedSlotIds: [0, 1], addedPreferredSlotIds: [] },
+      { id: "req-b", facultyId: s.faculty[2].id, type: "Availability Change", status: "Pending", description: "Admin duties", slotIds: [5],
+        preferredSlotIds: [6, 7], dateFrom: "", dateTo: "", createdAt: t },
+    ],
+    notifications: [
+      { id: 1764400000000.123, message: "Schedule approved.", timestamp: t, audience: "all", readBy: [] },
+      { id: 1764400000002.5, message: "New leave from A", timestamp: t, facultyId: s.faculty[0].id, request: true, readBy: [] },
+      { id: 17, message: "Old one", timestamp: t, read: true },
+    ],
+    activityLog: [{ id: 1764400000003.25, kind: "Upload", detail: "college.xlsx", timestamp: t }],
+    chairDept: "BSIT", datasetKind: "school", datasetInfo: { fileName: "college.xlsx", uploadedAt: t }, sampleChosen: false, periodsPerDay: E.PERIODS,
+  }));
+}
+const count = (db, sql, ...args) => db.prepare(sql).get(...args).n;
+async function account(username, role) {
+  return SA.normalizeAccounts([(await SA.makeAccount({ name: "Zz " + username, username, role, facultyName: role === "faculty" ? "Zz Teacher" : "", password: "a-long-test-pass" }, [])).account])[0];
+}
+
+// ---------------- 1. The database (server/db.js) ----------------
+test("the sample data passes the shared checks (so these tests use realistic data)", () => {
+  assert.equal(SD.checkData(richData()), null);
+});
+
+test("nothing saved yet gives no data, version 0", () => {
+  const db = DB.openDatabase(":memory:");
+  assert.deepEqual(DB.loadSchoolData(db), { data: null, version: 0 });
+});
+
+test("the time slots table is filled from engine.js", () => {
+  const db = DB.openDatabase(":memory:");
+  assert.equal(count(db, "SELECT count(*) AS n FROM time_slots"), E.DAYS.length * E.PERIODS);
+  const first = db.prepare("SELECT * FROM time_slots WHERE id = 0").get();
+  assert.deepEqual({ ...first }, { id: 0, day: "Mon", period: 1, start_minutes: 420, end_minutes: 510, label: E.buildTimeSlots()[0].label });
+});
+
+test("the school's data round-trips through the tables", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  DB.saveSchoolData(db, d);
+  const back = DB.loadSchoolData(db).data;
+  assert.deepEqual(canon(back), canon(d));
+  assert.equal(back.faculty[1].nickname, "kept in extra");
+  assert.equal(back.notifications[0].id, 1764400000000.123, "a number id stays a number");
+  assert.equal(back.leaveRequests[1].id, "req-b", "a text id stays text");
+  assert.deepEqual(back.faculty.map(f => f.id), d.faculty.map(f => f.id), "order is kept");
+  assert.equal(back.result.feasible, d.result.feasible);
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_subject_areas"), d.faculty.reduce((a, f) => a + f.specializations.length, 0), "subject areas are rows");
+  assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes"), d.sections.length * 3, "the classes of the current schedule and of both versions are rows");
+});
+
+test("saving again removes what was removed, with the rows that belonged to it", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  DB.saveSchoolData(db, d);
+  const removed = d.faculty.slice(3).map(f => f.id);
+  const d2 = Object.assign({}, d, { faculty: d.faculty.slice(0, 3), leaveRequests: [], notifications: d.notifications.slice(0, 1), scheduleHistory: d.scheduleHistory.slice(0, 1) });
+  DB.saveSchoolData(db, d2);
+  assert.deepEqual(canon(DB.loadSchoolData(db).data), canon(d2));
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_subject_areas WHERE faculty_id IN (" + removed.join(",") + ")"), 0);
+  assert.equal(count(db, "SELECT count(*) AS n FROM request_slots"), 0);
+  assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes"), d.sections.length * 2, "the current schedule and one version are left");
+});
+
+test("read marks are per account, survive a save that keeps the notification, and go with a removed one", async () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  const a = await account("zz-reader", "admin"), b = await account("zz-other", "chair");
+  DB.insertAccount(db, a); DB.insertAccount(db, b);
+  DB.saveSchoolData(db, d);
+  const [n0, n1, n2] = d.notifications.map(n => n.id);
+  DB.markRead(db, a.id, [n0, n1]);
+  assert.deepEqual(DB.readIdsOf(db, a.id).sort(), [n0, n1].sort());
+  assert.deepEqual(DB.readIdsOf(db, b.id), []);
+  DB.saveSchoolData(db, Object.assign({}, d, { notifications: [d.notifications[0], d.notifications[2]] }));
+  assert.deepEqual(DB.readIdsOf(db, a.id), [n0]);
+  const mine = DB.loadSchoolData(db, { readerId: a.id }).data.notifications;
+  assert.deepEqual(mine[0].readBy, [a.id]);
+  assert.equal(mine[1].id, n2);
+});
+
+test("a notification from before read lists gets one only from this account's mark, so it stays for the staff", async () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  const a = await account("zz-reader", "admin");
+  DB.insertAccount(db, a);
+  DB.saveSchoolData(db, d);
+  const load = id => DB.loadSchoolData(db, { readerId: a.id }).data.notifications.find(n => n.id === id);
+  assert.equal(load(17).readBy, undefined, "no read list, as it was saved");
+  assert.equal(SA.canSeeNotification(load(17), "it"), false, "so IT staff do not see it (it may be about anyone's request)");
+  assert.equal(SA.canSeeNotification(load(17), "chair"), true);
+  DB.markRead(db, a.id, [17]);
+  assert.deepEqual(load(17).readBy, [a.id]);
+  assert.deepEqual(load(d.notifications[0].id).readBy, [], "a newer notification always has a list");
+});
+
+test("accounts round-trip, two-step fields included, and usernames are found ignoring capitals", async () => {
+  const db = DB.openDatabase(":memory:"), a = await account("zz-acct", "it");
+  const withTwoStep = Object.assign({}, a, { totpSecret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", totpLastStep: 123, twoStepSince: "2026-11-29T00:00:00.000Z" });
+  DB.insertAccount(db, withTwoStep);
+  assert.deepEqual(DB.findAccountById(db, a.id), withTwoStep);
+  assert.deepEqual(DB.findAccountByUsername(db, "  ZZ-ACCT "), withTwoStep);
+  DB.updateAccount(db, Object.assign({}, withTwoStep, { name: "Zz Renamed", disabled: true }));
+  assert.equal(DB.findAccountById(db, a.id).name, "Zz Renamed");
+  assert.equal(DB.findAccountById(db, a.id).disabled, true);
+  assert.equal(DB.listAccounts(db).length, 1);
+  DB.deleteAccount(db, a.id);
+  assert.equal(DB.findAccountById(db, a.id), null);
+});
+
+test("a session stores only a hash of its token, and ends with its account", async () => {
+  const db = DB.openDatabase(":memory:"), a = await account("zz-sess", "admin");
+  DB.insertAccount(db, a);
+  const token = DB.createSession(db, a.id, "signed-in", 1000);
+  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.equal(count(db, "SELECT count(*) AS n FROM sessions WHERE token_hash = ?", token), 0, "the token itself is not stored");
+  assert.deepEqual(DB.findSession(db, token), { accountId: a.id, stage: "signed-in", createdAt: 1000, lastSeenAt: 1000, pendingTotpSecret: null });
+  DB.touchSession(db, token, 5000);
+  DB.updateSession(db, token, { stage: "code", pendingTotpSecret: "ABC" });
+  assert.deepEqual(DB.findSession(db, token), { accountId: a.id, stage: "code", createdAt: 1000, lastSeenAt: 5000, pendingTotpSecret: "ABC" });
+  const other = DB.createSession(db, a.id, "signed-in", 1000);
+  DB.deleteSession(db, token);
+  assert.equal(DB.findSession(db, token), null);
+  DB.deleteAccount(db, a.id);
+  assert.equal(DB.findSession(db, other), null, "deleting the account ends its sessions");
+});
+
+test("the lockout record round-trips and is replaced as a whole", () => {
+  const db = DB.openDatabase(":memory:");
+  let g = SA.afterFailedSignIn({}, "msantos", 1000).guard;
+  g = SA.afterFailedSignIn(g, "nobody", 2000).guard;
+  DB.saveGuard(db, g);
+  assert.deepEqual(DB.loadGuard(db), g);
+  const cleared = SA.afterSignIn(g, "msantos");
+  DB.saveGuard(db, cleared);
+  assert.deepEqual(DB.loadGuard(db), cleared);
+});
+
+test("the log keeps the newest 500, newest first", () => {
+  const db = DB.openDatabase(":memory:");
+  for (let i = 0; i < 505; i++) DB.addLogEntry(db, { id: "e" + i, at: new Date(1764400000000 + i).toISOString(), kind: "Sign-in", who: "user" + i, detail: "" });
+  const log = DB.listLog(db);
+  assert.equal(log.length, 500);
+  assert.equal(log[0].who, "user504"); assert.equal(log[499].who, "user5");
+  assert.deepEqual(Object.keys(log[0]).sort(), ["at", "detail", "id", "kind", "who"]);
+});
+
+test("the version goes up by one per save, and settings keep their values", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  assert.equal(DB.saveSchoolData(db, d), 1);
+  assert.equal(DB.saveSchoolData(db, d), 2);
+  assert.equal(DB.loadSchoolData(db).version, 2);
+  DB.setSetting(db, "privacy.dpoName", "Atty. Zz"); DB.setSetting(db, "x.obj", { a: [1, 2] });
+  assert.equal(DB.getSetting(db, "privacy.dpoName"), "Atty. Zz");
+  assert.deepEqual(DB.getSetting(db, "x.obj"), { a: [1, 2] });
+  assert.equal(DB.getSetting(db, "missing", "default"), "default");
+});
+
+test("teacher, room and subject ids that are not whole numbers are refused, and nothing changes", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  DB.saveSchoolData(db, d);
+  const bad = Object.assign({}, d, { faculty: d.faculty.map((f, i) => (i === 0 ? Object.assign({}, f, { id: 1.5 }) : f)) });
+  assert.throws(() => DB.saveSchoolData(db, bad), /whole numbers/);
+  assert.equal(DB.loadSchoolData(db).version, 1);
+  assert.deepEqual(canon(DB.loadSchoolData(db).data), canon(d));
+});
+
+test("a database file is created on disk with its folder", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schedwise-test-")), file = path.join(dir, "sub", "test.db");
+  try {
+    const db = DB.openDatabase(file);
+    DB.saveSchoolData(db, richData());
+    db.close();
+    assert.ok(fs.existsSync(file));
+    assert.equal(DB.loadSchoolData(DB.openDatabase(file)).version, 1, "it reopens with its data");
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Windows may still hold the file */ } }
+});
+
+// ---------------- 2. The server's frame (server/app.js) ----------------
+const http = require("node:http");
+const { ROOT } = require("../server/shared.js");
+// startServer(): the app on a free port with an in-memory database and a test clock (clock.now).
+async function startServer() {
+  const APP = require("../server/app.js");
+  const db = DB.openDatabase(":memory:");
+  const clock = { now: 1764400000000 };
+  const server = http.createServer(APP.createApp({ db, root: ROOT, now: () => clock.now, apis: require("../server/apis.js") }));
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  const url = "http://127.0.0.1:" + server.address().port;
+  return { url, db, clock, close: () => new Promise(r => { server.closeAllConnections(); server.close(r); }) };
+}
+// raw(url, method, path, headers, body): a request with the path exactly as written (fetch would tidy "../" away).
+function raw(url, method, p, headers, body) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = http.request({ host: u.hostname, port: u.port, path: p, method, headers: headers || {} }, res => {
+      let text = ""; res.setEncoding("utf8"); res.on("data", c => { text += c; });
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text }));
+    });
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+test("only the app's own files are served", async () => {
+  const s = await startServer();
+  try {
+    for (const p of ["/", "/index.html", "/app.jsx", "/app.js", "/loader.js", "/engine.js", "/accounts.js", "/cipher.js", "/datacheck.js",
+      "/styles.css", "/vendor/react.production.min.js", "/vendor/fonts/" + require("node:fs").readdirSync(require("node:path").join(ROOT, "vendor", "fonts"))[0],
+      "/tests/run.html", "/tools/build.html"]) {
+      assert.equal((await raw(s.url, "GET", p)).status, 200, p);
+    }
+    const index = await raw(s.url, "GET", "/");
+    assert.match(index.headers["content-type"], /^text\/html/);
+    assert.match(index.text, /<div id="root"><\/div>/);
+    for (const p of ["/data/schedwiseai.db", "/server/app.js", "/server/db.js", "/.git/config", "/.gitignore", "/test-data/x.xlsx", "/README.md",
+      "/../app.jsx", "/vendor/../server/db.js", "/%2e%2e/app.jsx", "/vendor/%2e%2e/server/db.js", "/..%5capp.jsx", "/vendor/..%5c..%5cserver%5cdb.js",
+      "/C:/Windows/win.ini", "/%00index.html", "/vendor/", "/nothing-here.js"]) {
+      const r = await raw(s.url, "GET", p);
+      assert.equal(r.status, 404, p);
+      assert.ok(!/require\(|CREATE TABLE/.test(r.text), p + " must not leak server code");
+    }
+    assert.equal((await raw(s.url, "POST", "/index.html", { "X-SchedWiseAI": "1" })).status, 405, "only GET and HEAD for files");
+  } finally { await s.close(); }
+});
+
+test("every answer carries the security headers", async () => {
+  const s = await startServer();
+  try {
+    for (const p of ["/", "/app.js", "/api/health", "/api/nothing", "/server/db.js"]) {
+      const h = (await raw(s.url, "GET", p)).headers;
+      assert.equal(h["x-content-type-options"], "nosniff", p);
+      assert.equal(h["x-frame-options"], "DENY", p);
+      assert.equal(h["referrer-policy"], "no-referrer", p);
+    }
+  } finally { await s.close(); }
+});
+
+test("API answers are JSON and never cached; an unknown /api path is a JSON 404", async () => {
+  const s = await startServer();
+  try {
+    const ok = await fetch(s.url + "/api/health");
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await ok.json(), { ok: true, app: "SchedWiseAI" });
+    const missing = await fetch(s.url + "/api/nothing");
+    assert.equal(missing.status, 404);
+    assert.match(missing.headers.get("content-type"), /^application\/json/);
+    assert.ok((await missing.json()).error);
+  } finally { await s.close(); }
+});
+
+test("a change without the X-SchedWiseAI header is refused (another website cannot add it)", async () => {
+  const s = await startServer();
+  try {
+    const r = await fetch(s.url + "/api/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    assert.equal(r.status, 403);
+    assert.match((await r.json()).error, /X-SchedWiseAI/);
+  } finally { await s.close(); }
+});
+
+test("a request for another site's name is refused (a website pointing its name at this computer)", async () => {
+  const s = await startServer();
+  try {
+    const u = new URL(s.url);
+    for (const p of ["/api/session", "/index.html"]) {
+      const r = await raw(s.url, "GET", p, { Host: "evil.example:" + u.port });
+      assert.equal(r.status, 403, p);
+    }
+    const setup = await raw(s.url, "POST", "/api/setup", { Host: "evil.example", "X-SchedWiseAI": "1", "Content-Type": "application/json" },
+      JSON.stringify({ name: "Zz Evil", username: "zz-evil", password: "zz-evil-pass-1", acceptPrivacy: true }));
+    assert.equal(setup.status, 403);
+    assert.equal(DB.listAccounts(s.db).length, 0, "no account was made");
+    for (const host of ["localhost:" + u.port, "127.0.0.1:" + u.port, "[::1]:" + u.port]) {
+      assert.equal((await raw(s.url, "GET", "/api/session", { Host: host })).status, 200, host);
+    }
+  } finally { await s.close(); }
+});
+
+test("a body over the size limit, or one that is not JSON, is refused", async () => {
+  const s = await startServer();
+  try {
+    const big = JSON.stringify({ x: "a".repeat(70 * 1024) });
+    assert.equal((await raw(s.url, "POST", "/api/health", { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, big)).status, 413);
+    assert.equal((await raw(s.url, "POST", "/api/health", { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, "{not json")).status, 400);
+  } finally { await s.close(); }
+});
+
+test("server.js starts on this computer only, creates its database, and answers", async () => {
+  const { spawn } = require("node:child_process"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schedwise-srv-"));
+  const child = spawn(process.execPath, [path.join(ROOT, "server", "server.js"), "--port", "0", "--db", path.join(dir, "t.db")], { stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let out = "";
+      const timer = setTimeout(() => reject(new Error("no start message: " + out)), 15000);
+      child.stdout.on("data", c => { out += c; const m = out.match(/running at (http:\/\/localhost:\d+)/); if (m) { clearTimeout(timer); resolve(m[1]); } });
+      child.on("exit", code => { clearTimeout(timer); reject(new Error("the server stopped (" + code + "): " + out)); });
+    });
+    const port = url.split(":").pop();
+    assert.equal((await fetch("http://127.0.0.1:" + port + "/api/health")).status, 200);
+    const session = await fetch("http://127.0.0.1:" + port + "/api/session");
+    assert.deepEqual([session.status, (await session.json()).setupNeeded], [200, true], "a new database asks for set-up");
+    assert.ok(fs.existsSync(path.join(dir, "t.db")), "the database file is created");
+    // From this computer's own network address (as another device would see it), it must not answer.
+    const lan = Object.values(os.networkInterfaces()).flat().find(a => a && a.family === "IPv4" && !a.internal);
+    if (lan) await assert.rejects(fetch("http://" + lan.address + ":" + port + "/api/health", { signal: AbortSignal.timeout(3000) }), "not reachable from the network");
+  } finally {
+    child.kill();
+    await new Promise(r => setTimeout(r, 300));
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Windows may still hold the file */ }
+  }
+});
+
+test("start-server.cmd says how to get Node.js when this computer does not have it", async () => {
+  if (process.platform !== "win32") return;                // a Windows file; elsewhere the server is started with node
+  const { spawn } = require("node:child_process"), path = require("node:path");
+  const system = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+  const child = spawn(path.join(system, "cmd.exe"), ["/d", "/c", "start-server.cmd"],
+    { cwd: ROOT, env: { SystemRoot: process.env.SystemRoot, PATH: system }, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", c => { out += c; }); child.stderr.on("data", c => { out += c; });
+  const code = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { child.kill(); reject(new Error("start-server.cmd did not finish: " + out)); }, 15000);
+    child.on("exit", c => { clearTimeout(timer); resolve(c); });
+  });
+  assert.equal(code, 1, out);
+  assert.match(out, /needs Node\.js/); assert.match(out, /https:\/\/nodejs\.org/);
+});
+
+// ---------------- 3. Signing in and your own account (server/api-auth.js) ----------------
+// client(url): a small browser stand-in that keeps the session cookie and sends the app's header.
+function client(url) {
+  let cookie = "";
+  async function call(method, p, body) {
+    const headers = { "X-SchedWiseAI": "1" };
+    if (cookie) headers.Cookie = cookie;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const r = await fetch(url + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const set = r.headers.get("set-cookie");
+    if (set) { const m = set.match(/(?:^|,\s*)sid=([^;]*)/); cookie = m && m[1] ? "sid=" + m[1] : ""; }
+    let json = null; try { json = await r.json(); } catch (e) { /* not JSON */ }
+    return { status: r.status, body: json, setCookie: set };
+  }
+  return { get: p => call("GET", p), post: (p, b) => call("POST", p, b || {}), put: (p, b) => call("PUT", p, b || {}), del: p => call("DELETE", p),
+    get cookie() { return cookie; }, set cookie(v) { cookie = v; } };
+}
+const PW = { admin: "zz-admin-pass-1", chair: "zz-chair-pass-1", it: "zz-it-pass-1", faculty: "zz-teacher-pass-1" };
+async function setUp(s) {
+  const c = client(s.url);
+  const r = await c.post("/api/setup", { name: "Zz Admin", username: "zz-admin", password: PW.admin, acceptPrivacy: true });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return c;
+}
+// addAccount(s, role, extra): an account put straight into the database (the accounts API is tested apart).
+async function addAccount(s, role, extra) {
+  const username = "zz-" + role + (extra && extra.suffix ? extra.suffix : "");
+  const r = await SA.makeAccount({ name: "Zz " + role, username, role, facultyName: role === "faculty" ? ((extra && extra.facultyName) || "Zz Teacher") : "",
+    password: (extra && extra.password) || PW[role], mustChangePassword: !!(extra && extra.mustChange) }, DB.listAccounts(s.db));
+  assert.ok(!r.error, r.error);
+  const a = Object.assign(SA.normalizeAccounts([r.account])[0], (extra && extra.fields) || {});
+  DB.insertAccount(s.db, a);
+  return a;
+}
+async function signIn(s, username, password) {
+  const c = client(s.url);
+  const r = await c.post("/api/login", { username, password });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return c;
+}
+const logOf = s => DB.listLog(s.db);
+
+test("set-up works once, needs the privacy notice accepted, and records it", async () => {
+  const s = await startServer();
+  try {
+    const c = client(s.url);
+    assert.deepEqual([(await c.get("/api/session")).body.setupNeeded, (await c.get("/api/session")).body.signedIn], [true, false]);
+    let r = await c.post("/api/setup", { name: "Zz Admin", username: "zz-admin", password: PW.admin });
+    assert.equal(r.status, 400); assert.match(r.body.error, /privacy notice/i);
+    r = await c.post("/api/setup", { name: "Zz Admin", username: "zz-admin", password: "short", acceptPrivacy: true });
+    assert.equal(r.status, 400); assert.match(r.body.error, /8 characters/);
+    assert.equal(DB.listAccounts(s.db).length, 0);
+    r = await c.post("/api/setup", { name: "Zz Admin", username: "zz-admin", password: PW.admin, acceptPrivacy: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.signedIn, true); assert.equal(r.body.account.role, "admin");
+    for (const secret of ["salt", "hash", "iterations", "totpSecret", "totpLastStep"]) assert.ok(!(secret in r.body.account), secret + " is never sent");
+    assert.equal(r.body.privacy.acceptedBy, "zz-admin");
+    const kinds = logOf(s).map(e => e.kind);
+    assert.ok(kinds.includes("Account") && kinds.includes("Privacy"));
+    assert.equal((await client(s.url).post("/api/setup", { name: "Zz Two", username: "zz-two", password: PW.admin, acceptPrivacy: true })).status, 409, "only once");
+    assert.equal((await c.get("/api/session")).body.setupNeeded, false);
+  } finally { await s.close(); }
+});
+
+test("the session cookie is HttpOnly and SameSite=Strict, and the database holds only a hash of it", async () => {
+  const s = await startServer();
+  try {
+    const c = client(s.url);
+    const r = await c.post("/api/setup", { name: "Zz Admin", username: "zz-admin", password: PW.admin, acceptPrivacy: true });
+    assert.match(r.setCookie, /^sid=[0-9a-f]{64};/);
+    assert.match(r.setCookie, /HttpOnly/); assert.match(r.setCookie, /SameSite=Strict/); assert.match(r.setCookie, /Path=\//);
+    const token = c.cookie.slice(4);
+    assert.equal(count(s.db, "SELECT count(*) AS n FROM sessions WHERE token_hash = ?", token), 0);
+    assert.equal(count(s.db, "SELECT count(*) AS n FROM sessions"), 1);
+  } finally { await s.close(); }
+});
+
+test("five wrong passwords lock the username, unknown usernames too, and the lock holds for the right password", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    const c = client(s.url);
+    assert.equal((await c.post("/api/login", { username: "zz-admin", password: "" })).status, 400, "an empty box is not an attempt");
+    for (let i = 1; i <= 4; i++) {
+      const r = await c.post("/api/login", { username: "zz-admin", password: "wrong-" + i });
+      assert.equal(r.status, 401); assert.equal(r.body.error, "Wrong username or password.");
+    }
+    let r = await c.post("/api/login", { username: "zz-admin", password: "wrong-5" });
+    assert.equal(r.status, 429); assert.match(r.body.error, /Too many wrong attempts for this username\. Try again in 5 minutes\./);
+    r = await c.post("/api/login", { username: "ZZ-ADMIN ", password: PW.admin });
+    assert.equal(r.status, 429, "the right password is refused while locked");
+    const log = logOf(s);
+    assert.equal(log.filter(e => e.kind === "Failed sign-in" && e.who === "zz-admin").length, 5);
+    assert.ok(log.some(e => e.kind === "Locked out" && e.who === "zz-admin"));
+    for (let i = 1; i <= 5; i++) await c.post("/api/login", { username: "zz-ghost-73", password: "x" + i });
+    assert.equal((await c.post("/api/login", { username: "zz-ghost-73", password: "x" })).status, 429, "unknown usernames lock too");
+    assert.ok(!JSON.stringify(logOf(s)).includes("zz-ghost-73"), "a username that does not exist is never written down");
+    s.clock.now += 5 * 60 * 1000 + 1;
+    assert.equal((await c.post("/api/login", { username: "zz-admin", password: PW.admin })).status, 200, "free again after five minutes");
+  } finally { await s.close(); }
+});
+
+test("a turned-off account cannot sign in, and the attempt is logged", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    await addAccount(s, "chair", { fields: { disabled: true } });
+    const r = await client(s.url).post("/api/login", { username: "zz-chair", password: PW.chair });
+    assert.equal(r.status, 403); assert.match(r.body.error, /turned off/);
+    assert.ok(logOf(s).some(e => e.kind === "Failed sign-in" && e.who === "zz-chair" && /turned off/.test(e.detail)));
+  } finally { await s.close(); }
+});
+
+test("an account with two-step needs the code; a wrong code counts; a used code is refused", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    const secret = SA.newTotpSecret();
+    await addAccount(s, "chair", { fields: { totpSecret: secret, twoStepSince: new Date(0).toISOString() } });
+    const c = client(s.url);
+    let r = await c.post("/api/login", { username: "zz-chair", password: PW.chair });
+    assert.equal(r.status, 200); assert.equal(r.body.needsCode, true); assert.equal(r.body.signedIn, false);
+    const firstCookie = c.cookie;
+    assert.equal((await c.get("/api/session")).body.needsCode, true);
+    assert.equal((await c.get("/api/security-log")).status, 401, "not signed in until the code");
+    assert.equal((await c.post("/api/login/code", { code: "12345" })).status, 400, "not 6 digits: not counted");
+    const near = [-30000, 0, 30000].map(d => SA.totpCode(secret, s.clock.now + d));
+    let bad = 0; while (near.includes(String(bad).padStart(6, "0"))) bad++;
+    r = await c.post("/api/login/code", { code: String(bad).padStart(6, "0") });
+    assert.equal(r.status, 401); assert.match(r.body.error, /Wrong code/);
+    assert.ok(logOf(s).some(e => e.kind === "Failed sign-in" && /Wrong two-step code/.test(e.detail)));
+    const code = SA.totpCode(secret, s.clock.now);
+    r = await c.post("/api/login/code", { code });
+    assert.equal(r.status, 200); assert.equal(r.body.signedIn, true);
+    assert.notEqual(c.cookie, firstCookie, "a new session token after the code");
+    assert.ok(Number.isInteger(DB.findAccountByUsername(s.db, "zz-chair").totpLastStep));
+    assert.equal(logOf(s)[0].detail, "Password and two-step code");
+    await c.post("/api/logout");
+    await c.post("/api/login", { username: "zz-chair", password: PW.chair });
+    r = await c.post("/api/login/code", { code });
+    assert.equal(r.status, 401); assert.match(r.body.error, /already used/);
+    assert.equal((await client(s.url).post("/api/login/code", { code })).status, 401, "no code step without the password first");
+  } finally { await s.close(); }
+});
+
+test("15 minutes without a request ends the session; requests keep it alive; 12 hours ends any session", async () => {
+  const s = await startServer();
+  try {
+    const c = await setUp(s);
+    for (let i = 0; i < 3; i++) { s.clock.now += 14 * 60 * 1000; assert.equal((await c.post("/api/session/touch")).status, 200, "touch " + i); }
+    s.clock.now += 15 * 60 * 1000 + 1;
+    const r = await c.get("/api/session");
+    assert.equal(r.body.signedIn, false); assert.match(r.body.notice, /15 minutes without activity/);
+    assert.ok(logOf(s).some(e => e.kind === "Sign-out" && e.who === "zz-admin" && /15 minutes/.test(e.detail)));
+    const c2 = await signIn(s, "zz-admin", PW.admin);
+    for (let i = 0; i < 12 * 6; i++) { s.clock.now += 10 * 60 * 1000; await c2.post("/api/session/touch"); }
+    s.clock.now += 1;
+    assert.equal((await c2.get("/api/session")).body.signedIn, false, "no session lasts more than 12 hours");
+  } finally { await s.close(); }
+});
+
+test("signing out ends the session, clears the cookie, and is logged", async () => {
+  const s = await startServer();
+  try {
+    const c = await setUp(s);
+    const old = c.cookie;
+    const r = await c.post("/api/logout");
+    assert.match(r.setCookie, /Max-Age=0/);
+    assert.equal(logOf(s)[0].kind, "Sign-out"); assert.equal(logOf(s)[0].detail, "Signed out");
+    c.cookie = old;
+    assert.equal((await c.get("/api/session")).body.signedIn, false, "the old cookie no longer works");
+  } finally { await s.close(); }
+});
+
+test("a must-change account can only choose its own password, then works normally", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    await addAccount(s, "chair", { mustChange: true });
+    const c = await signIn(s, "zz-chair", PW.chair);
+    assert.equal((await c.get("/api/session")).body.account.mustChangePassword, true);
+    assert.equal((await c.put("/api/privacy", { dpoName: "x", dpoContact: "y" })).status, 403);
+    let r = await c.post("/api/me/password", { next: PW.chair });
+    assert.equal(r.status, 400); assert.match(r.body.error, /different from the one you were given/);
+    r = await c.post("/api/me/password", { next: "zz-chair-own-pass-2" });
+    assert.equal(r.status, 200); assert.equal(r.body.account.mustChangePassword, false);
+    assert.ok(logOf(s).some(e => e.kind === "Password" && e.detail === "Chose their own password"));
+    assert.equal((await client(s.url).post("/api/login", { username: "zz-chair", password: PW.chair })).status, 401, "the temporary password no longer works");
+    await signIn(s, "zz-chair", "zz-chair-own-pass-2");
+  } finally { await s.close(); }
+});
+
+test("changing your password needs the current one; five wrong ones end the session and lock", async () => {
+  const s = await startServer();
+  try {
+    const c = await setUp(s);
+    for (let i = 1; i <= 4; i++) {
+      const r = await c.post("/api/me/password", { current: "wrong-" + i, next: "zz-new-pass-9" });
+      assert.equal(r.status, 400); assert.equal(r.body.error, "Your current password is not right.");
+    }
+    const r = await c.post("/api/me/password", { current: "wrong-5", next: "zz-new-pass-9" });
+    assert.equal(r.status, 401); assert.equal(r.body.signedOut, true);
+    assert.equal((await c.get("/api/session")).body.signedIn, false);
+    assert.equal((await client(s.url).post("/api/login", { username: "zz-admin", password: PW.admin })).status, 429, "the username is locked");
+    const log = logOf(s);
+    assert.equal(log.filter(e => e.kind === "Password" && /Wrong current password/.test(e.detail)).length, 5);
+    assert.ok(log.some(e => e.kind === "Locked out") && log.some(e => e.kind === "Sign-out" && /too many wrong passwords/.test(e.detail)));
+    s.clock.now += 5 * 60 * 1000 + 1;
+    const c2 = await signIn(s, "zz-admin", PW.admin);
+    assert.equal((await c2.post("/api/me/password", { current: PW.admin, next: "zz-new-pass-9" })).status, 200);
+    assert.ok(logOf(s).some(e => e.kind === "Password" && e.detail === "Changed their password"));
+    await signIn(s, "zz-admin", "zz-new-pass-9");
+  } finally { await s.close(); }
+});
+
+test("two-step on needs the password, then a code from the app; off needs the password", async () => {
+  const s = await startServer();
+  try {
+    const c = await setUp(s);
+    assert.equal((await c.post("/api/me/two-step/start", { password: "wrong" })).status, 400);
+    const start = await c.post("/api/me/two-step/start", { password: PW.admin });
+    assert.equal(start.status, 200); assert.match(start.body.secret, /^[A-Z2-7]{32}$/);
+    assert.equal(start.body.otpauthUri, SA.otpauthUri(start.body.secret, "zz-admin"));
+    assert.equal(DB.findAccountByUsername(s.db, "zz-admin").totpSecret, null, "nothing saved before a code");
+    assert.equal((await c.post("/api/me/two-step/confirm", { code: "000000" === SA.totpCode(start.body.secret, s.clock.now) ? "111111" : "000000" })).status, 400);
+    const on = await c.post("/api/me/two-step/confirm", { code: SA.totpCode(start.body.secret, s.clock.now) });
+    assert.equal(on.status, 200); assert.equal(on.body.account.twoStep, true);
+    assert.equal(DB.findAccountByUsername(s.db, "zz-admin").totpSecret, start.body.secret);
+    assert.equal((await c.post("/api/me/two-step/start", { password: PW.admin })).status, 409, "already on");
+    assert.equal((await c.post("/api/me/two-step/off", { password: "wrong" })).status, 400);
+    const off = await c.post("/api/me/two-step/off", { password: PW.admin });
+    assert.equal(off.body.account.twoStep, false);
+    assert.deepEqual(logOf(s).filter(e => e.kind === "Two-step").map(e => e.detail), ["Turned off two-step sign-in", "Turned on two-step sign-in"]);
+  } finally { await s.close(); }
+});
+
+test("anyone reads the privacy notice details; only the Administrator changes them", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    await addAccount(s, "chair");
+    assert.equal((await client(s.url).get("/api/privacy")).status, 200);
+    assert.equal((await client(s.url).put("/api/privacy", { dpoName: "x", dpoContact: "y" })).status, 401);
+    assert.equal((await (await signIn(s, "zz-chair", PW.chair)).put("/api/privacy", { dpoName: "x", dpoContact: "y" })).status, 403);
+    const r = await admin.put("/api/privacy", { dpoName: "  Atty.   Zz Officer ", dpoContact: "dpo@school.example" });
+    assert.equal(r.status, 200); assert.equal(r.body.dpoName, "Atty. Zz Officer");
+    assert.equal((await client(s.url).get("/api/privacy")).body.dpoContact, "dpo@school.example");
+    assert.ok(logOf(s).some(e => e.kind === "Privacy" && /Data Protection Officer/.test(e.detail)));
+  } finally { await s.close(); }
+});
+
+test("only the Administrator and IT read the security log", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    await addAccount(s, "it"); await addAccount(s, "chair"); await addAccount(s, "faculty");
+    assert.equal((await admin.get("/api/security-log")).status, 200);
+    assert.ok(Array.isArray((await admin.get("/api/security-log")).body.log));
+    assert.equal((await (await signIn(s, "zz-it", PW.it)).get("/api/security-log")).status, 200);
+    assert.equal((await (await signIn(s, "zz-chair", PW.chair)).get("/api/security-log")).status, 403);
+    assert.equal((await (await signIn(s, "zz-faculty", PW.faculty)).get("/api/security-log")).status, 403);
+    assert.equal((await client(s.url).get("/api/security-log")).status, 401);
+  } finally { await s.close(); }
+});
+
+test("audit lines are accepted only for their kinds and roles, and record who", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    await addAccount(s, "faculty");
+    let r = await admin.post("/api/audit", { kind: "Backup", detail: "Downloaded a password-protected backup of all data" });
+    assert.equal(r.status, 200);
+    assert.deepEqual([logOf(s)[0].kind, logOf(s)[0].who], ["Backup", "zz-admin"]);
+    r = await admin.post("/api/audit", { kind: "Sign-in", detail: "pretend" });
+    assert.equal(r.status, 400, "kinds the server writes itself cannot be sent");
+    r = await (await signIn(s, "zz-faculty", PW.faculty)).post("/api/audit", { kind: "Backup", detail: "x" });
+    assert.equal(r.status, 403);
+  } finally { await s.close(); }
+});
+
+// ---------------- 4. Accounts (server/api-accounts.js) ----------------
+// newAccount(c, fields): an account made through the API (with a temporary password).
+async function newAccount(c, fields) {
+  const r = await c.post("/api/accounts", Object.assign({ name: "Zz " + fields.role, username: "zz-" + fields.role, password: "zz-temp-pass-1" }, fields));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body.account;
+}
+// firstSignIn(s, username): signs in with the temporary password and chooses an own password, as a new person does.
+async function firstSignIn(s, username, temp, own) {
+  const c = await signIn(s, username, temp || "zz-temp-pass-1");
+  assert.equal((await c.post("/api/me/password", { next: own || "zz-own-pass-1" })).status, 200);
+  return c;
+}
+
+test("the account list never contains a password hash, salt or two-step key", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    await newAccount(admin, { role: "chair" });
+    const r = await admin.get("/api/accounts");
+    assert.equal(r.status, 200); assert.equal(r.body.accounts.length, 2);
+    for (const a of r.body.accounts) {
+      for (const secret of ["salt", "hash", "iterations", "totpSecret", "totpLastStep"]) assert.ok(!(secret in a), secret + " is never sent");
+      assert.equal(typeof a.twoStep, "boolean");
+    }
+  } finally { await s.close(); }
+});
+
+test("an Administrator adds accounts with a temporary password; IT cannot add or change an Administrator", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const teacher = await newAccount(admin, { role: "faculty", facultyName: "Ana Cruz", username: "zz-ana" });
+    assert.equal(teacher.mustChangePassword, true);
+    assert.ok(logOf(s).some(e => e.kind === "Account" && /Created the account “zz-ana”/.test(e.detail)));
+    let r = await admin.post("/api/accounts", { name: "Zz Other", username: "zz-other", role: "faculty", facultyName: "ana  CRUZ", password: "zz-temp-pass-1" });
+    assert.equal(r.status, 400); assert.match(r.body.error, /already has an account \(zz-ana\)/);
+    r = await admin.post("/api/accounts", { name: "Zz NoTeacher", username: "zz-noteacher", role: "faculty", password: "zz-temp-pass-1" });
+    assert.equal(r.status, 400);
+    r = await admin.post("/api/accounts", { name: "Zz Dup", username: "ZZ-ANA", role: "chair", password: "zz-temp-pass-1" });
+    assert.equal(r.status, 400, "usernames are unique ignoring capitals");
+    await newAccount(admin, { role: "it" });
+    const it = await firstSignIn(s, "zz-it");
+    r = await it.post("/api/accounts", { name: "Zz Boss", username: "zz-boss", role: "admin", password: "zz-temp-pass-1" });
+    assert.equal(r.status, 403); assert.match(r.body.error, /Only an Administrator/);
+    const adminId = DB.findAccountByUsername(s.db, "zz-admin").id;
+    assert.equal((await it.put("/api/accounts/" + adminId, { name: "Zz Renamed", role: "admin" })).status, 403);
+    assert.equal((await it.post("/api/accounts/" + adminId + "/password", { password: "zz-new-pass-9" })).status, 403);
+    assert.equal((await it.post("/api/accounts", { name: "Zz Chair Two", username: "zz-chair2", role: "chair", password: "zz-temp-pass-1" })).status, 200, "IT adds others");
+  } finally { await s.close(); }
+});
+
+test("nobody turns off, deletes or demotes their own account", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const me = DB.findAccountByUsername(s.db, "zz-admin").id;
+    assert.equal((await admin.post("/api/accounts/" + me + "/disabled", { disabled: true })).status, 403);
+    assert.equal((await admin.del("/api/accounts/" + me)).status, 403);
+    assert.equal((await admin.put("/api/accounts/" + me, { name: "Zz Admin", role: "chair" })).status, 403);
+    const r = await admin.put("/api/accounts/" + me, { name: "Zz Admin Renamed", role: "admin" });
+    assert.equal(r.status, 200, "but a name may change");
+    assert.equal(DB.findAccountById(s.db, me).name, "Zz Admin Renamed");
+  } finally { await s.close(); }
+});
+
+test("a reset gives a temporary password and ends that person's sessions", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const chair = await newAccount(admin, { role: "chair" });
+    const c = await firstSignIn(s, "zz-chair");
+    const r = await admin.post("/api/accounts/" + chair.id + "/password", { password: "zz-reset-pass-2" });
+    assert.equal(r.status, 200);
+    assert.equal((await c.get("/api/session")).body.signedIn, false, "signed out everywhere");
+    const again = await signIn(s, "zz-chair", "zz-reset-pass-2");
+    assert.equal((await again.get("/api/session")).body.account.mustChangePassword, true);
+    assert.ok(logOf(s).some(e => e.kind === "Password" && /Reset the password of “zz-chair”/.test(e.detail)));
+  } finally { await s.close(); }
+});
+
+test("turning an account off ends its sessions; turning it on lets it sign in again", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const chair = await newAccount(admin, { role: "chair" });
+    const c = await firstSignIn(s, "zz-chair");
+    assert.equal((await admin.post("/api/accounts/" + chair.id + "/disabled", { disabled: true })).status, 200);
+    assert.equal((await c.get("/api/session")).body.signedIn, false);
+    assert.equal((await client(s.url).post("/api/login", { username: "zz-chair", password: "zz-own-pass-1" })).status, 403);
+    assert.equal((await admin.post("/api/accounts/" + chair.id + "/disabled", { disabled: false })).status, 200);
+    await signIn(s, "zz-chair", "zz-own-pass-1");
+    assert.deepEqual(logOf(s).filter(e => e.kind === "Account" && /Turned (off|on) the account/.test(e.detail)).map(e => e.detail),
+      ["Turned on the account “zz-chair”", "Turned off the account “zz-chair”"]);
+  } finally { await s.close(); }
+});
+
+test("for a lost phone, two-step is turned off by an Administrator or IT (not IT for an Administrator)", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    await addAccount(s, "chair", { fields: { totpSecret: SA.newTotpSecret(), twoStepSince: new Date(0).toISOString() } });
+    const chairId = DB.findAccountByUsername(s.db, "zz-chair").id;
+    assert.equal((await admin.post("/api/accounts/" + chairId + "/two-step-off")).status, 200);
+    assert.equal((await client(s.url).post("/api/login", { username: "zz-chair", password: PW.chair })).body.signedIn, true, "no code needed now");
+    assert.ok(logOf(s).some(e => e.kind === "Two-step" && e.detail === "Turned off two-step sign-in for “zz-chair”"));
+    const adminRow = DB.findAccountByUsername(s.db, "zz-admin");
+    DB.updateAccount(s.db, Object.assign({}, adminRow, { totpSecret: SA.newTotpSecret(), twoStepSince: new Date(0).toISOString() }));
+    await addAccount(s, "it");
+    assert.equal((await (await signIn(s, "zz-it", PW.it)).post("/api/accounts/" + adminRow.id + "/two-step-off")).status, 403);
+  } finally { await s.close(); }
+});
+
+test("deleting an account ends its sessions and is logged", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const chair = await newAccount(admin, { role: "chair" });
+    const c = await firstSignIn(s, "zz-chair");
+    assert.equal((await admin.del("/api/accounts/" + chair.id)).status, 200);
+    assert.equal((await c.get("/api/session")).body.signedIn, false);
+    assert.equal(DB.findAccountById(s.db, chair.id), null);
+    assert.ok(logOf(s).some(e => e.kind === "Account" && e.detail === "Deleted the account “zz-chair”"));
+  } finally { await s.close(); }
+});
+
+test("a Chair or Faculty Member cannot see or manage accounts", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    await addAccount(s, "chair"); await addAccount(s, "faculty");
+    for (const [u, p] of [["zz-chair", PW.chair], ["zz-faculty", PW.faculty]]) {
+      const c = await signIn(s, u, p);
+      assert.equal((await c.get("/api/accounts")).status, 403, u);
+      assert.equal((await c.post("/api/accounts", { name: "Zz X", username: "zz-x", role: "faculty", facultyName: "X", password: "zz-temp-pass-1" })).status, 403, u);
+    }
+  } finally { await s.close(); }
+});
+
+// ---------------- 5. The school's data (server/api-data.js) ----------------
+// sharedData(): the rich dataset, with schedule notices that name other teachers, as real ones do.
+// "me" (the first teacher) and "other" (the third) each have a flagged request, an entry in the
+// update summary and a moved class; a removed teacher is named in another flag; "other" has a
+// request notice and there is a staff-only data notice.
+function sharedData() {
+  const d = richData();
+  const [me, , other, third] = d.faculty;
+  const t = d.result.generatedAt, g = d.result.genes;
+  g[0].facultyId = me.id; g[1].facultyId = other.id;
+  const changes = [{ index: 0, from: g[0], to: g[0] }, { index: 1, from: g[1], to: g[1] }];
+  Object.assign(d.result, { kind: "update", changes,
+    needsRegeneration: { reason: other.name + "'s availability changed (Mon P1) — 1 current class(es) now clash.", at: t, triggers: [
+      { kind: "blocked", facultyId: me.id, slotIds: [1, 2], preferredSlotIds: [3], reason: me.name + "'s availability changed (Mon P2–P3) — 2 current class(es) now clash." },
+      { kind: "removed", reason: third.name + " was removed — 3 class(es) need a new teacher." },
+      { kind: "blocked", facultyId: other.id, slotIds: [0], preferredSlotIds: [], reason: other.name + "'s availability changed (Mon P1) — 1 current class(es) now clash." }] },
+    updateSummary: { changes, moved: 2, unchanged: g.length - 2, shifted: 1, reasons: [other.name + "'s availability changed (Mon P1)"],
+      honoured: [
+        { facultyId: me.id, name: me.name, slots: "Mon P2–P3", prefSlots: "Mon P4", clashes: 0, moved: 1, inPref: 0, notes: ["Wed P2: " + other.name + " already teaches IT101 then."] },
+        { facultyId: other.id, name: other.name, slots: "Mon P1", prefSlots: "", clashes: 0, moved: 1, inPref: 0, notes: [] }] } });
+  d.notifications.push({ id: 1764400000004.5, message: "New availability change from " + other.name + ": Can't teach: Mon P1.", timestamp: t, facultyId: other.id, readBy: [] },
+    { id: 1764400000005.5, message: "Uploaded college.xlsx (22 teachers).", timestamp: t, readBy: [] });
+  assert.equal(SD.checkData(d), null);
+  return { d, me, other };
+}
+const slotAt = (day, period) => E.buildTimeSlots().find(t => t.day === day && t.period === period).id;
+
+test("before anything is saved the data is empty (version 0), and only someone signed in may ask", async () => {
+  const s = await startServer();
+  try {
+    assert.equal((await client(s.url).get("/api/data")).status, 401);
+    const admin = await setUp(s);
+    assert.deepEqual((await admin.get("/api/data")).body, { data: null, version: 0 });
+  } finally { await s.close(); }
+});
+
+test("Administrator, Chair and IT receive everything", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const { d } = sharedData();
+    const version = DB.saveSchoolData(s.db, d);
+    await addAccount(s, "chair"); await addAccount(s, "it");
+    for (const c of [admin, await signIn(s, "zz-chair", PW.chair), await signIn(s, "zz-it", PW.it)]) {
+      const r = await c.get("/api/data");
+      assert.equal(r.status, 200);
+      assert.equal(r.body.version, version);
+      assert.deepEqual(canon(r.body.data), canon(d));
+    }
+  } finally { await s.close(); }
+});
+
+test("faculty receive only their own: no other teacher's name or request reason anywhere in the JSON", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    const { d, me } = sharedData();
+    DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: "  " + me.name.toUpperCase() });   // linked by name, ignoring capitals and spaces
+    const r = await (await signIn(s, "zz-faculty", PW.faculty)).get("/api/data");
+    assert.equal(r.status, 200);
+    const got = r.body.data, text = JSON.stringify(r.body);
+    assert.deepEqual(canon(got.faculty), canon([me]), "only their own teacher record");
+    assert.deepEqual(got.leaveRequests.map(q => q.id), d.leaveRequests.filter(q => q.facultyId === me.id).map(q => q.id));
+    assert.deepEqual(got.notifications.map(n => n.id), d.notifications.filter(n => SA.canSeeNotification(n, "faculty", me.id)).map(n => n.id));
+    assert.ok(got.notifications.every(n => Array.isArray(n.readBy) && n.readBy.length === 0), "nobody else's read marks");
+    assert.deepEqual([got.scheduleHistory, got.activityLog], [[], []]);
+    assert.deepEqual([canon(got.sections), canon(got.rooms)], [canon(d.sections), canon(d.rooms)]);
+    assert.deepEqual(got.result.genes, d.result.genes, "the whole timetable, other teachers by number only");
+    assert.equal(got.averageUnits, E.averageUnits(d.faculty, d.sections, d.result.genes), "the average load, for their own load status");
+    // The update notices still work for them, and name nobody else.
+    assert.deepEqual(got.result.needsRegeneration.triggers.map(t => [t.kind, t.facultyId]), [["blocked", me.id]]);
+    const u = got.result.updateSummary;
+    assert.deepEqual(u.honoured.map(h => [h.name, h.notes]), [[me.name, []]]);
+    assert.deepEqual([u.changes.map(c => c.index), got.result.changes.map(c => c.index)], [[0], [0]]);
+    assert.deepEqual([u.moved, u.unchanged, u.shifted], [2, d.result.genes.length - 2, 1]);
+    for (const f of d.faculty.filter(f => f.id !== me.id)) assert.ok(!text.includes(f.name), "no other teacher's name: " + f.name);
+    for (const q of d.leaveRequests.filter(q => q.facultyId !== me.id)) assert.ok(!text.includes(q.description), "no other teacher's reason: " + q.description);
+    assert.ok(!text.includes("Uploaded college.xlsx"), "no staff-only notice");
+  } finally { await s.close(); }
+});
+
+test("faculty cannot replace the data", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    const { d, me } = sharedData();
+    const version = DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name });
+    const r = await (await signIn(s, "zz-faculty", PW.faculty)).put("/api/data", { data: Object.assign({}, d, { leaveRequests: [] }), baseVersion: version });
+    assert.equal(r.status, 403);
+    assert.equal(DB.loadSchoolData(s.db).version, version, "nothing saved");
+  } finally { await s.close(); }
+});
+
+test("a stale version is refused, so two editors never overwrite each other", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    await addAccount(s, "chair");
+    const chair = await signIn(s, "zz-chair", PW.chair);
+    const d = richData();
+    let r = await admin.put("/api/data", { data: d, baseVersion: 0 });
+    assert.deepEqual([r.status, r.body.version], [200, 1]);
+    r = await chair.put("/api/data", { data: Object.assign({}, d, { chairDept: "BSCS" }), baseVersion: 1 });
+    assert.deepEqual([r.status, r.body.version], [200, 2]);
+    r = await admin.put("/api/data", { data: Object.assign({}, d, { chairDept: "BSEd" }), baseVersion: 1 });
+    assert.equal(r.status, 409);
+    assert.deepEqual([r.body.changed, r.body.version], [true, 2]);
+    assert.match(r.body.error, /someone else saved/i);
+    assert.equal(DB.loadSchoolData(s.db).data.chairDept, "BSCS", "the newer save stays");
+  } finally { await s.close(); }
+});
+
+test("damaged data is refused with the reason, and nothing changes", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const d = richData();
+    assert.equal((await admin.put("/api/data", { data: d, baseVersion: 0 })).status, 200);
+    const bad = JSON.parse(JSON.stringify(d)); bad.faculty[0].name = 5;
+    let r = await admin.put("/api/data", { data: bad, baseVersion: 1 });
+    assert.equal(r.status, 400); assert.equal(r.body.error, SD.checkData(bad, { where: "the data" }));
+    assert.match(r.body.error, /the data/);
+    const odd = JSON.parse(JSON.stringify(d)); odd.rooms[0].id = 1.5;
+    r = await admin.put("/api/data", { data: odd, baseVersion: 1 });
+    assert.deepEqual([r.status, r.body.error], [400, "Room ids must be whole numbers."]);
+    r = await admin.put("/api/data", { baseVersion: 1 });
+    assert.deepEqual([r.status, r.body.error], [400, "The data is missing or damaged."]);
+    assert.equal(DB.loadSchoolData(s.db).version, 1);
+  } finally { await s.close(); }
+});
+
+test("the audit line is logged with who saved; a kind the role may not use stops the save", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    await addAccount(s, "it");
+    const it = await signIn(s, "zz-it", PW.it);
+    const d = richData();
+    let r = await admin.put("/api/data", { data: d, baseVersion: 0, audit: { kind: "Schedule", detail: "Approved the schedule" } });
+    assert.equal(r.status, 200);
+    assert.deepEqual([logOf(s)[0].kind, logOf(s)[0].who, logOf(s)[0].detail], ["Schedule", "zz-admin", "Approved the schedule"]);
+    r = await it.put("/api/data", { data: d, baseVersion: 1, audit: { kind: "Schedule", detail: "Approved the schedule" } });
+    assert.equal(r.status, 403, "IT staff do not approve schedules");
+    r = await it.put("/api/data", { data: d, baseVersion: 1, audit: { kind: "Sign-in", detail: "pretend" } });
+    assert.equal(r.status, 400, "kinds the server writes itself cannot be sent");
+    assert.equal(DB.loadSchoolData(s.db).version, 1, "neither was saved");
+    r = await it.put("/api/data", { data: d, baseVersion: 1, audit: { kind: "Data", detail: "Uploaded college.xlsx" } });
+    assert.equal(r.status, 200);
+    assert.deepEqual([logOf(s)[0].kind, logOf(s)[0].who], ["Data", "zz-it"]);
+  } finally { await s.close(); }
+});
+
+test("several audit lines in one save are all logged, in order, and all are checked first", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const d = richData();
+    const lines = [{ kind: "Request", detail: "Approved the leave request of A" }, { kind: "Request", detail: "Denied the availability change of B" }];
+    let r = await admin.put("/api/data", { data: d, baseVersion: 0, audit: lines });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(logOf(s).slice(0, 2).map(e => [e.kind, e.who, e.detail]).reverse(), lines.map(l => [l.kind, "zz-admin", l.detail]));
+    r = await admin.put("/api/data", { data: d, baseVersion: 1, audit: [lines[0], { kind: "Sign-in", detail: "pretend" }] });
+    assert.equal(r.status, 400);
+    assert.equal(DB.loadSchoolData(s.db).version, 1, "nothing saved, nothing logged");
+    assert.equal(logOf(s).filter(e => e.detail === lines[0].detail).length, 1);
+  } finally { await s.close(); }
+});
+
+test("renaming a teacher moves their account with them", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const d = richData();
+    assert.equal((await admin.put("/api/data", { data: d, baseVersion: 0 })).status, 200);
+    const teacher = await addAccount(s, "faculty", { facultyName: d.faculty[0].name.toUpperCase() });
+    const renamed = JSON.parse(JSON.stringify(d)); renamed.faculty[0].name = "Zz Renamed Teacher";
+    let r = await admin.put("/api/data", { data: renamed, baseVersion: 1, renamed: [{ from: d.faculty[0].name, to: "Zz Renamed Teacher" }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(DB.findAccountById(s.db, teacher.id).facultyName, "Zz Renamed Teacher");
+    assert.ok(logOf(s).some(e => e.kind === "Account" && e.who === "zz-admin" && e.detail === "Linked the account “zz-faculty” to the renamed teacher “Zz Renamed Teacher”"));
+    r = await admin.put("/api/data", { data: renamed, baseVersion: 2, renamed: [{ from: "Zz Renamed Teacher", to: "Nobody In The List" }] });
+    assert.deepEqual([r.status, r.body.error], [400, "A renamed teacher must be in the Faculty list."]);
+    await addAccount(s, "it");
+    r = await (await signIn(s, "zz-it", PW.it)).put("/api/data", { data: renamed, baseVersion: 2, renamed: [{ from: "x", to: "Zz Renamed Teacher" }] });
+    assert.equal(r.status, 403, "renaming teachers is the academic staff's work");
+    assert.equal(DB.loadSchoolData(s.db).version, 2);
+  } finally { await s.close(); }
+});
+
+test("a faculty request is filed for their own teacher whatever the browser sends", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const { d, me, other } = sharedData();
+    DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name });
+    const c = await signIn(s, "zz-faculty", PW.faculty);
+    const wed = E.buildTimeSlots().filter(t => t.day === "Wed").map(t => t.id);
+    const ask = { facultyId: other.id, type: "Availability Change", description: "  New Monday duties  ",
+      slotIds: [slotAt("Mon", 2), slotAt("Mon", 1)], preferredSlotIds: wed, dateFrom: "2026-12-01", dateTo: "2026-12-02" };
+    const r = await c.post("/api/requests", ask);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const q = r.body.request;
+    assert.equal(q.facultyId, me.id, "their own teacher, not the one the browser named");
+    assert.deepEqual([q.type, q.status, q.description, q.slotIds, q.preferredSlotIds, q.dateFrom, q.dateTo, q.createdAt],
+      ["Availability Change", "Pending", "New Monday duties", [slotAt("Mon", 1), slotAt("Mon", 2)], wed, "", "", new Date(s.clock.now).toISOString()]);
+    assert.deepEqual([r.body.notification.message, r.body.notification.facultyId],
+      ["New availability change from " + me.name + ": Can't teach: Mon P1–P2 · Prefers: Wed (all day).", me.id]);
+    assert.equal(r.body.version, DB.loadSchoolData(s.db).version);
+    const all = (await admin.get("/api/data")).body.data;
+    assert.deepEqual([all.leaveRequests[0].id, all.notifications[0].id], [q.id, r.body.notification.id], "newest first");
+    // An Administrator files for the teacher they choose (a leave has no preferred times); IT staff file none.
+    const leave = await admin.post("/api/requests", { facultyId: other.id, type: "Leave Request", description: "Seminar",
+      slotIds: [slotAt("Fri", 1)], preferredSlotIds: [slotAt("Fri", 2)], dateFrom: "2026-12-03", dateTo: "2026-12-04" });
+    assert.equal(leave.status, 200, JSON.stringify(leave.body));
+    assert.deepEqual([leave.body.request.facultyId, leave.body.request.preferredSlotIds, leave.body.request.dateFrom], [other.id, [], "2026-12-03"]);
+    assert.notEqual(leave.body.request.id, q.id, "ids stay unique in the same millisecond");
+    assert.equal(leave.body.notification.message, "New leave request from " + other.name + ": Away: Fri P1.");
+    await addAccount(s, "it");
+    assert.equal((await (await signIn(s, "zz-it", PW.it)).post("/api/requests", ask)).status, 403);
+  } finally { await s.close(); }
+});
+
+test("a request needs a time, a reason and a known type; an unlinked teacher account cannot file one", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const { d, me } = sharedData();
+    const version = DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name });
+    const c = await signIn(s, "zz-faculty", PW.faculty);
+    const ok = { type: "Leave Request", description: "Seminar", slotIds: [slotAt("Tue", 3)], preferredSlotIds: [], dateFrom: "", dateTo: "" };
+    for (const [change, message] of [
+      [{ slotIds: [], preferredSlotIds: [] }, "Pick at least one time slot on the grid."],
+      [{ description: "   " }, "Please give a reason."],
+      [{ type: "Holiday" }, "Choose Availability Change or Leave Request."],
+      [{ slotIds: [9999] }, "Pick the times from the grid."],
+      [{ slotIds: "Mon" }, "Pick the times from the grid."],
+      [{ type: "Availability Change", preferredSlotIds: [slotAt("Tue", 3)] }, "A time cannot be both “Can't teach” and “Prefer instead”."],
+      [{ dateFrom: "next week" }, "Use dates like 2026-12-01."],
+    ]) {
+      const r = await c.post("/api/requests", Object.assign({}, ok, change));
+      assert.deepEqual([r.status, r.body.error], [400, message], JSON.stringify(change));
+    }
+    assert.deepEqual([(await admin.post("/api/requests", ok)).body.error], ["Choose a faculty member."]);
+    assert.equal(DB.loadSchoolData(s.db).version, version, "nothing was filed");
+    await addAccount(s, "faculty", { suffix: "-2", facultyName: "Nobody In The List" });
+    const r = await (await signIn(s, "zz-faculty-2", PW.faculty)).post("/api/requests", ok);
+    assert.equal(r.status, 403); assert.match(r.body.error, /not linked to a teacher/);
+  } finally { await s.close(); }
+});
+
+test("read marks are per account, cover only what that person may see, and change no data version", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const { d, me } = sharedData();
+    const version = DB.saveSchoolData(s.db, d);
+    const teacher = await addAccount(s, "faculty", { facultyName: me.name });
+    const c = await signIn(s, "zz-faculty", PW.faculty);
+    const news = d.notifications.find(n => n.audience === "all").id;
+    const adminId = DB.findAccountByUsername(s.db, "zz-admin").id;
+    const readBy = async (who, id) => (await who.get("/api/data")).body.data.notifications.find(n => n.id === id).readBy;
+    assert.equal((await admin.post("/api/notifications/read", { ids: [news] })).status, 200);
+    assert.deepEqual(await readBy(admin, news), [adminId]);
+    assert.deepEqual(await readBy(c, news), [], "the teacher has not read it");
+    assert.equal((await c.post("/api/notifications/read", { ids: [17, 1764400000005.5] })).status, 200);
+    assert.deepEqual(DB.readIdsOf(s.db, teacher.id), [], "notices the teacher cannot see are not marked");
+    assert.equal((await c.post("/api/notifications/read", { all: true })).status, 200);
+    const visible = d.notifications.filter(n => SA.canSeeNotification(n, "faculty", me.id)).map(n => n.id);
+    assert.deepEqual(DB.readIdsOf(s.db, teacher.id).sort(), visible.slice().sort());
+    assert.equal((await c.post("/api/notifications/read", {})).status, 400);
+    assert.equal(DB.loadSchoolData(s.db).version, version, "read marks do not change the data's version");
+  } finally { await s.close(); }
+});
+
+test("a school-sized dataset round-trips: 153 teachers, 624 subjects and 20 versions, in order", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const g = E.generateSyntheticData(153, 624, 40, 7);
+    const r = E.runGA(g.faculty, g.rooms, g.sections, g.timeSlots, { generations: 1, popSize: 2 });
+    const versions = Array.from({ length: 20 }, (_, i) => Object.assign({}, r, { id: 1764400000000 + i, kind: "full",
+      generatedAt: new Date(1764400000000 + i).toISOString(), approvalStatus: "Pending Review", approvalComment: "" }));
+    const d = JSON.parse(JSON.stringify({ faculty: g.faculty, rooms: g.rooms, sections: g.sections, result: versions[0], scheduleHistory: versions,
+      leaveRequests: [], notifications: [], activityLog: [] }));
+    const t0 = Date.now();
+    const put = await admin.put("/api/data", { data: d, baseVersion: 0 });
+    const t1 = Date.now();
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    const got = await admin.get("/api/data");
+    const t2 = Date.now();
+    assert.deepEqual(canon(got.body.data), canon(d));
+    assert.deepEqual(got.body.data.scheduleHistory.map(h => h.id), versions.map(v => v.id), "versions keep their order");
+    assert.deepEqual(got.body.data.sections.map(x => x.id), d.sections.map(x => x.id), "subjects keep their order");
+    assert.ok(t1 - t0 < 5000 && t2 - t1 < 5000, "saved in " + (t1 - t0) + " ms, loaded in " + (t2 - t1) + " ms");
+    console.log("         (school-sized: saved in " + (t1 - t0) + " ms, loaded in " + (t2 - t1) + " ms)");
+  } finally { await s.close(); }
+});
+
+// ---------------- run ----------------
+(async () => {
+  console.log("\nServer and database tests");
+  let passed = 0, failed = 0; const t0 = Date.now();
+  for (const t of tests) {
+    const t1 = Date.now();
+    try { await t.fn(); passed++; console.log("  ok   " + t.name + "  (" + (Date.now() - t1) + " ms)"); }
+    catch (e) { failed++; console.log("  FAIL " + t.name + "\n         " + String(e.message).split("\n").slice(0, 12).join("\n         ")); }
+  }
+  console.log("\n" + passed + " passed, " + failed + " failed  (" + ((Date.now() - t0) / 1000).toFixed(1) + " s)");
+  process.exit(failed ? 1 : 0);
+})();

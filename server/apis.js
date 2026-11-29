@@ -1,0 +1,13 @@
+/* =====================================================================
+   SchedWiseAI — the parts of the API  (server/apis.js)
+   ---------------------------------------------------------------------
+   Each part adds its routes to the server (server/app.js createApp calls
+   register(context) on each, in this order). server/server.js and the
+   automated tests both use this list, so the tests check exactly what runs.
+   ===================================================================== */
+"use strict";
+module.exports = [
+  require("./api-auth.js"),       // signing in, sessions, your own account, privacy details, the security log
+  require("./api-accounts.js"),   // managing accounts (Administrator and IT)
+  require("./api-data.js"),       // the school's data, requests and read marks
+];

@@ -52,7 +52,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 | Faculty Member | Overview and Class Schedules only |
 | IT Professional / Staff | Overview and Accounts only (IT runs the system: accounts, the school's data file, backups and testing tools) |
 
-Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password. Only Administrator and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Administrator only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Administrator, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
+Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Administrator and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Administrator only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Administrator, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
 
 **Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens in a browser, it asks for the first Administrator account (test A1). Then make one account for each other role (test A2): a Department Chair (`chair1`), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Administrator" (or another role) means "sign in with that role's test account".
 
@@ -161,6 +161,57 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 3. Sign in as `chair1` and open **Faculty → Leave & Availability**, then **Settings**.
 
 *Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings with the *Set up with your school's data* steps; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Administrator only", a note explains that only an Administrator can change an Administrator's account, and the Role list has no Academic Administrator. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
+☐ Pass ☐ Fail
+
+**A14. Too many wrong passwords lock the username**
+1. Sign out. Sign in as `chair1` with a wrong password five times.
+2. Now type `chair1`'s right password.
+3. Try a username that does not exist (for example `nobody`) with any password five times.
+4. After five minutes (do other tests meanwhile), sign in as `chair1` with the right password.
+
+*Expected:* (1) The first four say "Wrong username or password."; the fifth says "Too many wrong attempts for this username. Try again in 5 minutes." (2) Still refused with the same message, although the password is right. Other usernames can still sign in. (3) The same lock message after five tries, so the screen does not reveal whether a username exists. (4) The sign-in works. Pressing **Sign In** with an empty box only says "Enter your username and password." and does not count.
+☐ Pass ☐ Fail
+
+**A15. Turning on two-step sign-in** *(needs a phone with Google Authenticator, Microsoft Authenticator or a similar app)*
+1. Sign in as `chair1` and open **Settings → Your account**. Under **Two-step sign-in** (marked *Off*), press **Turn on two-step sign-in**, then **Cancel**, then **Turn on two-step sign-in** again.
+2. In the authenticator app, add an account by scanning the QR code on the screen. If you have a second app or phone, add it there too with **Enter a setup key**, typing the 32-letter key shown (the spaces do not matter; choose *Time based* if asked).
+3. Type `123` and press **Confirm and turn on**. Then type the 6-digit code the app shows and press it again.
+
+*Expected:* (1) Cancel leaves it *Off*; each time, numbered steps with a QR code and a new key in groups of four letters and digits appear. (2) The app adds **SchedWiseAI (chair1)** and shows a 6-digit code that changes every 30 seconds; the typed key gives the same codes as the scanned one. (3) `123` is refused with "Type the 6 digits the app shows." The right code turns it on: "Two-step sign-in is on…", and the label shows *On since* today's date.
+☐ Pass ☐ Fail
+
+**A16. Signing in with a code**
+1. Sign out. Sign in as `chair1` with the right password.
+2. Type a wrong code (for example `000000`), then the code the app shows now.
+3. Sign out and, while the app still shows the same code, sign in again with that code.
+
+*Expected:* (1) A *Two-step sign-in* screen asks for the 6-digit code; the password alone does not sign in. (2) The wrong code shows "Wrong code…"; the right code opens the Chair's Overview. (3) "That code was already used. Wait for the next one…"; the app's next code works. Five wrong codes lock the username like wrong passwords (A14). **Use a different account** goes back to the first screen.
+☐ Pass ☐ Fail
+
+**A17. Turning two-step off: yourself, or for someone who lost their phone**
+1. As `chair1`, in **Settings → Your account**, press **Turn off two-step sign-in**, type a wrong password and press **Turn off**. Then press **Cancel**.
+2. Sign in as `msantos` and open **Accounts**. On `chair1`'s row press **Turn off two-step** and confirm.
+3. Sign out and sign in as `chair1`.
+
+*Expected:* (1) "Your password is not right." and two-step stays *On*. (2) `chair1`'s row had a blue **Two-step** label, which goes away, and a green message says "Turned off two-step sign-in for “chair1”." (3) Only the password is asked. IT staff have the same button, but never on an Administrator's row ("Administrator only").
+☐ Pass ☐ Fail
+
+**A18. Signed out after 15 minutes without activity**
+1. Sign in as any role and leave the computer untouched (no mouse, keyboard or scrolling) for 14 minutes.
+2. When the *Still there?* box appears, press **Stay signed in**.
+3. Leave it untouched again for 15 minutes.
+
+*Expected:* (1) After 14 minutes a box says you will be signed out, counting down from about 60 seconds; moving the mouse does not close it. (2) The box closes and you stay signed in. (3) The warning comes again at 14 minutes, and at 15 the *Sign in* screen says "You were signed out after 15 minutes without activity." This also happens when the tab was hidden or the computer was asleep.
+☐ Pass ☐ Fail
+
+**A19. The security log** *(after A14 to A18)*
+1. Sign in as `msantos`, open **Accounts** and scroll to **Security log**.
+2. Choose **Failed sign-in** in the kind list, then **All kinds**. Type `chair1` in the search box.
+3. Press **Export CSV** and open the file.
+4. Use **Reset Demo Data**, then look at the log again.
+5. Sign in as `it1` and open **Accounts**.
+
+*Expected:* (1) Newest first, with when, who, what and details: sign-ins ("Password and two-step code" for `chair1`), the wrong passwords and the lockout from A14 (the made-up username shows "—" and "Unknown username (what was typed is not recorded)", because it might have been a password typed in the wrong box), the wrong code, two-step on and off, sign-outs (one "After 15 minutes without activity"), and earlier actions such as approvals and account changes. (2) The list narrows each time. (3) The file has the columns When, Who, What and Details. (4) The log is still complete, with a new entry "Replaced all data with the standard sample". (5) IT staff see the same log. The Department Chair and Faculty Member have no Accounts page, so no log.
 ☐ Pass ☐ Fail
 
 ---
@@ -723,7 +774,7 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 1. With Node.js: from the project folder run `node tests/engine.test.js`, then `node tests/importer.test.js`.
 2. Without Node.js: serve the folder and open `/tests/run.html`. It runs all three.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, and the *Accounts tests* with `20 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` too; it needs Node.js 19 or newer). A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, and the *Accounts tests* with `28 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` too; it needs Node.js 19 or newer). A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -862,17 +913,17 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8, C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A13: each role sees only what its work needs, from one permission table with automated tests), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), M1 (the two-step codes checked against the published RFC test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
-**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. But there is no server: the accounts and the data live in the browser on that computer, so someone with full access to it (for example through the browser's developer tools) can still read or change them. Describe it in your paper as access control for a shared computer, not as protection against someone who controls the machine.
+**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, and sensitive actions are recorded in the security log. But there is no server: the accounts and the data live in the browser on that computer, so someone with full access to it (for example through the browser's developer tools) can still read or change them. Describe it in your paper as access control for a shared computer, not as protection against someone who controls the machine.
 
 ---
 
 ## Known limits (do not report these)
 
-Please read the README section *Limitations and known issues*. Examples: data and accounts live only in one browser (people sign in on that computer, not from their own devices), and a forgotten password can only be reset by another Administrator or IT account.
+Please read the README section *Limitations and known issues*. Examples: data and accounts live only in one browser (people sign in on that computer, not from their own devices), a forgotten password can only be reset by another Administrator or IT account, and the lockout, two-step keys and security log are stored in the browser too (someone using the developer tools can clear them).
 
 ---
 
@@ -884,7 +935,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts and access | 13 | | | |
+| A. Sign-in, accounts, access and security | 19 | | | |
 | B. Generation and approval | 10 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
@@ -899,7 +950,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **106** | | | |
+| **Total** | **112** | | | |
 
 **Defect log**
 

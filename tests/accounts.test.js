@@ -248,6 +248,7 @@
     eq(who("resetData"), "admin it");
     eq(who("manageAccounts"), "admin it");
     eq(who("manageAdmins"), "admin");
+    eq(who("viewSecurityLog"), "admin it", "the security log is for the Administrator and IT staff");
     eq(A.can("admin", "no-such-action"), false, "an unknown action is never allowed");
     eq(A.can(undefined, "search"), false, "nobody signed in may do nothing");
   });
@@ -282,6 +283,100 @@
     const seen = role => list.filter(n => A.canSeeNotification(n, role, null)).map(n => n.id).join(",");
     eq(seen("it"), "1,3", "IT staff: the schedule news and the upload only");
     eq(seen("admin"), "1,2,3,4,5"); eq(seen("chair"), "1,2,3,4,5");
+  });
+
+  // ====================================================================
+  // 6. SECURITY: two-step codes, the sign-in lockout and the security log
+  // ====================================================================
+  test("SHA-1 and HMAC-SHA1 match the standard test values", () => {
+    eq(hex(A.sha1(text(""))), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    eq(hex(A.sha1(text("abc"))), "a9993e364706816aba3e25717850c26c9cd0d89d");
+    eq(hex(A.sha1(text("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))), "84983e441c3bd26ebaae4aa1f95129e5e54670f1", "two blocks");
+    eq(hex(A.hmacSha1(new Uint8Array(20).fill(0x0b), text("Hi There"))), "b617318655057264e28bc0b6fb378c8ef146be00", "RFC 2202 case 1");
+    eq(hex(A.hmacSha1(text("Jefe"), text("what do ya want for nothing?"))), "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79", "RFC 2202 case 2");
+    eq(hex(A.hmacSha1(new Uint8Array(80).fill(0xaa), text("Test Using Larger Than Block-Size Key - Hash Key First"))),
+      "aa4ae5e15272d00e95705637ce8a3b55ed402112", "RFC 2202 case 6: a key longer than a block");
+  });
+
+  test("base32 matches the standard examples and reads keys typed with spaces", () => {
+    eq(A.base32Encode(text("")), ""); eq(A.base32Encode(text("f")), "MY"); eq(A.base32Encode(text("fo")), "MZXQ");
+    eq(A.base32Encode(text("foobar")), "MZXW6YTBOI", "RFC 4648 example, without the = padding");
+    eq(hex(A.base32Decode("mzxw 6ytb oi")), hex(text("foobar")), "small letters and spaces are fine");
+    eq(hex(A.base32Decode("MZXW6YTBOI======")), hex(text("foobar")), "padding is ignored");
+    eq(A.base32Decode("MZ1W"), null, "1 is not a base32 letter");
+  });
+
+  test("the six-digit codes match the published TOTP test values (RFC 6238)", () => {
+    const seed = text("12345678901234567890");
+    const at = (seconds, digits) => A.hotp(seed, Math.floor(seconds / 30), digits);
+    eq(at(59, 8), "94287082"); eq(at(1111111109, 8), "07081804"); eq(at(1111111111, 8), "14050471");
+    eq(at(1234567890, 8), "89005924"); eq(at(2000000000, 8), "69279037"); eq(at(20000000000, 8), "65353130");
+    eq(A.totpCode(A.base32Encode(seed), 59000), "287082", "the six digits an authenticator app shows");
+  });
+
+  test("a code is accepted within 30 seconds of the clock, and only once", () => {
+    const secret = A.base32Encode(text("12345678901234567890")), now = 1111111111000;
+    const code = A.totpCode(secret, now);
+    const r = A.checkTotp(secret, code, now, null);
+    eq(r.ok, true, "the current code"); eq(r.step, 37037037);
+    eq(A.checkTotp(secret, A.totpCode(secret, now - 30000), now, null).ok, true, "the code from 30 seconds ago (a slow clock)");
+    eq(A.checkTotp(secret, A.totpCode(secret, now + 30000), now, null).ok, true, "the code 30 seconds ahead (a fast clock)");
+    eq(A.checkTotp(secret, A.totpCode(secret, now - 90000), now, null).ok, false, "too old");
+    eq(A.checkTotp(secret, code, now, 37037037).ok, false, "a code already used cannot be used again");
+    eq(A.checkTotp(secret, code.slice(0, 3) + " " + code.slice(3), now, null).ok, true, "a space in the middle is fine");
+    eq(A.checkTotp(secret, "12a456", now, null).ok, false); eq(A.checkTotp(secret, "12345", now, null).ok, false);
+    const s1 = A.newTotpSecret(), s2 = A.newTotpSecret();
+    assert(/^[A-Z2-7]{32}$/.test(s1) && s1 !== s2, "a new random 32-letter key each time");
+    eq(A.otpauthUri("JBSWY3DPEHPK3PXP", "msantos"),
+      "otpauth://totp/SchedWiseAI:msantos?secret=JBSWY3DPEHPK3PXP&issuer=SchedWiseAI&algorithm=SHA1&digits=6&period=30");
+  });
+
+  test("five wrong attempts lock a username for five minutes", () => {
+    const now = 1000000;
+    let g = {};
+    for (let k = 1; k <= 4; k++) { const r = A.afterFailedSignIn(g, "MSantos", now); g = r.guard; eq(r.locked, false, "attempt " + k); }
+    eq(A.signInStatus(g, " msantos ", now).failures, 4, "capitals and spaces do not matter");
+    eq(A.signInStatus(g, "msantos", now).waitMs, 0, "not locked yet");
+    const fifth = A.afterFailedSignIn(g, "msantos", now);
+    eq(fifth.locked, true, "the fifth wrong attempt locks it");
+    eq(A.signInStatus(fifth.guard, "msantos", now + 1000).waitMs, 299000, "for five minutes");
+    eq(A.signInStatus(fifth.guard, "jreyes", now).waitMs, 0, "other usernames are not affected");
+    const later = now + 300000;
+    eq(A.signInStatus(fifth.guard, "msantos", later).waitMs, 0, "free again after five minutes");
+    eq(A.afterFailedSignIn(fifth.guard, "msantos", later).locked, false, "and the count starts again");
+    const cleared = A.afterSignIn(g, "msantos");
+    eq(A.signInStatus(cleared, "msantos", now).failures, 0, "a successful sign-in clears the count");
+    const unknown = A.afterFailedSignIn({}, "nobody-has-this-name", now).guard;
+    eq(A.signInStatus(unknown, "nobody-has-this-name", now).failures, 1, "unknown usernames count too (nothing is revealed)");
+  });
+
+  test("the lockout record keeps no typed text, and old records are dropped", () => {
+    const now = 1000000, day = 24 * 3600 * 1000;
+    const g = A.afterFailedSignIn({}, "My-Secret-Pass9", now).guard;   // a password typed into the username box
+    assert(!JSON.stringify(g).toLowerCase().includes("my-secret-pass9"), "only a scrambled form of the username is kept");
+    eq(A.signInStatus(g, "my-secret-pass9", now).failures, 1, "and it still counts");
+    const next = A.afterFailedSignIn(g, "jreyes", now + day + 1).guard;
+    eq(Object.keys(next).length, 1, "a record with no lock and no wrong attempt for a day is dropped");
+    eq(A.signInStatus(next, "jreyes", now + day + 1).failures, 1);
+    const locked = [1, 2, 3, 4, 5].reduce(x => A.afterFailedSignIn(x, "msantos", now).guard, {});
+    eq(A.signInStatus(A.afterFailedSignIn(locked, "jreyes", now + 1000).guard, "msantos", now + 1000).waitMs, 299000, "a lock in force is kept");
+  });
+
+  test("the security log keeps the newest 500 entries, newest first", () => {
+    let log = [];
+    for (let i = 0; i < 505; i++) log = A.addSecurityEvent(log, { kind: "Sign-in", who: "user" + i, detail: "" }, 1700000000000 + i * 1000);
+    eq(log.length, 500); eq(log[0].who, "user504", "newest first"); eq(log[499].who, "user5", "the oldest are dropped");
+    eq(new Set(log.map(e => e.id)).size, 500, "every entry has its own id");
+    eq(log[0].at, new Date(1700000000000 + 504000).toISOString()); eq(log[0].kind, "Sign-in");
+  });
+
+  test("saved accounts keep their two-step settings, and a damaged key drops the account", async () => {
+    const [admin] = await base();
+    const on = Object.assign({}, admin, { totpSecret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", totpLastStep: 37037037, twoStepSince: "2026-11-29T08:00:00.000Z" });
+    const kept = A.normalizeAccounts([on])[0];
+    eq(kept.totpSecret, on.totpSecret); eq(kept.totpLastStep, 37037037); eq(kept.twoStepSince, on.twoStepSince);
+    eq(A.normalizeAccounts([admin])[0].totpSecret, null, "two-step is off unless set");
+    eq(A.normalizeAccounts([Object.assign({}, on, { totpSecret: "not a key!" })]).length, 0, "a damaged key is not quietly ignored");
   });
 
   // ---------------- run ----------------

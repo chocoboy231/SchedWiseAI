@@ -1703,27 +1703,97 @@ function SetupScreen({ onCreate }) {
   );
 }
 
-// SignInScreen: username and password. An unknown username and a wrong password get
-// the same message, so the screen does not reveal which usernames exist. A turned-off
-// account is only mentioned after the right password.
-function SignInScreen({ accounts, onSignIn }) {
+// The message for a username that is locked after too many wrong attempts (accounts.js: SIGNIN_LIMIT).
+const lockedText = waitMs => "Too many wrong attempts for this username. Try again in " + countOf(Math.max(1, Math.ceil(waitMs / 60000)), "minute") + ".";
+
+// countFailedAttempt(username, who, kind, why): a wrong password or code counts toward the lockout
+// and goes into the security log ("who" is "" for a username that does not exist). Returns the
+// lock message when this attempt locked the username, otherwise "".
+function countFailedAttempt(username, who, kind, why) {
+  const r = SA.afterFailedSignIn(SA.loadSignInGuard(), username, Date.now());
+  SA.saveSignInGuard(r.guard);
+  SA.logSecurity(kind, who, why);
+  if (!r.locked) return "";
+  SA.logSecurity("Locked out", who, SA.SIGNIN_LIMIT.maxFailures + " wrong attempts in a row; locked for 5 minutes");
+  return lockedText(SA.SIGNIN_LIMIT.lockMs);
+}
+
+// SignInScreen: username and password, then, for an account with two-step sign-in, the 6-digit
+// code from the person's authenticator app. An unknown username and a wrong password get the
+// same message, so the screen does not reveal which usernames exist; a turned-off account is
+// only mentioned after the right password. Five wrong passwords or codes in a row lock the
+// username for five minutes, unknown usernames included. Sign-ins, failed sign-ins and lockouts
+// go into the security log; a username that does not exist is not written down, because it may
+// be a password typed into the wrong box. `notice` says why the person was signed out.
+function SignInScreen({ accounts, onSignIn, notice }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [pendingId, setPendingId] = useState(null);   // the account whose password was right, waiting for its code
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const pending = pendingId ? accounts.find(a => a.id === pendingId) || null : null;
+  const waitFor = name => SA.signInStatus(SA.loadSignInGuard(), name, Date.now()).waitMs;
+  function finish(account, how) {
+    SA.saveSignInGuard(SA.afterSignIn(SA.loadSignInGuard(), account.username));
+    SA.logSecurity("Sign-in", account.username, how);
+    onSignIn(account);
+  }
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
+    const name = username.trim();
+    if (!name || !password) { setError("Enter your username and password."); return; }   // not counted: nothing was tried
+    const wait = waitFor(name);
+    if (wait > 0) { setError(lockedText(wait)); setPassword(""); return; }
     setBusy(true); setError("");
-    const account = SA.findByUsername(accounts, username);
+    const account = SA.findByUsername(accounts, name);
     const ok = !!account && await SA.verifyPassword(account, password);
     setBusy(false);
-    if (!ok) { setError("Wrong username or password."); setPassword(""); return; }
-    if (account.disabled) { setError("This account is turned off. Ask an Administrator or IT staff member."); setPassword(""); return; }
-    onSignIn(account);
+    setPassword("");
+    if (!ok) {
+      setError(countFailedAttempt(name, account ? account.username : "", "Failed sign-in",
+        account ? "Wrong password" : "Unknown username (what was typed is not recorded)") || "Wrong username or password.");
+      return;
+    }
+    if (account.disabled) { SA.logSecurity("Failed sign-in", account.username, "The account is turned off"); setError("This account is turned off. Ask an Administrator or IT staff member."); return; }
+    if (account.totpSecret) { setPendingId(account.id); setCode(""); return; }
+    finish(account, "Password");
+  }
+  function submitCode(e) {
+    e.preventDefault();
+    if (!pending) return;
+    const wait = waitFor(pending.username);
+    if (wait > 0) { setPendingId(null); setError(lockedText(wait)); return; }
+    if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) { setError("Type the 6 digits the app shows."); return; }
+    const r = SA.checkTotp(pending.totpSecret, code, Date.now(), pending.totpLastStep);
+    setCode("");
+    if (!r.ok) {
+      const locked = countFailedAttempt(pending.username, pending.username, "Failed sign-in", r.reused ? "Two-step code already used" : "Wrong two-step code");
+      if (locked) { setPendingId(null); setError(locked); return; }
+      setError(r.reused ? "That code was already used. Wait for the next one (the code changes every 30 seconds)." : "Wrong code. Type the code your authenticator app shows now.");
+      return;
+    }
+    finish({ ...pending, totpLastStep: r.step }, "Password and two-step code");
+  }
+  if (pending) {
+    return (
+      <AuthCard title="Two-step sign-in" subtitle={"Open the authenticator app on your phone and type the 6-digit code it shows for SchedWiseAI (" + pending.username + ")."}>
+        <form onSubmit={submitCode} noValidate>
+          <Field label="6-digit code"><input className={inputCls + " font-mono tracking-widest"} value={code} onChange={e => setCode(e.target.value)}
+            inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus /></Field>
+          <FormError message={error} />
+          <button type="submit" className={authBtn}>Sign In</button>
+        </form>
+        <button type="button" onClick={() => { setPendingId(null); setCode(""); setError(""); }}
+          className="w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1">Use a different account</button>
+        <p className="text-xs text-slate-400 mt-3 text-center">Lost your phone? Ask an Administrator or IT staff member to turn off two-step sign-in for your account.</p>
+      </AuthCard>
+    );
   }
   return (
     <AuthCard title="Sign in" subtitle="Use the account your Administrator or IT staff made for you.">
+      {notice && <div role="status" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">{notice}</div>}
       <form onSubmit={submit} noValidate>
         <Field label="Username"><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} /></Field>
         <Field label="Password"><input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" /></Field>
@@ -1732,6 +1802,25 @@ function SignInScreen({ accounts, onSignIn }) {
       </form>
       <p className="text-xs text-slate-400 mt-4 text-center">Forgot your password? Ask an Administrator or IT staff member to reset it.</p>
     </AuthCard>
+  );
+}
+
+// Idle sign-out (see App): the warning comes after 14 minutes without activity, the sign-out at 15.
+const IDLE_WARN_MS = 14 * 60 * 1000, IDLE_SIGN_OUT_MS = 15 * 60 * 1000;
+const IDLE_EVENTS = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "wheel"];
+
+// IdleWarning: the last minute before the idle sign-out (see App).
+function IdleWarning({ secondsLeft, onStay, onSignOut }) {
+  return (
+    <Modal title="Still there?" onClose={onStay}>
+      <p className="text-sm text-slate-600 leading-relaxed">
+        For safety, you will be signed out in <strong>{countOf(secondsLeft, "second")}</strong>, because nothing has been pressed or moved for 14 minutes.
+      </p>
+      <div className="flex justify-end gap-2 mt-5">
+        <button type="button" onClick={onSignOut} className="text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">Sign out now</button>
+        <button type="button" onClick={onStay} className="text-sm font-medium px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800">Stay signed in</button>
+      </div>
+    </Modal>
   );
 }
 
@@ -1904,12 +1993,21 @@ function ResetPasswordModal({ account, accounts, me, onSave, onClose }) {
 // password, turn an account off or on, or delete it. The rules that keep the school from
 // being locked out (always one active Administrator; nobody removes, turns off or changes
 // the role of their own account) are in accounts.js (checkChange).
-function AccountsPage({ accounts, me, faculty, onChange }) {
+function AccountsPage({ accounts, me, faculty, onChange, securityLog }) {
   const [modal, setModal] = useState(null);         // { kind: "add" } | { kind: "edit" | "reset", account }
   const [msg, setMsg] = useState(null);             // { ok, text } about the last action
   const sorted = accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
   const unlinked = accounts.filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));
-  function apply(next, text) { onChange(next, text); setMsg({ ok: true, text: text + "." }); setModal(null); }
+  // `kind` is the security log's "What" (Account, Password or Two-step).
+  function apply(next, text, kind) { onChange(next, text, kind || "Account"); setMsg({ ok: true, text: text + "." }); setModal(null); }
+  // For someone who lost their phone: they sign in with only their password until they turn it on again.
+  function turnOffTwoStep(a) {
+    const err = SA.checkChange(accounts, me.id, a.id, { kind: "twoStep" });
+    if (err) { setMsg({ ok: false, text: err }); return; }
+    if (!confirm("Turn off two-step sign-in for “" + a.username + "” (" + a.name + ")?\n\nDo this when they have lost their phone. They will sign in with only their password until they turn it on again in Settings.")) return;
+    apply(accounts.map(x => x.id === a.id ? { ...x, totpSecret: null, totpLastStep: null, twoStepSince: null } : x),
+      "Turned off two-step sign-in for “" + a.username + "”", "Two-step");
+  }
   function toggle(a) {
     const err = a.disabled ? null : SA.checkChange(accounts, me.id, a.id, { kind: "disable" });
     if (err) { setMsg({ ok: false, text: err }); return; }
@@ -1982,12 +2080,14 @@ function AccountsPage({ accounts, me, faculty, onChange }) {
                       <span className={"inline-block text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")}>
                         {a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active"}
                       </span>
+                      {a.totpSecret && <span title="Two-step sign-in is on" className="ml-1.5 inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800">Two-step</span>}
                     </td>
                     <td className="px-5 sm:px-6 py-3 text-xs font-medium">
                       {SA.canManageAccount(me.role, a.role) ? (
                         <div className="flex flex-wrap justify-end gap-x-3 gap-y-1">
                           <button onClick={() => { setMsg(null); setModal({ kind: "edit", account: a }); }} className={link}>Edit</button>
                           {!self && <button onClick={() => { setMsg(null); setModal({ kind: "reset", account: a }); }} className={link}>Reset password</button>}
+                          {!self && a.totpSecret && <button onClick={() => turnOffTwoStep(a)} className={link}>Turn off two-step</button>}
                           {!self && <button onClick={() => toggle(a)} className={link}>{a.disabled ? "Turn on" : "Turn off"}</button>}
                           {!self && <button onClick={() => remove(a)} className="text-rose-700 hover:underline">Delete</button>}
                         </div>
@@ -2001,9 +2101,11 @@ function AccountsPage({ accounts, me, faculty, onChange }) {
         </div>
         <p className="px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed">
           Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept in this browser, apart from the school's data:
-          Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. To change your own password, open Settings.
+          Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. To change your own password or turn on
+          two-step sign-in, open Settings.
         </p>
       </div>
+      {SA.can(me.role, "viewSecurityLog") && <SecurityLogCard log={securityLog || []} />}
       {modal && modal.kind === "add" && (
         <AccountModal accounts={accounts} me={me} faculty={faculty} onClose={() => setModal(null)}
           onSave={(account, text) => apply([...accounts, account], text)} />
@@ -2014,14 +2116,88 @@ function AccountsPage({ accounts, me, faculty, onChange }) {
       )}
       {modal && modal.kind === "reset" && (
         <ResetPasswordModal account={modal.account} accounts={accounts} me={me} onClose={() => setModal(null)}
-          onSave={(account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text)} />
+          onSave={(account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text, "Password")} />
       )}
     </div>
   );
 }
 
-// YourAccountCard (Settings, every role): who is signed in, and changing one's own password.
-function YourAccountCard({ me, onChangePassword }) {
+// The kinds of entries in the security log (its "What" column and filter).
+const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup"];
+const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" ? "bg-rose-50 text-rose-700"
+  : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
+
+// SecurityLogCard (Accounts page, Administrator and IT): who signed in, who failed and why, who was
+// locked out, and who changed accounts, approved things or replaced the data. Kept in this browser
+// apart from the school's data (accounts.js: logSecurity), newest first, the newest 500.
+function SecurityLogCard({ log }) {
+  const [kind, setKind] = useState("");
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(50);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = log.filter(e => (!kind || e.kind === kind) && words.every(w => (e.who + " " + e.kind + " " + e.detail).toLowerCase().includes(w)));
+  const when = iso => new Date(iso).toLocaleString();
+  function exportCsv() {
+    downloadCSV("SchedWiseAI-security-log-" + new Date().toISOString().slice(0, 10) + ".csv", ["When", "Who", "What", "Details"],
+      rows.map(e => [when(e.at), e.who || "—", e.kind, e.detail]));
+  }
+  return (
+    <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
+      <div className="flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100">
+        <div>
+          <h2 className="font-semibold text-slate-900">Security log ({log.length})</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Sign-ins, failed sign-ins, lockouts and important changes in this browser, newest first. The newest 500 are kept.</p>
+        </div>
+        <button onClick={exportCsv} disabled={!rows.length}
+          className="text-sm font-medium px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">Export CSV</button>
+      </div>
+      <div className="flex flex-col sm:flex-row gap-2 px-5 sm:px-6 py-3 border-b border-slate-100">
+        <select aria-label="Kind" value={kind} onChange={e => { setKind(e.target.value); setShown(50); }} className={inputCls + " sm:w-48"}>
+          <option value="">All kinds</option>
+          {SECURITY_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+        </select>
+        <input aria-label="Search the security log" placeholder="Search who or what…" value={q}
+          onChange={e => { setQ(e.target.value); setShown(50); }} className={inputCls} />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-500 border-b border-slate-100">
+              <th className="px-5 sm:px-6 py-3 font-medium">When</th>
+              <th className="px-3 py-3 font-medium">Who</th>
+              <th className="px-3 py-3 font-medium">What</th>
+              <th className="px-5 sm:px-6 py-3 font-medium min-w-[16rem]">Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, shown).map(e => (
+              <tr key={e.id} className="border-b border-slate-50 last:border-0 align-top">
+                <td className="px-5 sm:px-6 py-2.5 text-xs text-slate-500 whitespace-nowrap">{when(e.at)}</td>
+                <td className="px-3 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">{e.who || "—"}</td>
+                <td className="px-3 py-2.5"><span className={"inline-block text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap " + securityKindCls(e.kind)}>{e.kind}</span></td>
+                <td className="px-5 sm:px-6 py-2.5 text-slate-600">{e.detail}</td>
+              </tr>
+            ))}
+            {!rows.length && (
+              <tr><td colSpan={4} className="px-5 sm:px-6 py-6 text-center text-sm text-slate-400">{log.length ? "Nothing matches." : "Nothing recorded yet."}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > shown && (
+        <div className="px-5 sm:px-6 py-3 border-t border-slate-100 text-xs text-slate-500">
+          Showing {shown} of {rows.length}.{" "}
+          <button onClick={() => setShown(s => s + 50)} className="text-blue-800 hover:underline font-medium">Show 50 more</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// YourAccountCard (Settings, every role): who is signed in, changing one's own password, and
+// two-step sign-in. `onPasswordCheck(right, where)` counts a wrong current password toward the
+// lockout, like one at the sign-in screen (see App: handleOwnPasswordCheck).
+function YourAccountCard({ me, onChangePassword, onChangeTwoStep, onPasswordCheck }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -2034,7 +2210,9 @@ function YourAccountCard({ me, onChangePassword }) {
       || (next !== confirm ? "The two new passwords do not match." : "") || (next === current ? "The new password must be different from the current one." : "");
     if (err) { setMsg({ ok: false, text: err }); return; }
     setBusy(true); setMsg(null);
-    if (!(await SA.verifyPassword(me, current))) { setBusy(false); setMsg({ ok: false, text: "Your current password is not right." }); return; }
+    const right = await SA.verifyPassword(me, current);
+    onPasswordCheck(right, "Settings, change password");
+    if (!right) { setBusy(false); setMsg({ ok: false, text: "Your current password is not right." }); return; }
     const updated = await SA.withNewPassword(me, next, false);
     setBusy(false);
     onChangePassword(updated);
@@ -2056,6 +2234,165 @@ function YourAccountCard({ me, onChangePassword }) {
           </button>
         </div>
       </form>
+      <TwoStepSection me={me} onChange={onChangeTwoStep} onPasswordCheck={onPasswordCheck} />
+    </div>
+  );
+}
+
+// The QR code library (vendor/qrcode.min.js, qrcode-generator, about 20 KB) is loaded the first
+// time someone turns on two-step sign-in, like the spreadsheet library, so normal page loads
+// stay fast. If it cannot be loaded, the setup key alone is shown, which works just as well.
+let qrLibraryPromise = null;
+function loadQrLibrary() {
+  if (typeof window.qrcode === "function") return Promise.resolve(window.qrcode);
+  if (!qrLibraryPromise) {
+    qrLibraryPromise = new Promise((resolve, reject) => {
+      const failed = () => { qrLibraryPromise = null; reject(new Error("The QR code library could not be loaded.")); };
+      const s = document.createElement("script");
+      s.src = "vendor/qrcode.min.js";
+      s.onload = () => (typeof window.qrcode === "function" ? resolve(window.qrcode) : failed());
+      s.onerror = failed;
+      document.head.appendChild(s);
+    });
+  }
+  return qrLibraryPromise;
+}
+
+// QrCode: `text` as a QR code (the library must be loaded), drawn as one SVG path: black squares
+// on white, with the four-square quiet zone around it that the QR standard asks for.
+function QrCode({ text, label }) {
+  const drawing = useMemo(() => {
+    try {
+      const qr = window.qrcode(0, "M");   // 0: the smallest size that fits; "M": still readable with about 15% damaged
+      qr.addData(text);
+      qr.make();
+      const n = qr.getModuleCount(), quiet = 4;
+      let d = "";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += "M" + (c + quiet) + " " + (r + quiet) + "h1v1h-1z";
+      return { size: n + 2 * quiet, d };
+    } catch (e) { return null; }           // nothing is drawn; the setup key is still there
+  }, [text]);
+  if (!drawing) return null;
+  return (
+    <svg role="img" aria-label={label} viewBox={"0 0 " + drawing.size + " " + drawing.size} shapeRendering="crispEdges"
+      className="w-48 h-48 shrink-0 bg-white rounded-lg border border-slate-200">
+      <path d={drawing.d} fill="#000" />
+    </svg>
+  );
+}
+
+// SetupKeyStep (turning on two-step sign-in, step 1): a QR code to scan and the 32-letter key to
+// type instead. The QR code holds the same key as an otpauth:// link (SA.otpauthUri), which the
+// apps read to add "SchedWiseAI (username)". Until the QR library is loaded, or if it cannot be,
+// only the key is shown, and the words say so.
+function SetupKeyStep({ setupKey, username }) {
+  const [qr, setQr] = useState(typeof window.qrcode === "function" ? "ready" : "loading");
+  useEffect(() => {
+    if (qr === "ready") return undefined;
+    let live = true;
+    loadQrLibrary().then(() => { if (live) setQr("ready"); }, () => { if (live) setQr("failed"); });
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <li>
+      On your phone, open the authenticator app and add an account.{" "}
+      {qr === "ready"
+        ? <>Scan this QR code, or choose <strong>Enter a setup key</strong>, name it SchedWiseAI and type the key (choose <strong>Time based</strong> if asked):</>
+        : <>Choose <strong>Enter a setup key</strong>, name it SchedWiseAI, and type this key (choose <strong>Time based</strong> if asked):</>}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 mt-2">
+        {qr === "ready" && <QrCode text={SA.otpauthUri(setupKey, username)} label="QR code for two-step sign-in" />}
+        <code aria-label="Setup key" className="block select-all font-mono text-base tracking-wider text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          {setupKey.match(/.{1,4}/g).join(" ")}
+        </code>
+      </div>
+    </li>
+  );
+}
+
+// TwoStepSection (Settings → Your account): turns two-step sign-in on or off for oneself.
+// On: a new random key is shown (as a QR code and as 32 letters, see SetupKeyStep) for the person
+// to add to an authenticator app on their phone, then a code from the app proves it was added
+// correctly before anything is saved.
+// Off: needs the current password, so someone at a computer left signed in cannot turn it off.
+function TwoStepSection({ me, onChange, onPasswordCheck }) {
+  const [setupKey, setSetupKey] = useState(null);   // the new key while turning on, or null
+  const [code, setCode] = useState("");
+  const [offOpen, setOffOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const on = !!me.totpSecret;
+  function close() { setSetupKey(null); setOffOpen(false); setCode(""); setPassword(""); }
+  function confirmOn(e) {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) { setMsg({ ok: false, text: "Type the 6 digits the app shows." }); return; }
+    const r = SA.checkTotp(setupKey, code, Date.now(), null);
+    if (!r.ok) { setMsg({ ok: false, text: "That code does not match. Check that the key was typed correctly and that the phone's time is right, then type the code the app shows now." }); return; }
+    onChange({ ...me, totpSecret: setupKey, totpLastStep: r.step, twoStepSince: new Date().toISOString() }, "Turned on two-step sign-in");
+    close();
+    setMsg({ ok: true, text: "Two-step sign-in is on. From now on, signing in also asks for the code from your app." });
+  }
+  async function confirmOff(e) {
+    e.preventDefault();
+    if (busy) return;
+    if (!password) { setMsg({ ok: false, text: "Enter your password." }); return; }
+    setBusy(true); setMsg(null);
+    const right = await SA.verifyPassword(me, password);
+    setBusy(false); setPassword("");
+    onPasswordCheck(right, "Settings, turn off two-step");
+    if (!right) { setMsg({ ok: false, text: "Your password is not right." }); return; }
+    onChange({ ...me, totpSecret: null, totpLastStep: null, twoStepSince: null }, "Turned off two-step sign-in");
+    close();
+    setMsg({ ok: true, text: "Two-step sign-in is off. Signing in now asks only for your password." });
+  }
+  const smallBtn = "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50";
+  const darkBtn = "bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60";
+  return (
+    <div className="mt-6 pt-5 border-t border-slate-100">
+      <div className="flex items-center gap-2 flex-wrap">
+        <h3 className="font-semibold text-slate-900 text-sm">Two-step sign-in</h3>
+        <span className={"text-xs font-medium px-2 py-0.5 rounded-full " + (on ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>
+          {on ? "On" + (me.twoStepSince ? " since " + new Date(me.twoStepSince).toLocaleDateString() : "") : "Off"}
+        </span>
+      </div>
+      <p className="text-sm text-slate-500 mt-1 leading-relaxed">
+        {on ? "Signing in asks for your password and the 6-digit code from the authenticator app on your phone. If you lose your phone, an Administrator or IT staff member can turn it off for you."
+          : "Add a second step after your password: a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), which changes every 30 seconds. Someone who learns your password still cannot sign in without your phone."}
+      </p>
+      {msg && <div role={msg.ok ? "status" : "alert"} className={"text-sm rounded-lg px-3 py-2 mt-3 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{msg.text}</div>}
+      {!on && !setupKey && (
+        <button type="button" onClick={() => { setSetupKey(SA.newTotpSecret()); setCode(""); setMsg(null); }} className={darkBtn + " mt-3"}>Turn on two-step sign-in</button>
+      )}
+      {!on && setupKey && (
+        <form onSubmit={confirmOn} noValidate className="mt-3 space-y-3">
+          <ol className="list-decimal pl-5 text-sm text-slate-600 space-y-2">
+            <SetupKeyStep setupKey={setupKey} username={me.username} />
+            <li>Type the 6-digit code the app now shows.</li>
+          </ol>
+          <div className="max-w-xs">
+            <Field label="6-digit code from the app"><input className={inputCls + " font-mono tracking-widest"} value={code} onChange={e => setCode(e.target.value)}
+              inputMode="numeric" autoComplete="one-time-code" maxLength={7} /></Field>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className={darkBtn}>Confirm and turn on</button>
+            <button type="button" onClick={() => { close(); setMsg(null); }} className={smallBtn}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {on && !offOpen && (
+        <button type="button" onClick={() => { setOffOpen(true); setMsg(null); }} className={smallBtn + " mt-3"}>Turn off two-step sign-in</button>
+      )}
+      {on && offOpen && (
+        <form onSubmit={confirmOff} noValidate className="mt-3">
+          <div className="max-w-xs">
+            <Field label="Your password"><input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" /></Field>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy} className={darkBtn}>{busy ? "Checking…" : "Turn off"}</button>
+            <button type="button" onClick={() => { close(); setMsg(null); }} className={smallBtn}>Cancel</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
@@ -2418,6 +2755,10 @@ function App() {
   const me = accounts.find(a => a.id === sessionId && !a.disabled) || null;   // the signed-in account
   const role = me ? me.role : null;                       // which role is signed in (null: nobody)
   const [page, setPage] = useState("dashboard");          // which page is on screen
+  // The security log (Accounts page): kept under its own key like the accounts (accounts.js: logSecurity).
+  const [securityLog, setSecurityLog] = useState(() => SA.loadSecurityLog());
+  const [signInNotice, setSignInNotice] = useState("");   // why the person was signed out, shown on the sign-in screen
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(null);   // the idle warning's countdown; null = no warning
 
   // ---- UI state (which pop-up is open, which tab is selected, etc.) ----
   const [generating, setGenerating] = useState(false);
@@ -2462,12 +2803,76 @@ function App() {
     if (!SA.saveAccounts(next)) setToast("The accounts could not be saved in this browser (its storage is blocked or full).");
   }
   useEffect(() => {
-    function onStorage(e) { if (e.key === null || e.key === SA.ACCOUNTS_KEY) setAccounts(SA.loadAccounts()); }
+    function onStorage(e) {
+      if (e.key === null || e.key === SA.ACCOUNTS_KEY) setAccounts(SA.loadAccounts());
+      if (e.key === null || e.key === SA.SECURITY_LOG_KEY) setSecurityLog(SA.loadSecurityLog());
+    }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
-  function signIn(account) { SA.saveSession(account.id); setSessionId(account.id); setPage("dashboard"); }
-  function signOut() { SA.saveSession(null); setSessionId(null); setSidebarOpen(false); }
+  // Records a sensitive action in the security log, with who did it.
+  function audit(kind, detail) { setSecurityLog(SA.logSecurity(kind, me ? me.username : "", detail)); }
+  function signIn(account) {
+    // A sign-in with a two-step code saves which code it was, so that code cannot be used again.
+    const stored = accounts.find(a => a.id === account.id);
+    if (stored && account.totpLastStep !== stored.totpLastStep) {
+      updateAccounts(accounts.map(a => a.id === account.id ? { ...a, totpLastStep: account.totpLastStep } : a));
+    }
+    SA.saveSession(account.id); setSessionId(account.id); setPage("dashboard");
+    setSignInNotice(""); setSecurityLog(SA.loadSecurityLog());
+  }
+  // `why` is "idle" (no activity for 15 minutes) or "locked" (too many wrong passwords in Settings);
+  // anything else, such as the click of the Sign Out button, means the person signed out themselves.
+  function signOut(why) {
+    const idle = why === "idle", locked = why === "locked";
+    if (me) setSecurityLog(SA.logSecurity("Sign-out", me.username, idle ? "After 15 minutes without activity" : locked ? "After too many wrong passwords" : "Signed out"));
+    SA.saveSession(null); setSessionId(null); setSidebarOpen(false); setIdleSecondsLeft(null);
+    setSignInNotice(idle ? "You were signed out after 15 minutes without activity. Sign in again to continue."
+      : locked ? "You were signed out after " + SA.SIGNIN_LIMIT.maxFailures + " wrong passwords in a row. " + lockedText(SA.SIGNIN_LIMIT.lockMs) : "");
+  }
+
+  // ---- Idle sign-out ----
+  // After 14 minutes with no mouse, keyboard, touch or scrolling, a warning counts down the last
+  // minute (IdleWarning); at 15 minutes the app signs out. Idle time is measured by the clock, so
+  // a hidden tab whose timers are slowed down still signs out on time: at the latest when the
+  // person comes back, whose first movement then signs out instead of counting as activity.
+  // While the warning shows, only "Stay signed in" (or closing the warning) continues.
+  const idleRef = useRef({ last: Date.now(), warned: false, done: false });
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
+  const signedInId = me ? me.id : null;
+  useEffect(() => {
+    if (!signedInId) return undefined;
+    idleRef.current = { last: Date.now(), warned: false, done: false };
+    function check(active) {
+      const s = idleRef.current, idle = Date.now() - s.last;
+      if (s.done) return;
+      if (idle >= IDLE_SIGN_OUT_MS) { s.done = true; signOutRef.current("idle"); return; }
+      if (active && !s.warned) { s.last = Date.now(); return; }
+      if (idle >= IDLE_WARN_MS) { s.warned = true; setIdleSecondsLeft(Math.ceil((IDLE_SIGN_OUT_MS - idle) / 1000)); }
+    }
+    const onActive = () => check(true), onTick = () => check(false);
+    IDLE_EVENTS.forEach(ev => window.addEventListener(ev, onActive, { capture: true, passive: true }));
+    document.addEventListener("visibilitychange", onTick);
+    const timer = setInterval(onTick, 1000);
+    return () => {
+      IDLE_EVENTS.forEach(ev => window.removeEventListener(ev, onActive, { capture: true }));
+      document.removeEventListener("visibilitychange", onTick);
+      clearInterval(timer);
+    };
+  }, [signedInId]);
+  function stayActive() { idleRef.current = { last: Date.now(), warned: false, done: false }; setIdleSecondsLeft(null); }
+
+  // A wrong current password typed in Settings counts toward the lockout like one at the sign-in
+  // screen, so a computer left signed in cannot be used to guess the password: the fifth in a
+  // row signs the person out. The right password clears the count.
+  function handleOwnPasswordCheck(right, where) {
+    if (!me) return;
+    if (right) { SA.saveSignInGuard(SA.afterSignIn(SA.loadSignInGuard(), me.username)); return; }
+    const locked = countFailedAttempt(me.username, me.username, "Password", "Wrong current password (" + where + ")");
+    setSecurityLog(SA.loadSecurityLog());
+    if (locked) signOut("locked");
+  }
 
   // Adds an entry to the activity log: imports, exports, uploads and account changes (newest first, max 30 kept).
   function logActivity(kind, detail) {
@@ -2689,6 +3094,7 @@ function App() {
     if (!result || !SA.can(role, "approveSchedule")) return;
     setResult({ ...result, approvalStatus: status, approvalComment: comment || "" });
     pushNotification("Schedule " + (status === "Approved" ? "approved" : "rejected") + (comment ? " — \"" + comment + "\"" : "") + ".", SCHEDULE_NEWS);
+    audit("Schedule", (status === "Approved" ? "Approved" : "Rejected") + " the schedule" + (comment ? " — “" + comment + "”" : ""));
   }
 
   // Make an older saved version the current schedule again.
@@ -2770,6 +3176,7 @@ function App() {
       }
     }
     setLeaveRequests(prev => prev.map(r => r.id === id ? { ...r, status, addedSlotIds, addedPreferredSlotIds, decidedAt: new Date().toISOString() } : r));
+    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + " (" + requestTimesText(req, slotById) + ")");
     pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + " was " + status.toLowerCase() +
       (status !== "Approved" ? "." :
         clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." :
@@ -2811,6 +3218,7 @@ function App() {
     }
     setLeaveRequests(prev => prev.map(r => r.id === id ? { ...r, status: "Ended", endedAt: new Date().toISOString() }
       : handOver[r.id] ? { ...r, addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id]) } : r));
+    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher"));
     pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty")
       + (result ? ". The current schedule is unchanged; use Full Regenerate if you want the AI to use the freed times." : "."), { facultyId: req.facultyId });
   }
@@ -2842,6 +3250,7 @@ function App() {
     setSampleChosen(true);                                  // loaded on purpose, so it may be scheduled
     setNotifications(prev => prev.map(SA.forStaffOnly));   // new teachers may reuse old teacher numbers
     pushNotification("Loaded " + (k === "expanded" ? "the expanded multi-program sample." : "the standard sample."));
+    audit("Data", "Replaced all data with the " + (k === "expanded" ? "expanded multi-program" : "standard") + " sample");
   }
 
   // ---- Set up with your school's data (the card at the top of Class Schedules; see importer.js and section 4c) ----
@@ -2868,6 +3277,7 @@ function App() {
     const counts = countOf(d.faculty.length, "teacher") + ", " + countOf(d.sections.length, "subject") + ", " + countOf(d.rooms.length, "room");
     pushNotification("Uploaded school data from " + fileName + ": " + counts + ".");
     logActivity("Upload", fileName + " (" + counts + ")");
+    audit("Data", "Uploaded the school's data from " + fileName + " (" + counts + ")");
     setSchoolDataOpen(false);                      // fold the card away: Generate Schedule is right below it
     if (SA.can(role, "editSchedule")) {
       setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
@@ -2883,6 +3293,7 @@ function App() {
     downloadJSON("schedwiseai-backup-" + stamp + ".json",
       makeBackup({ faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen }));
     logActivity("Backup", "schedwiseai-backup-" + stamp + ".json (" + faculty.length + " faculty, " + sections.length + " subjects)");
+    audit("Backup", "Downloaded a backup of all data (schedwiseai-backup-" + stamp + ".json)");
     return { ok: true, message: "Backup downloaded. Keep the file somewhere safe (for example a USB drive or cloud folder)." };
   }
   // Restore: the file is fully checked first; nothing changes unless it is valid AND the user confirms.
@@ -2906,6 +3317,7 @@ function App() {
     setSampleChosen(n.sampleChosen === true);
     setTestLog([]); setSelectedFacultyId(null);
     pushNotification("Restored data from backup \"" + fileName + "\".");
+    audit("Backup", "Replaced all data with the backup “" + fileName + "”");
     return { ok: true, message: "Restored " + c.faculty + " faculty, " + c.sections + " subjects and " + c.rooms + " rooms from \"" + fileName + "\"." };
   }
 
@@ -2979,11 +3391,16 @@ function App() {
       onDownloadTemplate={handleDownloadTemplate} onDownloadCurrent={handleDownloadCurrentData}
       onApply={handleApplySchoolData} onDownloadBackup={handleDownloadBackup} />
   );
-  // Replaces one account in the list (after a password change) and records it.
-  function saveOwnAccount(updated, detail) {
+  // Replaces the signed-in person's own account (a password change, two-step on or off) and
+  // records it: `kind` is the security log's "What", `detail` says what was done.
+  function saveOwnAccount(updated, kind, detail) {
     updateAccounts(accounts.map(a => a.id === updated.id ? updated : a));
-    logActivity("Account", detail);
+    logActivity("Account", "“" + updated.username + "” " + detail.charAt(0).toLowerCase() + detail.slice(1));
+    audit(kind, detail);
   }
+  const idleWarning = idleSecondsLeft != null && (
+    <IdleWarning secondsLeft={idleSecondsLeft} onStay={stayActive} onSignOut={() => signOut()} />
+  );
 
   // Nobody signed in → the sign-in screen (or, the very first time, the setup screen).
   if (!me) {
@@ -2991,15 +3408,21 @@ function App() {
       return <SetupScreen onCreate={account => {
         updateAccounts([account]);
         logActivity("Account", "Created the first Administrator account “" + account.username + "”");
+        SA.logSecurity("Account", account.username, "Created the first Administrator account “" + account.username + "”");
         signIn(account);
       }} />;
     }
-    return <SignInScreen accounts={accounts} onSignIn={signIn} />;
+    return <SignInScreen accounts={accounts} onSignIn={signIn} notice={signInNotice} />;
   }
   // A password someone else set (a new account or a reset) must be replaced before going on.
   if (me.mustChangePassword) {
-    return <ChangePasswordScreen account={me} onSignOut={signOut}
-      onSave={updated => saveOwnAccount(updated, "“" + updated.username + "” chose their own password")} />;
+    return (
+      <>
+        <ChangePasswordScreen account={me} onSignOut={() => signOut()}
+          onSave={updated => saveOwnAccount(updated, "Password", "Chose their own password")} />
+        {idleWarning}
+      </>
+    );
   }
 
   return (
@@ -3057,7 +3480,7 @@ function App() {
             <button onClick={() => goToPage("settings")} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
               <IconSettings size={17} /><span>Settings</span>
             </button>
-            <button onClick={signOut} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
+            <button onClick={() => signOut()} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
               <IconLogOut size={17} /><span>Sign Out</span>
             </button>
           </nav>
@@ -3197,14 +3620,16 @@ function App() {
           {onPage("reports") && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById} />}
 
           {onPage("accounts") && (
-            <AccountsPage accounts={accounts} me={me} faculty={faculty}
-              onChange={(next, text) => { updateAccounts(next); logActivity("Account", text + " — by " + me.username); }} />
+            <AccountsPage accounts={accounts} me={me} faculty={faculty} securityLog={securityLog}
+              onChange={(next, text, kind) => { updateAccounts(next); logActivity("Account", text + " — by " + me.username); audit(kind || "Account", text); }} />
           )}
 
           {onPage("settings") && (
             <SettingsPage role={role} me={me} hasSchedule={!!result} datasetKind={datasetKind}
               schoolData={SA.can(role, "uploadData") && !SA.canSeePage(role, "schedules") ? schoolDataCard : null}
-              onChangeOwnPassword={updated => saveOwnAccount(updated, "“" + updated.username + "” changed their password")}
+              onChangeOwnPassword={updated => saveOwnAccount(updated, "Password", "Changed their password")}
+              onChangeTwoStep={(updated, detail) => saveOwnAccount(updated, "Two-step", detail)}
+              onPasswordCheck={handleOwnPasswordCheck}
               violationsTotal={result ? result.violations.total : 0}
               onLoadDataset={resetDemoData} onCreateTestConflict={handleCreateTestConflict}
               onDownloadBackup={handleDownloadBackup} onRestoreBackup={handleRestoreBackup}
@@ -3216,6 +3641,7 @@ function App() {
       </div>
 
       <Toast message={toast} onClose={() => setToast(null)} />
+      {idleWarning}
 
       {facultyModal && (
         <FacultyModal initial={facultyModal === "new" ? null : facultyModal} allFaculty={faculty} subjectAreas={subjectAreasOf(faculty, sections)}
@@ -6037,7 +6463,7 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
 //   • Sample data: load the standard or the expanded multi-program sample.
 //   • Create test conflicts (Administrator): break one rule on purpose (see makeTestConflict),
 //     then check Conflict Detection and try "Update affected classes".
-function SettingsPage({ role, me, onChangeOwnPassword, hasSchedule, datasetKind, violationsTotal, onLoadDataset, onCreateTestConflict, onDownloadBackup, onRestoreBackup,
+function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswordCheck, hasSchedule, datasetKind, violationsTotal, onLoadDataset, onCreateTestConflict, onDownloadBackup, onRestoreBackup,
   testLog, onGoTo, onOpenSchoolData, schoolData }) {
   const canBackup = SA.can(role, "backup"), canTest = SA.can(role, "testingTools"), canTestConflicts = SA.can(role, "makeTestConflicts");
   const [backupMsg, setBackupMsg] = useState(null);     // { ok, message } shown under the backup buttons
@@ -6054,7 +6480,7 @@ function SettingsPage({ role, me, onChangeOwnPassword, hasSchedule, datasetKind,
   const btn = "text-left border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm text-slate-800 disabled:opacity-50 disabled:hover:bg-white";
   return (
     <div className="space-y-5 max-w-3xl">
-      <YourAccountCard me={me} onChangePassword={onChangeOwnPassword} />
+      <YourAccountCard me={me} onChangePassword={onChangeOwnPassword} onChangeTwoStep={onChangeTwoStep} onPasswordCheck={onPasswordCheck} />
 
       <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100">
         <h2 className="font-semibold text-slate-900 mb-4">About this prototype</h2>

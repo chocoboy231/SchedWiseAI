@@ -11,6 +11,8 @@
        accounts.js — sign-in accounts and password hashing (window.SchedAccounts).
                     The spreadsheet library itself (vendor/xlsx.full.min.js) is NOT
                     loaded here: app.jsx loads it only when the setup card is used.
+                    The QR code library (vendor/qrcode.min.js) is not loaded here either:
+                    app.jsx loads it only when someone turns on two-step sign-in.
     4. loader.js  — starts the interface (app.jsx). It runs app.js, the
                     ready-compiled copy, when that is up to date (fast), and
                     otherwise compiles app.jsx in the browser with Babel (slower).

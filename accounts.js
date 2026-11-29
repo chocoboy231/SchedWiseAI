@@ -45,7 +45,7 @@
     admin: {
       pages: PAGES.slice(),
       actions: ["editSchedule", "approveSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search",
-        "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins"],
+        "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "viewSecurityLog"],
     },
     chair: {
       pages: ["dashboard", "faculty", "workload", "subjects", "schedules", "history", "rooms", "conflicts", "reports", "settings"],
@@ -57,7 +57,7 @@
     },
     it: {
       pages: ["dashboard", "accounts", "settings"],
-      actions: ["uploadData", "backup", "testingTools", "resetData", "manageAccounts"],
+      actions: ["uploadData", "backup", "testingTools", "resetData", "manageAccounts", "viewSecurityLog"],
     },
   });
   function deepFreeze(o) { Object.values(o).forEach(v => { if (v && typeof v === "object") deepFreeze(v); }); return Object.freeze(o); }
@@ -211,6 +211,106 @@
       } catch (e) { /* fall through to the plain version */ }
     }
     return toHex(pbkdf2Sha256(pw, salt, iterations, 32));
+  }
+
+  // ---------------------------------------------------------------------
+  // Two-step sign-in: the 6-digit codes of an authenticator app (TOTP, RFC 6238)
+  // ---------------------------------------------------------------------
+  // Google Authenticator and Microsoft Authenticator make a code from a shared secret key
+  // and the time: HMAC-SHA1 of the 30-second step number, cut down to 6 digits. The same
+  // calculation here checks the code, with no server and no internet. SHA-1 is written out
+  // in plain JavaScript because a page served over plain http has no crypto.subtle.
+  function sha1(bytes) {
+    const len = bytes.length, total = ((len + 9 + 63) >> 6) << 6;
+    const buf = new Uint8Array(total);
+    buf.set(bytes); buf[len] = 0x80;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(total - 8, Math.floor(len / 0x20000000)); dv.setUint32(total - 4, (len * 8) >>> 0);   // length in bits
+    let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
+    const w = new Int32Array(80);
+    for (let off = 0; off < total; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getInt32(off + i * 4);
+      for (let i = 16; i < 80; i++) { const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]; w[i] = (x << 1) | (x >>> 31); }
+      let a = h0, b = h1, c = h2, d = h3, e = h4;
+      for (let i = 0; i < 80; i++) {
+        const f = i < 20 ? (b & c) | (~b & d) : i < 40 ? b ^ c ^ d : i < 60 ? (b & c) | (b & d) | (c & d) : b ^ c ^ d;
+        const k = i < 20 ? 0x5a827999 : i < 40 ? 0x6ed9eba1 : i < 60 ? 0x8f1bbcdc : 0xca62c1d6;
+        const t = (((a << 5) | (a >>> 27)) + f + e + k + w[i]) | 0;
+        e = d; d = c; c = (b << 30) | (b >>> 2); b = a; a = t;
+      }
+      h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0;
+    }
+    const out = new Uint8Array(20), odv = new DataView(out.buffer);
+    [h0, h1, h2, h3, h4].forEach((h, i) => odv.setInt32(i * 4, h));
+    return out;
+  }
+  function hmacSha1(key, message) {
+    if (key.length > 64) key = sha1(key);
+    const inner = new Uint8Array(64 + message.length), outer = new Uint8Array(64 + 20);
+    for (let i = 0; i < 64; i++) { const b = i < key.length ? key[i] : 0; inner[i] = b ^ 0x36; outer[i] = b ^ 0x5c; }
+    inner.set(message, 64);
+    outer.set(sha1(inner), 64);
+    return sha1(outer);
+  }
+  // Base32 (RFC 4648), the letters A–Z and 2–7 the apps use for setup keys. Spaces, small
+  // letters and = padding are allowed when reading; anything else gives null.
+  const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  function base32Encode(bytes) {
+    let out = "", bits = 0, value = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      value = (value << 8) | bytes[i]; bits += 8;
+      while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+    }
+    if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+    return out;
+  }
+  function base32Decode(text) {
+    const clean = String(text == null ? "" : text).replace(/[\s=]/g, "").toUpperCase();
+    const out = [];
+    let bits = 0, value = 0;
+    for (const ch of clean) {
+      const v = B32.indexOf(ch);
+      if (v < 0) return null;
+      value = ((value << 5) | v) & 0xffff; bits += 5;
+      if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+    }
+    return new Uint8Array(out);
+  }
+  const TOTP_STEP_SECONDS = 30, TOTP_DIGITS = 6;
+  // hotp(keyBytes, counter, digits): the code for one step number (RFC 4226).
+  function hotp(key, counter, digits) {
+    const msg = new Uint8Array(8);
+    let c = counter;
+    for (let i = 7; i >= 0; i--) { msg[i] = c % 256; c = Math.floor(c / 256); }
+    const h = hmacSha1(key, msg), off = h[19] & 15;
+    const bin = ((h[off] & 0x7f) * 16777216) + (h[off + 1] << 16) + (h[off + 2] << 8) + h[off + 3];
+    return String(bin % Math.pow(10, digits || TOTP_DIGITS)).padStart(digits || TOTP_DIGITS, "0");
+  }
+  const totpStep = timeMs => Math.floor(timeMs / 1000 / TOTP_STEP_SECONDS);
+  function totpCode(secret, timeMs) { return hotp(base32Decode(secret), totpStep(timeMs), TOTP_DIGITS); }
+  // checkTotp(secret, typed, timeMs, lastStep) -> { ok, step }. The codes of the steps just
+  // before and after are accepted too (a phone clock may be off by a few seconds), but never
+  // a step already used (lastStep): a code seen over someone's shoulder cannot be used again.
+  function checkTotp(secret, typed, timeMs, lastStep) {
+    const code = String(typed == null ? "" : typed).replace(/\s/g, "");
+    const key = base32Decode(secret);
+    if (!/^\d{6}$/.test(code) || !key || !key.length) return { ok: false, step: null };
+    const now = totpStep(timeMs);
+    for (const step of [now, now - 1, now + 1]) {
+      if (hotp(key, step, TOTP_DIGITS) === code) {
+        if (Number.isInteger(lastStep) && step <= lastStep) return { ok: false, step: null, reused: true };
+        return { ok: true, step };
+      }
+    }
+    return { ok: false, step: null };
+  }
+  // A new random 20-byte key, as the 32 letters a person types into the app.
+  function newTotpSecret() { const b = new Uint8Array(20); crypto.getRandomValues(b); return base32Encode(b); }
+  // The link a QR code holds; the apps read it to add "SchedWiseAI (username)".
+  function otpauthUri(secret, username) {
+    const issuer = "SchedWiseAI";
+    return "otpauth://totp/" + encodeURIComponent(issuer) + ":" + encodeURIComponent(username) + "?secret=" + secret
+      + "&issuer=" + encodeURIComponent(issuer) + "&algorithm=SHA1&digits=6&period=30";
   }
 
   // ---------------------------------------------------------------------
@@ -372,6 +472,71 @@
     return copy;
   }
 
+  // ---------------------------------------------------------------------
+  // Sign-in lockout: five wrong attempts lock a username for five minutes
+  // ---------------------------------------------------------------------
+  // guard = { key: { failures, lockedUntil, lastAt } }. Wrong passwords and wrong two-step codes
+  // count. Usernames that do not exist are counted the same way, so the screen never reveals
+  // which usernames exist. A successful sign-in clears the count.
+  // The key is a scrambled form of the username (SHA-256), never the text itself: people
+  // sometimes type their password into the username box. A record with no lock in force and
+  // no wrong attempt for a day is dropped, so the record cannot grow without end.
+  const SIGNIN_LIMIT = Object.freeze({ maxFailures: 5, lockMs: 5 * 60 * 1000, forgetMs: 24 * 3600 * 1000 });
+  const GUARD_KEY = "schedwiseai_signin_guard_v1";
+  const guardKey = username => toHex(sha256(utf8(normalizeUsername(username)))).slice(0, 32);
+  function signInStatus(guard, username, now) {
+    const g = (guard || {})[guardKey(username)];
+    if (!g) return { waitMs: 0, failures: 0 };
+    if (g.lockedUntil && g.lockedUntil > now) return { waitMs: g.lockedUntil - now, failures: g.failures };
+    return { waitMs: 0, failures: g.lockedUntil ? 0 : g.failures };      // a lock that has run out starts the count again
+  }
+  function afterFailedSignIn(guard, username, now) {
+    const failures = signInStatus(guard, username, now).failures + 1;
+    const locked = failures >= SIGNIN_LIMIT.maxFailures;
+    const next = {};
+    Object.keys(guard || {}).forEach(k => {
+      const g = guard[k];
+      if (g && (g.lockedUntil > now || now - (g.lastAt || 0) <= SIGNIN_LIMIT.forgetMs)) next[k] = g;
+    });
+    next[guardKey(username)] = locked ? { failures: 0, lockedUntil: now + SIGNIN_LIMIT.lockMs, lastAt: now } : { failures, lockedUntil: 0, lastAt: now };
+    return { guard: next, locked };
+  }
+  function afterSignIn(guard, username) {
+    const next = Object.assign({}, guard || {});
+    delete next[guardKey(username)];
+    return next;
+  }
+  function loadSignInGuard() {
+    try { const g = JSON.parse(localStorage.getItem(GUARD_KEY) || "{}"); return g && typeof g === "object" && !Array.isArray(g) ? g : {}; }
+    catch (e) { return {}; }
+  }
+  function saveSignInGuard(guard) {
+    try { localStorage.setItem(GUARD_KEY, JSON.stringify(guard)); } catch (e) { /* storage blocked: the count lasts until the page closes */ }
+  }
+
+  // ---------------------------------------------------------------------
+  // Security log: who signed in, failed, was locked out, changed accounts or approved things
+  // ---------------------------------------------------------------------
+  // Kept apart from the school's data, like the accounts, so Reset Demo Data, an upload or a
+  // restored backup never erase it. The newest 500 entries are kept, newest first.
+  const SECURITY_LOG_KEY = "schedwiseai_security_log_v1", SECURITY_LOG_MAX = 500;
+  function addSecurityEvent(log, event, now) {
+    const at = new Date(now).toISOString();
+    const entry = { id: at + "-" + randomHex(4), at, kind: String(event.kind || ""), who: String(event.who || ""), detail: String(event.detail || "") };
+    return [entry].concat(Array.isArray(log) ? log : []).slice(0, SECURITY_LOG_MAX);
+  }
+  function loadSecurityLog() {
+    try {
+      const log = JSON.parse(localStorage.getItem(SECURITY_LOG_KEY) || "[]");
+      return Array.isArray(log) ? log.filter(e => e && typeof e.at === "string" && typeof e.kind === "string") : [];
+    } catch (e) { return []; }
+  }
+  function logSecurity(kind, who, detail) {
+    const log = addSecurityEvent(loadSecurityLog(), { kind, who, detail }, Date.now());
+    try { localStorage.setItem(SECURITY_LOG_KEY, JSON.stringify(log)); } catch (e) { /* storage blocked */ }
+    return log;
+  }
+
   // normalizeAccounts(list): the saved accounts that are complete and well-formed
   // (anything damaged is dropped, a repeated id is kept once).
   function normalizeAccounts(raw) {
@@ -383,7 +548,9 @@
         && typeof a.name === "string" && a.name.trim() && ROLE_KEYS.includes(a.role)
         && typeof a.salt === "string" && /^[0-9a-f]{32}$/.test(a.salt)
         && typeof a.hash === "string" && /^[0-9a-f]{64}$/.test(a.hash)
-        && Number.isInteger(a.iterations) && a.iterations >= 1000 && a.iterations <= 10000000;
+        && Number.isInteger(a.iterations) && a.iterations >= 1000 && a.iterations <= 10000000
+        // Two-step sign-in: a damaged key drops the account rather than quietly turning two-step off.
+        && (a.totpSecret == null || (typeof a.totpSecret === "string" && /^[A-Z2-7]{16,64}$/.test(a.totpSecret)));
       if (!ok) return;
       seen.add(a.id);
       out.push({
@@ -393,6 +560,9 @@
         mustChangePassword: a.mustChangePassword === true, disabled: a.disabled === true,
         createdAt: typeof a.createdAt === "string" ? a.createdAt : null,
         passwordChangedAt: typeof a.passwordChangedAt === "string" ? a.passwordChangedAt : null,
+        totpSecret: a.totpSecret || null,
+        totpLastStep: a.totpSecret && Number.isInteger(a.totpLastStep) ? a.totpLastStep : null,
+        twoStepSince: a.totpSecret && typeof a.twoStepSince === "string" ? a.twoStepSince : null,
       });
     });
     return out;
@@ -428,5 +598,8 @@
     PAGES, PERMISSIONS, canSeePage, can, canGiveRole, canManageAccount,
     canSeeNotification, isUnreadFor, markReadFor, forStaffOnly,
     loadAccounts, saveAccounts, loadSession, saveSession,
+    sha1, hmacSha1, base32Encode, base32Decode, hotp, totpCode, checkTotp, newTotpSecret, otpauthUri,
+    SIGNIN_LIMIT, signInStatus, afterFailedSignIn, afterSignIn, loadSignInGuard, saveSignInGuard,
+    SECURITY_LOG_KEY, SECURITY_LOG_MAX, addSecurityEvent, loadSecurityLog, logSecurity,
   };
 })();

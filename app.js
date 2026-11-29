@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-28T16:35:51.037Z with Babel 7.23.5. source-hash: 1e2cd170d7edb4 */
+   Built 2026-11-29T02:54:07.906Z with Babel 7.23.5. source-hash: 192213a06ca6e7 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -2677,41 +2677,153 @@ function SetupScreen({
   }, busy ? "Creating…" : "Create account and sign in")));
 }
 
-// SignInScreen: username and password. An unknown username and a wrong password get
-// the same message, so the screen does not reveal which usernames exist. A turned-off
-// account is only mentioned after the right password.
+// The message for a username that is locked after too many wrong attempts (accounts.js: SIGNIN_LIMIT).
+const lockedText = waitMs => "Too many wrong attempts for this username. Try again in " + countOf(Math.max(1, Math.ceil(waitMs / 60000)), "minute") + ".";
+
+// countFailedAttempt(username, who, kind, why): a wrong password or code counts toward the lockout
+// and goes into the security log ("who" is "" for a username that does not exist). Returns the
+// lock message when this attempt locked the username, otherwise "".
+function countFailedAttempt(username, who, kind, why) {
+  const r = SA.afterFailedSignIn(SA.loadSignInGuard(), username, Date.now());
+  SA.saveSignInGuard(r.guard);
+  SA.logSecurity(kind, who, why);
+  if (!r.locked) return "";
+  SA.logSecurity("Locked out", who, SA.SIGNIN_LIMIT.maxFailures + " wrong attempts in a row; locked for 5 minutes");
+  return lockedText(SA.SIGNIN_LIMIT.lockMs);
+}
+
+// SignInScreen: username and password, then, for an account with two-step sign-in, the 6-digit
+// code from the person's authenticator app. An unknown username and a wrong password get the
+// same message, so the screen does not reveal which usernames exist; a turned-off account is
+// only mentioned after the right password. Five wrong passwords or codes in a row lock the
+// username for five minutes, unknown usernames included. Sign-ins, failed sign-ins and lockouts
+// go into the security log; a username that does not exist is not written down, because it may
+// be a password typed into the wrong box. `notice` says why the person was signed out.
 function SignInScreen({
   accounts,
-  onSignIn
+  onSignIn,
+  notice
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [pendingId, setPendingId] = useState(null); // the account whose password was right, waiting for its code
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const pending = pendingId ? accounts.find(a => a.id === pendingId) || null : null;
+  const waitFor = name => SA.signInStatus(SA.loadSignInGuard(), name, Date.now()).waitMs;
+  function finish(account, how) {
+    SA.saveSignInGuard(SA.afterSignIn(SA.loadSignInGuard(), account.username));
+    SA.logSecurity("Sign-in", account.username, how);
+    onSignIn(account);
+  }
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
+    const name = username.trim();
+    if (!name || !password) {
+      setError("Enter your username and password.");
+      return;
+    } // not counted: nothing was tried
+    const wait = waitFor(name);
+    if (wait > 0) {
+      setError(lockedText(wait));
+      setPassword("");
+      return;
+    }
     setBusy(true);
     setError("");
-    const account = SA.findByUsername(accounts, username);
+    const account = SA.findByUsername(accounts, name);
     const ok = !!account && (await SA.verifyPassword(account, password));
     setBusy(false);
+    setPassword("");
     if (!ok) {
-      setError("Wrong username or password.");
-      setPassword("");
+      setError(countFailedAttempt(name, account ? account.username : "", "Failed sign-in", account ? "Wrong password" : "Unknown username (what was typed is not recorded)") || "Wrong username or password.");
       return;
     }
     if (account.disabled) {
+      SA.logSecurity("Failed sign-in", account.username, "The account is turned off");
       setError("This account is turned off. Ask an Administrator or IT staff member.");
-      setPassword("");
       return;
     }
-    onSignIn(account);
+    if (account.totpSecret) {
+      setPendingId(account.id);
+      setCode("");
+      return;
+    }
+    finish(account, "Password");
+  }
+  function submitCode(e) {
+    e.preventDefault();
+    if (!pending) return;
+    const wait = waitFor(pending.username);
+    if (wait > 0) {
+      setPendingId(null);
+      setError(lockedText(wait));
+      return;
+    }
+    if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) {
+      setError("Type the 6 digits the app shows.");
+      return;
+    }
+    const r = SA.checkTotp(pending.totpSecret, code, Date.now(), pending.totpLastStep);
+    setCode("");
+    if (!r.ok) {
+      const locked = countFailedAttempt(pending.username, pending.username, "Failed sign-in", r.reused ? "Two-step code already used" : "Wrong two-step code");
+      if (locked) {
+        setPendingId(null);
+        setError(locked);
+        return;
+      }
+      setError(r.reused ? "That code was already used. Wait for the next one (the code changes every 30 seconds)." : "Wrong code. Type the code your authenticator app shows now.");
+      return;
+    }
+    finish({
+      ...pending,
+      totpLastStep: r.step
+    }, "Password and two-step code");
+  }
+  if (pending) {
+    return /*#__PURE__*/React.createElement(AuthCard, {
+      title: "Two-step sign-in",
+      subtitle: "Open the authenticator app on your phone and type the 6-digit code it shows for SchedWiseAI (" + pending.username + ")."
+    }, /*#__PURE__*/React.createElement("form", {
+      onSubmit: submitCode,
+      noValidate: true
+    }, /*#__PURE__*/React.createElement(Field, {
+      label: "6-digit code"
+    }, /*#__PURE__*/React.createElement("input", {
+      className: inputCls + " font-mono tracking-widest",
+      value: code,
+      onChange: e => setCode(e.target.value),
+      inputMode: "numeric",
+      autoComplete: "one-time-code",
+      maxLength: 7,
+      autoFocus: true
+    })), /*#__PURE__*/React.createElement(FormError, {
+      message: error
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "submit",
+      className: authBtn
+    }, "Sign In")), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => {
+        setPendingId(null);
+        setCode("");
+        setError("");
+      },
+      className: "w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1"
+    }, "Use a different account"), /*#__PURE__*/React.createElement("p", {
+      className: "text-xs text-slate-400 mt-3 text-center"
+    }, "Lost your phone? Ask an Administrator or IT staff member to turn off two-step sign-in for your account."));
   }
   return /*#__PURE__*/React.createElement(AuthCard, {
     title: "Sign in",
     subtitle: "Use the account your Administrator or IT staff made for you."
-  }, /*#__PURE__*/React.createElement("form", {
+  }, notice && /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    className: "text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3"
+  }, notice), /*#__PURE__*/React.createElement("form", {
     onSubmit: submit,
     noValidate: true
   }, /*#__PURE__*/React.createElement(Field, {
@@ -2740,6 +2852,35 @@ function SignInScreen({
   }, busy ? "Checking…" : "Sign In")), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 mt-4 text-center"
   }, "Forgot your password? Ask an Administrator or IT staff member to reset it."));
+}
+
+// Idle sign-out (see App): the warning comes after 14 minutes without activity, the sign-out at 15.
+const IDLE_WARN_MS = 14 * 60 * 1000,
+  IDLE_SIGN_OUT_MS = 15 * 60 * 1000;
+const IDLE_EVENTS = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "wheel"];
+
+// IdleWarning: the last minute before the idle sign-out (see App).
+function IdleWarning({
+  secondsLeft,
+  onStay,
+  onSignOut
+}) {
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Still there?",
+    onClose: onStay
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600 leading-relaxed"
+  }, "For safety, you will be signed out in ", /*#__PURE__*/React.createElement("strong", null, countOf(secondsLeft, "second")), ", because nothing has been pressed or moved for 14 minutes."), /*#__PURE__*/React.createElement("div", {
+    className: "flex justify-end gap-2 mt-5"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onSignOut,
+    className: "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50"
+  }, "Sign out now"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onStay,
+    className: "text-sm font-medium px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800"
+  }, "Stay signed in")));
 }
 
 // ChangePasswordScreen: after signing in with a password someone else set, the person
@@ -3048,19 +3189,41 @@ function AccountsPage({
   accounts,
   me,
   faculty,
-  onChange
+  onChange,
+  securityLog
 }) {
   const [modal, setModal] = useState(null); // { kind: "add" } | { kind: "edit" | "reset", account }
   const [msg, setMsg] = useState(null); // { ok, text } about the last action
   const sorted = accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
   const unlinked = accounts.filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));
-  function apply(next, text) {
-    onChange(next, text);
+  // `kind` is the security log's "What" (Account, Password or Two-step).
+  function apply(next, text, kind) {
+    onChange(next, text, kind || "Account");
     setMsg({
       ok: true,
       text: text + "."
     });
     setModal(null);
+  }
+  // For someone who lost their phone: they sign in with only their password until they turn it on again.
+  function turnOffTwoStep(a) {
+    const err = SA.checkChange(accounts, me.id, a.id, {
+      kind: "twoStep"
+    });
+    if (err) {
+      setMsg({
+        ok: false,
+        text: err
+      });
+      return;
+    }
+    if (!confirm("Turn off two-step sign-in for “" + a.username + "” (" + a.name + ")?\n\nDo this when they have lost their phone. They will sign in with only their password until they turn it on again in Settings.")) return;
+    apply(accounts.map(x => x.id === a.id ? {
+      ...x,
+      totpSecret: null,
+      totpLastStep: null,
+      twoStepSince: null
+    } : x), "Turned off two-step sign-in for “" + a.username + "”", "Two-step");
   }
   function toggle(a) {
     const err = a.disabled ? null : SA.checkChange(accounts, me.id, a.id, {
@@ -3172,7 +3335,10 @@ function AccountsPage({
       className: "px-3 py-3"
     }, /*#__PURE__*/React.createElement("span", {
       className: "inline-block text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")
-    }, a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active")), /*#__PURE__*/React.createElement("td", {
+    }, a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active"), a.totpSecret && /*#__PURE__*/React.createElement("span", {
+      title: "Two-step sign-in is on",
+      className: "ml-1.5 inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800"
+    }, "Two-step")), /*#__PURE__*/React.createElement("td", {
       className: "px-5 sm:px-6 py-3 text-xs font-medium"
     }, SA.canManageAccount(me.role, a.role) ? /*#__PURE__*/React.createElement("div", {
       className: "flex flex-wrap justify-end gap-x-3 gap-y-1"
@@ -3194,7 +3360,10 @@ function AccountsPage({
         });
       },
       className: link
-    }, "Reset password"), !self && /*#__PURE__*/React.createElement("button", {
+    }, "Reset password"), !self && a.totpSecret && /*#__PURE__*/React.createElement("button", {
+      onClick: () => turnOffTwoStep(a),
+      className: link
+    }, "Turn off two-step"), !self && /*#__PURE__*/React.createElement("button", {
       onClick: () => toggle(a),
       className: link
     }, a.disabled ? "Turn on" : "Turn off"), !self && /*#__PURE__*/React.createElement("button", {
@@ -3205,7 +3374,9 @@ function AccountsPage({
     }, "Administrator only")));
   })))), /*#__PURE__*/React.createElement("p", {
     className: "px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed"
-  }, "Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept in this browser, apart from the school's data: Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. To change your own password, open Settings.")), modal && modal.kind === "add" && /*#__PURE__*/React.createElement(AccountModal, {
+  }, "Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept in this browser, apart from the school's data: Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. To change your own password or turn on two-step sign-in, open Settings.")), SA.can(me.role, "viewSecurityLog") && /*#__PURE__*/React.createElement(SecurityLogCard, {
+    log: securityLog || []
+  }), modal && modal.kind === "add" && /*#__PURE__*/React.createElement(AccountModal, {
     accounts: accounts,
     me: me,
     faculty: faculty,
@@ -3223,14 +3394,111 @@ function AccountsPage({
     accounts: accounts,
     me: me,
     onClose: () => setModal(null),
-    onSave: (account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text)
+    onSave: (account, text) => apply(accounts.map(x => x.id === account.id ? account : x), text, "Password")
   }));
 }
 
-// YourAccountCard (Settings, every role): who is signed in, and changing one's own password.
+// The kinds of entries in the security log (its "What" column and filter).
+const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup"];
+const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" ? "bg-rose-50 text-rose-700" : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
+
+// SecurityLogCard (Accounts page, Administrator and IT): who signed in, who failed and why, who was
+// locked out, and who changed accounts, approved things or replaced the data. Kept in this browser
+// apart from the school's data (accounts.js: logSecurity), newest first, the newest 500.
+function SecurityLogCard({
+  log
+}) {
+  const [kind, setKind] = useState("");
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(50);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = log.filter(e => (!kind || e.kind === kind) && words.every(w => (e.who + " " + e.kind + " " + e.detail).toLowerCase().includes(w)));
+  const when = iso => new Date(iso).toLocaleString();
+  function exportCsv() {
+    downloadCSV("SchedWiseAI-security-log-" + new Date().toISOString().slice(0, 10) + ".csv", ["When", "Who", "What", "Details"], rows.map(e => [when(e.at), e.who || "—", e.kind, e.detail]));
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl shadow-sm border border-slate-100"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
+    className: "font-semibold text-slate-900"
+  }, "Security log (", log.length, ")"), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 mt-0.5"
+  }, "Sign-ins, failed sign-ins, lockouts and important changes in this browser, newest first. The newest 500 are kept.")), /*#__PURE__*/React.createElement("button", {
+    onClick: exportCsv,
+    disabled: !rows.length,
+    className: "text-sm font-medium px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
+  }, "Export CSV")), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col sm:flex-row gap-2 px-5 sm:px-6 py-3 border-b border-slate-100"
+  }, /*#__PURE__*/React.createElement("select", {
+    "aria-label": "Kind",
+    value: kind,
+    onChange: e => {
+      setKind(e.target.value);
+      setShown(50);
+    },
+    className: inputCls + " sm:w-48"
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All kinds"), SECURITY_KINDS.map(k => /*#__PURE__*/React.createElement("option", {
+    key: k,
+    value: k
+  }, k))), /*#__PURE__*/React.createElement("input", {
+    "aria-label": "Search the security log",
+    placeholder: "Search who or what\u2026",
+    value: q,
+    onChange: e => {
+      setQ(e.target.value);
+      setShown(50);
+    },
+    className: inputCls
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "overflow-x-auto"
+  }, /*#__PURE__*/React.createElement("table", {
+    className: "w-full text-sm"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
+    className: "text-left text-xs text-slate-500 border-b border-slate-100"
+  }, /*#__PURE__*/React.createElement("th", {
+    className: "px-5 sm:px-6 py-3 font-medium"
+  }, "When"), /*#__PURE__*/React.createElement("th", {
+    className: "px-3 py-3 font-medium"
+  }, "Who"), /*#__PURE__*/React.createElement("th", {
+    className: "px-3 py-3 font-medium"
+  }, "What"), /*#__PURE__*/React.createElement("th", {
+    className: "px-5 sm:px-6 py-3 font-medium min-w-[16rem]"
+  }, "Details"))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(0, shown).map(e => /*#__PURE__*/React.createElement("tr", {
+    key: e.id,
+    className: "border-b border-slate-50 last:border-0 align-top"
+  }, /*#__PURE__*/React.createElement("td", {
+    className: "px-5 sm:px-6 py-2.5 text-xs text-slate-500 whitespace-nowrap"
+  }, when(e.at)), /*#__PURE__*/React.createElement("td", {
+    className: "px-3 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap"
+  }, e.who || "—"), /*#__PURE__*/React.createElement("td", {
+    className: "px-3 py-2.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "inline-block text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap " + securityKindCls(e.kind)
+  }, e.kind)), /*#__PURE__*/React.createElement("td", {
+    className: "px-5 sm:px-6 py-2.5 text-slate-600"
+  }, e.detail))), !rows.length && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
+    colSpan: 4,
+    className: "px-5 sm:px-6 py-6 text-center text-sm text-slate-400"
+  }, log.length ? "Nothing matches." : "Nothing recorded yet."))))), rows.length > shown && /*#__PURE__*/React.createElement("div", {
+    className: "px-5 sm:px-6 py-3 border-t border-slate-100 text-xs text-slate-500"
+  }, "Showing ", shown, " of ", rows.length, ".", " ", /*#__PURE__*/React.createElement("button", {
+    onClick: () => setShown(s => s + 50),
+    className: "text-blue-800 hover:underline font-medium"
+  }, "Show 50 more")));
+}
+
+// YourAccountCard (Settings, every role): who is signed in, changing one's own password, and
+// two-step sign-in. `onPasswordCheck(right, where)` counts a wrong current password toward the
+// lockout, like one at the sign-in screen (see App: handleOwnPasswordCheck).
 function YourAccountCard({
   me,
-  onChangePassword
+  onChangePassword,
+  onChangeTwoStep,
+  onPasswordCheck
 }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -3250,7 +3518,9 @@ function YourAccountCard({
     }
     setBusy(true);
     setMsg(null);
-    if (!(await SA.verifyPassword(me, current))) {
+    const right = await SA.verifyPassword(me, current);
+    onPasswordCheck(right, "Settings, change password");
+    if (!right) {
       setBusy(false);
       setMsg({
         ok: false,
@@ -3314,7 +3584,280 @@ function YourAccountCard({
     type: "submit",
     disabled: busy,
     className: "bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60"
-  }, busy ? "Saving…" : "Change password"))));
+  }, busy ? "Saving…" : "Change password"))), /*#__PURE__*/React.createElement(TwoStepSection, {
+    me: me,
+    onChange: onChangeTwoStep,
+    onPasswordCheck: onPasswordCheck
+  }));
+}
+
+// The QR code library (vendor/qrcode.min.js, qrcode-generator, about 20 KB) is loaded the first
+// time someone turns on two-step sign-in, like the spreadsheet library, so normal page loads
+// stay fast. If it cannot be loaded, the setup key alone is shown, which works just as well.
+let qrLibraryPromise = null;
+function loadQrLibrary() {
+  if (typeof window.qrcode === "function") return Promise.resolve(window.qrcode);
+  if (!qrLibraryPromise) {
+    qrLibraryPromise = new Promise((resolve, reject) => {
+      const failed = () => {
+        qrLibraryPromise = null;
+        reject(new Error("The QR code library could not be loaded."));
+      };
+      const s = document.createElement("script");
+      s.src = "vendor/qrcode.min.js";
+      s.onload = () => typeof window.qrcode === "function" ? resolve(window.qrcode) : failed();
+      s.onerror = failed;
+      document.head.appendChild(s);
+    });
+  }
+  return qrLibraryPromise;
+}
+
+// QrCode: `text` as a QR code (the library must be loaded), drawn as one SVG path: black squares
+// on white, with the four-square quiet zone around it that the QR standard asks for.
+function QrCode({
+  text,
+  label
+}) {
+  const drawing = useMemo(() => {
+    try {
+      const qr = window.qrcode(0, "M"); // 0: the smallest size that fits; "M": still readable with about 15% damaged
+      qr.addData(text);
+      qr.make();
+      const n = qr.getModuleCount(),
+        quiet = 4;
+      let d = "";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += "M" + (c + quiet) + " " + (r + quiet) + "h1v1h-1z";
+      return {
+        size: n + 2 * quiet,
+        d
+      };
+    } catch (e) {
+      return null;
+    } // nothing is drawn; the setup key is still there
+  }, [text]);
+  if (!drawing) return null;
+  return /*#__PURE__*/React.createElement("svg", {
+    role: "img",
+    "aria-label": label,
+    viewBox: "0 0 " + drawing.size + " " + drawing.size,
+    shapeRendering: "crispEdges",
+    className: "w-48 h-48 shrink-0 bg-white rounded-lg border border-slate-200"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: drawing.d,
+    fill: "#000"
+  }));
+}
+
+// SetupKeyStep (turning on two-step sign-in, step 1): a QR code to scan and the 32-letter key to
+// type instead. The QR code holds the same key as an otpauth:// link (SA.otpauthUri), which the
+// apps read to add "SchedWiseAI (username)". Until the QR library is loaded, or if it cannot be,
+// only the key is shown, and the words say so.
+function SetupKeyStep({
+  setupKey,
+  username
+}) {
+  const [qr, setQr] = useState(typeof window.qrcode === "function" ? "ready" : "loading");
+  useEffect(() => {
+    if (qr === "ready") return undefined;
+    let live = true;
+    loadQrLibrary().then(() => {
+      if (live) setQr("ready");
+    }, () => {
+      if (live) setQr("failed");
+    });
+    return () => {
+      live = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return /*#__PURE__*/React.createElement("li", null, "On your phone, open the authenticator app and add an account.", " ", qr === "ready" ? /*#__PURE__*/React.createElement(React.Fragment, null, "Scan this QR code, or choose ", /*#__PURE__*/React.createElement("strong", null, "Enter a setup key"), ", name it SchedWiseAI and type the key (choose ", /*#__PURE__*/React.createElement("strong", null, "Time based"), " if asked):") : /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("strong", null, "Enter a setup key"), ", name it SchedWiseAI, and type this key (choose ", /*#__PURE__*/React.createElement("strong", null, "Time based"), " if asked):"), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col sm:flex-row sm:items-center gap-3 mt-2"
+  }, qr === "ready" && /*#__PURE__*/React.createElement(QrCode, {
+    text: SA.otpauthUri(setupKey, username),
+    label: "QR code for two-step sign-in"
+  }), /*#__PURE__*/React.createElement("code", {
+    "aria-label": "Setup key",
+    className: "block select-all font-mono text-base tracking-wider text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+  }, setupKey.match(/.{1,4}/g).join(" "))));
+}
+
+// TwoStepSection (Settings → Your account): turns two-step sign-in on or off for oneself.
+// On: a new random key is shown (as a QR code and as 32 letters, see SetupKeyStep) for the person
+// to add to an authenticator app on their phone, then a code from the app proves it was added
+// correctly before anything is saved.
+// Off: needs the current password, so someone at a computer left signed in cannot turn it off.
+function TwoStepSection({
+  me,
+  onChange,
+  onPasswordCheck
+}) {
+  const [setupKey, setSetupKey] = useState(null); // the new key while turning on, or null
+  const [code, setCode] = useState("");
+  const [offOpen, setOffOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const on = !!me.totpSecret;
+  function close() {
+    setSetupKey(null);
+    setOffOpen(false);
+    setCode("");
+    setPassword("");
+  }
+  function confirmOn(e) {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) {
+      setMsg({
+        ok: false,
+        text: "Type the 6 digits the app shows."
+      });
+      return;
+    }
+    const r = SA.checkTotp(setupKey, code, Date.now(), null);
+    if (!r.ok) {
+      setMsg({
+        ok: false,
+        text: "That code does not match. Check that the key was typed correctly and that the phone's time is right, then type the code the app shows now."
+      });
+      return;
+    }
+    onChange({
+      ...me,
+      totpSecret: setupKey,
+      totpLastStep: r.step,
+      twoStepSince: new Date().toISOString()
+    }, "Turned on two-step sign-in");
+    close();
+    setMsg({
+      ok: true,
+      text: "Two-step sign-in is on. From now on, signing in also asks for the code from your app."
+    });
+  }
+  async function confirmOff(e) {
+    e.preventDefault();
+    if (busy) return;
+    if (!password) {
+      setMsg({
+        ok: false,
+        text: "Enter your password."
+      });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    const right = await SA.verifyPassword(me, password);
+    setBusy(false);
+    setPassword("");
+    onPasswordCheck(right, "Settings, turn off two-step");
+    if (!right) {
+      setMsg({
+        ok: false,
+        text: "Your password is not right."
+      });
+      return;
+    }
+    onChange({
+      ...me,
+      totpSecret: null,
+      totpLastStep: null,
+      twoStepSince: null
+    }, "Turned off two-step sign-in");
+    close();
+    setMsg({
+      ok: true,
+      text: "Two-step sign-in is off. Signing in now asks only for your password."
+    });
+  }
+  const smallBtn = "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50";
+  const darkBtn = "bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60";
+  return /*#__PURE__*/React.createElement("div", {
+    className: "mt-6 pt-5 border-t border-slate-100"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-2 flex-wrap"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "font-semibold text-slate-900 text-sm"
+  }, "Two-step sign-in"), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs font-medium px-2 py-0.5 rounded-full " + (on ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")
+  }, on ? "On" + (me.twoStepSince ? " since " + new Date(me.twoStepSince).toLocaleDateString() : "") : "Off")), /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500 mt-1 leading-relaxed"
+  }, on ? "Signing in asks for your password and the 6-digit code from the authenticator app on your phone. If you lose your phone, an Administrator or IT staff member can turn it off for you." : "Add a second step after your password: a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), which changes every 30 seconds. Someone who learns your password still cannot sign in without your phone."), msg && /*#__PURE__*/React.createElement("div", {
+    role: msg.ok ? "status" : "alert",
+    className: "text-sm rounded-lg px-3 py-2 mt-3 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")
+  }, msg.text), !on && !setupKey && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      setSetupKey(SA.newTotpSecret());
+      setCode("");
+      setMsg(null);
+    },
+    className: darkBtn + " mt-3"
+  }, "Turn on two-step sign-in"), !on && setupKey && /*#__PURE__*/React.createElement("form", {
+    onSubmit: confirmOn,
+    noValidate: true,
+    className: "mt-3 space-y-3"
+  }, /*#__PURE__*/React.createElement("ol", {
+    className: "list-decimal pl-5 text-sm text-slate-600 space-y-2"
+  }, /*#__PURE__*/React.createElement(SetupKeyStep, {
+    setupKey: setupKey,
+    username: me.username
+  }), /*#__PURE__*/React.createElement("li", null, "Type the 6-digit code the app now shows.")), /*#__PURE__*/React.createElement("div", {
+    className: "max-w-xs"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "6-digit code from the app"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls + " font-mono tracking-widest",
+    value: code,
+    onChange: e => setCode(e.target.value),
+    inputMode: "numeric",
+    autoComplete: "one-time-code",
+    maxLength: 7
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    className: darkBtn
+  }, "Confirm and turn on"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      close();
+      setMsg(null);
+    },
+    className: smallBtn
+  }, "Cancel"))), on && !offOpen && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      setOffOpen(true);
+      setMsg(null);
+    },
+    className: smallBtn + " mt-3"
+  }, "Turn off two-step sign-in"), on && offOpen && /*#__PURE__*/React.createElement("form", {
+    onSubmit: confirmOff,
+    noValidate: true,
+    className: "mt-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "max-w-xs"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Your password"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    type: "password",
+    value: password,
+    onChange: e => setPassword(e.target.value),
+    autoComplete: "current-password"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    disabled: busy,
+    className: darkBtn
+  }, busy ? "Checking…" : "Turn off"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      close();
+      setMsg(null);
+    },
+    className: smallBtn
+  }, "Cancel"))));
 }
 
 // GlobalSearch: the search box in the top bar. As the user types it lists matching
@@ -3901,6 +4444,10 @@ function App() {
   const me = accounts.find(a => a.id === sessionId && !a.disabled) || null; // the signed-in account
   const role = me ? me.role : null; // which role is signed in (null: nobody)
   const [page, setPage] = useState("dashboard"); // which page is on screen
+  // The security log (Accounts page): kept under its own key like the accounts (accounts.js: logSecurity).
+  const [securityLog, setSecurityLog] = useState(() => SA.loadSecurityLog());
+  const [signInNotice, setSignInNotice] = useState(""); // why the person was signed out, shown on the sign-in screen
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(null); // the idle warning's countdown; null = no warning
 
   // ---- UI state (which pop-up is open, which tab is selected, etc.) ----
   const [generating, setGenerating] = useState(false);
@@ -3962,19 +4509,119 @@ function App() {
   useEffect(() => {
     function onStorage(e) {
       if (e.key === null || e.key === SA.ACCOUNTS_KEY) setAccounts(SA.loadAccounts());
+      if (e.key === null || e.key === SA.SECURITY_LOG_KEY) setSecurityLog(SA.loadSecurityLog());
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+  // Records a sensitive action in the security log, with who did it.
+  function audit(kind, detail) {
+    setSecurityLog(SA.logSecurity(kind, me ? me.username : "", detail));
+  }
   function signIn(account) {
+    // A sign-in with a two-step code saves which code it was, so that code cannot be used again.
+    const stored = accounts.find(a => a.id === account.id);
+    if (stored && account.totpLastStep !== stored.totpLastStep) {
+      updateAccounts(accounts.map(a => a.id === account.id ? {
+        ...a,
+        totpLastStep: account.totpLastStep
+      } : a));
+    }
     SA.saveSession(account.id);
     setSessionId(account.id);
     setPage("dashboard");
+    setSignInNotice("");
+    setSecurityLog(SA.loadSecurityLog());
   }
-  function signOut() {
+  // `why` is "idle" (no activity for 15 minutes) or "locked" (too many wrong passwords in Settings);
+  // anything else, such as the click of the Sign Out button, means the person signed out themselves.
+  function signOut(why) {
+    const idle = why === "idle",
+      locked = why === "locked";
+    if (me) setSecurityLog(SA.logSecurity("Sign-out", me.username, idle ? "After 15 minutes without activity" : locked ? "After too many wrong passwords" : "Signed out"));
     SA.saveSession(null);
     setSessionId(null);
     setSidebarOpen(false);
+    setIdleSecondsLeft(null);
+    setSignInNotice(idle ? "You were signed out after 15 minutes without activity. Sign in again to continue." : locked ? "You were signed out after " + SA.SIGNIN_LIMIT.maxFailures + " wrong passwords in a row. " + lockedText(SA.SIGNIN_LIMIT.lockMs) : "");
+  }
+
+  // ---- Idle sign-out ----
+  // After 14 minutes with no mouse, keyboard, touch or scrolling, a warning counts down the last
+  // minute (IdleWarning); at 15 minutes the app signs out. Idle time is measured by the clock, so
+  // a hidden tab whose timers are slowed down still signs out on time: at the latest when the
+  // person comes back, whose first movement then signs out instead of counting as activity.
+  // While the warning shows, only "Stay signed in" (or closing the warning) continues.
+  const idleRef = useRef({
+    last: Date.now(),
+    warned: false,
+    done: false
+  });
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
+  const signedInId = me ? me.id : null;
+  useEffect(() => {
+    if (!signedInId) return undefined;
+    idleRef.current = {
+      last: Date.now(),
+      warned: false,
+      done: false
+    };
+    function check(active) {
+      const s = idleRef.current,
+        idle = Date.now() - s.last;
+      if (s.done) return;
+      if (idle >= IDLE_SIGN_OUT_MS) {
+        s.done = true;
+        signOutRef.current("idle");
+        return;
+      }
+      if (active && !s.warned) {
+        s.last = Date.now();
+        return;
+      }
+      if (idle >= IDLE_WARN_MS) {
+        s.warned = true;
+        setIdleSecondsLeft(Math.ceil((IDLE_SIGN_OUT_MS - idle) / 1000));
+      }
+    }
+    const onActive = () => check(true),
+      onTick = () => check(false);
+    IDLE_EVENTS.forEach(ev => window.addEventListener(ev, onActive, {
+      capture: true,
+      passive: true
+    }));
+    document.addEventListener("visibilitychange", onTick);
+    const timer = setInterval(onTick, 1000);
+    return () => {
+      IDLE_EVENTS.forEach(ev => window.removeEventListener(ev, onActive, {
+        capture: true
+      }));
+      document.removeEventListener("visibilitychange", onTick);
+      clearInterval(timer);
+    };
+  }, [signedInId]);
+  function stayActive() {
+    idleRef.current = {
+      last: Date.now(),
+      warned: false,
+      done: false
+    };
+    setIdleSecondsLeft(null);
+  }
+
+  // A wrong current password typed in Settings counts toward the lockout like one at the sign-in
+  // screen, so a computer left signed in cannot be used to guess the password: the fifth in a
+  // row signs the person out. The right password clears the count.
+  function handleOwnPasswordCheck(right, where) {
+    if (!me) return;
+    if (right) {
+      SA.saveSignInGuard(SA.afterSignIn(SA.loadSignInGuard(), me.username));
+      return;
+    }
+    const locked = countFailedAttempt(me.username, me.username, "Password", "Wrong current password (" + where + ")");
+    setSecurityLog(SA.loadSecurityLog());
+    if (locked) signOut("locked");
   }
 
   // Adds an entry to the activity log: imports, exports, uploads and account changes (newest first, max 30 kept).
@@ -4294,6 +4941,7 @@ function App() {
       approvalComment: comment || ""
     });
     pushNotification("Schedule " + (status === "Approved" ? "approved" : "rejected") + (comment ? " — \"" + comment + "\"" : "") + ".", SCHEDULE_NEWS);
+    audit("Schedule", (status === "Approved" ? "Approved" : "Rejected") + " the schedule" + (comment ? " — “" + comment + "”" : ""));
   }
 
   // Make an older saved version the current schedule again.
@@ -4401,6 +5049,7 @@ function App() {
       addedPreferredSlotIds,
       decidedAt: new Date().toISOString()
     } : r));
+    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + " (" + requestTimesText(req, slotById) + ")");
     pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + " was " + status.toLowerCase() + (status !== "Approved" ? "." : clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." : result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") : "."), {
       facultyId: req.facultyId
     });
@@ -4448,6 +5097,7 @@ function App() {
       ...r,
       addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id])
     } : r));
+    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher"));
     pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (result ? ". The current schedule is unchanged; use Full Regenerate if you want the AI to use the freed times." : "."), {
       facultyId: req.facultyId
     });
@@ -4487,6 +5137,7 @@ function App() {
     setSampleChosen(true); // loaded on purpose, so it may be scheduled
     setNotifications(prev => prev.map(SA.forStaffOnly)); // new teachers may reuse old teacher numbers
     pushNotification("Loaded " + (k === "expanded" ? "the expanded multi-program sample." : "the standard sample."));
+    audit("Data", "Replaced all data with the " + (k === "expanded" ? "expanded multi-program" : "standard") + " sample");
   }
 
   // ---- Set up with your school's data (the card at the top of Class Schedules; see importer.js and section 4c) ----
@@ -4529,6 +5180,7 @@ function App() {
     const counts = countOf(d.faculty.length, "teacher") + ", " + countOf(d.sections.length, "subject") + ", " + countOf(d.rooms.length, "room");
     pushNotification("Uploaded school data from " + fileName + ": " + counts + ".");
     logActivity("Upload", fileName + " (" + counts + ")");
+    audit("Data", "Uploaded the school's data from " + fileName + " (" + counts + ")");
     setSchoolDataOpen(false); // fold the card away: Generate Schedule is right below it
     if (SA.can(role, "editSchedule")) {
       setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
@@ -4557,6 +5209,7 @@ function App() {
       sampleChosen
     }));
     logActivity("Backup", "schedwiseai-backup-" + stamp + ".json (" + faculty.length + " faculty, " + sections.length + " subjects)");
+    audit("Backup", "Downloaded a backup of all data (schedwiseai-backup-" + stamp + ".json)");
     return {
       ok: true,
       message: "Backup downloaded. Keep the file somewhere safe (for example a USB drive or cloud folder)."
@@ -4598,6 +5251,7 @@ function App() {
     setTestLog([]);
     setSelectedFacultyId(null);
     pushNotification("Restored data from backup \"" + fileName + "\".");
+    audit("Backup", "Replaced all data with the backup “" + fileName + "”");
     return {
       ok: true,
       message: "Restored " + c.faculty + " faculty, " + c.sections + " subjects and " + c.rooms + " rooms from \"" + fileName + "\"."
@@ -4714,11 +5368,18 @@ function App() {
     onApply: handleApplySchoolData,
     onDownloadBackup: handleDownloadBackup
   });
-  // Replaces one account in the list (after a password change) and records it.
-  function saveOwnAccount(updated, detail) {
+  // Replaces the signed-in person's own account (a password change, two-step on or off) and
+  // records it: `kind` is the security log's "What", `detail` says what was done.
+  function saveOwnAccount(updated, kind, detail) {
     updateAccounts(accounts.map(a => a.id === updated.id ? updated : a));
-    logActivity("Account", detail);
+    logActivity("Account", "“" + updated.username + "” " + detail.charAt(0).toLowerCase() + detail.slice(1));
+    audit(kind, detail);
   }
+  const idleWarning = idleSecondsLeft != null && /*#__PURE__*/React.createElement(IdleWarning, {
+    secondsLeft: idleSecondsLeft,
+    onStay: stayActive,
+    onSignOut: () => signOut()
+  });
 
   // Nobody signed in → the sign-in screen (or, the very first time, the setup screen).
   if (!me) {
@@ -4727,22 +5388,24 @@ function App() {
         onCreate: account => {
           updateAccounts([account]);
           logActivity("Account", "Created the first Administrator account “" + account.username + "”");
+          SA.logSecurity("Account", account.username, "Created the first Administrator account “" + account.username + "”");
           signIn(account);
         }
       });
     }
     return /*#__PURE__*/React.createElement(SignInScreen, {
       accounts: accounts,
-      onSignIn: signIn
+      onSignIn: signIn,
+      notice: signInNotice
     });
   }
   // A password someone else set (a new account or a reset) must be replaced before going on.
   if (me.mustChangePassword) {
-    return /*#__PURE__*/React.createElement(ChangePasswordScreen, {
+    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ChangePasswordScreen, {
       account: me,
-      onSignOut: signOut,
-      onSave: updated => saveOwnAccount(updated, "“" + updated.username + "” chose their own password")
-    });
+      onSignOut: () => signOut(),
+      onSave: updated => saveOwnAccount(updated, "Password", "Chose their own password")
+    }), idleWarning);
   }
   return /*#__PURE__*/React.createElement("div", {
     className: "flex min-h-screen"
@@ -4807,7 +5470,7 @@ function App() {
   }, /*#__PURE__*/React.createElement(IconSettings, {
     size: 17
   }), /*#__PURE__*/React.createElement("span", null, "Settings")), /*#__PURE__*/React.createElement("button", {
-    onClick: signOut,
+    onClick: () => signOut(),
     className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5"
   }, /*#__PURE__*/React.createElement(IconLogOut, {
     size: 17
@@ -5005,9 +5668,11 @@ function App() {
     accounts: accounts,
     me: me,
     faculty: faculty,
-    onChange: (next, text) => {
+    securityLog: securityLog,
+    onChange: (next, text, kind) => {
       updateAccounts(next);
       logActivity("Account", text + " — by " + me.username);
+      audit(kind || "Account", text);
     }
   }), onPage("settings") && /*#__PURE__*/React.createElement(SettingsPage, {
     role: role,
@@ -5015,7 +5680,9 @@ function App() {
     hasSchedule: !!result,
     datasetKind: datasetKind,
     schoolData: SA.can(role, "uploadData") && !SA.canSeePage(role, "schedules") ? schoolDataCard : null,
-    onChangeOwnPassword: updated => saveOwnAccount(updated, "“" + updated.username + "” changed their password"),
+    onChangeOwnPassword: updated => saveOwnAccount(updated, "Password", "Changed their password"),
+    onChangeTwoStep: (updated, detail) => saveOwnAccount(updated, "Two-step", detail),
+    onPasswordCheck: handleOwnPasswordCheck,
     violationsTotal: result ? result.violations.total : 0,
     onLoadDataset: resetDemoData,
     onCreateTestConflict: handleCreateTestConflict,
@@ -5027,7 +5694,7 @@ function App() {
   }))), /*#__PURE__*/React.createElement(Toast, {
     message: toast,
     onClose: () => setToast(null)
-  }), facultyModal && /*#__PURE__*/React.createElement(FacultyModal, {
+  }), idleWarning, facultyModal && /*#__PURE__*/React.createElement(FacultyModal, {
     initial: facultyModal === "new" ? null : facultyModal,
     allFaculty: faculty,
     subjectAreas: subjectAreasOf(faculty, sections),
@@ -8897,6 +9564,8 @@ function SettingsPage({
   role,
   me,
   onChangeOwnPassword,
+  onChangeTwoStep,
+  onPasswordCheck,
   hasSchedule,
   datasetKind,
   violationsTotal,
@@ -8931,7 +9600,9 @@ function SettingsPage({
     className: "space-y-5 max-w-3xl"
   }, /*#__PURE__*/React.createElement(YourAccountCard, {
     me: me,
-    onChangePassword: onChangeOwnPassword
+    onChangePassword: onChangeOwnPassword,
+    onChangeTwoStep: onChangeTwoStep,
+    onPasswordCheck: onPasswordCheck
   }), /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100"
   }, /*#__PURE__*/React.createElement("h2", {

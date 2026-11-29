@@ -4,6 +4,7 @@
    Usually started by double-clicking start-server.cmd. By hand:
        node server/server.js [--port 8080] [--db data/schedwiseai.db] [--open]
        node server/server.js --change-password [--db ...]
+       node server/server.js --unlocked-copy [--db ...]    (a copy for DB Browser)
 
    First it asks, in this window, for the database password: the
    database file is locked with it (server/start.js, server/store.js).
@@ -29,12 +30,13 @@ const port = Number(argValue("--port", "8080"));
 const dbFile = path.resolve(argValue("--db", path.join(ROOT, "data", "schedwiseai.db")));
 const openBrowser = process.argv.includes("--open");
 const changePassword = process.argv.includes("--change-password");
+const unlockedCopy = process.argv.includes("--unlocked-copy");
 
 if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error("The port must be a number from 0 to 65535."); process.exit(1); }
 
 const say = text => console.log(text);
-start({ port, dbFile, changePassword, ask: askHidden, say }).then(run => {
-  if (run.changed) process.exit(0);
+start({ port, dbFile, changePassword, unlockedCopy, ask: askHidden, say }).then(run => {
+  if (run.changed || run.copied) process.exit(0);
   say("SchedWiseAI is running at " + run.url);
   say("Data: " + dbFile + " (locked with its password)");
   say("Only this computer can open it. Keep this window open while you use SchedWiseAI; close it to stop.");

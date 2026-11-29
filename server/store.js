@@ -127,4 +127,4 @@ function createStore(file, password, options) {
   return store;
 }
 
-module.exports = { openStore, createStore, WRITE_DELAY_MS };
+module.exports = { openStore, createStore, writeAtomically, WRITE_DELAY_MS };

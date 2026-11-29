@@ -276,6 +276,15 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) "The database password was changed. Start SchedWiseAI with the new one." (2) The old password is refused; the new one starts the app with all the data. The security log has "Changed the database password".
 ☐ Pass ☐ Fail
 
+**A27. Looking inside with DB Browser: the unlocked copy** *(after A24; best after A15, so one account has two-step sign-in)*
+1. Double-click **`unlocked-copy.cmd`** in the SchedWiseAI folder (SchedWiseAI may be running meanwhile). Type a wrong password, then the right one.
+2. Open `data\schedwiseai-unlocked-copy.db` in DB Browser for SQLite. In **Browse Data**, look at the `faculty`, `accounts` and `sessions` tables; in **Execute SQL**, run `SELECT count(*) FROM subjects`.
+3. Close DB Browser. Close SchedWiseAI's window if it is open, and start it again with `start-server.cmd`. As Administrator, open **Accounts → Security log** and choose **Data**.
+4. Delete the copy, empty the Recycle Bin, and start SchedWiseAI again.
+
+*Expected:* (1) "That password is not right. Try again.", then "Made an unlocked copy of the database: …\data\schedwiseai-unlocked-copy.db", a warning that it is NOT locked and should be deleted, and the window waits for a key. (2) DB Browser opens the copy: the teachers, subjects and accounts are there and the count matches the Subjects page. `password_hash` holds long random-looking text, never a password; the account with two-step sign-in shows "removed from this copy" as its key (the others show nothing); `sessions` is empty. `data\schedwiseai.db` itself still does not open in DB Browser. (3) The window warns that an unlocked copy of the database is on this computer, and the security log has "An unlocked copy of the database is on this computer: schedwiseai-unlocked-copy.db (made …)". (4) No warning, and no new line in the log.
+☐ Pass ☐ Fail
+
 ---
 
 ## B. Schedule generation and approval
@@ -849,7 +858,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `72 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `76 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -988,7 +997,7 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A26 (A24–A26: the database file locked with a password, unreadable without it, with the starts logged; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A27 (A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
@@ -1010,7 +1019,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts, access, security, privacy and the server | 26 | | | |
+| A. Sign-in, accounts, access, security, privacy and the server | 27 | | | |
 | B. Generation and approval | 11 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
@@ -1025,7 +1034,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **120** | | | |
+| **Total** | **121** | | | |
 
 **Defect log**
 

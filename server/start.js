@@ -15,12 +15,19 @@
    stop() closes the servers and writes the last change.
    With changePassword it asks for the current password, then a new one
    twice, re-locks the file and returns { changed: true } without serving.
+   With unlockedCopy it asks for the password, writes an unlocked copy for
+   DB Browser beside the database (server/unlocked-copy.js) and returns
+   { copied: file } without serving; the locked file is only read. While
+   such a copy exists, every start warns about it in the window and
+   records it in the security log.
    ===================================================================== */
 "use strict";
 const fs = require("node:fs");
+const path = require("node:path");
 const http = require("node:http");
 const ST = require("./store.js");
 const LF = require("./locked-file.js");
+const UC = require("./unlocked-copy.js");
 const A = require("./auth.js");
 const { ROOT } = require("./shared.js");
 const { createApp } = require("./app.js");
@@ -28,6 +35,9 @@ const APIS = require("./apis.js");
 
 const TRIES = 5;
 const failure = (code, message) => Object.assign(new Error(message), { code });
+// localTime(date) -> "2026-11-30 09:05" on this computer's clock.
+const two = n => String(n).padStart(2, "0");
+const localTime = d => d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
 const noInput = () => failure("NO_INPUT", "No password was typed, so SchedWiseAI did not start.");
 
 // What the database file is now: "missing" (or empty), "locked", "plain" (not locked yet) or "unknown".
@@ -84,6 +94,20 @@ async function start(options) {
     return { changed: true };
   }
 
+  if (options.unlockedCopy) {
+    if (state === "missing") throw failure("MISSING", "There is no database yet, so there is nothing to copy.");
+    if (state === "plain") throw failure("NOT_LOCKED", "The database is not locked with a password yet, so DB Browser can open it as it is: " + dbFile);
+    say("To make an unlocked copy of the database for DB Browser, type the database password.");
+    const { store } = await unlock(dbFile, ask, say);
+    let copy;
+    try { copy = UC.writeUnlockedCopy(store.db, dbFile); } finally { store.close(); }   // nothing changed, so nothing is written
+    say("Made an unlocked copy of the database: " + copy);
+    say("Open it in DB Browser for SQLite to look inside. It is NOT locked: anyone who can open this computer's files can read it.");
+    say("Two-step sign-in keys and sign-in sessions are left out. Delete it when you are done, and empty the Recycle Bin;");
+    say("until then, SchedWiseAI warns about it every time it starts.");
+    return { copied: copy };
+  }
+
   let store, detail;
   if (state === "locked") {
     const opened = await unlock(dbFile, ask, say);
@@ -99,6 +123,13 @@ async function start(options) {
     detail = "Locked the database file with a password";
   }
   A.logEvent(store.db, now(), "Data", "", detail);
+  const copy = UC.copyFileFor(dbFile);
+  if (fs.existsSync(copy)) {
+    const made = localTime(fs.statSync(copy).mtime);
+    say("Warning: an unlocked copy of the database is on this computer: " + copy + " (made " + made + ").");
+    say("Anyone who can open this computer's files can read it. Delete it when you no longer need it, and empty the Recycle Bin.");
+    A.logEvent(store.db, now(), "Data", "", "An unlocked copy of the database is on this computer: " + path.basename(copy) + " (made " + made + ")");
+  }
   store.flush();
 
   // Serve, writing a new locked copy after any request that changed something.

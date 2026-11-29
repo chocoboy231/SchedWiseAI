@@ -267,7 +267,7 @@ test("only the app's own files are served", async () => {
     const index = await raw(s.url, "GET", "/");
     assert.match(index.headers["content-type"], /^text\/html/);
     assert.match(index.text, /<div id="root"><\/div>/);
-    for (const p of ["/data/schedwiseai.db", "/server/app.js", "/server/db.js", "/.git/config", "/.gitignore", "/test-data/x.xlsx", "/README.md",
+    for (const p of ["/data/schedwiseai.db", "/data/schedwiseai-unlocked-copy.db", "/server/app.js", "/server/db.js", "/.git/config", "/.gitignore", "/test-data/x.xlsx", "/README.md",
       "/../app.jsx", "/vendor/../server/db.js", "/%2e%2e/app.jsx", "/vendor/%2e%2e/server/db.js", "/..%5capp.jsx", "/vendor/..%5c..%5cserver%5cdb.js",
       "/C:/Windows/win.ini", "/%00index.html", "/vendor/", "/nothing-here.js"]) {
       const r = await raw(s.url, "GET", p);
@@ -1367,6 +1367,109 @@ test("a file that is not a SchedWiseAI database is refused and left alone", asyn
     lockFs.writeFileSync(file, "not a database");
     await assert.rejects(START.start({ port: 0, dbFile: file, ask: askWith([]), say: quiet }), e => e.code === "UNKNOWN");
     assert.equal(lockFs.readFileSync(file, "utf8"), "not a database");
+  } finally { removeDir(dir); }
+});
+
+// ---------------- 9. An unlocked copy for DB Browser (server/unlocked-copy.js, start.js) ----------------
+test("an unlocked copy opens as a plain SQLite database with the same data, without two-step keys or sessions, and the locked file is unchanged", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js"), LF = require("../server/locked-file.js");
+  const { DatabaseSync } = require("node:sqlite");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), copy = lockPath.join(dir, "t-unlocked-copy.db"), said = [];
+  const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", PENDING = "KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU";
+  try {
+    const d = richData(), a = await account("zz-copy", "admin");
+    const s = ST.createStore(file, DBPW);
+    DB.saveSchoolData(s.db, d);
+    DB.insertAccount(s.db, Object.assign({}, a, { totpSecret: SECRET, totpLastStep: 1, twoStepSince: "2026-11-30T00:00:00.000Z" }));
+    const token = DB.createSession(s.db, a.id, "code", 1000);
+    DB.updateSession(s.db, token, { stage: "code", pendingTotpSecret: PENDING });
+    s.close();
+    const before = lockFs.readFileSync(file);
+    for (let round = 1; round <= 2; round++) {                    // a second copy replaces the first
+      const done = await START.start({ dbFile: file, unlockedCopy: true, ask: askWith([DBPW]), say: t => said.push(t) });
+      assert.equal(done.copied, copy);
+      const bytes = lockFs.readFileSync(copy);
+      assert.equal(LF.kindOf(bytes), "plain", "an ordinary SQLite file");
+      assert.ok(!bytes.includes(SECRET) && !bytes.includes(PENDING), "no two-step key anywhere in the file, its free space included");
+      const plain = new DatabaseSync(copy, { readOnly: true });
+      try {
+        assert.deepEqual(canon(DB.loadSchoolData(plain).data), canon(d));
+        const row = plain.prepare("SELECT username, password_hash, totp_secret, two_step_since FROM accounts").get();
+        assert.deepEqual([row.username, row.password_hash, row.totp_secret, row.two_step_since],
+          ["zz-copy", a.hash, "removed from this copy", "2026-11-30T00:00:00.000Z"], "the hash stays; the two-step key does not");
+        assert.equal(count(plain, "SELECT count(*) AS n FROM sessions"), 0, "no sign-in sessions");
+      } finally { plain.close(); }
+    }
+    assert.ok(lockFs.readFileSync(file).equals(before), "the locked database is only read");
+    assert.deepEqual(lockFs.readdirSync(dir).sort(), ["t-unlocked-copy.db", "t.db"], "no temporary files left");
+    const text = said.join("\n");
+    assert.ok(text.includes(copy), "the window says where the copy is");
+    assert.match(text, /not locked/i);
+    assert.match(text, /[Dd]elete it/);
+    assert.ok(!text.includes(DBPW), "the password is never shown");
+  } finally { removeDir(dir); }
+});
+
+test("five wrong passwords make no unlocked copy; a database not locked yet, or none, gets none", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    ST.createStore(file, DBPW).close();
+    const before = lockFs.readFileSync(file);
+    await assert.rejects(START.start({ dbFile: file, unlockedCopy: true, ask: askWith(Array(5).fill("zz-wrong-pass-999")), say: quiet }),
+      e => e.code === "TOO_MANY_TRIES");
+    assert.ok(lockFs.readFileSync(file).equals(before));
+    assert.deepEqual(lockFs.readdirSync(dir), ["t.db"], "no copy");
+    const plainFile = lockPath.join(dir, "plain.db");
+    DB.openDatabase(plainFile).close();
+    await assert.rejects(START.start({ dbFile: plainFile, unlockedCopy: true, ask: askWith([]), say: quiet }),
+      e => e.code === "NOT_LOCKED" && e.message.includes(plainFile), "not locked yet: DB Browser opens it as it is");
+    await assert.rejects(START.start({ dbFile: lockPath.join(dir, "none.db"), unlockedCopy: true, ask: askWith([]), say: quiet }), e => e.code === "MISSING");
+    assert.deepEqual(lockFs.readdirSync(dir).filter(f => /unlocked-copy/.test(f)), []);
+  } finally { removeDir(dir); }
+});
+
+test("while an unlocked copy exists, every start warns and records it in the security log", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), copy = lockPath.join(dir, "t-unlocked-copy.db");
+  const notice = "An unlocked copy of the database is on this computer: t-unlocked-copy.db (made 2026-11-30 09:05)";
+  const notices = () => { const st = ST.openStore(file, DBPW); const n = DB.listLog(st.db).filter(e => e.kind === "Data" && e.detail === notice).length; st.db.close(); return n; };
+  try {
+    ST.createStore(file, DBPW).close();
+    await START.start({ dbFile: file, unlockedCopy: true, ask: askWith([DBPW]), say: quiet });
+    const made = new Date(2026, 10, 30, 9, 5);                     // 09:05 on this computer's clock
+    lockFs.utimesSync(copy, made, made);
+    const said = [];
+    let run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW]), say: t => said.push(t) });
+    await run.stop();
+    assert.ok(said.join("\n").includes(copy), "the window names the copy");
+    assert.match(said.join("\n"), /[Dd]elete it/);
+    assert.equal(notices(), 1, "the security log records it");
+    run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW]), say: quiet });
+    await run.stop();
+    assert.equal(notices(), 2, "at every start");
+    lockFs.unlinkSync(copy);
+    const later = [];
+    run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW]), say: t => later.push(t) });
+    await run.stop();
+    assert.ok(!/unlocked copy/i.test(later.join("\n")), "no warning once it is deleted");
+    assert.equal(notices(), 2, "and no new log line");
+  } finally { removeDir(dir); }
+});
+
+test("server.js --unlocked-copy makes the copy from the command line, and does not start the server", () => {
+  const { spawnSync } = require("node:child_process");
+  const ST = require("../server/store.js"), LF = require("../server/locked-file.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    ST.createStore(file, DBPW).close();
+    const r = spawnSync(process.execPath, [lockPath.join(ROOT, "server", "server.js"), "--unlocked-copy", "--db", file],
+      { input: DBPW + "\n", encoding: "utf8", timeout: 30000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(LF.kindOf(lockFs.readFileSync(lockPath.join(dir, "t-unlocked-copy.db"))), "plain");
+    assert.match(r.stdout, /t-unlocked-copy\.db/);
+    assert.ok(!/running at/.test(r.stdout), "it does not start the server");
+    assert.ok(!(r.stdout + r.stderr).includes(DBPW), "the password is never shown");
   } finally { removeDir(dir); }
 });
 

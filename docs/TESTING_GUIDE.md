@@ -73,9 +73,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A1. The first Administrator account**
 1. Open the app in a browser where nobody has made an account yet. The *Set up SchedWiseAI* screen appears. (If the *Sign in* screen appears instead, an account already exists: sign in with it and go to A2.)
 2. Try a password of 7 characters, a username with a space, and two passwords that differ, pressing **Create account and sign in** each time.
-3. Enter the full name `Dr. Maria Santos`, the username `msantos` and a password of at least 8 characters, twice. Press **Create account and sign in**.
+3. Enter the full name `Dr. Maria Santos`, the username `msantos` and a password of at least 8 characters, twice. Press **Create account and sign in** without ticking the box below the password.
+4. Press **Read the privacy notice (Data Privacy Act)**, read it and close it. Tick **I have read the privacy notice…** and press **Create account and sign in**.
 
-*Expected:* (2) Each attempt shows a red message saying what is wrong, and no account is made. (3) The Administrator Overview opens with the greeting "Welcome back, Maria" (not "Dr."); the round avatar shows **MS** and "Academic Administrator". There is no menu for switching roles.
+*Expected:* (2) Each attempt shows a red message saying what is wrong, and no account is made. (3) "Read the privacy notice, then tick the box to accept it." and no account is made. (4) The notice opens in a pop-up (see A20). After ticking the box, the Administrator Overview opens with the greeting "Welcome back, Maria" (not "Dr."); the round avatar shows **MS** and "Academic Administrator". There is no menu for switching roles.
 ☐ Pass ☐ Fail
 
 **A2. One account per role**
@@ -212,6 +213,16 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. Sign in as `it1` and open **Accounts**.
 
 *Expected:* (1) Newest first, with when, who, what and details: sign-ins ("Password and two-step code" for `chair1`), the wrong passwords and the lockout from A14 (the made-up username shows "—" and "Unknown username (what was typed is not recorded)", because it might have been a password typed in the wrong box), the wrong code, two-step on and off, sign-outs (one "After 15 minutes without activity"), and earlier actions such as approvals and account changes. (2) The list narrows each time. (3) The file has the columns When, Who, What and Details. (4) The log is still complete, with a new entry "Replaced all data with the standard sample". (5) IT staff see the same log. The Department Chair and Faculty Member have no Accounts page, so no log.
+☐ Pass ☐ Fail
+
+**A20. The privacy notice (Data Privacy Act)**
+1. As `msantos`, open **Settings**. Under **Privacy notice**, press **Read the privacy notice** and read it; close it.
+2. Under *The school's Data Protection Officer*, type a name and a contact, and press **Save officer details**. Open the notice again.
+3. Sign out. On the *Sign in* screen press **Privacy notice**.
+4. Sign in as `chair1` and open **Settings**. Then open **Faculty → Leave & Availability → New Request**.
+5. As `msantos`, open **Accounts → Security log** and choose **Privacy** in the kind list.
+
+*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including request reasons) and what is not (contact details, ID numbers, health information), why, where, who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
 ☐ Pass ☐ Fail
 
 ---
@@ -675,17 +686,21 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* You are still signed in, and the same schedule, faculty, subjects and history are shown.
 ☐ Pass ☐ Fail
 
-**K2. Download a backup**
+**K2. Download a password-protected backup**
 1. Open **Settings → Backup and restore** (Administrator or IT). Press **Download backup**.
+2. Type a password of 7 characters (twice), then two passwords that differ, pressing **Download protected backup** each time.
+3. Type a password of at least 8 characters twice and press **Download protected backup**. Write the password down.
+4. Open the downloaded file in Notepad and search it for a teacher's name.
 
-*Expected:* A file named `schedwiseai-backup-<date>.json` downloads and a green message confirms it.
+*Expected:* (1) Nothing downloads yet; a pop-up asks for a backup password and says it cannot be recovered if forgotten. (2) Red messages ("…at least 8 characters", "…do not match"), and nothing downloads. (3) A file named `schedwiseai-backup-<date>.json` downloads, and a green message says it is protected with your password. (4) No name, subject or other data can be read: the file says `"kind": "password-protected backup"` and holds long strings of letters and digits.
 ☐ Pass ☐ Fail
 
-**K3. Restore a backup**
+**K3. Restore a password-protected backup**
 1. Note one teacher's name. Press **Standard sample** under Testing tools to load different data.
-2. Press **Restore from backup file…** and choose the file from K2. Confirm.
+2. Press **Restore from backup file…** and choose the file from K2. Type a wrong password and press **Open backup**.
+3. Type the right password, press **Open backup**, and confirm.
 
-*Expected:* The confirmation shows the file name, date and counts. After you confirm, the original teachers, schedule and history are back, and a green message says "Restored …". You remain signed in with your role.
+*Expected:* (2) "Wrong password, or the file has been changed. Nothing was changed." and the teachers are still the sample's. (3) The confirmation shows the file name, date and counts. After you confirm, the original teachers, schedule and history are back, and a green message says "Restored …". You remain signed in with your role.
 ☐ Pass ☐ Fail
 
 **K4. A wrong file is refused**
@@ -707,17 +722,17 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* New sample data of the same kind replaces everything: no schedule, no history and no requests. Cancelling the confirmation changes nothing. With the school's data loaded, the confirmation names the uploaded file and suggests downloading a backup first; after confirming, the standard sample is loaded, the Overview shows "You are looking at sample data." again, and the card at the top of Class Schedules says "Currently loaded: sample data (standard sample)".
 ☐ Pass ☐ Fail
 
-**K7. A damaged backup is refused**
-1. Make a copy of a backup file from K2 and open the copy in Notepad. Find the first `"message":` inside `"notifications"` and change its text (including the quotes) to the number `5`. Save.
-2. Restore that damaged copy.
+**K7. A changed backup is refused**
+1. Make a copy of a backup file from K2 and open the copy in Notepad. In the long text after `"ciphertext":`, change one letter (for example an `A` to a `B`). Save.
+2. Restore that changed copy with the right password.
 
-*Expected:* A red message such as "Entry 1 of the notification list in the backup is damaged." Nothing changes, and the app keeps working.
+*Expected:* "Wrong password, or the file has been changed. Nothing was changed." The app keeps working, and the original file from K2 still restores. (The integrity check catches any change to a locked file, so nobody can alter a backup and slip it back in.)
 ☐ Pass ☐ Fail
 
 **K8. Recovery screen** *(developer test: needs the browser's developer tools)*
 1. Download a backup first (K2). Press **F12**, open the **Console** tab, paste this line and press Enter:
    `s=JSON.parse(localStorage.schedwiseai_prototype_v1); s.notifications.unshift({id:1,message:{},read:false}); localStorage.schedwiseai_prototype_v1=JSON.stringify(s); location.reload()`
-2. Press **Reset to sample data** and confirm. Then restore the backup from step 1.
+2. Press **Reset to sample data** and confirm. Then restore the backup from step 1 with its password.
 
 *Expected:* Instead of a blank page, the app shows "SchedWiseAI could not start" with **Download saved data**, **Reset to sample data** and **Try again**. After Reset the sign-in screen appears, and the backup restores your data.
 ☐ Pass ☐ Fail
@@ -772,9 +787,9 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 
 **M1. Run the tests**
 1. With Node.js: from the project folder run `node tests/engine.test.js`, then `node tests/importer.test.js`.
-2. Without Node.js: serve the folder and open `/tests/run.html`. It runs all three.
+2. Without Node.js: serve the folder and open `/tests/run.html`. It runs all four.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, and the *Accounts tests* with `28 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` too; it needs Node.js 19 or newer). A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `53 passed, 0 failed`, the *Importer tests* with `20 passed, 0 failed`, the *Accounts tests* with `28 passed, 0 failed`, and the *Encryption tests* with `10 passed, 0 failed` (with Node.js, run `node tests/accounts.test.js` and `node tests/cipher.test.js` too; they need Node.js 19 or newer). A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -819,7 +834,7 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 2. Press **Replace my data with this file** again, then **Download a backup first**.
 3. Press **Replace my data**. Then reload the page (F5).
 
-*Expected:* The dialog "Replace your data?" says the faculty, subjects and rooms will be replaced by the 2 teachers, 3 subjects and 1 room in Our-School.xlsx, and that the schedule, its saved versions and all requests will be cleared. Cancel changes nothing. *Download a backup first* downloads a backup, shows a green message, and keeps the dialog open. After **Replace my data**, the card folds away, a message says "Your school's data is in: 2 teachers, 3 subjects, 1 room. Press Generate Schedule to build their timetable.", and Class Schedules shows no schedule and a **Generate Schedule** button right below the card. Faculty lists only Ana Cruz and Ben Lim; Schedule History is empty; the bell has "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room."; the card says "Currently loaded: your school's data, uploaded <date and time> from Our-School.xlsx". After the reload all of this is still there. (Restoring the backup from step 2 brings the sample back; see K3.)
+*Expected:* The dialog "Replace your data?" says the faculty, subjects and rooms will be replaced by the 2 teachers, 3 subjects and 1 room in Our-School.xlsx, and that the schedule, its saved versions and all requests will be cleared. Cancel changes nothing. *Download a backup first* asks for a backup password inside the dialog (as in K2); after it, a locked backup downloads, a green message shows, and the dialog stays open. After **Replace my data**, the card folds away, a message says "Your school's data is in: 2 teachers, 3 subjects, 1 room. Press Generate Schedule to build their timetable.", and Class Schedules shows no schedule and a **Generate Schedule** button right below the card. Faculty lists only Ana Cruz and Ben Lim; Schedule History is empty; the bell has "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room."; the card says "Currently loaded: your school's data, uploaded <date and time> from Our-School.xlsx". After the reload all of this is still there. (Restoring the backup from step 2 brings the sample back; see K3.)
 ☐ Pass ☐ Fail
 
 **N5. Generate from the uploaded data**
@@ -877,7 +892,7 @@ The engine (`engine.js`) and the workbook checker (`importer.js`) have their own
 Run these after the individual tests. Each should work from start to finish without errors.
 
 **S1. Planning a semester (Administrator)**
-1. Load the Standard sample. Add one teacher and two subjects. Generate. Check Conflict Detection. Approve with a comment. Export the timetable to CSV and print it to PDF. Download a backup.
+1. Load the Standard sample. Add one teacher and two subjects. Generate. Check Conflict Detection. Approve with a comment. Export the timetable to CSV and print it to PDF. Download a backup (choose its password).
 
 *Expected:* Every step succeeds and the final schedule is conflict-free and Approved.
 ☐ Pass ☐ Fail
@@ -889,7 +904,7 @@ Run these after the individual tests. Each should work from start to finish with
 ☐ Pass ☐ Fail
 
 **S3. Moving to another computer**
-1. Download a backup. Open the app in a different browser and create the first Administrator account there (backups do not contain accounts). Restore the file. Check faculty, subjects, schedule and history.
+1. Download a backup (choose its password). Open the app in a different browser and create the first Administrator account there (backups do not contain accounts). Restore the file with its password. Check faculty, subjects, schedule and history.
 
 *Expected:* Everything matches the original browser. The accounts are only the ones made in this browser; make the others on the Accounts page.
 ☐ Pass ☐ Fail
@@ -913,11 +928,11 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8, C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), M1 (the two-step codes checked against the published RFC test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19 (own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
-**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, and sensitive actions are recorded in the security log. But there is no server: the accounts and the data live in the browser on that computer, so someone with full access to it (for example through the browser's developer tools) can still read or change them. Describe it in your paper as access control for a shared computer, not as protection against someone who controls the machine.
+**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. But there is no server: the accounts and the data live in the browser on that computer, so someone with full access to it (for example through the browser's developer tools) can still read or change them. Describe it in your paper as access control for a shared computer, not as protection against someone who controls the machine.
 
 ---
 
@@ -935,7 +950,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts, access and security | 19 | | | |
+| A. Sign-in, accounts, access, security and privacy | 20 | | | |
 | B. Generation and approval | 10 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
@@ -950,7 +965,7 @@ Please read the README section *Limitations and known issues*. Examples: data an
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **112** | | | |
+| **Total** | **113** | | | |
 
 **Defect log**
 

@@ -69,6 +69,8 @@ function initials(name) { return stripTitle(name).split(" ").map(p => p[0]).slic
 const E = window.SchedEngine;
 // Shortcut to the sign-in accounts defined in accounts.js (SA.makeAccount, SA.verifyPassword, etc.).
 const SA = window.SchedAccounts;
+// Shortcut to the backup encryption defined in cipher.js (SC.protectText, SC.openProtected).
+const SC = window.SchedCipher;
 
 /* ---------------------------------------------------------------------
    1. ICONS
@@ -567,8 +569,11 @@ function saveState(data) {
    All data lives in ONE browser's localStorage, so clearing the browser's data
    would lose it. A backup is a small .json file the user keeps. It holds the
    data (faculty, subjects, rooms, schedule, history, requests, notifications)
-   but NOT who is signed in. parseBackup() checks a chosen file thoroughly BEFORE
-   anything is replaced, so a wrong or damaged file can never break the app.
+   but NOT who is signed in. It holds personal information and leaves the
+   computer, so it is always saved locked with a password the person chooses
+   (cipher.js); backups made before that are plain and still restore.
+   parseBackup() checks a chosen file thoroughly BEFORE anything is replaced,
+   so a wrong or damaged file can never break the app.
    --------------------------------------------------------------------- */
 const BACKUP_APP = "SchedWiseAI";
 const BACKUP_VERSION = 1;
@@ -592,6 +597,46 @@ function downloadJSON(filename, obj) {
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// A password-protected file holds the backup encrypted, in base64 (about a third bigger).
+const PROTECTED_BACKUP_MAX_BYTES = Math.ceil(BACKUP_MAX_BYTES * 1.4);
+
+// openBackupText(text, password): the backup's own text, from a chosen file that may be
+// password-protected. -> { text, protectedFile }, { needsPassword, message } (no password yet,
+// or a wrong one), or { error }. A plain file is passed on unchanged: parseBackup checks it.
+async function openBackupText(text, password) {
+  if (typeof text !== "string" || !text || text.length > PROTECTED_BACKUP_MAX_BYTES) return { error: "That file is empty or too large to be a SchedWiseAI backup." };
+  let outer = null;
+  try { outer = JSON.parse(text); } catch (e) { return { text, protectedFile: false }; }
+  if (!SC.isProtected(outer)) return { text, protectedFile: false };
+  if (password == null) return { needsPassword: true };
+  const opened = await SC.openProtected(outer, password);
+  if (opened.error === "wrong-password") return { needsPassword: true, message: "Wrong password, or the file has been changed. Nothing was changed." };
+  if (opened.error === "newer") return { error: "That backup was made by a newer version of SchedWiseAI and cannot be read by this one." };
+  if (opened.error) return { error: "That backup file is damaged and cannot be opened. Nothing was changed." };
+  return { text: opened.text, protectedFile: true };
+}
+
+/* ---------------------------------------------------------------------
+   4d. PRIVACY NOTICE (Data Privacy Act of 2012, Republic Act No. 10173)
+   The notice (PrivacyNotice) says what SchedWiseAI keeps about people, why, where,
+   who can see it, how long, and people's rights. It names the school's Data
+   Protection Officer, whom an Administrator enters in Settings. That and who accepted
+   the notice at set-up are kept under their own key, apart from the school's data
+   (like the accounts), so resets, uploads and restored backups keep them.
+   --------------------------------------------------------------------- */
+const PRIVACY_KEY = "schedwiseai_privacy_v1";
+function loadPrivacy() {
+  const text = (x, max) => (typeof x === "string" ? x.slice(0, max) : "");
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PRIVACY_KEY) || "null"); } catch (e) { p = null; }
+  const ok = p && typeof p === "object" && !Array.isArray(p);
+  return { dpoName: ok ? text(p.dpoName, 120) : "", dpoContact: ok ? text(p.dpoContact, 200) : "",
+    acceptedBy: ok ? text(p.acceptedBy, 32) : "", acceptedAt: ok ? text(p.acceptedAt, 40) : "" };
+}
+function savePrivacy(p) {
+  try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
 }
 
 /* ---------------------------------------------------------------------
@@ -1482,6 +1527,8 @@ function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, section
         <textarea className={inputCls} rows={2} value={description} onChange={e => setDescription(e.target.value)}
           placeholder={type === "Leave Request" ? "e.g. Attending a conference" : "e.g. New Friday afternoon admin duties"} />
       </Field>
+      {/* Data Privacy Act: a leave reason can be sensitive personal information, so ask for only what is needed. */}
+      <p className="text-xs text-slate-500 -mt-2 mb-3">Keep it short. Do not write health or other sensitive details.</p>
       {error && <div className="text-xs text-rose-700 mb-2">{error}</div>}
       <button
         className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-1"
@@ -1671,12 +1718,93 @@ function AuthCard({ title, subtitle, children }) {
   );
 }
 
-// SetupScreen: shown only while there are no accounts at all. Creates the first Administrator.
-function SetupScreen({ onCreate }) {
+// PrivacyNotice: what SchedWiseAI keeps about people and why, under the Data Privacy Act of 2012
+// (Republic Act No. 10173). `privacy` names the school's Data Protection Officer (see loadPrivacy).
+// Keep it true: it lists only what the app really stores (see normalizeData and accounts.js).
+function PrivacyNotice({ privacy }) {
+  const h = "font-semibold text-slate-900 text-sm mt-4 mb-1", p = "text-sm text-slate-600 leading-relaxed";
+  return (
+    <div>
+      <p className={p}>
+        SchedWiseAI follows the <strong>Data Privacy Act of 2012 (Republic Act No. 10173)</strong>. This notice says what personal
+        information it keeps, why, who can see it, and what your rights are.
+      </p>
+      <h4 className={h}>Who is responsible</h4>
+      <p className={p}>
+        World Citi Colleges, which uses SchedWiseAI to make its class schedules, is responsible for this information.{" "}
+        {privacy.dpoName
+          ? <>Its Data Protection Officer is <strong>{privacy.dpoName}</strong>{privacy.dpoContact ? " (" + privacy.dpoContact + ")" : ""}.</>
+          : "No Data Protection Officer has been named yet in SchedWiseAI; an Administrator adds the name and contact in Settings."}
+      </p>
+      <h4 className={h}>What SchedWiseAI keeps</h4>
+      <ul className={p + " list-disc pl-5 space-y-1"}>
+        <li><strong>About teachers:</strong> name, subject areas, employment status, academic rank, maximum units, preferred days,
+          teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision;
+          and the classes and rooms they are given.</li>
+        <li><strong>About people with an account:</strong> full name, username and role; a scrambled form of the password (never the
+          password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions.</li>
+        <li>It does not keep contact details, ID numbers or health information. Please keep request reasons short, without health or
+          other sensitive details.</li>
+      </ul>
+      <h4 className={h}>Why</h4>
+      <p className={p}>
+        Only to build and manage class schedules and teaching loads, to handle availability and leave requests, and to keep the system
+        secure. It is not used for anything else, and it is not shared with anyone outside the school.
+      </p>
+      <h4 className={h}>Where it is kept</h4>
+      <p className={p}>
+        Only in the web browser on this computer. Nothing is sent to a server or over the internet. Backups are files that an
+        Administrator or IT staff member downloads, and each one is locked with a password.
+      </p>
+      <h4 className={h}>Who can see it</h4>
+      <p className={p}>
+        Each role sees only what its work needs. The Academic Administrator and Department Chairs see the scheduling information. A
+        Faculty Member sees their own classes, details and requests. IT staff manage the accounts, the school's data files, backups
+        and the security log, but not the timetable or people's records.
+      </p>
+      <h4 className={h}>How long it is kept</h4>
+      <p className={p}>
+        Until the school changes or removes it. Loading sample data or uploading the school's data replaces it. The security log keeps
+        only its newest 500 entries. When a teacher leaves, remove them from the Faculty list and delete their account.
+      </p>
+      <h4 className={h}>Your rights</h4>
+      <p className={p}>
+        Under the Data Privacy Act you have the right to be informed, to access your personal information, to object to its
+        processing, to have it corrected, to have it erased or blocked, to data portability, and to be paid for damages caused by its
+        misuse. You may also file a complaint with the National Privacy Commission. To use these rights, contact the Data Protection
+        Officer{privacy.dpoName ? "" : " or an Administrator"}.
+      </p>
+      <h4 className={h}>How it is protected</h4>
+      <p className={p}>
+        Personal accounts, with passwords stored only as salted PBKDF2-SHA256 hashes; each role limited to what its work needs; a
+        lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log; and
+        backups locked with a password (AES-256).
+      </p>
+    </div>
+  );
+}
+
+// PrivacyNoticeModal: the notice in a pop-up (set-up, sign-in and Settings).
+function PrivacyNoticeModal({ privacy, onClose }) {
+  return (
+    <Modal title="Privacy notice" onClose={onClose} wide>
+      <PrivacyNotice privacy={privacy} />
+      <div className="flex justify-end mt-5">
+        <button type="button" onClick={onClose} className="text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">Close</button>
+      </div>
+    </Modal>
+  );
+}
+
+// SetupScreen: shown only while there are no accounts at all. Creates the first Administrator,
+// who must first accept the privacy notice (Data Privacy Act); App records who and when.
+function SetupScreen({ onCreate, privacy }) {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [noticeOpen, setNoticeOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(e) {
@@ -1687,6 +1815,8 @@ function SetupScreen({ onCreate }) {
     const r = await SA.makeAccount({ name, username, role: "admin", password }, []);
     setBusy(false);
     if (r.error) { setError(r.error); return; }
+    // Checked after the other fields, so their mistakes are reported first; nothing is saved until onCreate.
+    if (!accepted) { setError("Read the privacy notice, then tick the box to accept it."); return; }
     onCreate(r.account);
   }
   return (
@@ -1696,9 +1826,17 @@ function SetupScreen({ onCreate }) {
         <Field label="Username"><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="e.g. msantos" /></Field>
         <Field label="Password (at least 8 characters)"><input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" /></Field>
         <Field label="Type the password again"><input className={inputCls} type="password" value={confirm} onChange={e => setConfirm(e.target.value)} autoComplete="new-password" /></Field>
+        <div className="mb-2">
+          <button type="button" onClick={() => setNoticeOpen(true)} className="text-xs font-medium text-blue-800 hover:underline">Read the privacy notice (Data Privacy Act)</button>
+          <label className="flex items-start gap-2 text-xs text-slate-600 mt-2">
+            <input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} className="mt-0.5" />
+            <span>I have read the privacy notice and will use SchedWiseAI as it describes.</span>
+          </label>
+        </div>
         <FormError message={error} />
         <button type="submit" className={authBtn} disabled={busy}>{busy ? "Creating…" : "Create account and sign in"}</button>
       </form>
+      {noticeOpen && <PrivacyNoticeModal privacy={privacy || {}} onClose={() => setNoticeOpen(false)} />}
     </AuthCard>
   );
 }
@@ -1725,7 +1863,8 @@ function countFailedAttempt(username, who, kind, why) {
 // username for five minutes, unknown usernames included. Sign-ins, failed sign-ins and lockouts
 // go into the security log; a username that does not exist is not written down, because it may
 // be a password typed into the wrong box. `notice` says why the person was signed out.
-function SignInScreen({ accounts, onSignIn, notice }) {
+function SignInScreen({ accounts, onSignIn, notice, privacy }) {
+  const [noticeOpen, setNoticeOpen] = useState(false);   // the privacy notice, readable before signing in
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -1801,6 +1940,10 @@ function SignInScreen({ accounts, onSignIn, notice }) {
         <button type="submit" className={authBtn} disabled={busy}>{busy ? "Checking…" : "Sign In"}</button>
       </form>
       <p className="text-xs text-slate-400 mt-4 text-center">Forgot your password? Ask an Administrator or IT staff member to reset it.</p>
+      <div className="text-center mt-2">
+        <button type="button" onClick={() => setNoticeOpen(true)} className="text-xs text-slate-500 hover:text-slate-800 underline">Privacy notice</button>
+      </div>
+      {noticeOpen && <PrivacyNoticeModal privacy={privacy || {}} onClose={() => setNoticeOpen(false)} />}
     </AuthCard>
   );
 }
@@ -2123,7 +2266,7 @@ function AccountsPage({ accounts, me, faculty, onChange, securityLog }) {
 }
 
 // The kinds of entries in the security log (its "What" column and filter).
-const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup"];
+const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup", "Privacy"];
 const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" ? "bg-rose-50 text-rose-700"
   : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
@@ -2775,6 +2918,8 @@ function App() {
   const [page, setPage] = useState("dashboard");          // which page is on screen
   // The security log (Accounts page): kept under its own key like the accounts (accounts.js: logSecurity).
   const [securityLog, setSecurityLog] = useState(() => SA.loadSecurityLog());
+  // The privacy notice's Data Protection Officer, and who accepted the notice at set-up (section 4d).
+  const [privacy, setPrivacy] = useState(() => loadPrivacy());
   const [signInNotice, setSignInNotice] = useState("");   // why the person was signed out, shown on the sign-in screen
   const [idleSecondsLeft, setIdleSecondsLeft] = useState(null);   // the idle warning's countdown; null = no warning
 
@@ -2824,6 +2969,7 @@ function App() {
     function onStorage(e) {
       if (e.key === null || e.key === SA.ACCOUNTS_KEY) setAccounts(SA.loadAccounts());
       if (e.key === null || e.key === SA.SECURITY_LOG_KEY) setSecurityLog(SA.loadSecurityLog());
+      if (e.key === null || e.key === PRIVACY_KEY) setPrivacy(loadPrivacy());
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -3305,25 +3451,36 @@ function App() {
     }
   }
 
-  // Backup: download everything as a .json file (see section 4b above).
-  function handleDownloadBackup() {
-    const stamp = new Date().toISOString().slice(0, 10);
-    downloadJSON("schedwiseai-backup-" + stamp + ".json",
-      makeBackup({ faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen }));
-    logActivity("Backup", "schedwiseai-backup-" + stamp + ".json (" + faculty.length + " faculty, " + sections.length + " subjects)");
-    audit("Backup", "Downloaded a backup of all data (schedwiseai-backup-" + stamp + ".json)");
-    return { ok: true, message: "Backup downloaded. Keep the file somewhere safe (for example a USB drive or cloud folder)." };
+  // Backup: everything as a .json file, locked with the password the person typed (section 4b,
+  // cipher.js). Returns { ok, message } for the form that asked for the password.
+  async function handleDownloadBackup(password) {
+    if (!SA.can(role, "backup")) return { ok: false, message: "Your role cannot download backups." };
+    const name = "schedwiseai-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    const backup = makeBackup({ faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen });
+    let file;
+    try { file = await SC.protectText(JSON.stringify(backup), password); }
+    catch (e) { return { ok: false, message: "The backup could not be locked, so nothing was downloaded (" + e.message + ")." }; }
+    downloadJSON(name, file);
+    logActivity("Backup", name + " (password-protected; " + faculty.length + " faculty, " + sections.length + " subjects)");
+    audit("Backup", "Downloaded a password-protected backup of all data (" + name + ")");
+    return { ok: true, message: "Backup downloaded, protected with your password. Keep the password somewhere other than the file: without it the backup cannot be opened." };
   }
-  // Restore: the file is fully checked first; nothing changes unless it is valid AND the user confirms.
-  // Replaces the data only. Who is signed in, and as which role, stays as it is.
-  function handleRestoreBackup(text, fileName) {
+  // Restore: a password-protected file is opened with its password first (openBackupText; without
+  // one, the answer is { needsPassword } and the page asks for it). Then the backup is fully checked,
+  // and nothing changes unless it is valid AND the user confirms. Replaces the data only. Who is
+  // signed in, and as which role, stays as it is.
+  async function handleRestoreBackup(text, fileName, password) {
     if (!SA.can(role, "backup")) return { ok: false, message: "Your role cannot restore backups." };
-    const p = parseBackup(text);
+    const o = await openBackupText(text, password);
+    if (o.needsPassword) return { ok: false, needsPassword: true, message: o.message || "" };
+    if (o.error) return { ok: false, message: o.error };
+    const p = parseBackup(o.text);
     if (p.error) return { ok: false, message: p.error };
     const c = p.counts;
     const when = p.exportedAt ? new Date(p.exportedAt).toLocaleString() : "an unknown date";
     if (!confirm("Restore \"" + fileName + "\" (saved " + when + ")?\n\nIt contains " + c.faculty + " faculty, " + c.sections + " subjects, " + c.rooms + " rooms"
-      + (c.hasSchedule ? ", a schedule and " + c.versions + " saved version(s)" : ", and no schedule") + ".\n\nThis REPLACES all current data in this browser and cannot be undone. Download a backup first if you want to keep it.")) {
+      + (c.hasSchedule ? ", a schedule and " + c.versions + " saved version(s)" : ", and no schedule") + ".\n\nThis REPLACES all current data in this browser and cannot be undone. Download a backup first if you want to keep it."
+      + (o.protectedFile ? "" : "\n\nThis backup is not password-protected: anyone with the file can read it. After restoring, download a new (protected) backup and delete this file."))) {
       return { ok: false, message: "Restore cancelled. Nothing was changed." };
     }
     const n = p.data;
@@ -3335,8 +3492,16 @@ function App() {
     setSampleChosen(n.sampleChosen === true);
     setTestLog([]); setSelectedFacultyId(null);
     pushNotification("Restored data from backup \"" + fileName + "\".");
-    audit("Backup", "Replaced all data with the backup “" + fileName + "”");
+    audit("Backup", "Replaced all data with the backup “" + fileName + "” (" + (o.protectedFile ? "password-protected" : "not password-protected") + ")");
     return { ok: true, message: "Restored " + c.faculty + " faculty, " + c.sections + " subjects and " + c.rooms + " rooms from \"" + fileName + "\"." };
+  }
+
+  // The Administrator names the school's Data Protection Officer for the privacy notice (Settings).
+  function handleSavePrivacy(changes) {
+    if (!SA.can(role, "editPrivacyNotice")) return;
+    const next = { ...privacy, dpoName: changes.dpoName, dpoContact: changes.dpoContact };
+    savePrivacy(next); setPrivacy(next);
+    audit("Privacy", "Changed the Data Protection Officer details" + (next.dpoName ? " (" + next.dpoName + ")" : " (none named)"));
   }
 
   // Testing tools: deliberately add a conflict (or all of them) to the current schedule.
@@ -3423,14 +3588,18 @@ function App() {
   // Nobody signed in → the sign-in screen (or, the very first time, the setup screen).
   if (!me) {
     if (accounts.length === 0) {
-      return <SetupScreen onCreate={account => {
+      return <SetupScreen privacy={privacy} onCreate={account => {
         updateAccounts([account]);
         logActivity("Account", "Created the first Administrator account “" + account.username + "”");
         SA.logSecurity("Account", account.username, "Created the first Administrator account “" + account.username + "”");
+        // The set-up screen only creates the account once the privacy notice is accepted: record who and when.
+        const accepted = { ...privacy, acceptedBy: account.username, acceptedAt: new Date().toISOString() };
+        savePrivacy(accepted); setPrivacy(accepted);
+        SA.logSecurity("Privacy", account.username, "Read and accepted the privacy notice when setting up SchedWiseAI");
         signIn(account);
       }} />;
     }
-    return <SignInScreen accounts={accounts} onSignIn={signIn} notice={signInNotice} />;
+    return <SignInScreen accounts={accounts} onSignIn={signIn} notice={signInNotice} privacy={privacy} />;
   }
   // A password someone else set (a new account or a reset) must be replaced before going on.
   if (me.mustChangePassword) {
@@ -3651,6 +3820,7 @@ function App() {
               violationsTotal={result ? result.violations.total : 0}
               onLoadDataset={resetDemoData} onCreateTestConflict={handleCreateTestConflict}
               onDownloadBackup={handleDownloadBackup} onRestoreBackup={handleRestoreBackup}
+              privacy={privacy} onSavePrivacy={handleSavePrivacy}
               testLog={testLog} onGoTo={goToPage}
               onOpenSchoolData={openSchoolData} />
           )}
@@ -6361,7 +6531,77 @@ function UploadIssueList({ title, items, tone, open }) {
 //   2. Choose a filled workbook; it is read (readWorkbookFile) and checked (SchedImport.parseWorkbook).
 //   3. Read the result; "Replace my data with this file" (only when there are no errors) asks
 //      for confirmation, with the chance to download a backup first, then replaces the data.
+// BackupPasswordForm: the password a backup is locked with, typed twice (Settings → Download
+// backup, and "Download a backup first" before replacing data). `onDownload(password)` returns
+// { ok, message }; a failure is shown here.
+function BackupPasswordForm({ onDownload, onCancel }) {
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    if (busy) return;
+    const err = SA.checkPassword(password, "") || (password !== again ? "The two passwords do not match." : "");
+    if (err) { setError(err); return; }
+    setBusy(true); setError("");
+    const r = await onDownload(password);
+    setBusy(false);
+    if (!r.ok) setError(r.message);
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <p className="text-sm text-slate-600 mb-3 leading-relaxed">
+        A backup holds personal information about your teachers, so it is locked with a password. You need the password to restore it.{" "}
+        <strong>It cannot be recovered if forgotten</strong>, so keep it somewhere other than the file (not on the same USB drive).
+      </p>
+      <Field label="Backup password (at least 8 characters)"><input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" /></Field>
+      <Field label="Type it again"><input className={inputCls} type="password" value={again} onChange={e => setAgain(e.target.value)} autoComplete="new-password" /></Field>
+      <FormError message={error} />
+      <div className="flex justify-end gap-2 mt-4">
+        <button type="button" onClick={onCancel} className="text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">Cancel</button>
+        <button type="submit" disabled={busy} className="text-sm font-medium px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-60">
+          {busy ? "Locking…" : "Download protected backup"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// RestorePasswordModal: asks for the password of a password-protected backup before restoring it.
+// `onOpen(password)` returns the restore result; { needsPassword } means the password was wrong.
+function RestorePasswordModal({ fileName, onOpen, onClose }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    if (busy) return;
+    if (!password) { setError("Type the backup's password."); return; }
+    setBusy(true); setError("");
+    const r = await onOpen(password);
+    setBusy(false);
+    if (r && r.needsPassword) { setError(r.message || "Wrong password, or the file has been changed. Nothing was changed."); setPassword(""); }
+  }
+  return (
+    <Modal title="Open a password-protected backup" onClose={onClose}>
+      <form onSubmit={submit} noValidate>
+        <p className="text-sm text-slate-600 mb-3"><span className="font-medium break-all">{fileName}</span> is locked. Type the password that was chosen when it was downloaded.</p>
+        <Field label="Backup password"><input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" /></Field>
+        <FormError message={error} />
+        <div className="flex justify-end gap-2 mt-4">
+          <button type="button" onClick={onClose} className="text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">Cancel</button>
+          <button type="submit" disabled={busy} className="text-sm font-medium px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-60">
+            {busy ? "Opening…" : "Open backup"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
+  const [backupForm, setBackupForm] = useState(false);   // the backup password form, inside "Replace your data?"
   const [busy, setBusy] = useState("");             // what is happening now, e.g. "Reading the file…"
   const [fileName, setFileName] = useState("");
   const [readError, setReadError] = useState("");
@@ -6448,7 +6688,7 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
           <UploadIssueList title="Errors" items={check.errors} tone="error" open />
           <UploadIssueList title="Warnings" items={check.warnings} tone="warning" open={check.ok} />
           <UploadIssueList title="Notes" items={check.notes} tone="note" open={false} />
-          <button disabled={!check.ok} onClick={() => { setMessage(null); setConfirming(true); }}
+          <button disabled={!check.ok} onClick={() => { setMessage(null); setBackupForm(false); setConfirming(true); }}
             className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-semibold text-sm py-2.5 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
             Replace my data with this file
           </button>
@@ -6464,13 +6704,67 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
           <p className="text-sm text-slate-700 mb-4">This cannot be undone. If you may need the current data later, download a backup first.</p>
           {message && <div role="status" className={"text-sm rounded-lg px-3 py-2 mb-3 " + (message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{message.text}</div>}
           <div className="flex flex-col sm:flex-row gap-2">
-            <button className={btn + " flex-1 text-center"} onClick={() => { const r = onDownloadBackup(); setMessage({ ok: r.ok, text: r.message }); }}>Download a backup first</button>
+            <button className={btn + " flex-1 text-center"} onClick={() => { setMessage(null); setBackupForm(true); }}>Download a backup first</button>
             <button className="flex-1 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-semibold text-sm py-2 rounded-lg" onClick={replace}>Replace my data</button>
             <button className={btn + " flex-1 text-center"} onClick={() => setConfirming(false)}>Cancel</button>
           </div>
+          {backupForm && (
+            <div className="mt-4 pt-4 border-t border-slate-100">
+              <BackupPasswordForm onCancel={() => setBackupForm(false)} onDownload={async password => {
+                const r = await onDownloadBackup(password);
+                if (r.ok) { setBackupForm(false); setMessage({ ok: true, text: r.message }); }
+                return r;
+              }} />
+            </div>
+          )}
         </Modal>
       )}
       </>}
+    </div>
+  );
+}
+
+// PrivacyCard (Settings, every role): the privacy notice, and (Administrator only, permission
+// editPrivacyNotice) the school's Data Protection Officer, whom the notice names.
+function PrivacyCard({ privacy, canEdit, onSave }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(privacy.dpoName);
+  const [contact, setContact] = useState(privacy.dpoContact);
+  const [msg, setMsg] = useState(null);
+  function save(e) {
+    e.preventDefault();
+    const n = name.trim().replace(/\s+/g, " "), c = contact.trim().replace(/\s+/g, " ");
+    if (n.length > 120 || c.length > 200) { setMsg({ ok: false, text: "Use at most 120 characters for the name and 200 for the contact." }); return; }
+    onSave({ dpoName: n, dpoContact: c });
+    setName(n); setContact(c);
+    setMsg({ ok: true, text: n ? "Saved. The privacy notice now names " + n + "." : "Saved. The privacy notice now says no officer has been named yet." });
+  }
+  return (
+    <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100">
+      <h2 className="font-semibold text-slate-900">Privacy notice</h2>
+      <p className="text-sm text-slate-500 mt-1 leading-relaxed">
+        SchedWiseAI follows the Data Privacy Act of 2012 (Republic Act No. 10173). The notice says what personal information it keeps,
+        why, who can see it, and people's rights.
+      </p>
+      {privacy.acceptedBy && (
+        <p className="text-xs text-slate-400 mt-2">Accepted when SchedWiseAI was set up, by {privacy.acceptedBy}{privacy.acceptedAt ? " on " + new Date(privacy.acceptedAt).toLocaleDateString() : ""}.</p>
+      )}
+      <button type="button" onClick={() => setOpen(true)} className="mt-3 text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">Read the privacy notice</button>
+      {canEdit && (
+        <form onSubmit={save} noValidate className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+          <div className="sm:col-span-2 mb-2">
+            <h3 className="font-semibold text-slate-900 text-sm">The school's Data Protection Officer</h3>
+            <p className="text-xs text-slate-500 mt-0.5">The privacy notice tells people to contact this person to use their rights.</p>
+          </div>
+          <Field label="Data Protection Officer (name)"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>
+          <Field label="Contact (email, phone or office)"><input className={inputCls} value={contact} onChange={e => setContact(e.target.value)} /></Field>
+          <div className="sm:col-span-2">
+            {msg && <div role={msg.ok ? "status" : "alert"} className={"text-sm rounded-lg px-3 py-2 mb-2 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{msg.text}</div>}
+            <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2 rounded-lg">Save officer details</button>
+          </div>
+        </form>
+      )}
+      {open && <PrivacyNoticeModal privacy={privacy} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -6482,23 +6776,43 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
 //   • Create test conflicts (Administrator): break one rule on purpose (see makeTestConflict),
 //     then check Conflict Detection and try "Update affected classes".
 function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswordCheck, hasSchedule, datasetKind, violationsTotal, onLoadDataset, onCreateTestConflict, onDownloadBackup, onRestoreBackup,
-  testLog, onGoTo, onOpenSchoolData, schoolData }) {
+  testLog, onGoTo, onOpenSchoolData, schoolData, privacy, onSavePrivacy }) {
   const canBackup = SA.can(role, "backup"), canTest = SA.can(role, "testingTools"), canTestConflicts = SA.can(role, "makeTestConflicts");
   const [backupMsg, setBackupMsg] = useState(null);     // { ok, message } shown under the backup buttons
-  // Reads the chosen file as text and hands it to the app, which checks and restores it.
+  const [downloading, setDownloading] = useState(false);   // the backup password form is open
+  const [restoring, setRestoring] = useState(null);        // { text, fileName } of a protected backup waiting for its password
+  // Reads the chosen file as text and hands it to the app, which checks and restores it. A
+  // password-protected file comes back as { needsPassword }: then its password is asked for.
   function onPickBackup(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";                                 // lets the same file be chosen again later
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => setBackupMsg(onRestoreBackup(String(reader.result || ""), file.name));
+    reader.onload = async () => {
+      const text = String(reader.result || "");
+      const r = await onRestoreBackup(text, file.name);
+      if (r.needsPassword) { setBackupMsg(null); setRestoring({ text, fileName: file.name }); return; }
+      setBackupMsg(r);
+    };
     reader.onerror = () => setBackupMsg({ ok: false, message: "The file could not be read." });
     reader.readAsText(file);
+  }
+  async function download(password) {
+    const r = await onDownloadBackup(password);
+    if (r.ok) { setDownloading(false); setBackupMsg(r); }
+    return r;
+  }
+  async function openRestoring(password) {
+    const r = await onRestoreBackup(restoring.text, restoring.fileName, password);
+    if (!r.needsPassword) { setRestoring(null); setBackupMsg(r); }
+    return r;
   }
   const btn = "text-left border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm text-slate-800 disabled:opacity-50 disabled:hover:bg-white";
   return (
     <div className="space-y-5 max-w-3xl">
       <YourAccountCard me={me} onChangePassword={onChangeOwnPassword} onChangeTwoStep={onChangeTwoStep} onPasswordCheck={onPasswordCheck} />
+
+      <PrivacyCard privacy={privacy} canEdit={SA.can(role, "editPrivacyNotice")} onSave={onSavePrivacy} />
 
       <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100">
         <h2 className="font-semibold text-slate-900 mb-4">About this prototype</h2>
@@ -6524,23 +6838,29 @@ function SettingsPage({ role, me, onChangeOwnPassword, onChangeTwoStep, onPasswo
             <h2 className="font-semibold text-slate-900">Backup and restore</h2>
             <p className="text-xs text-slate-500 mt-1">
               Your data is stored only in this browser. Clearing the browser's site data, or using another browser or computer, loses it.
-              A backup is a small file you can keep or move to another browser.
+              A backup is a small file you can keep or move to another browser. It holds personal information, so it is always locked with a password.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button className={btn} onClick={() => setBackupMsg(onDownloadBackup())}>
+            <button className={btn} onClick={() => { setBackupMsg(null); setDownloading(true); }}>
               <div className="font-medium">Download backup</div>
-              <div className="text-xs text-slate-500">Saves faculty, subjects, rooms, the schedule, history and requests as a .json file.</div>
+              <div className="text-xs text-slate-500">Saves faculty, subjects, rooms, the schedule, history and requests as a .json file, locked with a password you choose.</div>
             </button>
             <label className={btn + " cursor-pointer block focus-within:border-amber-400 focus-within:bg-amber-50"}>
               <div className="font-medium">Restore from backup file…</div>
-              <div className="text-xs text-slate-500">Replaces all current data with a backup. The file is checked first.</div>
+              <div className="text-xs text-slate-500">Replaces all current data with a backup. The file is checked first; a locked backup asks for its password.</div>
               <input type="file" accept=".json,application/json" onChange={onPickBackup} className="sr-only" aria-label="Choose a backup file to restore" />
             </label>
           </div>
           {backupMsg && (
             <div role="status" className={"text-sm rounded-lg px-3 py-2 " + (backupMsg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{backupMsg.message}</div>
           )}
+          {downloading && (
+            <Modal title="Download a password-protected backup" onClose={() => setDownloading(false)}>
+              <BackupPasswordForm onDownload={download} onCancel={() => setDownloading(false)} />
+            </Modal>
+          )}
+          {restoring && <RestorePasswordModal fileName={restoring.fileName} onOpen={openRestoring} onClose={() => setRestoring(null)} />}
         </div>
       )}
 

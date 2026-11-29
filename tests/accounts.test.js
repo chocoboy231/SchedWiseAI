@@ -249,6 +249,7 @@
     eq(who("manageAccounts"), "admin it");
     eq(who("manageAdmins"), "admin");
     eq(who("viewSecurityLog"), "admin it", "the security log is for the Administrator and IT staff");
+    eq(who("editPrivacyNotice"), "admin", "only the Administrator names the school's Data Protection Officer");
     eq(A.can("admin", "no-such-action"), false, "an unknown action is never allowed");
     eq(A.can(undefined, "search"), false, "nobody signed in may do nothing");
   });

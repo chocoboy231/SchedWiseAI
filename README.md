@@ -67,7 +67,8 @@ The first time it opens, SchedWiseAI asks you to create the first **Administrato
 | **Security** | **Sign-in lockout:** five wrong passwords or two-step codes in a row lock that username for 5 minutes, even for the right password. Usernames that do not exist are locked the same way, so the screen still reveals nothing about which usernames exist, and five wrong current passwords in Settings sign the person out with the same lock. **Idle sign-out:** after 14 minutes with no mouse, keyboard, touch or scrolling, a *Still there?* box counts down the last minute with **Stay signed in**; at 15 minutes the app signs out and the sign-in screen says why (also when the tab was hidden or the computer asleep). **Two-step sign-in (optional, Settings → Your account):** after the password, a 6-digit code from an authenticator app on the person's phone (Google Authenticator, Microsoft Authenticator or similar; the standard time-based codes of RFC 6238, which work offline). Turning it on first asks for the password (so someone at a computer left signed in cannot tie the account to their own phone), then shows a QR code to scan with the app (and the same key as 32 letters, to type instead), and saves nothing until a code from the app is typed; turning it off needs the password too; each code works only once. For a lost phone, an Administrator or IT staff member presses **Turn off two-step** on the Accounts page (IT not for Administrators). **Security log (Accounts page, Administrator and IT):** sign-ins, failed sign-ins and why, lockouts, sign-outs (by hand or idle), password changes and resets, two-step on and off, account changes, schedule approvals and rejections, request decisions, uploads, samples, and backups downloaded or restored, each with when, who and details; filter by kind, search, **Export CSV**. It is kept apart from the school's data (the newest 500 entries), so Reset Demo Data, uploads and restored backups do not erase it. A username that does not exist is not written down anywhere, because it may be a password typed into the wrong box. |
 | **Role-specific Overview pages** | A different landing page for each role showing what that role acts on. A faculty member's Overview shows **Today** (that day's classes marked Done, Now or Later, and the class in progress or the next class with its day, time and room) and **My details** (subject areas, maximum units, employment, preferred days, teaching time and unavailable times, with a button to request an availability change). |
 | **Bulk CSV import/export** | Faculty, subjects and rooms. Each import page has a built-in example template. Exported text that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so Excel or Google Sheets shows it as text instead of running it as a formula. |
-| **Backup and restore** (Settings, Admin and IT) | Download all data (faculty, subjects, rooms, schedule, history, requests) as one `.json` file and restore it later, in the same or another browser. A restore file is fully checked first (every entry and every displayed field), and nothing changes unless it is valid and you confirm. If saved data is ever damaged anyway, the app shows a recovery screen (download the saved data, or reset) instead of a blank page. Who is signed in is not part of a backup. |
+| **Backup and restore** (Settings, Admin and IT) | Download all data (faculty, subjects, rooms, schedule, history, requests) as one `.json` file and restore it later, in the same or another browser. **Every backup is locked with a password** (at least 8 characters, typed twice) because it holds personal information and leaves the computer: the file is encrypted with AES-256, with a key made from the password by PBKDF2-SHA256 (600,000 rounds), and an integrity check (HMAC-SHA256) catches a wrong password or any change to the file before anything is decrypted. Nothing in the file is readable without the password, and a forgotten backup password cannot be recovered. Restoring asks for the password; backups made before this change (not locked) still restore, and the confirmation says they are not protected. A restore file is fully checked first (every entry and every displayed field), and nothing changes unless it is valid and you confirm. If saved data is ever damaged anyway, the app shows a recovery screen (download the saved data, or reset) instead of a blank page. Who is signed in is not part of a backup. |
+| **Privacy notice** (Data Privacy Act of 2012, RA 10173) | A plain-language notice says what SchedWiseAI keeps about teachers and account holders (and what it does not: no contact details, ID numbers or health information), why, where it is kept, who can see it, how long it is kept, how it is protected, and people's rights (to be informed, to access, to object, to correct, to erase or block, to data portability, to damages, and to complain to the National Privacy Commission). It is linked from the set-up screen, the sign-in screen and Settings. The first Administrator must accept it before creating the account (who and when is recorded, and logged). An Administrator names the school's **Data Protection Officer** (name and contact) in Settings, and the notice shows them. The request form's **Reason** field asks people not to write health or other sensitive details. |
 | **Mobile-friendly** | Collapsible sidebar and scrolling tables and pop-ups on phones. |
 
 ---
@@ -97,6 +98,8 @@ There are four roles, matching the study's respondent groups. Each person's acco
 | Accounts: security log (filter, search, Export CSV) | ✅ | – | – | ✅ |
 | Give the Administrator role | ✅ | – | – | – |
 | Settings: change your own password; turn your two-step sign-in on or off | ✅ | ✅ | ✅ | ✅ |
+| Privacy notice (read it; also on the sign-in screen) | ✅ | ✅ | ✅ | ✅ |
+| Settings: name the Data Protection Officer in the privacy notice | ✅ | – | – | – |
 | Notifications (bell) | all | all | schedule news and own requests | schedule news and data notices, never a teacher's request |
 
 ---
@@ -129,7 +132,7 @@ Then open the address it prints. Without Node.js, use the **Live Server** extens
 
 ### First use
 
-1. The first time, create the **Administrator account** (full name, username, password of at least 8 characters). You are signed in with it.
+1. The first time, create the **Administrator account** (full name, username, password of at least 8 characters). Read the privacy notice and tick the box to accept it; then you are signed in. In **Settings → Privacy notice**, enter the school's Data Protection Officer, whom the notice names.
 2. Open **Accounts** and press **Add account** for each other person: their name, a username, their role and a temporary password (**Suggest** makes one). For a *Faculty Member*, also choose their teacher from the Faculty list. Give each person their username and temporary password; they choose their own password the first time they sign in. Add a second Administrator or IT account too, so a forgotten password can always be reset.
 3. Put in the data to schedule: upload the school's workbook (step 5), or, to try the app first, load a sample in **Settings → Testing tools**. Then open **Class Schedules → Generate Schedule**. The sample a first visit shows is only for looking around: until a workbook or a chosen sample is in, **Generate Schedule** is replaced by **Upload school data**.
 4. To start over with sample data, an Administrator or IT user can use **Reset Demo Data** in the sidebar (other roles do not see it). A sample loaded this way can be scheduled. Accounts are not affected.
@@ -199,6 +202,7 @@ schedwiseai/
 ├── engine.js               The scheduling engine (Genetic Algorithm, rule checker, update logic)
 ├── importer.js             Reads and checks a school data workbook, and writes the template (no libraries)
 ├── accounts.js             Sign-in accounts: rules, password hashing (PBKDF2-SHA256), two-step codes, lockout, security log (no libraries)
+├── cipher.js               Locks backup files with a password: AES-256, HMAC-SHA256, base64 (no libraries; needs accounts.js)
 ├── app.jsx                 The user interface (React): all pages, forms and state. EDIT THIS ONE.
 ├── app.js                  app.jsx compiled to plain JavaScript by tools/build.html (do not edit)
 ├── loader.js               Starts the interface: app.js if it is up to date, otherwise compiles app.jsx
@@ -212,7 +216,8 @@ schedwiseai/
 │   ├── engine.test.js      Automated tests for the engine (Node.js or browser, no libraries)
 │   ├── importer.test.js    Automated tests for importer.js (Node.js or browser, no libraries)
 │   ├── accounts.test.js    Automated tests for accounts.js (Node.js 19+ or browser, no libraries)
-│   └── run.html            Runs the three test files in a browser page
+│   ├── cipher.test.js      Automated tests for cipher.js (Node.js 19+ or browser, no libraries)
+│   └── run.html            Runs the four test files in a browser page
 └── docs/
     ├── FLOWCHART.md        Flowcharts of the optimization engine (full generation, scoring, update)
     └── TESTING_GUIDE.md    Step-by-step manual test plan, with a results sheet
@@ -280,7 +285,7 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `verifyPassword(account, password)`, `withNewPassword(account, password, mustChange)` | Check a password; replace it with a new salt and hash (a temporary one when `mustChange` is true). |
 | `hashPassword()`, `pbkdf2Sha256()`, `sha256()` | The hash. The browser's `crypto.subtle` is used when the page has it; a page served over plain `http://` on a school network has none, so the same calculation is also written in plain JavaScript (same result, about 0.2 s instead of 0.03 s). |
 | `checkUsername()`, `checkPassword()`, `checkName()` | Usernames: 3–32 letters, digits, `.`, `-` or `_`, unique ignoring capitals. Passwords: 8–128 characters, not only spaces, not the username. |
-| `PERMISSIONS`, `canSeePage(role, page)`, `can(role, action)` | **The permission table**: the pages and the actions (`editSchedule`, `approveSchedule`, `decideRequests`, `seeRequestNotices`, `seeWholeTimetable`, `search`, `uploadData`, `backup`, `testingTools`, `makeTestConflicts`, `resetData`, `manageAccounts`, `manageAdmins`, `viewSecurityLog`) each role has. The sidebar, every page and every button ask it; nothing else decides by role. |
+| `PERMISSIONS`, `canSeePage(role, page)`, `can(role, action)` | **The permission table**: the pages and the actions (`editSchedule`, `approveSchedule`, `decideRequests`, `seeRequestNotices`, `seeWholeTimetable`, `search`, `uploadData`, `backup`, `testingTools`, `makeTestConflicts`, `resetData`, `manageAccounts`, `manageAdmins`, `viewSecurityLog`, `editPrivacyNotice`) each role has. The sidebar, every page and every button ask it; nothing else decides by role. |
 | `canGiveRole(actorRole, role)`, `canManageAccount(actorRole, targetRole)` | Administrators and IT staff manage accounts, but only an Administrator gives the Administrator role or changes an Administrator's account (otherwise IT staff could make themselves an Administrator, or reset one's password and sign in as them). |
 | `checkChange(accounts, actorId, targetId, change)` | The checks for each account change (edit, password, role, turn off, delete): the rules above, always one active Administrator, and nobody can delete, turn off or change the role of their own account. |
 | `linkedFaculty(account, faculty)`, `relinkAfterRename()` | The teacher a Faculty Member account belongs to (by name, ignoring capitals and extra spaces; never another teacher), and keeping the link when a teacher is renamed. |
@@ -290,6 +295,14 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `sha1()`, `hmacSha1()`, `base32Encode()`, `base32Decode()` | What the codes are made from, in plain JavaScript (the browser's `crypto.subtle` is missing on plain `http://`), tested against the published test values. |
 | `SIGNIN_LIMIT`, `signInStatus(guard, username, now)`, `afterFailedSignIn()`, `afterSignIn()`, `loadSignInGuard()`, `saveSignInGuard()` | The lockout: 5 wrong attempts in a row lock a username for 5 minutes; a lock that has run out starts the count again, and a sign-in clears it. The record keeps only a scrambled form (SHA-256) of each username, never the typed text, and forgets a username with no lock and no wrong attempt for a day. |
 | `addSecurityEvent(log, event, now)`, `loadSecurityLog()`, `logSecurity(kind, who, detail)` | The security log: entries `{ id, at, kind, who, detail }`, newest first, the newest 500 kept. |
+
+### `cipher.js`, password-protected backups (exposed as `window.SchedCipher`)
+
+| Function | Purpose |
+|---|---|
+| `protectText(text, password, { iterations })` | Locks a backup's text with a password: PBKDF2-SHA256 (600,000 rounds, random 16-byte salt) gives a master key, from which HMAC-SHA256 makes an encryption key and a check key; the text is encrypted with AES-256 in CTR mode (random 16-byte IV), and HMAC-SHA256 covers the settings, salt, IV and ciphertext. Returns the object saved as the file (`kind: "password-protected backup"`). |
+| `openProtected(file, password)`, `isProtected(file)` | Checks the integrity code first, then decrypts: `{ text }`, or `{ error }` with `wrong-password` (also any change to the file), `damaged` or `newer`. `isProtected` tells a locked file from an older plain backup. |
+| `aesEncryptBlock()`, `aesCtr(key, iv, data)`, `hmacSha256(key, message)`, `toBase64()`, `fromBase64()` | AES-256 (FIPS-197) and CTR mode (NIST SP 800-38A), HMAC-SHA256 (RFC 2104) and base64, in plain JavaScript because a page on plain `http://` has no `crypto.subtle`. The tests check them against the published test values and against the browser's own `crypto.subtle`. |
 
 ### `app.jsx`, the interface
 
@@ -318,6 +331,8 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 | `AppErrorBoundary` | Shows a recovery screen instead of a blank page if the app cannot start. |
 | `normalizeData()` | Upgrades data saved by older versions so nothing is lost. |
 | `makeBackup()`, `parseBackup()` | Build the backup file, and check a chosen file before it replaces any data. |
+| `BackupPasswordForm`, `RestorePasswordModal`, `openBackupText()` | The password a backup is locked with (typed twice; Settings, and "Download a backup first" before replacing data), the password a locked backup asks for when restoring, and opening a chosen file that may be locked (a wrong password changes nothing). |
+| `PrivacyNotice`, `PrivacyNoticeModal`, `PrivacyCard`, `loadPrivacy()`, `savePrivacy()` | The privacy notice under the Data Privacy Act (on the set-up and sign-in screens and in Settings), the Settings card where an Administrator names the Data Protection Officer, and where that and the set-up acceptance are kept (`schedwiseai_privacy_v1`, apart from the data). |
 | `downloadCSV()`, `parseCSV()` | CSV export and import helpers. |
 | `SchoolDataCard`, `UploadIssueList`, `handleApplySchoolData()` | *Set up with your school's data* at the top of Class Schedules (Administrator and IT): what data is loaded, **Upload school data** to open the three steps, the check result grouped by sheet, the "Replace your data?" dialog, and replacing the data. |
 | `loadSheetLibrary()`, `readWorkbookFile()`, `downloadWorkbook()` | Load SheetJS on first use, read a chosen `.xlsx` file into rows (refusing files over 5 MB, files that are not Excel workbooks, and sheets with something past row 2,001 or column CV), and save rows as an `.xlsx` file. |
@@ -335,15 +350,18 @@ Accounts are saved in the browser under their own key (`schedwiseai_accounts_v1`
 
 **Automated (sign-in, accounts, security and role permissions):** 28 tests in `tests/accounts.test.js` check the password hash against the standard SHA-256 and PBKDF2 test values, the two-step codes against the published SHA-1, HMAC-SHA1 (RFC 2202), base32 (RFC 4648) and TOTP (RFC 6238) test values, that a code is accepted only within 30 seconds of the clock and only once, the lockout (five wrong attempts lock a username for five minutes, other usernames are not affected, unknown usernames count too, the record keeps no typed text and forgets old entries), the security log (newest 500, newest first), that saved accounts keep their two-step settings, that the browser's `crypto.subtle` and the plain-JavaScript version give the same hash, that an account stores a salted hash and never the password, the username, password and name rules, the rules that stop lock-outs (always one active Administrator; nobody removes, turns off or demotes themselves), teacher links by name (and after a rename), that damaged saved accounts are dropped, which notifications each role may see (a Faculty Member never sees another teacher's requests), that each person has their own read marks, that earlier notifications become staff-only when the school's data is replaced, and the permission table: the pages and actions of each role, that only an Administrator gives the Administrator role or changes an Administrator's account, and which notices IT staff see.
 
+**Automated (password-protected backups):** 10 tests in `tests/cipher.test.js` check AES-256 against the FIPS-197 example, AES-256-CTR against the NIST SP 800-38A example, HMAC-SHA256 against RFC 4231, both also against the browser's own `crypto.subtle` (including a counter that wraps around), base64, that a locked file opens with the right password and has nothing readable in it, that a wrong password or any change to the file (ciphertext, IV, salt, check code or round count) is caught, that each file has its own salt and IV and uses 600,000 rounds, and that a locked file is told apart from an older plain backup.
+
 ```bash
 node tests/engine.test.js        # needs Node.js; ends with "53 passed, 0 failed"
 node tests/importer.test.js      # ends with "20 passed, 0 failed"
 node tests/accounts.test.js      # needs Node.js 19 or newer; ends with "28 passed, 0 failed"
+node tests/cipher.test.js        # needs Node.js 19 or newer; ends with "10 passed, 0 failed"
 ```
 
-No Node.js? Serve the folder (for example with VS Code Live Server) and open `tests/run.html`; it runs the three test files and prints the results on the page.
+No Node.js? Serve the folder (for example with VS Code Live Server) and open `tests/run.html`; it runs the four test files and prints the results on the page.
 
-**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 112 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, lockout, two-step sign-in, idle sign-out and the security log, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools**: Administrators and IT staff load the standard or the expanded sample, and Administrators create deliberate conflicts.
+**Manual (whole system):** follow [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md). It has 113 step-by-step test cases with expected results for all four roles (sign-in, accounts and access, lockout, two-step sign-in, idle sign-out, the security log and the privacy notice, generation and approval, conflicts, editing, faculty, subjects and rooms, CSV, workload, availability and leave, history and reports, backup and reset, phone and browser checks, setting up with a school's data), four end-to-end scenarios, a mapping to the ISO/IEC 25010 quality characteristics, and a results sheet and defect log. Mobile layout, printing, file downloads and running with the internet switched off must be checked by hand in real browsers. The Settings page has **Testing tools**: Administrators and IT staff load the standard or the expanded sample, and Administrators create deliberate conflicts.
 
 ---
 
@@ -355,8 +373,22 @@ No Node.js? Serve the folder (for example with VS Code Live Server) and open `te
 - An uploaded workbook is read inside the browser. The file is not sent anywhere or kept; the teachers, subjects and rooms in it are saved in this browser like everything else you enter (with the file's name, to show where the data came from).
 - **Sign-in accounts** are saved in the same browser under their own key (`schedwiseai_accounts_v1`), apart from the data. A password is never stored: each account keeps a random salt and a PBKDF2-SHA256 hash of it. Who is signed in is kept only until the browser is closed. Backups do not contain accounts, so on another browser the accounts are made again on the Accounts page.
 - **Two-step keys, the lockout record and the security log** are kept with the accounts, apart from the data, and are not in backups. A two-step key is stored as it is (the app needs it to check codes), like the authenticator app on the phone stores it. Its QR code is drawn in the browser, so the key is never sent to a QR service. The lockout record keeps only a scrambled form of each username, and the security log never records a username that does not exist.
-- To keep a copy of your data, or move it to another browser, use **Settings → Backup and restore**. Backup files contain everything you entered, so treat them like the data itself.
+- To keep a copy of your data, or move it to another browser, use **Settings → Backup and restore**. Backup files contain everything you entered, so they are always locked with a password (AES-256). Keep the password apart from the file; without it the backup cannot be opened by anyone, including you.
 - To clear everything: an Administrator or IT user can use **Reset Demo Data**, or clear this site's storage in your browser's developer tools.
+
+### Data Privacy Act of 2012 (Republic Act No. 10173)
+
+SchedWiseAI keeps personal information about teachers and account holders, so the school, as the personal information controller, is responsible for it under the Act. What the app does:
+
+| The Act asks for | In SchedWiseAI |
+|---|---|
+| **Transparency**: people are told what is kept and why | The **privacy notice** (set-up, sign-in screen and Settings): what is kept and not kept, why, where, who can see it, how long, how it is protected, people's rights, and the school's Data Protection Officer. The first Administrator accepts it at set-up (recorded and logged). |
+| **Legitimate purpose and proportionality**: only what is needed, for a stated purpose | Only scheduling information is kept: no contact details, ID numbers or health information. The request form asks people to keep reasons short and leave out health and other sensitive details. |
+| **Security measures** (organizational, physical and technical) | Personal accounts with salted PBKDF2-SHA256 password hashes; each role sees only what its work needs (one tested permission table); a lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log of sign-ins and sensitive actions; backups locked with AES-256. |
+| **People's rights** (informed, access, object, correct, erase or block, portability, damages, complaint to the National Privacy Commission) | Listed in the notice, with whom to contact. An Administrator or Chair corrects a teacher's details in Faculty and removes a teacher who leaves; an Administrator or IT staff member deletes their account; *Download current data* (Administrator and IT) gives a copy in Excel. |
+| **Retention** | The data stays until the school changes or removes it; uploading data or loading a sample replaces it; the security log keeps its newest 500 entries. |
+
+What the app cannot do for the school: name its Data Protection Officer in law, register with the National Privacy Commission where that is required, train staff, or handle a breach. Those are the school's own steps.
 
 ---
 
@@ -369,6 +401,8 @@ This is a research prototype. Please read this list before relying on it.
 - Fixed one-and-a-half-hour periods; no student-facing module.
 - **Sign-in works per browser.** Accounts live in the browser that runs SchedWiseAI, like the data, so people sign in on that computer (for example a shared office PC), not from their own phones. There is no server: someone with full access to the computer can open the browser's developer tools and read or change what it stores. The sign-in keeps each person in their own role; it is not protection against that. Signing in from any device needs an online database and sign-in service, a planned later step.
 - **The security features work per browser too.** The lockout, two-step keys and the security log are stored in the browser like the accounts, so someone with the developer tools can clear a lock, read a two-step key or delete the log. They protect against guessing passwords at the sign-in screen, a computer left signed in, and changes nobody can trace, not against someone who controls the computer. Two-step codes need the phone's clock to be within about 30 seconds of the computer's (phones set their time automatically). There are no backup codes: an Administrator or IT staff member turns two-step off for someone who lost their phone, and the only Administrator should keep a second Administrator account for that.
+- **Backups are encrypted; the data inside the browser is not.** Someone with the developer tools on that computer can still read the data in the browser itself. Encrypting it there, or moving it to a server with a database, was discussed as a next step.
+- **A forgotten backup password cannot be recovered.** There is no way back into a locked backup without its password, by design.
 - **A forgotten password needs another manager.** An Administrator or IT staff member resets it on the Accounts page. If the only Administrator or IT account forgets its password, nobody can reset it in the app (the Accounts page warns while there is only one such account).
 - School year is a **label and filter**. The scheduler places every listed subject; it does not generate one school year or semester at a time. An uploaded workbook whose subjects span both semesters or several school years gets a warning saying to upload one semester at a time.
 - Access control is enforced in the interface, and the data and accounts live in the browser, so this is **not a security model against someone with full access to the computer**.
@@ -396,7 +430,7 @@ This is a research prototype. Please read this list before relying on it.
 - **Tailwind CSS** (in-browser build) and the **Inter** font. These, React, Babel, SheetJS and qrcode-generator are stored in `vendor/` (see `vendor/README.md` for versions and licenses), so the app works offline
 - **SheetJS Community Edition** (`vendor/xlsx.full.min.js`) reads and writes the Excel workbooks. It is loaded only when the school-data card on Class Schedules needs it, so it does not slow down the start
 - **qrcode-generator** (`vendor/qrcode.min.js`, MIT) draws the QR code for setting up two-step sign-in, in the browser. It is loaded only when someone turns two-step on
-- Plain JavaScript for the engine, the workbook checker (`importer.js`) and the accounts (`accounts.js`, including SHA-256 and PBKDF2 for pages without `crypto.subtle`, and SHA-1, HMAC-SHA1, base32 and TOTP for the two-step codes); charts are hand-drawn SVG
+- Plain JavaScript for the engine, the workbook checker (`importer.js`) and the accounts (`accounts.js`, including SHA-256 and PBKDF2 for pages without `crypto.subtle`, and SHA-1, HMAC-SHA1, base32 and TOTP for the two-step codes) and the backup encryption (`cipher.js`: AES-256-CTR and HMAC-SHA256); charts are hand-drawn SVG
 - The app itself needs only a web browser; Node.js is optional and only used for `npx serve` and the three `node tests/…` commands
 - The whole system is written in **HTML, CSS and JavaScript**, with no server code and no database
 

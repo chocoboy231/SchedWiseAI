@@ -45,7 +45,8 @@
     admin: {
       pages: PAGES.slice(),
       actions: ["editSchedule", "approveSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search",
-        "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "viewSecurityLog"],
+        "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "viewSecurityLog",
+        "editPrivacyNotice"],
     },
     chair: {
       pages: ["dashboard", "faculty", "workload", "subjects", "schedules", "history", "rooms", "conflicts", "reports", "settings"],

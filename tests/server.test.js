@@ -57,7 +57,7 @@ function richData() {
       { id: 1764400000001, facultyId: s.faculty[0].id, type: "Leave Request", status: "Approved", description: "Conference", slotIds: [0, 1], preferredSlotIds: [],
         dateFrom: "2026-12-01", dateTo: "2026-12-02", createdAt: t, decidedAt: t, addedSlotIds: [0, 1], addedPreferredSlotIds: [] },
       { id: "req-b", facultyId: s.faculty[2].id, type: "Availability Change", status: "Pending", description: "Admin duties", slotIds: [5],
-        preferredSlotIds: [6, 7], dateFrom: "", dateTo: "", createdAt: t },
+        preferredSlotIds: [6, 7], dateFrom: "", dateTo: "", createdAt: t, subjectId: s.sections[4].id, subjectText: "IT302 · BSIT-3A" },
     ],
     notifications: [
       { id: 1764400000000.123, message: "Schedule approved.", timestamp: t, audience: "all", readBy: [] },
@@ -98,10 +98,38 @@ test("the school's data round-trips through the tables", () => {
   assert.equal(back.faculty[1].nickname, "kept in extra");
   assert.equal(back.notifications[0].id, 1764400000000.123, "a number id stays a number");
   assert.equal(back.leaveRequests[1].id, "req-b", "a text id stays text");
+  assert.deepEqual({ ...db.prepare("SELECT subject_id, subject_text, extra FROM requests WHERE position = 1").get() },
+    { subject_id: d.sections[4].id, subject_text: "IT302 · BSIT-3A", extra: null }, "the subject of a request has its own columns");
   assert.deepEqual(back.faculty.map(f => f.id), d.faculty.map(f => f.id), "order is kept");
   assert.equal(back.result.feasible, d.result.feasible);
   assert.equal(count(db, "SELECT count(*) AS n FROM faculty_subject_areas"), d.faculty.reduce((a, f) => a + f.specializations.length, 0), "subject areas are rows");
   assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes"), d.sections.length * 3, "the classes of the current schedule and of both versions are rows");
+});
+
+test("a database from before requests had a subject gets the columns and keeps its rows", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schedwise-old-")), file = path.join(dir, "old.db");
+  let db = null;
+  try {
+    const old = new (require("node:sqlite").DatabaseSync)(file);
+    old.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO settings (key, value) VALUES ('data.version', '3');
+      CREATE TABLE requests (id TEXT PRIMARY KEY, position INTEGER NOT NULL, faculty_id INTEGER NOT NULL, type TEXT NOT NULL, status TEXT NOT NULL,
+        reason TEXT, date_from TEXT, date_to TEXT, created_at TEXT, decided_at TEXT, ended_at TEXT, extra TEXT);
+      INSERT INTO requests (id, position, faculty_id, type, status, reason) VALUES ('7', 0, 1, 'Leave Request', 'Pending', 'Seminar');`);
+    old.close();
+    db = DB.openDatabase(file);
+    const r = DB.loadSchoolData(db).data.leaveRequests[0];
+    assert.deepEqual([r.id, r.description, "subjectId" in r, "subjectText" in r], [7, "Seminar", false, false], "the old request is there, about no subject");
+    const d = richData();
+    DB.saveSchoolData(db, d);
+    assert.deepEqual(canon(DB.loadSchoolData(db).data), canon(d));
+    db.close();
+    db = DB.openDatabase(file);                              // opened again: the columns are already there
+    assert.equal(DB.loadSchoolData(db).data.leaveRequests[1].subjectText, "IT302 · BSIT-3A");
+    assert.deepEqual({ ...db.prepare("SELECT subject_id, subject_text, extra FROM requests WHERE position = 1").get() },
+      { subject_id: d.sections[4].id, subject_text: "IT302 · BSIT-3A", extra: null }, "in the new columns, not in extra");
+  } finally { if (db) db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("saving again removes what was removed, with the rows that belonged to it", () => {
@@ -1081,6 +1109,61 @@ test("a request needs a time, a reason and a known type; an unlinked teacher acc
     await addAccount(s, "faculty", { suffix: "-2", facultyName: "Nobody In The List" });
     const r = await (await signIn(s, "zz-faculty-2", PW.faculty)).post("/api/requests", ok);
     assert.equal(r.status, 403); assert.match(r.body.error, /not linked to a teacher/);
+  } finally { await s.close(); }
+});
+
+test("a request can name one of the teacher's own classes; the server writes its text", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const { d, me, other } = sharedData();                    // class 0 is taught by "me", class 1 by "other"
+    DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name });
+    const c = await signIn(s, "zz-faculty", PW.faculty);
+    const name = k => d.sections[k].subjectCode + " · " + d.sections[k].sectionName;
+    const ask = { type: "Availability Change", description: "Clinic", slotIds: [slotAt("Mon", 1)], preferredSlotIds: [], dateFrom: "", dateTo: "" };
+    const r = await c.post("/api/requests", Object.assign({}, ask, { subjectId: d.sections[0].id, subjectText: "<b>anything</b>" }));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.request.subjectId, r.body.request.subjectText], [d.sections[0].id, name(0)]);
+    assert.equal(r.body.notification.message, "New availability change from " + me.name + " for " + name(0) + ": Can't teach: Mon P1.");
+    const saved = (await admin.get("/api/data")).body.data.leaveRequests[0];
+    assert.deepEqual([saved.subjectId, saved.subjectText], [d.sections[0].id, name(0)]);
+    // An Administrator files for the teacher they choose: that teacher's class. Without a subject: as before.
+    const leave = await admin.post("/api/requests", Object.assign({}, ask, { facultyId: other.id, type: "Leave Request", subjectId: d.sections[1].id }));
+    assert.deepEqual([leave.status, leave.body.request.subjectText], [200, name(1)]);
+    for (const all of [{}, { subjectId: null }, { subjectId: "" }]) {
+      const q = await c.post("/api/requests", Object.assign({}, ask, all));
+      assert.deepEqual([q.status, "subjectId" in q.body.request, "subjectText" in q.body.request], [200, false, false], JSON.stringify(all));
+      assert.equal(q.body.notification.message, "New availability change from " + me.name + ": Can't teach: Mon P1.");
+    }
+  } finally { await s.close(); }
+});
+
+test("a subject that is not one of that teacher's classes is refused", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const { d, me, other } = sharedData();
+    d.result.genes.forEach((g, i) => { if (i > 1 && g.facultyId === me.id) g.facultyId = other.id; });   // "me" teaches class 0 only
+    const version = DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name });
+    const c = await signIn(s, "zz-faculty", PW.faculty);
+    const ask = { type: "Leave Request", description: "Seminar", slotIds: [slotAt("Tue", 3)], preferredSlotIds: [], dateFrom: "", dateTo: "" };
+    const refused = "Choose one of the teacher's own classes, or all subjects.";
+    for (const subjectId of [d.sections[1].id, 987654, String(d.sections[0].id), -1, {}, [d.sections[0].id], true]) {
+      const r = await c.post("/api/requests", Object.assign({}, ask, { subjectId }));
+      assert.deepEqual([r.status, r.body.error], [400, refused], JSON.stringify(subjectId));
+    }
+    const forOther = await admin.post("/api/requests", Object.assign({}, ask, { facultyId: other.id, subjectId: d.sections[0].id }));
+    assert.deepEqual([forOther.status, forOther.body.error], [400, refused], "the chosen teacher's class, not another's");
+    assert.equal(DB.loadSchoolData(s.db).version, version, "nothing was filed");
+    DB.saveSchoolData(s.db, Object.assign({}, d, { result: null }));
+    const none = await c.post("/api/requests", Object.assign({}, ask, { subjectId: d.sections[0].id }));
+    assert.deepEqual([none.status, none.body.error], [400, refused], "no schedule yet, so there are no classes");
+    const late = Object.assign({}, d.sections[0], { id: 99001, subjectCode: "LATE101" });
+    DB.saveSchoolData(s.db, Object.assign({}, d, { sections: d.sections.concat([late]) }));
+    const waiting = await c.post("/api/requests", Object.assign({}, ask, { subjectId: late.id }));
+    assert.deepEqual([waiting.status, waiting.body.error], [400, refused], "a subject still waiting to be placed has no class");
   } finally { await s.close(); }
 });
 

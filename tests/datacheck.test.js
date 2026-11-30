@@ -53,6 +53,12 @@
     eq(D.checkData(damaged(d => { d.scheduleHistory[0].genes = d.scheduleHistory[0].genes.slice(0, -3); })), null, "an older version is three shorter");
   });
 
+  test("a request may name the subject it is about (also one that is no longer in the list)", () => {
+    eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: d.sections[0].id, subjectText: "IT101 · BSIT-1A" }); })), null);
+    eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: 987654, subjectText: "IT999 · BSIT-9Z" }); })), null);
+    eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: null, subjectText: null }); })), null);
+  });
+
   test("lists that may be empty can be left out", () => {
     eq(D.checkData(damaged(d => { delete d.leaveRequests; delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
   });
@@ -70,6 +76,8 @@
       [d => { d.notifications[0].message = {}; }, "Entry 1 of the notification list in the data is damaged."],
       [d => { d.datasetKind = "weird"; }, "The settings part of the data is damaged."],
       [d => { d.leaveRequests[0].facultyId = "x"; }, "Entry 1 of the request list in the data is damaged."],
+      [d => { d.leaveRequests[0].subjectId = "x"; }, "Entry 1 of the request list in the data is damaged."],
+      [d => { d.leaveRequests[0].subjectText = {}; }, "Entry 1 of the request list in the data is damaged."],
       [d => { d.rooms[0].capacity = "big"; }, "Entry 1 of the room list in the data is damaged."],
       [d => { d.activityLog[0].kind = 3; }, "Entry 1 of the activity log list in the data is damaged."],
       [d => { d.faculty[0].teachingTimes = ["Midnight"]; }, "Entry 1 of the faculty list in the data is damaged."],

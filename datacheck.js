@@ -43,7 +43,7 @@
         && optStr(s.program) && optStr(s.schoolYear) && optStr(s.category),
       leaveRequests: r => id(r.id) && num(r.facultyId) && str(r.type) && str(r.status) && optNumArr(r.slotIds) && optNumArr(r.preferredSlotIds)
         && optNumArr(r.addedSlotIds) && optNumArr(r.addedPreferredSlotIds) && optStr(r.description) && optStr(r.dateFrom) && optStr(r.dateTo)
-        && optStr(r.decidedAt) && optStr(r.endedAt),
+        && optStr(r.decidedAt) && optStr(r.endedAt) && optNum(r.subjectId) && optStr(r.subjectText),
       notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read)
         && opt(x => x === "all")(n.audience) && optNum(n.facultyId) && opt(strArr)(n.readBy) && opt(x => typeof x === "boolean")(n.request),
       activityLog: a => id(a.id) && str(a.kind) && str(a.detail) && optStr(a.timestamp),

@@ -169,6 +169,17 @@ function requestTimesText(r, slotById) {
   if ((r.preferredSlotIds || []).length) parts.push("Prefers: " + describeSlots(r.preferredSlotIds, slotById));
   return parts.length ? parts.join(" · ") : "No time slots selected";
 }
+// The subject a request is about ("IT302 · BSIT-3A"), or "" when it is about all of the teacher's subjects.
+// It is information for the people who read the request: approving it goes by the times, as always.
+function requestSubject(r) {
+  return r && typeof r.subjectText === "string" ? r.subjectText : "";
+}
+// The notification about a new request. The app and the server write it with this, so both say the same.
+// newRequestText(request, "Ana Cruz", slotById) -> "New leave request from Ana Cruz for IT302 · BSIT-3A: Away: Mon P1."
+function newRequestText(r, teacherName, slotById) {
+  const subject = requestSubject(r);
+  return "New " + r.type.toLowerCase() + " from " + teacherName + (subject ? " for " + subject : "") + ": " + requestTimesText(r, slotById) + ".";
+}
 // ---------------------------------------------------------------------
 // Teaching time: the part of the day a teacher teaches in (the Faculty sheet's
 // "Teaching time" column, or the Faculty form). It is a hard rule: a class is
@@ -1086,7 +1097,7 @@ function generateExpandedData(seed) {
 // PUBLIC API — everything app.jsx is allowed to use from this file.
 // ---------------------------------------------------------------------
 window.SchedEngine = {
-  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
+  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
   repairSchedule, findConflictingIndices, currentSchoolYear, schoolYearOptions,

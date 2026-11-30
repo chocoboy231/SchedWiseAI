@@ -1353,6 +1353,8 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, c
 //   Availability Change = a lasting change to the teacher's weekly hours.
 //   Leave Request       = temporary; once approved the slots are blocked
 //                         until an admin/chair presses "End Leave" (an availability change: "Undo change").
+// "Subject" says which of the teacher's classes the request is about (or all of them). It is
+// information for whoever decides: approving goes by the times marked, with or without it.
 // If lockedFacultyId is set (Faculty role) the request is for that person
 // only; otherwise a dropdown lets an admin file on someone's behalf.
 // Nothing changes until an Admin/Chair approves — see handleRequestDecision in App().
@@ -1367,6 +1369,7 @@ function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, section
   const [slotIds, setSlotIds] = useState([]);       // times blocked: "Can't teach" (or "Away" for leave)
   const [preferIds, setPreferIds] = useState([]);   // "Prefer instead" times (Availability Change only)
   const [mode, setMode] = useState("block");        // which kind of cell a click marks
+  const [subjectId, setSubjectId] = useState("");   // the class it is about: a subject's id as text; "" = all of them
   const [error, setError] = useState("");
   const isChange = type === "Availability Change";
 
@@ -1381,6 +1384,10 @@ function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, section
   });
   const affected = slotIds.filter(id => classSlots[id]).length;
   const slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
+  // This teacher's classes in the current schedule, in week order, for the Subject list.
+  const myClasses = result ? result.genes.map((g, i) => ({ section: sections[i], slot: slotById[g.slotId], facultyId: g.facultyId }))
+    .filter(c => c.section && c.slot && c.facultyId === facultyId).sort((a, b) => a.slot.id - b.slot.id) : [];
+  const about = myClasses.find(c => String(c.section.id) === subjectId);
 
   // "Prefer instead" times that cannot take a class this request would move, and why (the update
   // would then use another time, so say so now). One line per time when the teacher is busy then
@@ -1418,7 +1425,7 @@ function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, section
           {locked ? (
             <div className="text-sm font-medium text-slate-800 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">{fac ? fac.name : "—"}</div>
           ) : (
-            <select className={inputCls} value={facultyId} onChange={e => { setFacultyId(Number(e.target.value)); setSlotIds([]); setPreferIds([]); }}>
+            <select className={inputCls} value={facultyId} onChange={e => { setFacultyId(Number(e.target.value)); setSlotIds([]); setPreferIds([]); setSubjectId(""); }}>
               {faculty.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
           )}
@@ -1430,6 +1437,17 @@ function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, section
           </select>
         </Field>
       </div>
+      <Field label="Subject">
+        <select className={inputCls} value={about ? subjectId : ""} onChange={e => setSubjectId(e.target.value)}>
+          <option value="">{locked ? "All my subjects" : "All their subjects"}</option>
+          {myClasses.map(c => (
+            <option key={c.section.id} value={c.section.id}>{c.section.subjectCode} · {c.section.sectionName} ({c.slot.day} {c.slot.time})</option>
+          ))}
+        </select>
+      </Field>
+      {myClasses.length === 0 && (
+        <p className="text-xs text-slate-500 -mt-2 mb-3">{result ? "No classes in the current schedule." : "Classes appear here once a schedule exists."}</p>
+      )}
       {type === "Leave Request" && (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Leave from"><input type="date" className={inputCls} value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></Field>
@@ -1492,6 +1510,8 @@ function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, section
             preferredSlotIds: isChange ? preferIds.slice().sort((a, b) => a - b) : [],
             dateFrom: type === "Leave Request" ? dateFrom : "", dateTo: type === "Leave Request" ? dateTo : "",
             status: "Pending", createdAt: new Date().toISOString(),
+            // The text is kept too, so the request stays readable if the subject is deleted later.
+            ...(about ? { subjectId: about.section.id, subjectText: about.section.subjectCode + " · " + about.section.sectionName } : {}),
           });
           onClose();
         }}
@@ -3395,7 +3415,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       // A Faculty Member: the server files it for their own teacher and writes the notification.
       try {
         const r = await api.send("POST", "/api/requests", { type: req.type, description: req.description, slotIds: req.slotIds,
-          preferredSlotIds: req.preferredSlotIds, dateFrom: req.dateFrom, dateTo: req.dateTo });
+          preferredSlotIds: req.preferredSlotIds, dateFrom: req.dateFrom, dateTo: req.dateTo, subjectId: req.subjectId });
         setLeaveRequests(prev => [r.request, ...prev]);
         setNotifications(prev => [r.notification, ...prev].slice(0, 100));
         setToast("Request sent for approval. Your schedule changes only after a department chair or administrator approves it.");
@@ -3406,7 +3426,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     }
     setLeaveRequests(prev => [req, ...prev]);
     const fac = faculty.find(f => f.id === req.facultyId);
-    pushNotification("New " + req.type.toLowerCase() + " from " + (fac ? fac.name : "faculty") + ": " + requestTimesText(req, slotById) + ".", { facultyId: req.facultyId });
+    pushNotification(E.newRequestText(req, fac ? fac.name : "faculty", slotById), { facultyId: req.facultyId });
     // Say what happens next: nothing changes until the request is approved.
     setToast(role === "faculty"
       ? "Request sent for approval. Your schedule changes only after a department chair or administrator approves it."
@@ -3465,8 +3485,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       }
     }
     setLeaveRequests(prev => prev.map(r => r.id === id ? { ...r, status, addedSlotIds, addedPreferredSlotIds, decidedAt: new Date().toISOString() } : r));
-    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + " (" + requestTimesText(req, slotById) + ")");
-    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + " was " + status.toLowerCase() +
+    const subject = E.requestSubject(req);
+    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : "") + " (" + requestTimesText(req, slotById) + ")");
+    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + " was " + status.toLowerCase() +
       (status !== "Approved" ? "." :
         clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." :
         result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") :
@@ -3507,8 +3528,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     }
     setLeaveRequests(prev => prev.map(r => r.id === id ? { ...r, status: "Ended", endedAt: new Date().toISOString() }
       : handOver[r.id] ? { ...r, addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id]) } : r));
-    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher"));
-    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty")
+    const subject = E.requestSubject(req);
+    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : ""));
+    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "")
       + (result ? ". The current schedule is unchanged; use Full Regenerate if you want the AI to use the freed times." : "."), { facultyId: req.facultyId });
   }
 
@@ -4220,6 +4242,7 @@ function AdminOverview(props) {
                 return (
                   <li key={r.id} className="py-2 text-sm">
                     <div className="font-medium text-slate-900">{fac ? fac.name : "Unknown"} — {r.type}</div>
+                    <RequestSubject request={r} />
                     <div className="text-xs text-slate-600">{requestTimesText(r, props.slotById)}</div>
                     <div className="text-xs text-slate-500 truncate">{r.description}</div>
                   </li>
@@ -4329,6 +4352,7 @@ function ChairOverview(props) {
                   <li key={r.id} className="py-2.5 flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-slate-900">{fac ? fac.name : "Unknown"} — {r.type}</div>
+                      <RequestSubject request={r} />
                       <div className="text-xs text-slate-600">{requestTimesText(r, props.slotById)}</div>
                       <div className="text-xs text-slate-500 truncate">{r.description}</div>
                     </div>
@@ -4603,6 +4627,7 @@ function FacultyOverview(props) {
                       <span className="text-sm font-medium text-slate-900">{r.type}</span>
                       <span className={"text-xs font-medium px-2 py-0.5 rounded-full " + cls}>{r.status}</span>
                     </div>
+                    <RequestSubject request={r} />
                     <div className="text-xs text-slate-600 mt-0.5">{requestTimesText(r, slotById)}</div>
                     <div className="text-xs text-slate-500 mt-0.5">{r.description}</div>
                   </li>
@@ -5046,6 +5071,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
                       <div className="font-medium text-slate-900 text-sm">{fac ? fac.name : "Unknown faculty"} — {r.type}
                         {r.dateFrom && <span className="text-xs font-normal text-slate-500"> · {r.dateFrom}{r.dateTo ? " to " + r.dateTo : ""}</span>}
                       </div>
+                      <RequestSubject request={r} />
                       <div className="text-xs text-slate-700 mt-0.5"><span className="font-medium">Times:</span> {requestTimesText(r, slotById)}</div>
                       <div className="text-sm text-slate-500 mt-0.5">{r.description}</div>
                     </div>
@@ -5738,6 +5764,13 @@ function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId 
   );
 }
 
+// RequestSubject: the line "Subject: IT302 · BSIT-3A" of a request that names one of the teacher's classes
+// (nothing for a request about all of them).
+function RequestSubject({ request }) {
+  const subject = E.requestSubject(request);
+  return subject ? <div className="text-xs text-slate-700 mt-0.5"><span className="font-medium">Subject:</span> {subject}</div> : null;
+}
+
 // MyAvailabilitySection: the Faculty member's availability & leave area,
 // shown inside "My Schedule". It lists the times they are currently blocked,
 // a button that opens the weekly picker, and the status of every request they filed.
@@ -5768,6 +5801,7 @@ function MyAvailabilitySection({ me, leaveRequests, slotById, onNewRequest }) {
                 <div className="text-sm font-medium text-slate-900">{r.type}
                   {r.dateFrom && <span className="text-xs font-normal text-slate-500"> · {r.dateFrom}{r.dateTo ? " to " + r.dateTo : ""}</span>}
                 </div>
+                <RequestSubject request={r} />
                 <div className="text-xs text-slate-600">{requestTimesText(r, slotById)}</div>
                 <div className="text-xs text-slate-400">{r.description}</div>
               </div>

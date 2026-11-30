@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-30T12:24:19.840Z with Babel 7.23.5. source-hash: 1abbe67649ed37 */
+   Built 2026-11-30T12:29:02.353Z with Babel 7.23.5. source-hash: 1bdf6b75122b8a */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -2234,6 +2234,8 @@ function SlotPicker({
 //   Availability Change = a lasting change to the teacher's weekly hours.
 //   Leave Request       = temporary; once approved the slots are blocked
 //                         until an admin/chair presses "End Leave" (an availability change: "Undo change").
+// "Subject" says which of the teacher's classes the request is about (or all of them). It is
+// information for whoever decides: approving goes by the times marked, with or without it.
 // If lockedFacultyId is set (Faculty role) the request is for that person
 // only; otherwise a dropdown lets an admin file on someone's behalf.
 // Nothing changes until an Admin/Chair approves — see handleRequestDecision in App().
@@ -2257,6 +2259,7 @@ function AvailabilityRequestModal({
   const [slotIds, setSlotIds] = useState([]); // times blocked: "Can't teach" (or "Away" for leave)
   const [preferIds, setPreferIds] = useState([]); // "Prefer instead" times (Availability Change only)
   const [mode, setMode] = useState("block"); // which kind of cell a click marks
+  const [subjectId, setSubjectId] = useState(""); // the class it is about: a subject's id as text; "" = all of them
   const [error, setError] = useState("");
   const isChange = type === "Availability Change";
   const fac = faculty.find(f => f.id === facultyId);
@@ -2270,6 +2273,13 @@ function AvailabilityRequestModal({
   });
   const affected = slotIds.filter(id => classSlots[id]).length;
   const slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
+  // This teacher's classes in the current schedule, in week order, for the Subject list.
+  const myClasses = result ? result.genes.map((g, i) => ({
+    section: sections[i],
+    slot: slotById[g.slotId],
+    facultyId: g.facultyId
+  })).filter(c => c.section && c.slot && c.facultyId === facultyId).sort((a, b) => a.slot.id - b.slot.id) : [];
+  const about = myClasses.find(c => String(c.section.id) === subjectId);
 
   // "Prefer instead" times that cannot take a class this request would move, and why (the update
   // would then use another time, so say so now). One line per time when the teacher is busy then
@@ -2321,6 +2331,7 @@ function AvailabilityRequestModal({
       setFacultyId(Number(e.target.value));
       setSlotIds([]);
       setPreferIds([]);
+      setSubjectId("");
     }
   }, faculty.map(f => /*#__PURE__*/React.createElement("option", {
     key: f.id,
@@ -2337,7 +2348,20 @@ function AvailabilityRequestModal({
         setMode("block");
       }
     }
-  }, /*#__PURE__*/React.createElement("option", null, "Availability Change"), /*#__PURE__*/React.createElement("option", null, "Leave Request")))), type === "Leave Request" && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("option", null, "Availability Change"), /*#__PURE__*/React.createElement("option", null, "Leave Request")))), /*#__PURE__*/React.createElement(Field, {
+    label: "Subject"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
+    value: about ? subjectId : "",
+    onChange: e => setSubjectId(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, locked ? "All my subjects" : "All their subjects"), myClasses.map(c => /*#__PURE__*/React.createElement("option", {
+    key: c.section.id,
+    value: c.section.id
+  }, c.section.subjectCode, " \xB7 ", c.section.sectionName, " (", c.slot.day, " ", c.slot.time, ")")))), myClasses.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 -mt-2 mb-3"
+  }, result ? "No classes in the current schedule." : "Classes appear here once a schedule exists."), type === "Leave Request" && /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-2 gap-3"
   }, /*#__PURE__*/React.createElement(Field, {
     label: "Leave from"
@@ -2433,7 +2457,12 @@ function AvailabilityRequestModal({
         dateFrom: type === "Leave Request" ? dateFrom : "",
         dateTo: type === "Leave Request" ? dateTo : "",
         status: "Pending",
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        // The text is kept too, so the request stays readable if the subject is deleted later.
+        ...(about ? {
+          subjectId: about.section.id,
+          subjectText: about.section.subjectCode + " · " + about.section.sectionName
+        } : {})
       });
       onClose();
     }
@@ -5461,7 +5490,8 @@ function SchoolApp({
           slotIds: req.slotIds,
           preferredSlotIds: req.preferredSlotIds,
           dateFrom: req.dateFrom,
-          dateTo: req.dateTo
+          dateTo: req.dateTo,
+          subjectId: req.subjectId
         });
         setLeaveRequests(prev => [r.request, ...prev]);
         setNotifications(prev => [r.notification, ...prev].slice(0, 100));
@@ -5473,7 +5503,7 @@ function SchoolApp({
     }
     setLeaveRequests(prev => [req, ...prev]);
     const fac = faculty.find(f => f.id === req.facultyId);
-    pushNotification("New " + req.type.toLowerCase() + " from " + (fac ? fac.name : "faculty") + ": " + requestTimesText(req, slotById) + ".", {
+    pushNotification(E.newRequestText(req, fac ? fac.name : "faculty", slotById), {
       facultyId: req.facultyId
     });
     // Say what happens next: nothing changes until the request is approved.
@@ -5554,8 +5584,9 @@ function SchoolApp({
       addedPreferredSlotIds,
       decidedAt: new Date().toISOString()
     } : r));
-    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + " (" + requestTimesText(req, slotById) + ")");
-    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + " was " + status.toLowerCase() + (status !== "Approved" ? "." : clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." : result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") : "."), {
+    const subject = E.requestSubject(req);
+    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : "") + " (" + requestTimesText(req, slotById) + ")");
+    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + " was " + status.toLowerCase() + (status !== "Approved" ? "." : clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." : result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") : "."), {
       facultyId: req.facultyId
     });
   }
@@ -5602,8 +5633,9 @@ function SchoolApp({
       ...r,
       addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id])
     } : r));
-    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher"));
-    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (result ? ". The current schedule is unchanged; use Full Regenerate if you want the AI to use the freed times." : "."), {
+    const subject = E.requestSubject(req);
+    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : ""));
+    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + (result ? ". The current schedule is unchanged; use Full Regenerate if you want the AI to use the freed times." : "."), {
       facultyId: req.facultyId
     });
   }
@@ -6644,7 +6676,9 @@ function AdminOverview(props) {
       className: "py-2 text-sm"
     }, /*#__PURE__*/React.createElement("div", {
       className: "font-medium text-slate-900"
-    }, fac ? fac.name : "Unknown", " \u2014 ", r.type), /*#__PURE__*/React.createElement("div", {
+    }, fac ? fac.name : "Unknown", " \u2014 ", r.type), /*#__PURE__*/React.createElement(RequestSubject, {
+      request: r
+    }), /*#__PURE__*/React.createElement("div", {
       className: "text-xs text-slate-600"
     }, requestTimesText(r, props.slotById)), /*#__PURE__*/React.createElement("div", {
       className: "text-xs text-slate-500 truncate"
@@ -6787,7 +6821,9 @@ function ChairOverview(props) {
       className: "min-w-0"
     }, /*#__PURE__*/React.createElement("div", {
       className: "text-sm font-medium text-slate-900"
-    }, fac ? fac.name : "Unknown", " \u2014 ", r.type), /*#__PURE__*/React.createElement("div", {
+    }, fac ? fac.name : "Unknown", " \u2014 ", r.type), /*#__PURE__*/React.createElement(RequestSubject, {
+      request: r
+    }), /*#__PURE__*/React.createElement("div", {
       className: "text-xs text-slate-600"
     }, requestTimesText(r, props.slotById)), /*#__PURE__*/React.createElement("div", {
       className: "text-xs text-slate-500 truncate"
@@ -7115,7 +7151,9 @@ function FacultyOverview(props) {
       className: "text-sm font-medium text-slate-900"
     }, r.type), /*#__PURE__*/React.createElement("span", {
       className: "text-xs font-medium px-2 py-0.5 rounded-full " + cls
-    }, r.status)), /*#__PURE__*/React.createElement("div", {
+    }, r.status)), /*#__PURE__*/React.createElement(RequestSubject, {
+      request: r
+    }), /*#__PURE__*/React.createElement("div", {
       className: "text-xs text-slate-600 mt-0.5"
     }, requestTimesText(r, slotById)), /*#__PURE__*/React.createElement("div", {
       className: "text-xs text-slate-500 mt-0.5"
@@ -7777,7 +7815,9 @@ function FacultyPage({
       className: "font-medium text-slate-900 text-sm"
     }, fac ? fac.name : "Unknown faculty", " \u2014 ", r.type, r.dateFrom && /*#__PURE__*/React.createElement("span", {
       className: "text-xs font-normal text-slate-500"
-    }, " \xB7 ", r.dateFrom, r.dateTo ? " to " + r.dateTo : "")), /*#__PURE__*/React.createElement("div", {
+    }, " \xB7 ", r.dateFrom, r.dateTo ? " to " + r.dateTo : "")), /*#__PURE__*/React.createElement(RequestSubject, {
+      request: r
+    }), /*#__PURE__*/React.createElement("div", {
       className: "text-xs text-slate-700 mt-0.5"
     }, /*#__PURE__*/React.createElement("span", {
       className: "font-medium"
@@ -8740,6 +8780,19 @@ function UpdateSummary({
   })));
 }
 
+// RequestSubject: the line "Subject: IT302 · BSIT-3A" of a request that names one of the teacher's classes
+// (nothing for a request about all of them).
+function RequestSubject({
+  request
+}) {
+  const subject = E.requestSubject(request);
+  return subject ? /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-slate-700 mt-0.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-medium"
+  }, "Subject:"), " ", subject) : null;
+}
+
 // MyAvailabilitySection: the Faculty member's availability & leave area,
 // shown inside "My Schedule". It lists the times they are currently blocked,
 // a button that opens the weekly picker, and the status of every request they filed.
@@ -8778,7 +8831,9 @@ function MyAvailabilitySection({
     className: "text-sm font-medium text-slate-900"
   }, r.type, r.dateFrom && /*#__PURE__*/React.createElement("span", {
     className: "text-xs font-normal text-slate-500"
-  }, " \xB7 ", r.dateFrom, r.dateTo ? " to " + r.dateTo : "")), /*#__PURE__*/React.createElement("div", {
+  }, " \xB7 ", r.dateFrom, r.dateTo ? " to " + r.dateTo : "")), /*#__PURE__*/React.createElement(RequestSubject, {
+    request: r
+  }), /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-600"
   }, requestTimesText(r, slotById)), /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-400"

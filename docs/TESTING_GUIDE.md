@@ -698,6 +698,17 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* You see each request's status, but there are no Approve, Deny, Undo or End buttons.
 ☐ Pass ☐ Fail
 
+**I10. The subject of a request** *(a schedule exists)*
+1. Sign in as `teacher1`. Open **Class Schedules → My Schedule → Request Availability Change / Leave** and open the **Subject** list.
+2. Choose one of the subjects, mark a time, give a reason and submit. Look at the request in My Schedule and on the Overview.
+3. File another request and leave **All my subjects** chosen.
+4. As Administrator (and as Department Chair) look at the Overview, **Faculty → Leave & Availability** and the notifications. Approve the first request, then look at the notification about it and at the security log (**Accounts**).
+5. In **Faculty → Leave & Availability** press **New Request**, choose a teacher and a subject, then choose another teacher.
+6. Delete the subject of the first request in **Subjects**, and look at the request again.
+
+*Expected:* (1) **All my subjects** is first and chosen; below it are exactly your classes in the current schedule, in week order, with section, day and time (for example "IT302 · BSIT-3A (Tue 7:00-8:30 AM)"). Before any schedule exists there is only the first choice, with "Classes appear here once a schedule exists." (2) The request shows "Subject: …" under its type. (3) This one has no Subject line and reads as before. (4) The Subject line is there for the Administrator and the Chair; the notification says "New availability change from … for IT302 · BSIT-3A: …" (the other one has no subject). Approving works by the times, as in I2 and I4; the notification about the decision and the security log's line name the subject. (5) The list holds the chosen teacher's classes, with **All their subjects** first; choosing another teacher sets it back to that. (6) The request still says which subject it was about.
+☐ Pass ☐ Fail
+
 ---
 
 ## J. History, reports and notifications
@@ -1038,14 +1049,14 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | F. Subjects and rooms | 9 | | | |
 | G. CSV | 5 | | | |
 | H. Workload and departments | 3 | | | |
-| I. Availability and leave | 9 | | | |
+| I. Availability and leave | 10 | | | |
 | J. History, reports, notifications, search | 8 | | | |
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 10 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **122** | | | |
+| **Total** | **123** | | | |
 
 **Defect log**
 

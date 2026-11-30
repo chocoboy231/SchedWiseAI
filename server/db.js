@@ -73,7 +73,8 @@ CREATE TABLE IF NOT EXISTS schedule_classes (
 
 CREATE TABLE IF NOT EXISTS requests (
   id TEXT PRIMARY KEY, position INTEGER NOT NULL, faculty_id INTEGER NOT NULL, type TEXT NOT NULL, status TEXT NOT NULL,
-  reason TEXT, date_from TEXT, date_to TEXT, created_at TEXT, decided_at TEXT, ended_at TEXT, extra TEXT);
+  reason TEXT, date_from TEXT, date_to TEXT, created_at TEXT, decided_at TEXT, ended_at TEXT, extra TEXT,
+  subject_id INTEGER, subject_text TEXT);
 CREATE TABLE IF NOT EXISTS request_slots (
   request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('blocked', 'preferred', 'added', 'added-preferred')), position INTEGER NOT NULL, slot_id INTEGER NOT NULL,
@@ -104,6 +105,10 @@ CREATE TABLE IF NOT EXISTS notification_reads (
 CREATE TABLE IF NOT EXISTS activity_log (
   id TEXT PRIMARY KEY, position INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL, at TEXT, extra TEXT);
 `;
+
+// Columns that came after the first version of the database. A new database has them from SCHEMA; a file made
+// before gets them when it is opened (its rows have no value there), and keeps everything it holds.
+const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -144,7 +149,7 @@ const SUBJECT_FIELDS = ["id", "subjectCode", "subjectName", "sectionName", "prog
 const SCHEDULE_FIELDS = ["id", "kind", "generatedAt", "approvalStatus", "approvalComment", "fitness", "feasible", "elapsedMs", "settings", "violations",
   "convergence", "needsRegeneration", "updateSummary", "genes"];
 const REQUEST_FIELDS = ["id", "facultyId", "type", "status", "description", "dateFrom", "dateTo", "createdAt", "decidedAt", "endedAt",
-  "slotIds", "preferredSlotIds", "addedSlotIds", "addedPreferredSlotIds"];
+  "slotIds", "preferredSlotIds", "addedSlotIds", "addedPreferredSlotIds", "subjectId", "subjectText"];
 const REQUEST_LISTS = [["slotIds", "blocked"], ["preferredSlotIds", "preferred"], ["addedSlotIds", "added"], ["addedPreferredSlotIds", "added-preferred"]];
 const NOTIFICATION_FIELDS = ["id", "message", "timestamp", "audience", "facultyId", "request", "read", "readBy"];
 const ACTIVITY_FIELDS = ["id", "kind", "detail", "timestamp"];
@@ -159,6 +164,10 @@ const SETTING_KEYS = ["chairDept", "datasetKind", "datasetInfo", "sampleChosen",
 function prepareDatabase(db) {
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  ADDED_COLUMNS.forEach(([table, column, type]) => {
+    const there = db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, column);
+    if (!there) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  });
   if (db.prepare("SELECT count(*) AS n FROM time_slots").get().n === 0) {
     const add = db.prepare("INSERT INTO time_slots (id, day, period, start_minutes, end_minutes, label) VALUES (?, ?, ?, ?, ?, ?)");
     transaction(db, () => E.buildTimeSlots().forEach(t => add.run(t.id, t.day, t.period, t.start, t.end, t.label)));
@@ -228,13 +237,13 @@ function saveSchoolData(db, d) {
       s.fixedSlotId ?? null, s.prerequisiteCode ?? null, extraOf(s, SUBJECT_FIELDS)));
     if (d.result) insertSchedule(db, d.result, "current", 0, subjects);
     (d.scheduleHistory || []).forEach((h, i) => insertSchedule(db, h, "version", i, subjects));
-    const addQ = db.prepare(`INSERT INTO requests (id, position, faculty_id, type, status, reason, date_from, date_to, created_at, decided_at, ended_at, extra)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const addQ = db.prepare(`INSERT INTO requests (id, position, faculty_id, type, status, reason, date_from, date_to, created_at, decided_at, ended_at, extra,
+      subject_id, subject_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     const addQSlot = db.prepare("INSERT INTO request_slots (request_id, kind, position, slot_id) VALUES (?, ?, ?, ?)");
     (d.leaveRequests || []).forEach((r, i) => {
       const id = idText(r.id);
       addQ.run(id, i, r.facultyId, r.type, r.status, r.description ?? null, r.dateFrom ?? null, r.dateTo ?? null, r.createdAt ?? null,
-        r.decidedAt ?? null, r.endedAt ?? null, extraOf(r, REQUEST_FIELDS));
+        r.decidedAt ?? null, r.endedAt ?? null, extraOf(r, REQUEST_FIELDS), r.subjectId ?? null, r.subjectText ?? null);
       REQUEST_LISTS.forEach(([field, kind]) => (r[field] || []).forEach((x, k) => addQSlot.run(id, kind, k, x)));
     });
     // Notifications are updated in place, so the read marks of those that stay are kept.
@@ -319,6 +328,7 @@ function loadSchoolData(db, options) {
     const o = { id: idValue(r.id), facultyId: r.faculty_id, type: r.type, status: r.status };
     put(o, "description", r.reason); put(o, "dateFrom", r.date_from); put(o, "dateTo", r.date_to);
     put(o, "createdAt", r.created_at); put(o, "decidedAt", r.decided_at); put(o, "endedAt", r.ended_at);
+    put(o, "subjectId", r.subject_id); put(o, "subjectText", r.subject_text);
     REQUEST_LISTS.forEach(([field, kind]) => { o[field] = (qslots.get(r.id) || []).filter(x => x.kind === kind).map(x => x.slot_id); });
     return withExtra(o, r.extra);
   });

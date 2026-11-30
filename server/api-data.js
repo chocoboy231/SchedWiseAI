@@ -72,6 +72,15 @@ function slotList(x) {
 }
 // A date from the form: "" or 2026-12-01; null when it is neither.
 const dateOf = x => (x == null || x === "" ? "" : typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
+// The class a request is about: { subjectId, subjectText } ("IT302 · BSIT-3A", written here from the school's own data),
+// {} for all of the teacher's subjects, or null when it is not one of that teacher's classes in the current schedule.
+function requestClass(subjectId, teacher, data) {
+  if (subjectId == null || subjectId === "") return {};
+  const k = Number.isInteger(subjectId) ? data.sections.findIndex(s => s.id === subjectId) : -1;
+  const gene = k >= 0 && data.result ? data.result.genes[k] : null;
+  if (!gene || gene.facultyId !== teacher.id) return null;
+  return { subjectId, subjectText: data.sections[k].subjectCode + " · " + data.sections[k].sectionName };
+}
 // An id no other record in the list has (the app uses the time; two in one millisecond get the next number).
 function freeId(start, list) {
   const taken = new Set(list.map(x => x.id));
@@ -147,11 +156,13 @@ function register({ db, route, HttpError, LIMITS }) {
     if (!description) throw new HttpError(400, "Please give a reason.");
     const dateFrom = isLeave ? dateOf(b.dateFrom) : "", dateTo = isLeave ? dateOf(b.dateTo) : "";
     if (dateFrom === null || dateTo === null) throw new HttpError(400, "Use dates like 2026-12-01.");
+    const about = requestClass(b.subjectId, teacher, data);
+    if (!about) throw new HttpError(400, "Choose one of the teacher's own classes, or all subjects.");
     const at = new Date(ctx.now).toISOString();
-    const request = { id: freeId(ctx.now, data.leaveRequests), facultyId: teacher.id, type: b.type, description, slotIds, preferredSlotIds,
-      dateFrom, dateTo, status: "Pending", createdAt: at };
+    const request = Object.assign({ id: freeId(ctx.now, data.leaveRequests), facultyId: teacher.id, type: b.type, description, slotIds, preferredSlotIds,
+      dateFrom, dateTo, status: "Pending", createdAt: at }, about);
     const notification = { id: freeId(ctx.now + Math.random(), data.notifications), timestamp: at, readBy: [], facultyId: teacher.id,
-      message: "New " + b.type.toLowerCase() + " from " + teacher.name + ": " + E.requestTimesText(request, SLOT_BY_ID) + "." };
+      message: E.newRequestText(request, teacher.name, SLOT_BY_ID) };
     const version = DB.saveSchoolData(db, Object.assign({}, data, {
       leaveRequests: [request].concat(data.leaveRequests),
       notifications: [notification].concat(data.notifications).slice(0, NOTIFICATIONS_KEPT),

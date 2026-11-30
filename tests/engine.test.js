@@ -693,6 +693,15 @@
     eq(E.requestTimesText({ type: "Availability Change", slotIds: [], preferredSlotIds: [] }, byId), "No time slots selected");
   });
 
+  test("requestSubject and newRequestText: the subject a request is about, and the notice about a new one", () => {
+    const byId = Object.fromEntries(SLOTS.map(s => [s.id, s]));
+    eq(E.requestSubject({ subjectText: "IT302 · BSIT-3A" }), "IT302 · BSIT-3A");
+    [{}, { subjectText: null }, { subjectText: 5 }, null, undefined].forEach(r => eq(E.requestSubject(r), "", JSON.stringify(r)));
+    const times = { slotIds: [slotAt("Mon", 1)], preferredSlotIds: [] };
+    eq(E.newRequestText({ type: "Availability Change", ...times }, "Ana Cruz", byId), "New availability change from Ana Cruz: Can't teach: Mon P1.", "without a subject: as before");
+    eq(E.newRequestText({ type: "Leave Request", ...times, subjectText: "IT302 · BSIT-3A" }, "Ana Cruz", byId), "New leave request from Ana Cruz for IT302 · BSIT-3A: Away: Mon P1.");
+  });
+
   test("averageUnits: all assigned units divided by the number of teachers", () => {
     const faculty = [{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }];
     const sections = [{ units: 3 }, { units: 2 }, { units: 3 }, { units: 4 }, { units: 5 }];

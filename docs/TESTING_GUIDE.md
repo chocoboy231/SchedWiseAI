@@ -12,7 +12,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 4. [C. Conflicts](#c-conflicts)
 5. [D. Manual editing](#d-manual-editing)
 6. [E. Faculty](#e-faculty)
-7. [F. Subjects and rooms](#f-subjects-and-rooms)
+7. [F. Subjects, rooms and platform codes](#f-subjects-rooms-and-platform-codes)
 8. [G. CSV import and export](#g-csv-import-and-export)
 9. [H. Workload and departments](#h-workload-and-departments)
 10. [I. Availability and leave](#i-availability-and-leave)
@@ -467,6 +467,14 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* Both answers are `{error: "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).", scheduleLocked: true}` and the timetable is as it was: the server refuses it, whatever a page sends and whoever is signed in.
 ☐ Pass ☐ Fail
 
+**B20. Platform codes on the printed section timetables** *(a generated schedule; the samples have made-up codes)*
+1. On Class Schedules, **Weekly Grid**, choose a **Course**. Look beside **Print section timetables**, press it, and look at the preview (or save it as PDF). Try **A4** and **Letter** paper.
+2. Untick **Include platform codes** and print again.
+3. Choose one **Section** and print it. Choose **All courses** again.
+
+*Expected:* (1) **Include platform codes** is ticked. Each section's page has its timetable as in B10 and below it "<section> — Classes and platform codes": Code, Course, Units, Day, Time, Room, OrangeApps, ClassIn and Teacher, in week order, with the right codes (compare one with its subject's form). A missing code, and the day, time and room of a class that is not scheduled, show "—". The table is on the same page when it fits, otherwise whole on the next; nothing is cut off. (2) Only the timetable, and no code. (3) That section only. With All courses there is nothing to print by section, and no tick.
+☐ Pass ☐ Fail
+
 ---
 
 ## C. Conflicts
@@ -621,7 +629,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 ---
 
-## F. Subjects and rooms
+## F. Subjects, rooms and platform codes
 
 **F1. Add an online subject**
 1. Open **Subjects → Add Subject**. Fill in the fields (code, name, section such as `BSIT-2A`, units, subject area, **Class Type: Online**, students) and save.
@@ -676,6 +684,32 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. Open **Add Room**. Type the name of an existing room and save. Then use a new name with **Capacity** `-1` and save.
 
 *Expected:* Red messages: "There is already a room called …" and "Capacity must be a whole number." Nothing is saved until the values are valid.
+☐ Pass ☐ Fail
+
+**F10. The platform codes of one class** *(a generated schedule)*
+1. Edit a subject. In **OrangeApps code** type `  00123 ` (with the spaces), empty **ClassIn code**, and save. Edit it again.
+2. Type 41 letters in **ClassIn code** and save. Then type the ClassIn code of another class.
+3. Approve the schedule. Change a code of a class and save. Look at Class Schedules, the bell, and the security log (**Accounts**).
+
+*Expected:* (1) Both boxes are optional. The code is `00123`: the spaces are gone and the zeros are there; the emptied one is gone. (2) "ClassIn code: A code can have at most 40 characters." and nothing is saved. For a code another class has, a note names that class and says to check that this is meant; saving works. (3) Still **Approved · locked**; no class moved and no update is asked for. The bell has "Platform codes changed for <teacher>: <class>." and the log "Schedule — Changed the codes of <class>"; neither shows a code.
+☐ Pass ☐ Fail
+
+**F11. A teacher reads the codes of their own classes** *(`teacher1` has classes)*
+1. Sign in as `teacher1`. Look at the **Overview** (the next class, and today's) and **Class Schedules → My Schedule**. Press **Copy** beside a code and paste it into a text box.
+2. Press **F12**, open the **Console** tab, paste this line and press Enter: `fetch("/api/data").then(r => r.json()).then(d => console.log(d.data.sections.filter(s => s.orangeAppsCode || s.classInCode).map(s => s.subjectCode + " " + s.sectionName)))`
+3. As Administrator, open **Class Schedules → By Faculty** and choose the same teacher.
+
+*Expected:* (1) Each of their classes shows its OrangeApps and ClassIn code (a class without one shows nothing); Copy says "Copied" for a moment and the pasted text is exactly the code. (2) Only that teacher's own classes: the server sends no other class's codes. (3) The same codes.
+☐ Pass ☐ Fail
+
+**F12. Many codes at once: Class codes…** *(a generated schedule; needs Excel)*
+1. As Administrator, press **Class codes…** on **Class Schedules** (it is on **Subjects** too) and read the window. Press **Download list (.xlsx)** and open the file.
+2. In Excel change one code, type `00077` over another, empty a third cell, and save. Press **Choose filled list (.xlsx)…**, choose it, read the result and press **Cancel**. Choose it again and press **Apply**.
+3. Change a **Section** in a row with a code to `ZZ-9`, copy another row to the end of the list, save and choose the file. Then choose a photo renamed to `photo.xlsx`.
+4. Approve the schedule (Administrator or Chair) and do step 2 with other codes. Look at the bell (also as a teacher concerned) and the security log.
+5. Sign in as `chair1`, `it1` and `teacher1`.
+
+*Expected:* (1) The window says how many classes have both codes. The list has one row per class with its program, subject, section, teacher, day, time and codes. With **only classes without both codes** ticked (shown when there are any) it has only those. (2) It says how many codes are new, changed and as they were, and lists each change (class, platform, from → to). The emptied cell is not in it: an empty cell leaves the code as it is. Nothing changes until Apply; then exactly those codes, and `00077` keeps its zeros. (3) "Row …, Subject code: There is no class …", and "… is on row … already."; Apply cannot be pressed, and nothing changes. The photo "could not be read as an Excel workbook (.xlsx)". (4) The same, and it stays **Approved · locked**. Each teacher concerned has one notification about their own classes (everybody gets one notice instead when more than ten teachers are concerned), and the log has "Added or changed the codes of … class(es) (list …)". No code is in any of them. (5) The Chair has the window; IT staff and the teacher do not.
 ☐ Pass ☐ Fail
 
 ---
@@ -979,7 +1013,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `68 passed, 0 failed`, the importer tests with `24 passed, 0 failed`, the data checks with `10 passed, 0 failed`, the accounts tests with `37 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `102 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `70 passed, 0 failed`, the importer tests with `37 passed, 0 failed`, the data checks with `11 passed, 0 failed`, the accounts tests with `37 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `105 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1091,6 +1125,15 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 *Expected:* The list opens within a few seconds, with one account per teacher and different usernames; the schedule can then be generated as before.
 ☐ Pass ☐ Fail
 
+**N13. The platform codes' columns**
+1. Download the blank template. Read the line about **OrangeApps code and ClassIn code** on the Instructions sheet and look at the last two columns of **Subjects**.
+2. In a filled workbook type `00123` in **OrangeApps code** for one subject and upload it. Edit that subject.
+3. **Download current data** and open it.
+4. Upload a workbook from before these columns existed, and read "Replace your data?".
+
+*Expected:* (1) It says that they may be empty and how they can be entered later. (2) It uploads, with the zeros; the subject's form shows `00123`. (3) The two columns are there, with the codes. (4) It uploads as before, and the question says how many classes have platform codes now that are not in this file (it says nothing about the made-up codes of a sample).
+☐ Pass ☐ Fail
+
 ---
 
 ## End-to-end scenarios
@@ -1138,9 +1181,9 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Functional suitability** | Does it do what it should, correctly and completely? | B (B13–B18: an approved schedule changes only where a change is about, and a new teacher's fair share), C, D, E, F, G, H, I, J, M, N, S1, S2, S5 |
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
-| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15 and B17 (a change is shown before it is made), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
+| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15, B17 and F12 (a change is shown before it is made), B20 (codes for students on paper), E3, E6, F8, F9, F11 (a code copied with one click), G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), B13 and B14 (an approved schedule is safe from accidents), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications; F11: and only their own classes' codes); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
@@ -1163,11 +1206,11 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
 | A. Sign-in, accounts, access, security, privacy and the server | 30 | | | |
-| B. Generation, approval and the locked schedule | 19 | | | |
+| B. Generation, approval and the locked schedule | 20 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
 | E. Faculty | 9 | | | |
-| F. Subjects and rooms | 9 | | | |
+| F. Subjects, rooms and platform codes | 12 | | | |
 | G. CSV | 5 | | | |
 | H. Workload and departments | 3 | | | |
 | I. Availability and leave | 10 | | | |
@@ -1175,9 +1218,9 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
-| N. Setting up with a school's data | 12 | | | |
+| N. Setting up with a school's data | 13 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **137** | | | |
+| **Total** | **142** | | | |
 
 **Defect log**
 

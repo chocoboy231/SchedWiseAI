@@ -5,7 +5,9 @@
    subjects and rooms, and checks every row first. It has no user
    interface and uses no library: app.jsx reads the .xlsx file (with the
    spreadsheet library) into plain rows, and this file does the rest, so
-   it can be tested like engine.js (see tests/importer.test.js).
+   it can be tested like engine.js (see tests/importer.test.js). It also
+   writes and reads the list of class codes (OrangeApps, ClassIn), which
+   changes only those.
 
    THE WORKBOOK
      Sheets "Faculty", "Subjects" and "Rooms" (plus "Instructions", which
@@ -37,7 +39,7 @@
       column("Students *", "students"), column("Year level *", "yearLevel"), column("Semester *", "semester"),
       column("School year", "schoolYear"), column("Category", "category"), column("Fixed day", "fixedDay"),
       column("Fixed period", "fixedPeriod"), column("Prerequisite", "prerequisite"),
-    ],
+    ].concat(E.PLATFORMS.map(p => column(p.header, p.key))),
     Rooms: [column("Room name *", "name"), column("Capacity *", "capacity")],
   };
 
@@ -171,6 +173,21 @@
     const m = String(value == null ? "" : value).trim().match(/^(\d{4})\s*[-–—]\s*(\d{4})$/);
     if (!m || Number(m[2]) !== Number(m[1]) + 1) return { error: "Use a school year like 2026-2027." };
     return { value: m[1] + "–" + m[2] };
+  }
+
+  // One code cell (a class's code on a platform, see E.PLATFORMS) as text: { value } ("" when empty) or { error }.
+  //   value: the cell as Excel stores it; shown: as Excel shows it (123 may be shown as 00123, which is then
+  //   the code; 1.2E+14, 20,230,145 and #### are not); date: what Excel shows when it holds a date.
+  function readCode(value, shown, date) {
+    if (date != null) return { error: "Excel changed this code into a date (" + date + "). Format the column as Text and type it again." };
+    let text = value;
+    if (typeof value === "number") {
+      if (Math.abs(value) >= 1e15) return { error: "Excel keeps only the first 15 digits of a number. Format the column as Text and type the code again." };
+      const asShown = E.cleanCode(shown);
+      text = /^\d+$/.test(asShown) && Number(asShown) === value ? asShown : String(value);
+    }
+    const code = E.cleanCode(text), problem = E.checkCode(code);
+    return problem ? { error: problem } : { value: code };
   }
 
   // ---------------------------------------------------------------------
@@ -385,11 +402,16 @@
         else fixedSlotId = slotId(day, period.value);
       }
       const prerequisite = x.text("prerequisite", false);
-      sections.push({
+      const codes = {};
+      E.PLATFORMS.forEach(p => {
+        const c = readCode(r.get(p.key), r.shown(p.key), r.date(p.key));
+        if (c.error) x.fail(p.key, c.error); else codes[p.key] = c.value;
+      });
+      sections.push(E.withCodes({
         id: sections.length, subjectCode, subjectName, sectionName, program, units, requiredSpecialization, roomTypeRequired,
         enrolledStudents, yearLevel: year && year.value, semester: semester && semester.value, schoolYear, category,
         fixedSlotId, prerequisiteCode: prerequisite || null,
-      });
+      }, codes));
     });
 
     // 5. Rooms (all laboratories; online classes need none)
@@ -439,6 +461,15 @@
       if (s.fixedSlotId != null && teachers.length && teachers.every(f => f.unavailableSlotIds.includes(s.fixedSlotId) || !E.canTeachAt(f, SLOTS[s.fixedSlotId])))
         warn("Subjects", row, "Fixed day", "Every teacher with the subject area '" + s.requiredSpecialization + "' is not available at the fixed time of " + name(s)
           + " (it is marked Not available, or outside their Teaching time).");
+    });
+    E.PLATFORMS.forEach(p => {
+      const first = dict();
+      sections.forEach((s, i) => {
+        const key = E.idNumberKey(s[p.key]);                     // two codes are the same whatever the capitals and spaces
+        if (!key) return;
+        if (first[key]) warn("Subjects", subjectRows[i], p.header, name(first[key]) + " and " + name(s) + " have the same " + p.header + ".");
+        else first[key] = s;
+      });
     });
     const labs = sections.filter(s => s.roomTypeRequired === "laboratory").length;
     if (labs && !rooms.length)
@@ -511,6 +542,9 @@
       "Category: Major or Minor. If empty: Major.",
       "Fixed day and Fixed period: for a subject whose time is set elsewhere (for example GE, PE or NSTP): a day from Mon to Sat and a period from 1 to " + E.PERIODS + ". Give both or leave both empty.",
       "Prerequisite: the code of a subject that must be taken first. May be empty.",
+      E.PLATFORMS.map(p => p.header).join(" and ") + ": the codes that let people into the class on these platforms, at most 40 characters each. May be empty:"
+        + " Class codes… in SchedWiseAI (on Class Schedules and Subjects) can add or change them at any time."
+        + " If Excel changes your codes (into dates, or without their first zeros), format the columns as Text and type them again.",
       "",
       "ROOMS SHEET (one row per laboratory room)",
       "Room name *: every room needs a different name.",
@@ -530,7 +564,7 @@
         toRow("Faculty", { name: "EXAMPLE Maria Santos", idNumber: "2026-0001", subjectAreas: "Programming; Databases", maxUnits: 21, employmentStatus: "Full-time", academicRank: "Instructor I", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
         toRow("Faculty", { name: "EXAMPLE Jose Reyes", idNumber: "2026-0002", subjectAreas: "Accounting", maxUnits: 12, employmentStatus: "Part-time", academicRank: "", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
       Subjects: [headerRow("Subjects"),
-        toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", units: 3, subjectArea: "Programming", classType: "Laboratory", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major" }),
+        toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", units: 3, subjectArea: "Programming", classType: "Laboratory", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", orangeAppsCode: "10000001", classInCode: "200000001" }),
         toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", units: 3, subjectArea: "Accounting", classType: "Online", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
       Rooms: [headerRow("Rooms"), toRow("Rooms", { name: "EXAMPLE Lab 101", capacity: 40 }), toRow("Rooms", { name: "EXAMPLE Lab 102", capacity: 30 })],
     };
@@ -553,10 +587,110 @@
           subjectArea: s.requiredSpecialization, classType: s.roomTypeRequired === "laboratory" ? "Laboratory" : "Online",
           students: s.enrolledStudents, yearLevel: s.yearLevel, semester: s.semester === "2nd Semester" ? "2nd" : "1st",
           schoolYear: s.schoolYear, category: s.category, fixedDay: slot ? slot.day : "", fixedPeriod: slot ? slot.period : "", prerequisite: s.prerequisiteCode,
+          ...Object.fromEntries(E.PLATFORMS.map(p => [p.key, s[p.key]])),
         });
       })),
       Rooms: [headerRow("Rooms")].concat((data.rooms || []).map(r => toRow("Rooms", { name: r.name, capacity: r.capacity }))),
     };
+  }
+
+  // ---------------------------------------------------------------------
+  // THE LIST OF CLASS CODES ("Class codes…")
+  // An Excel list of all classes with the codes of each, to fill in and upload. Only the codes are read back, so
+  // it can be used at any time, also while the schedule is locked. A class is found by its subject code and
+  // section, which no two classes share. An empty cell leaves that code as it is.
+  // ---------------------------------------------------------------------
+  const CODES_SHEET = "Class codes";
+  const CODE_HEADERS = dict({ "subject code": "subject", "course code": "subject", section: "section", lms: "orangeAppsCode", "lms code": "orangeAppsCode" });
+  E.PLATFORMS.forEach(p => { CODE_HEADERS[canonical(p.header)] = p.key; CODE_HEADERS[canonical(p.label)] = p.key; });
+  const CODE_COLUMNS = E.PLATFORMS.map(p => p.header);
+  // The columns of a downloaded file that Excel must keep as text (so that a typed 00123 stays 00123).
+  const TEXT_COLUMNS = { Subjects: CODE_COLUMNS, [CODES_SHEET]: CODE_COLUMNS };
+  // codesSheet(names): which of a file's sheets holds the list: the one called so, or the first.
+  const codesSheet = names => names.find(n => canonical(n) === canonical(CODES_SHEET)) || names[0];
+  const classKey = (subjectCode, sectionName) => canonical(subjectCode) + "|" + canonical(sectionName);
+  const className = s => s.subjectCode + " · " + s.sectionName;
+
+  // codesRows(sections, infoOf): the list. infoOf(section, index) -> { teacher, day, time } of the current schedule, for
+  // the office to make the codes from; these columns are not read back.
+  function codesRows(sections, infoOf) {
+    const order = (a, b) => String(a || "").localeCompare(String(b || ""), undefined, { numeric: true });
+    const rows = sections.map((s, i) => ({ s, info: (infoOf && infoOf(s, i)) || {} }))
+      .sort((a, b) => order(a.s.program, b.s.program) || order(a.s.sectionName, b.s.sectionName) || order(a.s.subjectCode, b.s.subjectCode))
+      .map(({ s, info }) => [s.program || "", s.subjectCode, s.subjectName || "", s.sectionName, info.teacher || "", info.day || "", info.time || ""].concat(E.PLATFORMS.map(p => s[p.key] || "")));
+    return { [CODES_SHEET]: [["Program", "Subject code", "Subject name", "Section", "Teacher", "Day", "Time"].concat(CODE_COLUMNS)].concat(rows) };
+  }
+
+  // parseCodes(sheets, sections, options): checks a filled list against the current classes and changes nothing.
+  //   sheets, options.shown, options.dates: as for parseWorkbook; the sheet "Class codes", or the first one.
+  // Returns { ok, errors: [{ row, column, message }], warnings: [text], changes: [{ id, name, key, label, from, to }],
+  // counts: { rows, added, changed, same, missing } }: rows = classes in the list, missing = classes that are not,
+  // the others count codes. With an error there are no changes: a list is all or nothing.
+  function parseCodes(sheets, sections, options) {
+    const errors = [], warnings = [], changes = [], counts = { rows: 0, added: 0, changed: 0, same: 0, missing: 0 };
+    const fail = (row, col, message) => errors.push({ row, column: col, message });
+    const done = () => ({ ok: !errors.length, errors, warnings: errors.length ? [] : warnings, changes: errors.length ? [] : changes, counts });
+    const sheet = codesSheet(Object.keys(sheets || {}));
+    const rows = (sheet !== undefined && sheets[sheet]) || [], index = {};
+    (rows[0] || []).forEach((h, i) => { const key = CODE_HEADERS[canonical(h)]; if (key && index[key] === undefined) index[key] = i; });
+    const platforms = E.PLATFORMS.filter(p => index[p.key] !== undefined);
+    if (index.subject === undefined || index.section === undefined || !platforms.length) {
+      fail(1, null, "The first row needs the columns Subject code and Section, and " + CODE_COLUMNS.join(" or ") + ". Use Download list to get them.");
+      return done();
+    }
+    const data = rows.map((cells, r) => ({ r, cells: cells || [] })).filter(d => d.r > 0 && !d.cells.every(isBlank));
+    if (data.length > LIMITS.maxRows) { fail(null, null, "The list has " + data.length + " rows. At most " + LIMITS.maxRows + " are allowed."); return done(); }
+    const shown = (options && options.shown && options.shown[sheet]) || [], dates = (options && options.dates && options.dates[sheet]) || {};
+    const classes = dict(), listed = new Set(), rowOf = dict();
+    sections.forEach(s => { const k = classKey(s.subjectCode, s.sectionName); (classes[k] = classes[k] || []).push(s); });
+    data.forEach(({ r, cells }) => {
+      const row = r + 1, read = platforms.map(p => ({ p, code: readCode(cells[index[p.key]], (shown[r] || [])[index[p.key]], dates[r + ":" + index[p.key]]) }));
+      const subject = cellText(cells[index.subject]), section = cellText(cells[index.section]);
+      const key = classKey(subject, section), found = classes[key] || [];
+      if (found.length) listed.add(key);
+      if (!read.some(x => x.code.error || x.code.value)) return;                       // a row without a code changes nothing
+      read.forEach(x => { if (x.code.error) fail(row, x.p.header, x.code.error); });
+      if (!subject) return fail(row, "Subject code", "This cell is required.");
+      if (!section) return fail(row, "Section", "This cell is required.");
+      if (!found.length) return fail(row, "Subject code", "There is no class " + subject + " · " + section + ".");
+      if (found.length > 1) return fail(row, "Subject code", "Two classes are " + subject + " · " + section + ", so this row could mean either. Type their codes in Subjects.");
+      if (rowOf[key]) return fail(row, "Subject code", className(found[0]) + " is on row " + rowOf[key] + " already.");
+      rowOf[key] = row;
+      read.forEach(({ p, code }) => {
+        const from = found[0][p.key] || "", to = code.value;
+        if (!to) return;
+        if (to === from) { counts.same++; return; }
+        counts[from ? "changed" : "added"]++;
+        changes.push({ id: found[0].id, name: className(found[0]), key: p.key, label: p.label, from, to });
+      });
+    });
+    counts.rows = listed.size;
+    counts.missing = sections.filter(s => !listed.has(classKey(s.subjectCode, s.sectionName))).length;
+    // Two classes with the same code after this list: said once per code, and only about codes it changes.
+    platforms.forEach(p => {
+      const now = new Map(changes.filter(c => c.key === p.key).map(c => [c.id, c.to])), groups = dict();
+      sections.forEach(s => {
+        const code = now.has(s.id) ? now.get(s.id) : s[p.key] || "", k = E.idNumberKey(code);
+        if (k) (groups[k] = groups[k] || { code, members: [], changed: false }).members.push(s);
+        if (k && now.has(s.id)) groups[k].changed = true;
+      });
+      Object.keys(groups).forEach(k => {
+        const g = groups[k], n = g.members.length;
+        if (n < 2 || !g.changed) return;
+        const some = g.members.slice(0, n > 4 ? 3 : n).map(className);
+        const list = n > 4 ? some.join(", ") + " and " + (n - 3) + " more" : some.slice(0, -1).join(", ") + " and " + some[some.length - 1];
+        warnings.push(list + " have the same " + p.header + " (" + g.code + ").");
+      });
+    });
+    return done();
+  }
+
+  // codesLost(before, after): how many classes have a code now that the new data does not have for them
+  // (the class is not in it, or has no code of that platform).
+  function codesLost(before, after) {
+    const next = dict();
+    (after || []).forEach(s => { next[classKey(s.subjectCode, s.sectionName)] = s; });
+    return (before || []).filter(s => { const t = next[classKey(s.subjectCode, s.sectionName)] || {}; return E.PLATFORMS.some(p => s[p.key] && !t[p.key]); }).length;
   }
 
   // ---------------------------------------------------------------------
@@ -566,6 +700,6 @@
     SHEETS, LIMITS, COLUMNS,
     canonical, parseWholeNumber, parseDayList, parseSlotList, formatSlotList,
     parseTeachingTime, formatTeachingTime, parseYearLevel, parseSemester, parseSchoolYear,
-    parseWorkbook, templateRows, currentDataRows,
+    parseWorkbook, templateRows, currentDataRows, CODES_SHEET, TEXT_COLUMNS, codesSheet, codesRows, parseCodes, codesLost,
   };
 })();

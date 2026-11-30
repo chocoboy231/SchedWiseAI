@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS rooms (
 CREATE TABLE IF NOT EXISTS subjects (
   id INTEGER PRIMARY KEY, position INTEGER NOT NULL, subject_code TEXT NOT NULL, subject_name TEXT, section_name TEXT NOT NULL,
   program TEXT, required_specialization TEXT NOT NULL, room_type TEXT NOT NULL, units REAL NOT NULL, enrolled_students INTEGER NOT NULL,
-  year_level INTEGER, semester TEXT, school_year TEXT, category TEXT, fixed_slot_id INTEGER, prerequisite_code TEXT, extra TEXT);
+  year_level INTEGER, semester TEXT, school_year TEXT, category TEXT, fixed_slot_id INTEGER, prerequisite_code TEXT, extra TEXT,
+  orangeapps_code TEXT, classin_code TEXT);
 
 CREATE TABLE IF NOT EXISTS schedules (
   row_id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL CHECK (role IN ('current', 'version')), position INTEGER NOT NULL,
@@ -109,7 +110,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
 // Columns that came after the first version of the database. A new database has them from SCHEMA; a file made
 // before gets them when it is opened (its rows have no value there), and keeps everything it holds.
 const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"], ["faculty", "id_number", "TEXT"],
-  ["schedule_classes", "is_new", "INTEGER"]];
+  ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -150,7 +151,7 @@ function groupRows(rows, key) {
 const FACULTY_FIELDS = ["id", "name", "idNumber", "specializations", "maxUnits", "preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds", "employmentStatus", "academicRank"];
 const ROOM_FIELDS = ["id", "name", "type", "capacity"];
 const SUBJECT_FIELDS = ["id", "subjectCode", "subjectName", "sectionName", "program", "requiredSpecialization", "roomTypeRequired", "units", "enrolledStudents",
-  "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"];
+  "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode", "orangeAppsCode", "classInCode"];
 const SCHEDULE_FIELDS = ["id", "kind", "generatedAt", "approvalStatus", "approvalComment", "fitness", "feasible", "elapsedMs", "settings", "violations",
   "convergence", "needsRegeneration", "updateSummary", "genes"];
 const REQUEST_FIELDS = ["id", "facultyId", "type", "status", "description", "dateFrom", "dateTo", "createdAt", "decidedAt", "endedAt",
@@ -236,11 +237,12 @@ function saveSchoolData(db, d) {
     const addR = db.prepare("INSERT INTO rooms (id, position, name, type, capacity, extra) VALUES (?, ?, ?, ?, ?, ?)");
     (d.rooms || []).forEach((r, i) => addR.run(r.id, i, r.name, r.type, r.capacity, extraOf(r, ROOM_FIELDS)));
     const addS = db.prepare(`INSERT INTO subjects (id, position, subject_code, subject_name, section_name, program, required_specialization, room_type, units,
-      enrolled_students, year_level, semester, school_year, category, fixed_slot_id, prerequisite_code, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      enrolled_students, year_level, semester, school_year, category, fixed_slot_id, prerequisite_code, extra, orangeapps_code, classin_code)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     const subjects = d.sections || [];
     subjects.forEach((s, i) => addS.run(s.id, i, s.subjectCode, s.subjectName ?? null, s.sectionName, s.program ?? null, s.requiredSpecialization,
       s.roomTypeRequired, s.units, s.enrolledStudents, s.yearLevel ?? null, s.semester ?? null, s.schoolYear ?? null, s.category ?? null,
-      s.fixedSlotId ?? null, s.prerequisiteCode ?? null, extraOf(s, SUBJECT_FIELDS)));
+      s.fixedSlotId ?? null, s.prerequisiteCode ?? null, extraOf(s, SUBJECT_FIELDS), s.orangeAppsCode || null, s.classInCode || null));
     if (d.result) insertSchedule(db, d.result, "current", 0, subjects);
     (d.scheduleHistory || []).forEach((h, i) => insertSchedule(db, h, "version", i, subjects));
     const addQ = db.prepare(`INSERT INTO requests (id, position, faculty_id, type, status, reason, date_from, date_to, created_at, decided_at, ended_at, extra,
@@ -332,6 +334,7 @@ function loadSchoolData(db, options) {
     put(o, "yearLevel", s.year_level); put(o, "semester", s.semester); put(o, "schoolYear", s.school_year); put(o, "category", s.category);
     o.fixedSlotId = s.fixed_slot_id;                       // null when the subject has no fixed time
     put(o, "prerequisiteCode", s.prerequisite_code);
+    put(o, "orangeAppsCode", s.orangeapps_code); put(o, "classInCode", s.classin_code);
     return withExtra(o, s.extra);
   });
   const qslots = lists("SELECT * FROM request_slots ORDER BY request_id, kind, position", "request_id");

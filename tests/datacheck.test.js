@@ -78,6 +78,13 @@
     eq(D.checkData(damaged(d => { d.faculty[0].idNumber = ""; d.faculty[1].idNumber = "2023-0145"; })), null);
   });
 
+  test("a class may have no codes (older data), one, or both, as text", () => {
+    eq(D.checkData(damaged(d => { d.sections.forEach(s => { E.PLATFORMS.forEach(p => { delete s[p.key]; }); }); })), null);
+    eq(D.checkData(damaged(d => { d.sections[0].orangeAppsCode = "00123"; d.sections[1].classInCode = ""; d.sections[2].classInCode = null; })), null);
+    eq(D.checkData(damaged(d => { d.sections[0].classInCode = 284; })), "Entry 1 of the subject list in the data is damaged.");
+    eq(D.checkData(damaged(d => { d.sections[1].orangeAppsCode = { x: 1 }; })), "Entry 2 of the subject list in the data is damaged.");
+  });
+
   test("lists that may be empty can be left out", () => {
     eq(D.checkData(damaged(d => { delete d.leaveRequests; delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
   });

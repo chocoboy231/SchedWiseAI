@@ -156,6 +156,48 @@
     assert(parseIds(["", "", ""]).ok, "several without one are fine");
   });
 
+  // ---- the two code columns (last in the Subjects sheet) ----
+  // codes: [OrangeApps, ClassIn] per Subjects row; shown: what Excel shows for them, when that differs; dates: { "r:c": text }.
+  const CODE_COL = I.COLUMNS.Subjects.length - 2;
+  function parseWithCodes(codes, shown, dates) {
+    const b = book({ Faculty: F, Subjects: SUB, Rooms: R });
+    b.Subjects = [b.Subjects[0]].concat(SUB.map((row, k) => row.concat(codes[k] || ["", ""])));
+    const s = shown && { Subjects: b.Subjects.map((row, r) => row.map((v, c) => (r > 0 && c >= CODE_COL && (shown[r - 1] || [])[c - CODE_COL] != null ? shown[r - 1][c - CODE_COL] : v == null ? null : String(v)))) };
+    return I.parseWorkbook(b, Object.assign({}, OPT, s ? { shown: s } : {}, dates ? { dates: { Subjects: dates } } : {}));
+  }
+  const codesIn = r => { assert(r.ok, JSON.stringify(r.errors)); return JSON.stringify(r.data.sections.map(s => [s.orangeAppsCode, s.classInCode])); };
+
+  test("codes: the last two columns of the Subjects sheet, both optional; a workbook without them works as before", () => {
+    eq(I.COLUMNS.Subjects.slice(-2).map(c => c.header + "/" + c.required).join(), "OrangeApps code/false,ClassIn code/false");
+    eq(codesIn(parseWithCodes([["  00012  345 ", 284000001], ["", "x-1"]])), '[["00012 345","284000001"],[null,"x-1"]]');
+    const none = parseWithCodes([]); eq(codesIn(none), "[[null,null],[null,null]]"); assert(none.data.sections.every(s => !("classInCode" in s) && !("orangeAppsCode" in s)), "left out, not empty");
+    const old = book({ Faculty: F, Subjects: SUB, Rooms: R }); old.Subjects[0] = old.Subjects[0].slice(0, -2);
+    const r = I.parseWorkbook(old, OPT); eq(codesIn(r), "[[null,null],[null,null]]"); assert(!r.notes.concat(r.warnings).some(n => /code/i.test(n.message)), "nothing is said about them");
+  });
+
+  test("codes: read as Excel shows them, so leading zeros stay; otherwise as they are stored", () => {
+    eq(codesIn(parseWithCodes([[123, 45]], [["00123", "0045"]])), '[["00123","0045"],[null,null]]');
+    eq(codesIn(parseWithCodes([[123, 45]])), '[["123","45"],[null,null]]', "nothing known about how they are shown");
+    eq(codesIn(parseWithCodes([[123456789012345, 20230145]], [["1.23457E+14", "20,230,145"]])), '[["123456789012345","20230145"],[null,null]]');
+    eq(codesIn(parseWithCodes([["1.2E+3", "12.50"]], [["1.2E+3", "12.50"]])), '[["1.2E+3","12.50"],[null,null]]', "text is text");
+    eq(codesIn(parseWithCodes([[12.5, 7]], [["12.50", "####"]])), '[["12.5","7"],[null,null]]');
+    eq(codesIn(parseWithCodes([[12.5, 284000001]], [["13", "284000"]])), '[["12.5","284000001"],[null,null]]', "never a rounded one");
+  });
+
+  test("codes: too long, invisible characters, a date, and a number too long for Excel are refused with row and column", () => {
+    eq(problem(parseWithCodes([["", "x".repeat(41)]])), "Subjects | 2 | ClassIn code | A code can have at most 40 characters.");
+    eq(problem(parseWithCodes([["1\u200b2", ""]])), "Subjects | 2 | OrangeApps code | A code cannot have invisible characters.");
+    eq(problem(parseWithCodes([["1", ""], [44927, ""]], null, { ["2:" + CODE_COL]: "Jan-23" })), "Subjects | 3 | OrangeApps code | Excel changed this code into a date (Jan-23). Format the column as Text and type it again.");
+    eq(problem(parseWithCodes([["", 1234567890123456]])), "Subjects | 2 | ClassIn code | Excel keeps only the first 15 digits of a number. Format the column as Text and type the code again.");
+  });
+
+  test("codes: two classes with the same code of one platform get a warning, not an error", () => {
+    const r = parseWithCodes([["1", "7"], ["1", "8"]]); assert(r.ok);
+    eq(r.warnings.filter(w => /code/i.test(w.message)).map(w => [w.sheet, w.row, w.column, w.message].join(" | ")).join(), "Subjects | 3 | OrangeApps code | IT101 (BSIT-1A) and ACC101 (BSA-1A) have the same OrangeApps code.");
+    eq(parseWithCodes([["1", "2"], ["2", "1"]]).warnings.filter(w => /code/i.test(w.message)).length, 0, "the same code on different platforms is fine");
+    eq(parseWithCodes([["AB 1", ""], ["ab1", ""]]).warnings.filter(w => /code/i.test(w.message)).length, 1, "whatever the capitals and spaces");
+  });
+
   test("notes list every default and spelling change", () => {
     const n = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT).notes.map(x => x.message).join(" | ");
     ["'accounting'", "no preferred days", "no teaching time", "school year", "category", "program"].forEach(w => assert(n.toLowerCase().includes(w.toLowerCase()), w + " — notes: " + n));
@@ -290,6 +332,7 @@
     assert(/Teaching time: .*Morning \(P1-P3, 7:00-11:30 AM\).*Afternoon \(P4-P6, 11:30 AM-4:00 PM\).*Evening \(P7-P9, 4:00-8:30 PM\)/.test(text), "the Teaching time line lists the three times");
     assert(/never/.test(text.split("\n").find(l => /^Teaching time:/.test(l)) || ""), "and says the schedule never goes outside them");
     eq(I.COLUMNS.Faculty[1].header, "ID number", "after the name, and not required");
+    const codeLine = text.split("\n").find(l => /^OrangeApps code and ClassIn code:/.test(l)) || ""; assert(/May be empty/.test(codeLine) && /Class codes/.test(codeLine) && /Text/.test(codeLine), "the codes line: " + codeLine);
     const line = text.split("\n").find(l => /^ID number:/.test(l)) || ""; assert(/different/.test(line) && /May be empty/.test(line) && /username/.test(line) && /Text/.test(line), "the ID number line: " + line);
     const r = I.parseWorkbook(t); assert(!r.ok); assert(r.errors.some(e => e.sheet === "Faculty" && e.row === null), "only the examples, so no data");
   });
@@ -300,6 +343,8 @@
     const times = [["Evening"], ["Morning", "Afternoon"], [], ["Afternoon", "Evening"]];
     d.faculty.forEach((f, i) => { f.teachingTimes = times[i % times.length]; });
     d.faculty[4].idNumber = "";                              // one teacher without an ID number
+    d.sections[0] = E.withCodes(d.sections[0], { orangeAppsCode: "00007", classInCode: "" });   // a code with zeros, and one class without the other
+    d.sections[1] = E.withCodes(d.sections[1], { orangeAppsCode: "", classInCode: "" });
     const r = I.parseWorkbook(I.currentDataRows(d), { schoolYear: d.sections[0].schoolYear });
     assert(r.ok, r.errors.map(e => e.message).join("; "));
     const pick = (list, keys) => JSON.stringify(list.map(x => keys.map(k => x[k])));
@@ -309,6 +354,95 @@
     eq(pick(r.data.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]),
        pick(d.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]));
     eq(pick(r.data.rooms, ["name", "capacity"]), pick(d.rooms, ["name", "capacity"]));
+    eq(JSON.stringify(r.data.sections.map(E.codesOf)), JSON.stringify(d.sections.map(E.codesOf)), "the codes");
+    eq(JSON.stringify(I.TEXT_COLUMNS), JSON.stringify({ Subjects: ["OrangeApps code", "ClassIn code"], "Class codes": ["OrangeApps code", "ClassIn code"] }), "the columns a downloaded file keeps as text");
+  });
+
+  // ====================================================================
+  // 4. THE LIST OF CLASS CODES
+  // ====================================================================
+  const CLASSES = [
+    { id: 11, program: "BSIT", subjectCode: "IT301", subjectName: "Systems", sectionName: "BSIT-3A", orangeAppsCode: "0001", classInCode: "2001" },
+    { id: 12, program: "BSIT", subjectCode: "IT302", subjectName: "Integration", sectionName: "BSIT-3A", orangeAppsCode: "0002" },
+    { id: 13, program: "BSCS", subjectCode: "GE101", subjectName: "", sectionName: "BSCS-1A" },
+    { id: 14, program: "BSIT", subjectCode: "IT301", subjectName: "Systems", sectionName: "BSIT-3B", classInCode: "2004" },
+  ];
+  const HEAD = ["Subject code", "Section", "OrangeApps code", "ClassIn code"];
+  const list = (rows, head) => ({ "Class codes": [head || HEAD].concat(rows) });
+  const codes = (rows, head, options) => I.parseCodes(list(rows, head), CLASSES, options);
+  const fine = r => { assert(r.ok, JSON.stringify(r.errors)); return r; };
+  const brief = r => fine(r).changes.map(c => c.id + " " + c.label + " " + (c.from || "-") + ">" + c.to).join(", ");
+  const bad = r => { assert(!r.ok, "should be refused"); eq(r.changes.length, 0, "nothing to apply"); return r.errors.map(e => [e.row, e.column, e.message].join(" | ")).join(" || "); };
+
+  test("the list of class codes: one row per class, by program, section and subject, with what the office needs to know; read back it changes nothing", () => {
+    const rows = I.codesRows(CLASSES, s => ({ teacher: "T" + s.id, day: "Mon", time: "7:00-8:30 AM" }))["Class codes"];
+    eq(rows[0].join("|"), "Program|Subject code|Subject name|Section|Teacher|Day|Time|OrangeApps code|ClassIn code");
+    eq(rows.slice(1).map(r => r.join("|")).join("\n"), ["BSCS|GE101||BSCS-1A|T13|Mon|7:00-8:30 AM||", "BSIT|IT301|Systems|BSIT-3A|T11|Mon|7:00-8:30 AM|0001|2001", "BSIT|IT302|Integration|BSIT-3A|T12|Mon|7:00-8:30 AM|0002|", "BSIT|IT301|Systems|BSIT-3B|T14|Mon|7:00-8:30 AM||2004"].join("\n"));
+    const r = fine(I.parseCodes({ "Class codes": rows }, CLASSES)); eq(r.changes.length, 0); eq(JSON.stringify(r.counts), JSON.stringify({ rows: 4, added: 0, changed: 0, same: 4, missing: 0 }));
+    eq(I.codesRows(CLASSES)["Class codes"][1].slice(4, 7).join("|"), "||", "before there is a schedule");
+    eq(CLASSES.map(c => c.id).join(), "11,12,13,14", "the classes are not reordered");
+  });
+
+  test("the list: new, changed and unchanged codes; an empty cell leaves the code as it is; classes not in it are counted", () => {
+    const r = codes([["IT301", "BSIT-3A", "0001", "9001"], [" it302 ", "bsit-3a", "", "2002"], ["GE101", "BSCS-1A", "", ""]]);
+    eq(brief(r), "11 ClassIn 2001>9001, 12 ClassIn ->2002");
+    eq(JSON.stringify(r.counts), JSON.stringify({ rows: 3, added: 1, changed: 1, same: 1, missing: 1 }));
+    eq(JSON.stringify(r.changes[0]), JSON.stringify({ id: 11, name: "IT301 · BSIT-3A", key: "classInCode", label: "ClassIn", from: "2001", to: "9001" }));
+    eq(JSON.stringify(CLASSES[0]), JSON.stringify({ id: 11, program: "BSIT", subjectCode: "IT301", subjectName: "Systems", sectionName: "BSIT-3A", orangeAppsCode: "0001", classInCode: "2001" }), "nothing is changed by the check");
+    eq(brief(codes([])), ""); eq(brief(codes([["", "", "", ""], [null, null, null, null]])), "", "blank rows");
+  });
+
+  test("the list: columns in any order, other spellings, others ignored; only one platform is fine; another sheet name when it is the only one", () => {
+    eq(brief(codes([["x", 5, "BSCS-1A", "GE101", "y"]], ["Teacher", "ClassIn", "Section *", " subject  CODE", "Notes"])), "13 ClassIn ->5");
+    eq(brief(codes([["GE101", "BSCS-1A", "7", "8"]], ["Course code", "Section", "LMS", "CLASSIN"])), "13 OrangeApps ->7, 13 ClassIn ->8");
+    eq(brief(codes([["GE101", "BSCS-1A", "7"]], ["Subject code", "Section", "LMS code"])), "13 OrangeApps ->7");
+    eq(brief(codes([["GE101", "BSCS-1A", "7"]], ["Subject code", "Section", "OrangeApps"])), "13 OrangeApps ->7");
+    eq(brief(I.parseCodes({ Sheet1: [HEAD, ["GE101", "BSCS-1A", "", "8"]] }, CLASSES)), "13 ClassIn ->8");
+    eq(brief(I.parseCodes({ Other: [["x"]], "class CODES": [HEAD, ["GE101", "BSCS-1A", "", "8"]] }, CLASSES)), "13 ClassIn ->8", "the sheet of that name");
+  });
+
+  test("the list: which sheet of a file holds it", () => {
+    eq(I.codesSheet(["2026", "class CODES", "x"]), "class CODES", "the one of that name");
+    eq(I.codesSheet(["Codes", "2026"]), "Codes", "otherwise the file's first one"); eq(I.codesSheet([]), undefined);
+  });
+
+  test("the list: read as Excel shows it; a date or a too long number is refused", () => {
+    const opt = (shown, dates) => ({ shown: { "Class codes": [HEAD, ["GE101", "BSCS-1A"].concat(shown)] }, dates: { "Class codes": dates || {} } });
+    eq(brief(codes([["GE101", "BSCS-1A", 7, 284000001]], null, opt(["00007", "284000001"]))), "13 OrangeApps ->00007, 13 ClassIn ->284000001");
+    eq(bad(codes([["GE101", "BSCS-1A", 44927, ""]], null, opt(["Jan-23", null], { "1:2": "Jan-23" }))), "2 | OrangeApps code | Excel changed this code into a date (Jan-23). Format the column as Text and type it again.");
+    eq(bad(codes([["GE101", "BSCS-1A", "", 1234567890123456]])), "2 | ClassIn code | Excel keeps only the first 15 digits of a number. Format the column as Text and type the code again.");
+  });
+
+  test("the list: every mistake is named by row and column, and one mistake refuses the whole list", () => {
+    eq(bad(codes([["IT301", "BSIT-3A", "", "9001"], ["IT999", "BSIT-3A", "1", ""]])), "3 | Subject code | There is no class IT999 · BSIT-3A.");
+    eq(bad(codes([["IT301", "BSIT-9Z", "1", ""]])), "2 | Subject code | There is no class IT301 · BSIT-9Z.");
+    eq(bad(codes([["", "BSIT-3A", "1", ""]])), "2 | Subject code | This cell is required."); eq(bad(codes([["IT301", " ", "1", ""]])), "2 | Section | This cell is required.");
+    eq(bad(codes([["IT301", "BSIT-3A", "1", ""], ["it301", " BSIT-3A", "", "2"]])), "3 | Subject code | IT301 · BSIT-3A is on row 2 already.");
+    eq(bad(codes([["GE101", "BSCS-1A", "x".repeat(41), "1\u200b"]])), "2 | OrangeApps code | A code can have at most 40 characters. || 2 | ClassIn code | A code cannot have invisible characters.");
+    const twins = CLASSES.concat([{ id: 15, subjectCode: "ge101", sectionName: "BSCS-1A" }]);
+    eq(bad(I.parseCodes(list([["GE101", "BSCS-1A", "1", ""]]), twins)), "2 | Subject code | Two classes are GE101 · BSCS-1A, so this row could mean either. Type their codes in Subjects.");
+    eq(brief(codes([["IT999", "BSIT-3A", "", ""], ["", "", "", ""], ["IT301", "BSIT-3A", "", ""], ["IT301", "BSIT-3A", "", "9001"]])), "11 ClassIn 2001>9001", "a row without a code is never a mistake");
+    const many = codes(Array.from({ length: 2001 }, (_, i) => ["X" + i, "Y", "1", ""])); eq(bad(many), " |  | The list has 2001 rows. At most 2000 are allowed.");
+  });
+
+  test("the list: a file that is not one", () => {
+    const need = " | Row 1 | The first row needs the columns Subject code and Section, and OrangeApps code or ClassIn code. Use Download list to get them.".replace(" | Row 1", "1 | ");
+    [[["Subject code", "OrangeApps code"]], [["Section", "ClassIn code"]], [["Subject code", "Section"]], [[]], [], [["Name", "Max units"]]].forEach(rows => eq(bad(I.parseCodes({ "Class codes": rows }, CLASSES)), need, JSON.stringify(rows)));
+    eq(bad(I.parseCodes({}, CLASSES)), need); eq(bad(I.parseCodes(null, CLASSES)), need);
+  });
+
+  test("the list: the same code on two classes of one platform is a warning about the codes it changes", () => {
+    eq(JSON.stringify(fine(codes([["GE101", "BSCS-1A", "", "2001"]])).warnings), JSON.stringify(["IT301 · BSIT-3A and GE101 · BSCS-1A have the same ClassIn code (2001)."]));
+    eq(fine(codes([["IT301", "BSIT-3A", "", "5"], ["GE101", "BSCS-1A", "", "2001"]])).warnings.length, 0, "the other one changes away in the same list");
+    eq(fine(codes([["GE101", "BSCS-1A", "2001", ""]])).warnings.length, 0, "another platform");
+    const twice = CLASSES.map(c => Object.assign({}, c, { orangeAppsCode: "same" })); eq(fine(I.parseCodes(list([["GE101", "BSCS-1A", "", "8"]]), twice)).warnings.length, 0, "not about codes it leaves alone");
+  });
+
+  test("codesLost: how many classes have a code that the new data does not have for them", () => {
+    const file = (...l) => l.map(([subjectCode, sectionName, o, c], i) => E.withCodes({ id: i, subjectCode, sectionName }, { orangeAppsCode: o, classInCode: c }));
+    eq(I.codesLost(CLASSES, file(["IT301", "BSIT-3A", "0001", "9"], ["it302", "bsit-3a ", "5", ""], ["GE101", "BSCS-1A", "", ""], ["IT301", "BSIT-3B", "", "2004"])), 0, "kept or replaced");
+    eq(I.codesLost(CLASSES, file(["IT301", "BSIT-3A", "0001", ""])), 3, "one lacks a code, two are not in the file; a class without codes has none to lose");
+    eq(I.codesLost([], file(["IT301", "BSIT-3A", "1", "2"])), 0); eq(I.codesLost(null, null), 0);
   });
 
   test("the template says where to upload it: the Class Schedules page", () => {

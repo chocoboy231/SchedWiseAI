@@ -339,13 +339,17 @@
     E.SPECIALIZATIONS.forEach(s => assert(d.faculty.filter(f => f.specializations.includes(s)).length >= 3, "fewer than 3 teachers for " + s));
   });
 
-  test("the samples' teachers each have an ID number, and nothing else in the samples changed", () => {
+  test("the samples' teachers each have an ID number and their classes two codes, and nothing else in the samples changed", () => {
     const fnv = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x; };
-    const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; return c; }), r: d.rooms, s: d.sections.map(s => Object.assign({}, s, { schoolYear: "" })) });
+    const plain = s => { const c = Object.assign({}, s, { schoolYear: "" }); E.PLATFORMS.forEach(p => { delete c[p.key]; }); return c; };
+    const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; return c; }), r: d.rooms, s: d.sections.map(plain) });
     for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 3438658774], [E.generateExpandedData(7), 722565174]]) {
       eq(new Set(d.faculty.map(f => E.idNumberKey(f.idNumber))).size, d.faculty.length, "all different");
       d.faculty.forEach(f => { assert(f.idNumber, "no ID number"); eq(E.checkIdNumber(f.idNumber), null); });
       eq(fnv(rest(d)), before, "the rest of the sample");
+      const codes = d.sections.flatMap(s => E.codesOf(s).map(c => c.code));
+      eq(codes.length, 2 * d.sections.length, "two codes per class"); eq(new Set(codes).size, codes.length, "all different");
+      codes.forEach(c => eq(E.checkCode(c), null));
     }
   });
 
@@ -710,6 +714,33 @@
     eq(E.idNumberKey("Ñ-7"), E.idNumberKey("ñ-7"));
     assert(E.idNumberKey("2023-0145") !== E.idNumberKey("20230145"), "a dash does");
     eq(E.idNumberKey(""), ""); eq(E.idNumberKey(null), "");
+  });
+
+  test("platform codes: cleaning, the limit, and a class's codes in the platforms' order", () => {
+    eq(JSON.stringify(E.PLATFORMS.map(p => [p.key, p.label, p.header])), JSON.stringify([["orangeAppsCode", "OrangeApps", "OrangeApps code"], ["classInCode", "ClassIn", "ClassIn code"]]));
+    eq(E.cleanCode("  0012\n 345  "), "0012 345"); eq(E.cleanCode("00123"), "00123", "leading zeros stay"); eq(E.cleanCode(284000001), "284000001"); eq(E.cleanCode(0), "0");
+    [null, undefined, "", "   "].forEach(x => { eq(E.cleanCode(x), ""); eq(E.checkCode(x), null); });
+    ["12345678", "AB-12/3.4:x", "Ñ 7", "=1+1", "x".repeat(40)].forEach(x => eq(E.checkCode(x), null, x));
+    eq(E.checkCode("x".repeat(41)), "A code can have at most 40 characters.");
+    eq(E.checkCode("12\u000034"), "A code cannot have invisible characters."); eq(E.checkCode("12\u200b34"), "A code cannot have invisible characters."); eq(E.checkCode("\ufeff1234"), null, "spaces around it, of any kind, are dropped");
+    const both = { id: 1, classInCode: "2", orangeAppsCode: "1", units: 3 };
+    eq(JSON.stringify(E.codesOf(both)), JSON.stringify([{ key: "orangeAppsCode", label: "OrangeApps", code: "1" }, { key: "classInCode", label: "ClassIn", code: "2" }]));
+    eq(JSON.stringify(E.codesOf({ id: 1, classInCode: "2", orangeAppsCode: "" })), JSON.stringify([{ key: "classInCode", label: "ClassIn", code: "2" }]));
+    [{ id: 1 }, {}, null, undefined, { orangeAppsCode: null }].forEach(s => eq(E.codesOf(s).length, 0));
+  });
+
+  test("platform codes: withCodes changes only the codes it is given; sameButCodes sees everything else", () => {
+    const s = { id: 1, subjectCode: "IT101", note: "kept", orangeAppsCode: "1" };
+    const a = E.withCodes(s, { classInCode: "  2 " });
+    eq(JSON.stringify(a), JSON.stringify({ id: 1, subjectCode: "IT101", note: "kept", orangeAppsCode: "1", classInCode: "2" })); eq("classInCode" in s, false, "the class itself is not changed");
+    const b = E.withCodes(a, { orangeAppsCode: "", classInCode: "3" });
+    eq("orangeAppsCode" in b, false, "an empty code is left out"); eq(b.classInCode, "3");
+    eq(JSON.stringify(E.withCodes(s, {})), JSON.stringify(s));
+    assert(E.sameButCodes(s, b) && E.sameButCodes(a, s)); assert(E.sameButCodes({ id: 1, x: null }, { x: null, id: 1, classInCode: "9" }), "the order of the fields does not matter");
+    assert(E.sameButCodes({ id: 1, prerequisiteCode: null, subjectName: "" }, { id: 1 }), "an empty field and none are the same (the form writes null, the database nothing)");
+    assert(!E.sameButCodes({ id: 1, fixedSlotId: 0 }, { id: 1, fixedSlotId: null }), "but 0 is not empty (Monday, first period)");
+    assert(!E.sameButCodes(s, Object.assign({}, s, { units: 3 }))); assert(!E.sameButCodes(s, Object.assign({}, s, { note: "other" })));
+    assert(!E.sameButCodes({ id: 1, list: [1, 2] }, { id: 1, list: [2, 1] })); assert(E.sameButCodes({ id: 1, list: [1, 2] }, { id: 1, list: [1, 2] }));
   });
 
   test("describeSlots: times grouped by day, back-to-back periods as a range, whole days named", () => {

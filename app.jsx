@@ -336,6 +336,10 @@ function changeTexts(c, { facultyById, slotById, roomById }) {
     : [slotById[g.slotId] ? slotById[g.slotId].label : "—", facultyById[g.facultyId] ? facultyById[g.facultyId].name : "a removed teacher", withRoom && room(g.roomId)].filter(Boolean).join(" · ")));
 }
 const nameOfClass = sec => sec.subjectCode + " · " + sec.sectionName;
+// namesText(["A", "B", ...]): the first eight names, and how many more there are.
+const namesText = names => names.slice(0, 8).join(", ") + (names.length > 8 ? " and " + (names.length - 8) + " more" : "");
+// codeValues(section): a class's platform codes as text, in the platforms' order ("" for none), for the files.
+const codeValues = sec => E.PLATFORMS.map(p => sec[p.key] || "");
 
 // describeSlots([30,31,...], slotById) -> "Fri P4–P6 · Sat (all day)"
 // Turns a list of time-slot ids into short readable text, grouped by day.
@@ -703,10 +707,11 @@ function loadSheetLibrary() {
 // shown: the same cells as the texts Excel shows (an ID number stored as 123 may be shown as 00123);
 // dates: for each sheet, the cells Excel holds as dates, { "row:column": text }, counted from 0.
 // Only the template's sheets are turned into rows (other sheets come back empty, for the
-// "not used" note), and a sheet that reaches past row 2,001 or column CV is refused before
+// "not used" note), or only the sheet onlySheet(names) picks when it is given (the list of
+// class codes; the others are left out then); and a sheet that reaches past row 2,001 or column CV is refused before
 // any rows are built, so a stray cell far away cannot make the page build millions of cells.
-const MAX_SHEET_COLUMNS = 100;                 // columns A to CV; the widest template sheet uses 15
-async function readWorkbookFile(file) {
+const MAX_SHEET_COLUMNS = 100;                 // columns A to CV; the widest template sheet uses 17
+async function readWorkbookFile(file, onlySheet) {
   if (file.size > SchedImport.LIMITS.maxFileBytes) throw new Error("The file is larger than 5 MB.");
   const notWorkbook = new Error("This file could not be read as an Excel workbook (.xlsx).");
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -721,10 +726,10 @@ async function readWorkbookFile(file) {
   catch (e) { throw notWorkbook; }
   const maxRows = SchedImport.LIMITS.maxRows, n = x => x.toLocaleString("en-US");
   const sheets = {}, shown = {}, dates = {};
-  wb.SheetNames.forEach(name => {
+  (onlySheet ? [onlySheet(wb.SheetNames)] : wb.SheetNames).forEach(name => {
     const ws = wb.Sheets[name];
-    const used = SchedImport.SHEETS.some(s => SchedImport.canonical(s) === SchedImport.canonical(name));
-    if (!used || !ws || !ws["!ref"]) { sheets[name] = []; return; }
+    const known = onlySheet ? name : SchedImport.SHEETS.find(s => SchedImport.canonical(s) === SchedImport.canonical(name));
+    if (!known || !ws || !ws["!ref"]) { sheets[name] = []; return; }
     const end = XLSX.utils.decode_range(ws["!ref"]).e;
     if (end.r + 1 > maxRows + 1)
       throw new Error("The " + name + " sheet goes down to row " + n(end.r + 1) + ". At most " + n(maxRows) + " rows of data are allowed, in rows 2 to " + n(maxRows + 1)
@@ -732,7 +737,6 @@ async function readWorkbookFile(file) {
     if (end.c + 1 > MAX_SHEET_COLUMNS)
       throw new Error("The " + name + " sheet has something in column " + XLSX.utils.encode_col(end.c) + ". SchedWiseAI reads columns A to "
         + XLSX.utils.encode_col(MAX_SHEET_COLUMNS - 1) + " only: delete anything to the right of your data, save, and choose the file again.");
-    const known = SchedImport.SHEETS.find(s => SchedImport.canonical(s) === SchedImport.canonical(name));
     try {
       const as = raw => XLSX.utils.sheet_to_json(ws, { header: 1, raw, defval: null, blankrows: true, range: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: end }) });
       sheets[name] = as(true);
@@ -750,6 +754,25 @@ async function readWorkbookFile(file) {
   return { sheets, shown, dates };
 }
 
+// keepAsText(XLSX, ws, name, rows): formats the columns of SchedImport.TEXT_COLUMNS as Text, so that Excel keeps a
+// typed 00123 as it is: their values, their empty cells (with nothing in them but the format) and, on a sheet of the
+// school workbook, the rows below, where more is typed.
+const TEXT_ROWS_BELOW = 1000;
+function keepAsText(XLSX, ws, name, rows) {
+  const columns = (SchedImport.TEXT_COLUMNS[name] || []).map(header => rows[0].indexOf(header)).filter(c => c >= 0);
+  if (!columns.length) return;
+  const last = SchedImport.SHEETS.includes(name) ? Math.min(rows.length + TEXT_ROWS_BELOW, SchedImport.LIMITS.maxRows + 1) : rows.length;
+  columns.forEach(c => {
+    for (let r = 1; r < last; r++) {
+      const v = (rows[r] || [])[c];
+      ws[XLSX.utils.encode_cell({ r, c })] = v == null || v === "" ? { t: "z", z: "@" } : { t: "s", v: String(v), z: "@" };
+    }
+  });
+  const range = XLSX.utils.decode_range(ws["!ref"]);
+  range.e.r = Math.max(range.e.r, last - 1);
+  ws["!ref"] = XLSX.utils.encode_range(range);
+}
+
 // downloadWorkbook(filename, { "Sheet name": rows, ... }): one sheet per key, in key order.
 async function downloadWorkbook(filename, sheets) {
   const XLSX = await loadSheetLibrary();
@@ -761,6 +784,7 @@ async function downloadWorkbook(filename, sheets) {
       widths[i] = Math.min(40, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2));
     }));
     ws["!cols"] = widths.map(wch => ({ wch }));
+    keepAsText(XLSX, ws, name, sheets[name]);
     XLSX.utils.book_append_sheet(wb, ws, name);
   });
   XLSX.writeFile(wb, filename);
@@ -916,6 +940,50 @@ function CheckboxGroup({ options, selected, onToggle, columns = 2 }) {
           <input type="checkbox" checked={selected.includes(opt)} onChange={() => onToggle(opt)} className="accent-amber-500" />
           {opt}
         </label>
+      ))}
+    </div>
+  );
+}
+
+// CopyButton: copies a text and says so for a moment. It may sit in a row that opens something when clicked.
+function CopyButton({ text, label }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return undefined;
+    const t = setTimeout(() => setDone(false), 1500);
+    return () => clearTimeout(t);
+  }, [done]);
+  async function copy(e) {
+    e.stopPropagation();
+    try { await navigator.clipboard.writeText(text); }
+    catch (err) {                                              // a browser that does not allow it: the old way
+      const area = document.createElement("textarea");
+      area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.appendChild(area); area.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (err2) { /* not possible here */ }
+      area.remove();
+      if (!ok) return;
+    }
+    setDone(true);
+  }
+  return (
+    <button type="button" onClick={copy} aria-label={"Copy " + label}
+      className="no-print ml-1.5 text-[11px] font-medium px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:border-amber-400 hover:bg-amber-50">{done ? "Copied" : "Copy"}</button>
+  );
+}
+
+// ClassCodes: a class's platform codes (OrangeApps, ClassIn) in one line, each with a Copy button; nothing when it has none.
+function ClassCodes({ section }) {
+  const codes = E.codesOf(section);
+  if (!codes.length) return null;
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs text-slate-600">
+      {codes.map(c => (
+        <span key={c.key} data-code={c.label} className="min-w-0">
+          {c.label} <span data-value="" className="font-mono font-medium text-slate-900 break-all">{c.code}</span>
+          <CopyButton text={c.code} label={"the " + c.label + " code of " + nameOfClass(section)} />
+        </span>
       ))}
     </div>
   );
@@ -1090,6 +1158,9 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
   const initialFixed = initial && initial.fixedSlotId != null ? allSlots.find(t => t.id === initial.fixedSlotId) : null;
   const [fixedDay, setFixedDay] = useState(initialFixed ? initialFixed.day : "");
   const [fixedPeriod, setFixedPeriod] = useState(initialFixed ? initialFixed.period : 1);
+  // The class's codes on the school's platforms. Another class with the same code is said, not refused.
+  const [codes, setCodes] = useState(Object.fromEntries(E.PLATFORMS.map(p => [p.key, (initial && initial[p.key]) || ""])));
+  const sameCode = p => (E.idNumberKey(codes[p.key]) ? (allSections || []).find(s => (!initial || s.id !== initial.id) && E.idNumberKey(s[p.key]) === E.idNumberKey(codes[p.key])) : null);
   // Year options: the standard list, plus this subject's own year if it's older/newer.
   const yearOptions = Array.from(new Set(E.schoolYearOptions().concat(initial && initial.schoolYear ? [initial.schoolYear] : [])));
 
@@ -1178,6 +1249,16 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
           {uniqueSubjectCodes.map(code => <option key={code} value={code}>{code}</option>)}
         </select>
       </Field>
+      <div className="grid grid-cols-2 gap-3">
+        {E.PLATFORMS.map(p => (
+          <Field key={p.key} label={p.header + " (optional)"}>
+            <input className={inputCls} value={codes[p.key]} onChange={e => setCodes({ ...codes, [p.key]: e.target.value })} spellCheck={false} autoComplete="off" />
+          </Field>
+        ))}
+      </div>
+      {E.PLATFORMS.filter(sameCode).map(p => (
+        <p key={p.key} className="text-xs text-orange-800 bg-orange-50 rounded-lg px-3 py-2 mb-2">{nameOfClass(sameCode(p))} has the same {p.header}. Check that this is meant.</p>
+      ))}
       <FormError message={error} />
       <button
         className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2"
@@ -1186,20 +1267,23 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
             : !sectionName.trim() ? "Enter the section name (for example BSIT-2A)."
             : (allSections || []).some(s => (!initial || s.id !== initial.id) && sameText(s.subjectCode, subjectCode) && sameText(s.sectionName, sectionName))
               ? subjectCode.trim() + " is already offered to section " + sectionName.trim() + "."
-            : wholeNumberError(units, 1, 10, "Units") || wholeNumberError(enrolled, 1, 300, "Enrolled students");
+            : wholeNumberError(units, 1, 10, "Units") || wholeNumberError(enrolled, 1, 300, "Enrolled students")
+            || E.PLATFORMS.map(p => E.checkCode(codes[p.key]) && p.header + ": " + E.checkCode(codes[p.key])).find(Boolean);
           // A typed subject area that matches an existing one (ignoring capitals) uses the existing spelling.
           const typed = newArea.trim().replace(/\s+/g, " ");
           const area = typingArea ? (areaChoices.find(a => sameText(a, typed)) || typed) : spec;
           const areaProblem = !area ? "Choose a subject area, or type a new one." : area.length > 120 ? "A subject area can be at most 120 characters." : "";
           if (problem || areaProblem) { setError(problem || areaProblem); return; }
-          onSave({
+          // Start from the existing record, so fields this form does not edit are kept.
+          onSave(E.withCodes({
+            ...(initial || {}),
             id: initial ? initial.id : Date.now(),
             subjectCode: subjectCode.trim(), subjectName: subjectName.trim(), sectionName: sectionName.trim(),
             units: Number(units), requiredSpecialization: area, roomTypeRequired: roomType, enrolledStudents: Number(enrolled),
             yearLevel, semester, prerequisiteCode: prerequisiteCode || null,
             schoolYear, category, program,
             fixedSlotId: fixedDay ? allSlots.find(t => t.day === fixedDay && t.period === fixedPeriod).id : null,
-          });
+          }, codes));
           onClose();
         }}
       >Save</button>
@@ -1383,6 +1467,95 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
       <div className="flex gap-2 justify-end mt-4">
         <button onClick={onClose} className="border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg">{none ? "Close" : "Cancel"}</button>
         {!none && <button onClick={onApply} disabled={n === 0} className="bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-semibold px-5 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">Apply</button>}
+      </div>
+    </Modal>
+  );
+}
+
+// ClassCodesModal ("Class codes…", Administrator and Chair): the platform codes of many classes at once. A list of the
+// classes is downloaded, filled in Excel and chosen again. It is checked against the classes as they are now (again when
+// somebody else's save changes them while this is open), and nothing changes until Apply, which makes exactly the changes shown.
+function ClassCodesModal({ sections, onDownload, onApply, onClose }) {
+  const both = sections.filter(s => E.codesOf(s).length === E.PLATFORMS.length).length, lacking = sections.length - both;
+  const [onlyLacking, setOnlyLacking] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState(null);          // { ok, text } after a download
+  const [file, setFile] = useState(null);                // the chosen file: { name, error }, or { name, book } as readWorkbookFile read it
+  const check = useMemo(() => (file && file.book ? SchedImport.parseCodes(file.book.sheets, sections, file.book) : null), [file, sections]);
+  async function download() {
+    setMessage(null); setBusy("Preparing the list…");
+    try { await onDownload(onlyLacking && lacking > 0); setMessage({ ok: true, text: "Downloaded the list." }); }
+    catch (e) { setMessage({ ok: false, text: e.message }); }
+    setBusy("");
+  }
+  async function onPick(e) {
+    const picked = e.target.files && e.target.files[0];
+    e.target.value = "";                               // lets the same file be chosen again after fixing it
+    if (!picked) return;
+    setMessage(null); setFile(null); setBusy("Reading and checking " + picked.name + "…");
+    try { setFile({ name: picked.name, book: await readWorkbookFile(picked, SchedImport.codesSheet) }); }
+    catch (err) { setFile({ name: picked.name, error: err.message }); }
+    setBusy("");
+  }
+  const btn = "border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm font-medium text-slate-800";
+  const c = check && check.counts, n = check ? check.changes.length : 0;
+  const listed = items => items.map(it => ({ sheet: SchedImport.CODES_SHEET, ...(typeof it === "string" ? { message: it } : it) }));
+  return (
+    <Modal title="Class codes" onClose={onClose} wide>
+      <p className="text-sm text-slate-700 mb-1">The codes of each class on {E.PLATFORMS.map(p => p.label).join(" and ")}. A class's teacher reads them on the Overview and in My Schedule.</p>
+      <p className="text-sm font-medium text-slate-900 mb-4">
+        {both} of {countOf(sections.length, "class", "classes")} {both === 1 ? "has" : "have"} both codes.{lacking > 0 && " " + lacking + (lacking === 1 ? " has" : " have") + " one or none."}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+        <button type="button" className={btn + " disabled:opacity-50"} disabled={!!busy} onClick={download}>Download list (.xlsx)</button>
+        {lacking > 0 && (
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="accent-amber-500" checked={onlyLacking} onChange={e => setOnlyLacking(e.target.checked)} />
+            only classes without both codes
+          </label>
+        )}
+      </div>
+      <label className={btn + " inline-block cursor-pointer focus-within:border-amber-400 focus-within:bg-amber-50" + (busy ? " opacity-50 pointer-events-none" : "")}>
+        Choose filled list (.xlsx)…
+        <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onPick} disabled={!!busy}
+          className="sr-only" aria-label="Choose a filled list of class codes" />
+      </label>
+      <p className="text-xs text-slate-500 mt-2">It is checked first; nothing changes until you press Apply. An empty cell leaves that code as it is. To remove a code, edit the subject (Subjects).</p>
+
+      <div className="mt-4 space-y-2">
+        {busy && <div role="status" className="text-sm text-slate-600">{busy}</div>}
+        {message && <div role="status" className={"text-sm rounded-lg px-3 py-2 " + (message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{message.text}</div>}
+        {file && file.error && <div role="alert" className="text-sm rounded-lg px-3 py-2 bg-rose-50 text-rose-800">{file.name}: {file.error}</div>}
+        {check && (
+          <>
+            <div role="status" className={"text-sm font-medium break-words " + (check.ok ? "text-slate-900" : "text-rose-700")}>
+              {file.name}: {check.ok ? c.added + " new · " + c.changed + " changed · " + c.same + " as they were" : "✗ fix the errors in the file, save it, and choose it again. Nothing was changed."}
+            </div>
+            {check.ok && n === 0 && <p className="text-sm text-slate-700">There is nothing to change: {c.same > 0 ? "every code in the list is here already." : "the list has no codes in it."}</p>}
+            <UploadIssueList title="Errors" items={listed(check.errors)} tone="error" open />
+            <UploadIssueList title="Warnings" items={listed(check.warnings)} tone="warning" open />
+            {n > 0 && (
+              <ul tabIndex={0} aria-label="What changes" className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                {check.changes.map(x => (
+                  <li key={x.id + x.key} data-change={x.id} className="px-4 py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-4 gap-y-0.5">
+                    <span className="font-medium text-slate-900">{x.name}</span>
+                    <span className="text-xs text-slate-600 break-all">{x.label}{" "}
+                      {x.from ? <span className="font-mono">{x.from}</span> : <span className="text-slate-400">none</span>} <span className="text-slate-400">→</span> <span className="font-mono font-medium text-slate-900">{x.to}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {check.ok && c.missing > 0 && <p className="text-xs text-slate-500">{countOf(c.missing, "class is", "classes are")} not in the list and {c.missing === 1 ? "stays" : "stay"} as {c.missing === 1 ? "it is" : "they are"}.</p>}
+          </>
+        )}
+      </div>
+      <div className="flex gap-2 justify-end mt-4">
+        <button type="button" onClick={onClose} className="border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg">{check ? "Cancel" : "Close"}</button>
+        {check && (
+          <button type="button" onClick={() => onApply(check.changes, file.name)} disabled={n === 0}
+            className="bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-semibold px-5 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">Apply</button>
+        )}
       </div>
     </Modal>
   );
@@ -1727,7 +1900,7 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
 
   const templates = {
     faculty: "name,idNumber,specializations,maxUnits,preferredDays,employmentStatus,academicRank\nJuan Dela Cruz,2023-0145,\"Programming;Databases\",21,\"Mon;Wed;Fri\",Full-time,Instructor I",
-    subjects: "program,schoolYear,category,subjectCode,subjectName,sectionName,units,requiredSpecialization,classType,enrolledStudents,yearLevel,semester,fixedDay,fixedPeriod\nBSIT," + E.currentSchoolYear() + ",Major,IT103,Web Systems,BSIT-2A,3,Web Development,laboratory,35,2,1st Semester,,\nBSIT," + E.currentSchoolYear() + ",Minor,NSTP1,National Service Training Program 1,BSIT-1A,3,General Education,online,40,1,1st Semester,Sat,1",
+    subjects: "program,schoolYear,category,subjectCode,subjectName,sectionName,units,requiredSpecialization,classType,enrolledStudents,yearLevel,semester,fixedDay,fixedPeriod,orangeAppsCode,classInCode\nBSIT," + E.currentSchoolYear() + ",Major,IT103,Web Systems,BSIT-2A,3,Web Development,laboratory,35,2,1st Semester,,,10000001,200000001\nBSIT," + E.currentSchoolYear() + ",Minor,NSTP1,National Service Training Program 1,BSIT-1A,3,General Education,online,40,1,1st Semester,Sat,1",
     rooms: "name,capacity\nLab 210,40",
   };
 
@@ -1760,6 +1933,7 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
           if (!spec) problems.push(line + "requiredSpecialization is missing.");
           else if (spec.length > 120) problems.push(line + "requiredSpecialization is longer than 120 characters.");
           ["units", "enrolledStudents"].forEach(c => { const v = (r[idx(c)] || "").trim(); if (v && !(Number(v) > 0)) problems.push(line + c + " must be a positive number."); });
+          E.PLATFORMS.forEach(p => { const problem = E.checkCode(r[idx(p.key)]); if (problem) problems.push(line + p.key + ": " + problem); });
         } else if (kind === "rooms") {
           if (!(r[idx("name")] || "").trim()) problems.push(line + "name is missing.");
           { const v = (r[idx("capacity")] || "").trim(); if (v && !(Number(v) > 0)) problems.push(line + "capacity must be a positive number."); }
@@ -1781,7 +1955,7 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
         }));
         onImportFaculty(records);
       } else if (kind === "subjects") {
-        const records = rows.map((r, i) => ({
+        const records = rows.map((r, i) => E.withCodes({
           id: Date.now() + i,
           subjectCode: r[idx("subjectCode")] || ("NEW" + i),
           subjectName: r[idx("subjectName")] || "",
@@ -1804,7 +1978,7 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
             const hit = day && per ? E.buildTimeSlots().find(t => t.day.toLowerCase() === day.slice(0, 3).toLowerCase() && t.period === per) : null;
             return hit ? hit.id : null;
           })(),
-        }));
+        }, Object.fromEntries(E.PLATFORMS.map(p => [p.key, r[idx(p.key)]]))));
         onImportSections(records);
       } else if (kind === "rooms") {
         const records = rows.map((r, i) => ({
@@ -3416,6 +3590,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // { kind: "give", teacherId, give, off }, each with the `inputs` it was worked out from.
   const [change, setChange] = useState(null);
   const [givePrompt, setGivePrompt] = useState(null);  // the teacher just added: "Give them classes now?"
+  const [codesOpen, setCodesOpen] = useState(false);   // the Class codes window (ClassCodesModal)
   const [activityLog, setActivityLog] = useState(init.activityLog || []);   // imports, exports, uploads and backups (IT overview); account changes are in the security log
   const [chairDept, setChairDept] = useState(init.chairDept || "All");       // department filter (Chair overview)
   const [leaveRequestLockedTo, setLeaveRequestLockedTo] = useState(null);    // faculty id a request form is locked to
@@ -3705,8 +3880,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     if (locked) wantLock({ kind: "change", subjects: changes.map(c => sections[c.index].id) });
     changeNotes(changes).forEach(n => pushNotification(n.message, { facultyId: n.facultyId }));
     pushNotification(news, SCHEDULE_NEWS);
-    const names = changes.map(c => nameOfClass(sections[c.index]));
-    audit("Schedule", line + " (" + names.slice(0, 8).join(", ") + (names.length > 8 ? " and " + (names.length - 8) + " more" : "") + ")");
+    audit("Schedule", line + " (" + namesText(changes.map(c => nameOfClass(sections[c.index]))) + ")");
     setChange(null);
     setPage("schedules");
   }
@@ -3758,11 +3932,17 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
   // Save a subject (add or edit). If a schedule exists and this change means
   // some class must be (re)placed — a new subject, a new fixed time, a new
-  // requirement — the schedule is flagged so it can be updated.
+  // requirement — the schedule is flagged so it can be updated. A change of only
+  // the platform codes never is: they are part of the class, not of the timetable.
   function handleSaveSection(sec, isNew) {
     const next = isNew ? [...sections, sec] : sections.map(x => x.id === sec.id ? sec : x);
+    const old = isNew ? null : sections.find(x => x.id === sec.id);
     setSections(next);
-    if (!result) return;
+    if (E.PLATFORMS.some(p => (sec[p.key] || "") !== ((old && old[p.key]) || ""))) {
+      audit("Schedule", (isNew ? "Added" : "Changed") + " the codes of " + nameOfClass(sec));
+      tellCodes(next, new Set([sec.id]));
+    }
+    if (!result || (old && E.sameButCodes(old, sec))) return;
     const padded = result.genes.concat(next.slice(result.genes.length).map(() => ({ facultyId: -1, roomId: -1, slotId: -1, isNew: true })));
     const affected = E.findConflictingIndices(faculty, rooms, next, timeSlots, padded).size;
     if (affected > 0) {
@@ -3770,6 +3950,40 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         reason: isNew ? "New subject " + sec.subjectCode + " (" + sec.sectionName + ") needs to be placed."
           : sec.subjectCode + " (" + sec.sectionName + ") changed — " + affected + " class(es) need re-placing." });
     }
+  }
+
+  // ---- Platform codes of the classes (OrangeApps, ClassIn) ----
+  // tellCodes(next, ids): tells the teachers of these classes (by id, in the current schedule) that their codes changed:
+  // each of them the names of their own classes, or one notice for everybody when that would be more than ten people.
+  // Never a code.
+  function tellCodes(next, ids) {
+    if (!result) return;
+    const told = faculty.map(f => ({ f, names: next.filter((s, i) => ids.has(s.id) && result.genes[i] && result.genes[i].facultyId === f.id).map(nameOfClass) })).filter(x => x.names.length);
+    if (told.length > 10) pushNotification("Platform codes were added or changed for " + countOf(ids.size, "class", "classes") + ". Teachers see theirs on the Overview and in My Schedule.", SCHEDULE_NEWS);
+    else told.forEach(x => pushNotification("Platform codes changed for " + x.f.name + ": " + namesText(x.names) + ".", { facultyId: x.f.id }));
+  }
+  // The list for the Class codes window: every class, or only those without both codes, with its teacher and time.
+  function handleDownloadCodes(onlyLacking) {
+    const list = sections.map((s, i) => ({ s, g: result && result.genes[i] })).filter(x => !onlyLacking || E.codesOf(x.s).length < E.PLATFORMS.length);
+    const infoOf = (s, k) => {
+      const g = list[k].g, slot = g && slotById[g.slotId], f = g && facultyById[g.facultyId];
+      return { teacher: f ? f.name : "", day: slot ? slot.day : "", time: slot ? slot.time : "" };
+    };
+    const name = "SchedWiseAI-class-codes-" + new Date().toISOString().slice(0, 10) + ".xlsx";
+    return downloadWorkbook(name, SchedImport.codesRows(list.map(x => x.s), infoOf)).then(() => logActivity("Export", name + " (" + countOf(list.length, "class", "classes") + ")"));
+  }
+  // Apply in the Class codes window: exactly the changes it shows (SchedImport.parseCodes). Not a change of the schedule, so
+  // it is made while the schedule is locked too.
+  function handleApplyCodes(changes, fileName) {
+    if (!SA.can(role, "editSchedule") || !changes.length) return;
+    const codes = new Map();
+    changes.forEach(c => codes.set(c.id, { ...codes.get(c.id), [c.key]: c.to }));
+    const next = sections.map(s => (codes.has(s.id) ? E.withCodes(s, codes.get(s.id)) : s)), what = countOf(codes.size, "class", "classes");
+    setSections(next);
+    audit("Schedule", "Added or changed the codes of " + what + " (list " + fileName + ")");
+    tellCodes(next, new Set(codes.keys()));
+    setCodesOpen(false);
+    setToast("The codes of " + what + " were added or changed.");
   }
 
   // Delete a subject. A schedule stores classes BY POSITION (genes[i] belongs to
@@ -4206,6 +4420,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     <SchoolDataCard open={schoolDataOpen} onToggle={() => setSchoolDataOpen(o => !o)}
       datasetKind={datasetKind} datasetInfo={datasetInfo} faculty={faculty} canMakeAccounts={SA.can(role, "manageAccounts")}
       onDownloadTemplate={handleDownloadTemplate} onDownloadCurrent={handleDownloadCurrentData} lockedWhy={lockedWhy}
+      codesLost={next => (datasetKind === "school" ? SchedImport.codesLost(sections, next) : 0)}
       onApply={handleApplySchoolData} onDownloadBackup={handleDownloadBackup} />
   );
 
@@ -4362,6 +4577,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
               onAdd={() => setSectionModal("new")}
               onEdit={s => setSectionModal(s)}
               onDelete={handleDeleteSection}
+              onClassCodes={SA.can(role, "editSchedule") ? () => setCodesOpen(true) : null}
             />
           )}
 
@@ -4388,6 +4604,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
               onEditAssignment={(index, gene) => setAssignmentModal({ index, gene })}
               onApprovalDecision={handleApprovalDecision} onUnlock={handleUnlock}
               onGiveClasses={SA.can(role, "editSchedule") ? openGive : null}
+              onClassCodes={SA.can(role, "editSchedule") ? () => setCodesOpen(true) : null}
               onUpdateSchedule={handleUpdateSchedule}
               myFacultyId={myFaculty ? myFaculty.id : null}
               leaveRequests={leaveRequests}
@@ -4484,6 +4701,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         <GiveClassesModal teacher={facultyById[change.teacherId]} give={change.give} off={change.off} onToggle={toggleGive} sections={sections} result={result} locked={locked}
           tables={{ facultyById, slotById, roomById }} onApply={applyGive} onClose={() => setChange(null)} />
       )}
+      {codesOpen && <ClassCodesModal sections={sections} onDownload={handleDownloadCodes} onApply={handleApplyCodes} onClose={() => setCodesOpen(false)} />}
       {newAccounts && <NewAccountsModal list={newAccounts.list} renewed={newAccounts.renewed} onClose={() => setNewAccounts(null)} />}
       {csvImportKind && (
         <CSVImportModal kind={csvImportKind} faculty={faculty}
@@ -4962,6 +5180,7 @@ function TodayPanel({ myClasses, roomById, hasSchedule }) {
               </div>
               <div className="text-sm font-semibold text-slate-900 mt-0.5">{next.sec.subjectCode} · {next.sec.sectionName} — {next.sec.subjectName}</div>
               <div className="text-xs text-slate-600 mt-0.5">{when(next)} · {room(next)}</div>
+              <ClassCodes section={next.sec} />
             </div>
           )}
           {today.length === 0 ? (
@@ -4973,6 +5192,7 @@ function TodayPanel({ myClasses, roomById, hasSchedule }) {
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-slate-900 truncate">{c.sec.subjectCode} · {c.sec.sectionName}</div>
                     <div className="text-xs text-slate-500">{c.slot.time} · {room(c)}</div>
+                    <ClassCodes section={c.sec} />
                   </div>
                   <span className={"shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full " + (c.state === "now" ? "bg-emerald-100 text-emerald-800"
                     : c.state === "done" ? "bg-slate-100 text-slate-500" : "bg-blue-50 text-blue-800")}>
@@ -5258,14 +5478,15 @@ function DashboardPage(props) {
    ===================================================================== */
 
 // TableShell: the shared white card around every data table, with optional
-// Export CSV / Import CSV / Add buttons in its header. `no-print` hides the
-// buttons when printing.
-function TableShell({ title, onAdd, addLabel, onImport, onExport, children }) {
+// Export CSV / Import CSV / Add buttons in its header (and `extra`, another one,
+// before them). `no-print` hides the buttons when printing.
+function TableShell({ title, onAdd, addLabel, onImport, onExport, extra, children }) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
       <div className="flex items-center justify-between flex-wrap gap-2 px-6 py-4 border-b border-slate-100">
         <h2 className="font-semibold text-slate-900">{title}</h2>
-        <div className="flex items-center gap-2 no-print">
+        <div className="flex items-center flex-wrap gap-2 no-print">
+          {extra}
           {onExport && (
             <button onClick={onExport} className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
               <IconDownload size={15} /> Export CSV
@@ -5623,7 +5844,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
 // Semester, Class Type, Fixed Time columns) with School Year / Category /
 // Year Level filters, plus a warning box for prerequisite-order problems.
 // Note: filters only change what is SHOWN — every listed subject is scheduled.
-function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete }) {
+function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCodes }) {
   const curriculumIssues = validateCurriculumSequence(sections);
   // Filters (only affect what's displayed, not what gets scheduled).
   const [yearFilter, setYearFilter] = useState("all");
@@ -5684,10 +5905,11 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete }) {
         ))}
       </div>
       <TableShell title={"Subjects / Sections (" + shown.length + ")"} onAdd={onAdd} addLabel="Add Subject" onImport={onImport}
+        extra={onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
         onExport={() => downloadCSV("subjects.csv",
-          ["Program","School Year","Category","Code","Subject","Section","Year Level","Semester","Units","Specialization","Class Type","Fixed Time","Enrolled","Prerequisite"],
+          ["Program","School Year","Category","Code","Subject","Section","Year Level","Semester","Units","Specialization","Class Type","Fixed Time","Enrolled","Prerequisite"].concat(E.PLATFORMS.map(p => p.header)),
           shown.map(s => [s.program || "", s.schoolYear || "", s.category || "", s.subjectCode, s.subjectName, s.sectionName, yearLabel(s.yearLevel), s.semester || "", s.units, s.requiredSpecialization, classTypeLabel(s),
-            s.fixedSlotId != null ? describeSlots([s.fixedSlotId], slotById) : "", s.enrolledStudents, s.prerequisiteCode || ""]))}>
+            s.fixedSlotId != null ? describeSlots([s.fixedSlotId], slotById) : "", s.enrolledStudents, s.prerequisiteCode || ""].concat(codeValues(s))))}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
@@ -6363,7 +6585,8 @@ function inCourseView(section, view) {
 }
 // One printable timetable per section of a course (for students): cells[day][period] = the
 // classes there (subject, room, teacher); count = classes placed, unscheduled = not placed yet.
-// semester and schoolYear are given when every class of the section shares them.
+// semester and schoolYear are given when every class of the section shares them. classes = the
+// rows of the table of platform codes: in week order, the ones not placed yet last.
 function sectionTimetables(sections, genes, course, slotById, facultyById, roomById) {
   return sectionOptions(sections, course).map(name => {
     const mine = sections.map((s, i) => ({ s, g: genes[i] })).filter(x => courseOf(x.s) === course && sectionOf(x.s) === name);
@@ -6377,8 +6600,13 @@ function sectionTimetables(sections, genes, course, slotById, facultyById, roomB
       (day[slot.period] = day[slot.period] || []).push({ code: s.subjectCode, name: s.subjectName || "", room: roomLabel(g.roomId, roomById), teacher: f ? f.name : "—" });
       count++;
     });
+    const classes = mine.map(({ s, g }) => {
+      const slot = g && g.facultyId !== -1 ? slotById[g.slotId] : null, f = slot && facultyById[g.facultyId];
+      return { id: s.id, at: slot ? slot.id : Number.MAX_SAFE_INTEGER, code: s.subjectCode, name: s.subjectName || "", units: s.units, day: slot ? slot.day : "—", time: slot ? slot.time : "—",
+        room: slot ? roomLabel(g.roomId, roomById) : "—", codes: codeValues(s), teacher: f ? f.name : "—" };
+    }).sort((a, b) => a.at - b.at || a.code.localeCompare(b.code));
     const shared = key => { const v = Array.from(new Set(mine.map(x => x.s[key] || ""))); return v.length === 1 ? v[0] : ""; };
-    return { section: name, semester: shared("semester"), schoolYear: shared("schoolYear"), cells, count, unscheduled };
+    return { section: name, semester: shared("semester"), schoolYear: shared("schoolYear"), cells, count, unscheduled, classes };
   });
 }
 // The chosen course and section are remembered for each account in this browser, so a
@@ -6402,12 +6630,18 @@ function saveCourseView(accountId, view) {
 
 // SectionTimetablesPrint: "Print section timetables" (for students). One page per section of
 // the chosen course: Monday to Saturday across, the nine periods down, and in each class's
-// cell its subject, room and teacher. It is shown only on paper (class "print-only").
-function SectionTimetablesPrint({ course, timetables, timeSlots }) {
+// cell its subject, room and teacher. With `codes`, a table of the section's classes and their
+// platform codes follows (for a section that has any), like the one on the school's own schedule:
+// on the same page when it fits, otherwise whole on the next. It is shown only on paper (class "print-only").
+// (Its widths, on A4 and short bond: the longest time and a code of up to 11 digits stay on one line, and long words whole.)
+const CODE_TABLE = [["Code", "9.5%"], ["Course", "17.5%"], ["Units", "6%"], ["Day", "5.5%"], ["Time", "14.5%"], ["Room", "10.5%"]]
+  .concat(E.PLATFORMS.map(p => [p.label, "12.5%"])).concat([["Teacher", "11.5%"]]);
+function SectionTimetablesPrint({ course, timetables, timeSlots, codes }) {
   const periods = Array.from({ length: E.PERIODS }, (_, k) => k + 1);
   const timeOf = p => { const s = timeSlots.find(x => x.day === E.DAYS[0] && x.period === p); return s ? s.time : "P" + p; };
   const printed = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
   const cell = { border: "1px solid #cbd5e1", padding: "4px 5px", verticalAlign: "top" };
+  const low = { ...cell, padding: "4px" };                   // the table of codes: a little narrower
   return (
     <div className="print-only">
       {timetables.map((t, k) => (
@@ -6417,10 +6651,10 @@ function SectionTimetablesPrint({ course, timetables, timeSlots }) {
             {course}{t.semester ? " · " + semesterText(t.semester) : ""}{t.schoolYear ? " · School year " + t.schoolYear : ""}
             {" · "}{countOf(t.count, "class", "classes")}{t.unscheduled ? " (" + t.unscheduled + " not scheduled yet)" : ""}
           </p>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px", tableLayout: "fixed" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px", tableLayout: "fixed", overflowWrap: "break-word" }}>
             <thead>
               <tr>
-                <th style={{ ...cell, width: "13%", textAlign: "left", background: "#f1f5f9" }}>Time</th>
+                <th style={{ ...cell, width: "15%", textAlign: "left", background: "#f1f5f9" }}>Time</th>
                 {E.DAYS.map(d => <th key={d} style={{ ...cell, textAlign: "left", background: "#f1f5f9" }}>{d}</th>)}
               </tr>
             </thead>
@@ -6443,6 +6677,30 @@ function SectionTimetablesPrint({ course, timetables, timeSlots }) {
               ))}
             </tbody>
           </table>
+          {codes && t.classes.some(c => c.codes.some(Boolean)) && (
+            <div data-codes="" style={{ breakInside: "avoid", marginTop: "10px" }}>
+              <h2 style={{ fontSize: "12px", fontWeight: 700, margin: "0 0 4px" }}>{t.section} — Classes and platform codes</h2>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px", tableLayout: "fixed", overflowWrap: "anywhere" }}>
+                <thead>
+                  <tr>{CODE_TABLE.map(([label, width]) => <th key={label} style={{ ...low, width, textAlign: "left", background: "#f1f5f9", whiteSpace: "nowrap" }}>{label}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {t.classes.map(c => (
+                    <tr key={c.id} style={{ breakInside: "avoid" }}>
+                      <td style={{ ...low, fontWeight: 700 }}>{c.code}</td>
+                      <td style={low}>{c.name}</td>
+                      <td style={low}>{c.units}</td>
+                      <td style={low}>{c.day}</td>
+                      <td style={low}>{c.time}</td>
+                      <td style={low}>{c.room}</td>
+                      {c.codes.map((code, j) => <td key={j} style={{ ...low, fontFamily: 'ui-monospace, Consolas, "Courier New", monospace', fontSize: "11px", fontWeight: 700 }}>{code || "—"}</td>)}
+                      <td style={low}>{c.teacher}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p style={{ fontSize: "9px", color: "#64748b", marginTop: "6px" }}>Printed from SchedWiseAI on {printed}.</p>
         </section>
       ))}
@@ -6509,6 +6767,16 @@ function WeeklyGridPrint({ grid, timeSlots, roomById, movedSet, movedLabel }) {
   );
 }
 
+// ClassCodesButton: opens the Class codes window, from Class Schedules and from Subjects.
+function ClassCodesButton({ onClick }) {
+  return (
+    <button onClick={onClick} title="The codes of the classes on OrangeApps and ClassIn: enter many at once from an Excel list."
+      className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+      <IconKey size={15} /> Class codes…
+    </button>
+  );
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • Approval panel (Approve/Reject for Admin & Chair, Export CSV, Print/PDF)
 //   • Convergence chart for the latest run
@@ -6516,7 +6784,7 @@ function WeeklyGridPrint({ grid, timeSlots, roomById, movedSet, movedLabel }) {
 //   • "By Faculty" / "My Schedule": one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role, nor while the schedule is locked).
 // For the Faculty role, the person shown is always myFacultyId.
-function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, canUpload, onOpenSetup, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule, accountId }) {
+function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, canUpload, onOpenSetup, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, onClassCodes, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule, accountId }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
@@ -6540,6 +6808,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   // "Print section timetables": render one page per section (SectionTimetablesPrint), print,
   // then go back. window.print() returns when the print dialog closes.
   const [printingSections, setPrintingSections] = useState(false);
+  const [printCodes, setPrintCodes] = useState(true);   // with the table of platform codes
   useEffect(() => {
     if (!printingSections) return;
     const t = setTimeout(() => { window.print(); setPrintingSections(false); }, 60);
@@ -6658,7 +6927,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
 
   return (
     <>
-    {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} timeSlots={timeSlots} />}
+    {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} timeSlots={timeSlots} codes={printCodes} />}
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
       <RegenerationBanner result={result} sections={sections} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdateSchedule}
         myFacultyId={myFacultyId} />
@@ -6713,16 +6982,17 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                 <IconLock size={15} /> Unlock…
               </button>
             )}
+            {onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
             <button onClick={() => {
                 const rows = result.genes.map((g, i) => {
                   const sec = sections[i], fac = facultyById[g.facultyId], slot = g.facultyId === -1 ? null : slotById[g.slotId];
                   if (!sec) return null;   // safety: a gene with no matching subject is skipped
                   if (!shownGene(g)) return null;   // a Faculty Member exports only their own classes
                   if (!inView(i)) return null;       // the chosen course and section
-                  return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)];
+                  return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)].concat(codeValues(sec));
                 }).filter(Boolean);
                 const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
-                downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"], rows);
+                downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
               }}
               className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
               <IconDownload size={15} /> Export CSV
@@ -6785,6 +7055,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
       {tab === "grid" && seeWhole && courses.length > 0 && (
         <CourseViewBar sections={sections} courses={courses} view={courseView} onChange={setView}
           shown={sections.filter((s, i) => inView(i)).length} total={sections.length}
+          hasCodes={viewSections.some(s => E.codesOf(s).length > 0)} printCodes={printCodes} onPrintCodes={setPrintCodes}
           onPrintSections={() => setPrintingSections(true)} />
       )}
       {tab === "grid" && (
@@ -6883,6 +7154,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                     <div>
                       <div className="font-medium text-slate-900 text-sm">{sec.subjectCode} — {sec.subjectName}</div>
                       <div className="text-xs text-slate-400">{sec.sectionName} · {yearLabel(sec.yearLevel)} · {roomLabel(g.roomId, roomById)}</div>
+                      <ClassCodes section={sec} />
                     </div>
                     <div className="text-sm text-slate-500">{slot ? slot.label : "—"}</div>
                   </div>
@@ -6900,8 +7172,9 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
 }
 
 // CourseViewBar: the Course and Section filters above the Weekly Grid, how many classes are
-// shown, and "Print section timetables" (one page per section of the chosen course, for students).
-function CourseViewBar({ sections, courses, view, onChange, shown, total, onPrintSections }) {
+// shown, and "Print section timetables" (one page per section of the chosen course, for students),
+// with or without the platform codes when any of these classes has one.
+function CourseViewBar({ sections, courses, view, onChange, shown, total, hasCodes, printCodes, onPrintCodes, onPrintSections }) {
   const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
   const sel = "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
   return (
@@ -6922,10 +7195,18 @@ function CourseViewBar({ sections, courses, view, onChange, shown, total, onPrin
       )}
       <span className="text-xs text-slate-500">Showing {shown} of {countOf(total, "class", "classes")}</span>
       {view.course !== "all" && sectionList.length > 0 && (
-        <button onClick={onPrintSections}
-          className="sm:ml-auto flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-          <IconPrinter size={15} /> {view.section === "all" ? "Print section timetables (" + sectionList.length + ")" : "Print " + view.section + " timetable"}
-        </button>
+        <div className="sm:ml-auto flex flex-wrap items-center gap-3">
+          {hasCodes && (
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" className="accent-amber-500" checked={printCodes} onChange={e => onPrintCodes(e.target.checked)} />
+              Include platform codes
+            </label>
+          )}
+          <button onClick={onPrintSections}
+            className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+            <IconPrinter size={15} /> {view.section === "all" ? "Print section timetables (" + sectionList.length + ")" : "Print " + view.section + " timetable"}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -7375,7 +7656,8 @@ function RestorePasswordModal({ fileName, onOpen, onClose }) {
 // teachers' accounts (SA.uploadAccountsPlan, against the current list) and offers to make the missing ones; onApply's
 // third argument is { make, follow }: whether to make them, and the changed names whose accounts follow.
 // lockedWhy: the schedule is approved and locked, so a file can be checked but not put in place of the data.
-function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, canMakeAccounts, lockedWhy, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
+// codesLost(subjects): how many classes have platform codes now that the checked file does not have for them.
+function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, canMakeAccounts, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
   const [plan, setPlan] = useState(null);                // for "Replace your data?": null while the accounts are asked for, { error }, or the plan
   const [makeAccounts, setMakeAccounts] = useState(true);
   const [backupForm, setBackupForm] = useState(false);   // the backup password form, inside "Replace your data?"
@@ -7417,6 +7699,7 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
   }
 
   const c = check && check.counts;
+  const lost = confirming && check && check.data ? codesLost(check.data.sections) : 0;
   return (
     <div className="no-print bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -7486,6 +7769,11 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
           </p>
           <p className="text-sm text-slate-700 mb-2">The current schedule, its saved versions and all leave and availability requests will be cleared. Notifications and the activity log are kept.</p>
           <p className="text-sm text-slate-700 mb-4">This cannot be undone. If you may need the current data later, download a backup first.</p>
+          {lost > 0 && (
+            <p className="text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2 mb-4">
+              {countOf(lost, "class has", "classes have")} platform codes now that are not in this file. “Download current data” has them, in the last two columns of its Subjects sheet.
+            </p>
+          )}
           {canMakeAccounts && <UploadAccounts plan={plan} make={makeAccounts} onMake={setMakeAccounts} />}
           {message && <div role="status" className={"text-sm rounded-lg px-3 py-2 mb-3 " + (message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{message.text}</div>}
           <div className="flex flex-col sm:flex-row gap-2">

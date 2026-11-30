@@ -98,6 +98,9 @@ test("the school's data round-trips through the tables", () => {
   assert.equal(back.faculty[1].nickname, "kept in extra");
   assert.deepEqual({ ...db.prepare("SELECT id_number, extra FROM faculty WHERE position = 2").get() }, { id_number: d.faculty[2].idNumber, extra: null }, "the ID number has its own column");
   assert.ok(d.faculty[2].idNumber);
+  assert.deepEqual({ ...db.prepare("SELECT orangeapps_code, classin_code FROM subjects WHERE position = 3").get() }, { orangeapps_code: d.sections[3].orangeAppsCode, classin_code: d.sections[3].classInCode }, "the codes have their own columns");
+  assert.ok(d.sections[3].orangeAppsCode && d.sections[3].classInCode);
+  assert.equal(db.prepare("SELECT extra FROM subjects WHERE position = 3").get().extra, null);
   assert.equal(back.notifications[0].id, 1764400000000.123, "a number id stays a number");
   assert.equal(back.leaveRequests[1].id, "req-b", "a text id stays text");
   assert.deepEqual({ ...db.prepare("SELECT subject_id, subject_text, extra FROM requests WHERE position = 1").get() },
@@ -143,6 +146,26 @@ test("a database from before teachers had ID numbers gets the column and keeps i
   DB.saveSchoolData(db, d);
   assert.deepEqual(canon(DB.loadSchoolData(db).data), canon(d));
   assert.equal(db.prepare("SELECT id_number FROM faculty WHERE position = 0").get().id_number, d.faculty[0].idNumber);
+});
+
+test("a database from before classes had codes gets the columns and keeps its subjects; codes keep their zeros, and empty ones are left out", () => {
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    INSERT INTO settings (key, value) VALUES ('data.version', '3');
+    CREATE TABLE subjects (id INTEGER PRIMARY KEY, position INTEGER NOT NULL, subject_code TEXT NOT NULL, subject_name TEXT, section_name TEXT NOT NULL,
+      program TEXT, required_specialization TEXT NOT NULL, room_type TEXT NOT NULL, units REAL NOT NULL, enrolled_students INTEGER NOT NULL,
+      year_level INTEGER, semester TEXT, school_year TEXT, category TEXT, fixed_slot_id INTEGER, prerequisite_code TEXT, extra TEXT);
+    INSERT INTO subjects (id, position, subject_code, section_name, required_specialization, room_type, units, enrolled_students) VALUES (4, 0, 'IT101', 'BSIT-1A', 'Programming', 'online', 3, 30);`);
+  DB.prepareDatabase(db);
+  const s = DB.loadSchoolData(db).data.sections[0];
+  assert.deepEqual([s.id, s.subjectCode, "orangeAppsCode" in s, "classInCode" in s], [4, "IT101", false, false]);
+  const d = richData();
+  d.sections[0].orangeAppsCode = "00012"; delete d.sections[0].classInCode; d.sections[1].classInCode = "";
+  DB.saveSchoolData(db, d);
+  const back = DB.loadSchoolData(db).data.sections;
+  assert.deepEqual([back[0].orangeAppsCode, "classInCode" in back[0], "classInCode" in back[1]], ["00012", false, false]);
+  delete d.sections[1].classInCode; assert.deepEqual(canon(back), canon(d.sections));
 });
 
 test("a database from before requests had a subject gets the columns and keeps its rows", () => {
@@ -882,6 +905,7 @@ function sharedData() {
   const d = richData();
   const [me, , other, third] = d.faculty;
   const t = d.result.generatedAt, g = d.result.genes;
+  d.sections.forEach((s, i) => { s.orangeAppsCode = "OA" + i + "Z"; s.classInCode = "CI" + i + "Z"; });      // none is a part of another
   g[0].facultyId = me.id; g[1].facultyId = other.id;
   const changes = [{ index: 0, from: g[0], to: g[0] }, { index: 1, from: g[1], to: g[1] }];
   Object.assign(d.result, { kind: "update", changes,
@@ -941,7 +965,13 @@ test("faculty receive only their own: no other teacher's name or request reason 
     assert.deepEqual(got.notifications.map(n => n.id), d.notifications.filter(n => SA.canSeeNotification(n, "faculty", me.id)).map(n => n.id));
     assert.ok(got.notifications.every(n => Array.isArray(n.readBy) && n.readBy.length === 0), "nobody else's read marks");
     assert.deepEqual([got.scheduleHistory, got.activityLog], [[], []]);
-    assert.deepEqual([canon(got.sections), canon(got.rooms)], [canon(d.sections), canon(d.rooms)]);
+    assert.deepEqual([canon(got.sections.map(x => E.withCodes(x, { orangeAppsCode: "", classInCode: "" }))), canon(got.rooms)], [canon(d.sections.map(x => E.withCodes(x, { orangeAppsCode: "", classInCode: "" }))), canon(d.rooms)]);
+    d.sections.forEach((x, i) => {
+      const own = d.result.genes[i].facultyId === me.id;
+      assert.deepEqual(E.codesOf(got.sections[i]), own ? E.codesOf(x) : [], "codes of " + x.subjectCode + " " + x.sectionName);
+      if (!own) E.codesOf(x).forEach(c => assert.ok(!text.includes(c.code), "another class's code"));
+    });
+    assert.ok(d.result.genes.some(g => g.facultyId === me.id));
     assert.deepEqual(got.result.genes, d.result.genes, "the whole timetable, other teachers by number only");
     assert.equal(got.averageUnits, E.averageUnits(d.faculty, d.sections, d.result.genes), "the average load, for their own load status");
     // The update notices still work for them, and name nobody else.
@@ -954,6 +984,25 @@ test("faculty receive only their own: no other teacher's name or request reason 
     for (const f of d.faculty.filter(f => f.id !== me.id)) assert.ok(!text.includes(f.name), "no other teacher's name: " + f.name);
     for (const q of d.leaveRequests.filter(q => q.facultyId !== me.id)) assert.ok(!text.includes(q.description), "no other teacher's reason: " + q.description);
     assert.ok(!text.includes("Uploaded college.xlsx"), "no staff-only notice");
+  } finally { await s.close(); }
+});
+
+test("a teacher receives no code at all without a schedule, or when the account is not linked; after another teacher takes a class, its codes go with it", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    const d = richData(), me = d.faculty[0], k = d.result.genes.findIndex(g => g.facultyId === me.id);
+    assert.ok(k >= 0); DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name }); await addAccount(s, "faculty", { suffix: "2", facultyName: "Nobody In The List" });
+    const c = await signIn(s, "zz-faculty", PW.faculty), other = await signIn(s, "zz-faculty2", PW.faculty);
+    const codes = async who => (await who.get("/api/data")).body.data.sections.flatMap((x, i) => E.codesOf(x).map(() => i));
+    assert.ok((await codes(c)).includes(k)); assert.deepEqual(await codes(other), []);
+    const given = JSON.parse(JSON.stringify(d)); given.result.genes[k].facultyId = d.faculty[1].id; DB.saveSchoolData(s.db, given);
+    assert.ok(!(await codes(c)).includes(k), "no longer theirs");
+    DB.saveSchoolData(s.db, Object.assign({}, d, { result: null, scheduleHistory: [] }));
+    assert.deepEqual(await codes(c), []);
+    const r = await (await signIn(s, "zz-faculty", PW.faculty)).post("/api/requests", { type: "Leave Request", description: "Seminar", slotIds: [3], preferredSlotIds: [], dateFrom: "", dateTo: "" });
+    assert.equal(r.status, 200); assert.equal(E.codesOf(DB.loadSchoolData(s.db).data.sections[k]).length, 2, "filing a request loses no code");
   } finally { await s.close(); }
 });
 
@@ -1120,6 +1169,21 @@ test("a locked schedule: everything that leaves its classes alone is saved as al
       assert.equal(r.status, 200, role + " " + JSON.stringify(r.body));
     }
     assert.equal(copy().result.approvalStatus, "Approved");
+  } finally { await s.close(); }
+});
+
+test("a locked schedule: a save that changes only codes is let through, and the schedule stays approved", async () => {
+  const { s, copy, put } = await lockedServer();
+  try {
+    for (const role of ["admin", "chair", "it"]) {
+      const x = copy(), genes = JSON.stringify(x.result.genes);
+      x.sections = x.sections.map(c => E.withCodes(c, { orangeAppsCode: "", classInCode: role + c.id }));
+      const r = await put(role, x);
+      assert.equal(r.status, 200, role + " " + JSON.stringify(r.body));
+      const back = copy();
+      assert.deepEqual([back.result.approvalStatus, JSON.stringify(back.result.genes) === genes, back.sections[5].classInCode, "orangeAppsCode" in back.sections[5]], ["Approved", true, role + back.sections[5].id, false]);
+    }
+    assert.ok(!logOf(s).some(x => x.kind === "Schedule"), "no line about the lock");
   } finally { await s.close(); }
 });
 

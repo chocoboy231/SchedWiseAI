@@ -200,6 +200,44 @@ function checkIdNumber(text) {
   return null;
 }
 // ---------------------------------------------------------------------
+// Platform codes: what lets people into a class on the school's online platforms. One code per platform and
+// class (a subject for one section), both optional, kept with the class and never with the timetable, so
+// nothing the scheduler does touches them. This list names the platforms for every screen, file and test.
+// cleanCode("  0012   345 ") -> "0012 345": text, so leading zeros stay; none is "".
+// checkCode(text)            -> a message saying what is wrong, or null when it is fine (or blank).
+// codesOf(section)           -> [{ key, label, code }], only those it has, in the platforms' order.
+// withCodes(section, { classInCode: "2" }) -> a copy with those codes; an empty one is left out.
+// sameButCodes(a, b)         -> whether nothing but their codes differs (an empty field and none are the same).
+// ---------------------------------------------------------------------
+const PLATFORMS = [
+  { key: "orangeAppsCode", label: "OrangeApps", header: "OrangeApps code" },      // the school's LMS
+  { key: "classInCode", label: "ClassIn", header: "ClassIn code" },
+];
+const CODE_MAX = 40;
+function cleanCode(text) { return cleanIdNumber(text); }
+function checkCode(text) {
+  const code = cleanCode(text);
+  if (code.length > CODE_MAX) return "A code can have at most " + CODE_MAX + " characters.";
+  if (/[\p{Cc}\p{Cf}]/u.test(code)) return "A code cannot have invisible characters.";
+  return null;
+}
+function codesOf(section) {
+  return PLATFORMS.filter(p => section && section[p.key]).map(p => ({ key: p.key, label: p.label, code: section[p.key] }));
+}
+function withCodes(section, codes) {
+  const out = Object.assign({}, section);
+  PLATFORMS.forEach(p => {
+    if (!(p.key in codes)) return;
+    const code = cleanCode(codes[p.key]);
+    if (code) out[p.key] = code; else delete out[p.key];
+  });
+  return out;
+}
+function sameButCodes(a, b) {
+  const rest = s => JSON.stringify(Object.keys(s).filter(k => s[k] != null && s[k] !== "" && !PLATFORMS.some(p => p.key === k)).sort().map(k => [k, s[k]]));
+  return rest(a) === rest(b);
+}
+// ---------------------------------------------------------------------
 // Teaching time: the part of the day a teacher teaches in (the Faculty sheet's
 // "Teaching time" column, or the Faculty form). It is a hard rule: a class is
 // never placed outside its teacher's teaching time, just as if those periods
@@ -1086,6 +1124,7 @@ function withPicks(genes, sections, picks) {
 // least 2 qualified faculty, and lab/lecture rooms are big enough.
 // ---------------------------------------------------------------------
 const sampleIdNumber = i => "2026-" + String(i + 1).padStart(4, "0");      // a made-up ID number for a sample teacher
+const sampleCodes = i => ({ orangeAppsCode: "9000" + String(i + 1).padStart(4, "0"), classInCode: "90000" + String(i + 1).padStart(4, "0") });   // made-up codes for a sample class
 function generateSyntheticData(nFaculty, nSections, nRooms, seed) {
   nFaculty = nFaculty || 10; nSections = nSections || 20; nRooms = nRooms || 7; seed = seed || 42;
   // Park–Miller "minimal standard" pseudo-random generator (deterministic for a given seed).
@@ -1165,6 +1204,7 @@ function generateSyntheticData(nFaculty, nSections, nRooms, seed) {
       category: row[0].startsWith("GE") ? "Minor" : "Major",   // GE (general education) subjects are minors
       schoolYear: currentSchoolYear(),
       fixedSlotId: null,                                        // no fixed day/period by default
+      ...sampleCodes(i),
     });
   }
   return { faculty, rooms, sections, timeSlots };
@@ -1220,7 +1260,7 @@ function generateExpandedData(seed) {
           program, units, requiredSpecialization: spec, roomTypeRequired: type,
           enrolledStudents: type === "online" ? 30 + rint(16) : 25 + rint(21),   // labs 25–45
           yearLevel: y + 1, semester: "1st Semester", category: code.startsWith("GE") ? "Minor" : "Major",
-          schoolYear: SY, fixedSlotId: null, prerequisiteCode: prereq,
+          schoolYear: SY, fixedSlotId: null, prerequisiteCode: prereq, ...sampleCodes(sections.length),
         });
       });
     });
@@ -1257,7 +1297,7 @@ function generateExpandedData(seed) {
 // PUBLIC API — everything app.jsx is allowed to use from this file.
 // ---------------------------------------------------------------------
 window.SchedEngine = {
-  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, cleanIdNumber, idNumberKey, checkIdNumber, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
+  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
   repairSchedule, findConflictingIndices, fitness, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,

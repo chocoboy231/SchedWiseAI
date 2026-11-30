@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-30T12:15:35.315Z with Babel 7.23.5. source-hash: 1f4978c5ccbbb4 */
+   Built 2026-11-30T12:24:19.840Z with Babel 7.23.5. source-hash: 1abbe67649ed37 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -9013,6 +9013,18 @@ function GridClassLines({
   }, roomLabel(cell.roomId, roomById)));
 }
 
+// GridTimeLabel: a time in the Weekly Grid's Time column, centred on the line it names (the top edge of its row),
+// as in a calendar: a class from 7:00 to 8:30 AM runs from the 7:00 line to the 8:30 line. The white background
+// keeps the line from crossing the text.
+function GridTimeLabel({
+  label,
+  strong
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    className: "absolute left-1 top-0 -translate-y-1/2 px-1 bg-white leading-4 whitespace-nowrap " + (strong ? "text-slate-600 font-medium" : "text-slate-400")
+  }, label);
+}
+
 // WeeklyGridPrint: the Weekly Grid on paper. One row per period (Monday to Saturday across, as there are no classes
 // on Sunday), each class a card with its time. The screen's grid is drawn in half-hour rows; there, a cell that
 // covers three rows cannot grow when a card moves to the next page, so cards would slide under the next period's.
@@ -9189,13 +9201,30 @@ function SchedulesPage({
     });
   });
 
-  // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...). A period's classes
+  // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...), and each time is written on the line
+  // where its row starts; the bottom line is the end of the last period (8:30 PM). A period's classes
   // share one block that covers the period's three rows; a free period stays three
   // separate half-hour cells. Classes in the same period sit side by side, each card
   // as tall as the whole period and starting with its time, so a card is as long as its
-  // time on the grid (a busy period makes its day wider; printing stacks them again).
+  // time on the grid: it runs from its start line to its end line (a busy period makes its
+  // day wider; printing stacks them again).
   const rows = E.halfHourRows();
   const rowsPerPeriod = rows.length / E.PERIODS;
+  const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
+  // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
+  const lineCls = first => " border-x border-t border-slate-100" + (first ? " border-t-slate-300" : "");
+  // The thin rows above the first line and below the last one, where half of 7:00 AM and 8:30 PM is written.
+  const edgeRow = (height, bottom) => /*#__PURE__*/React.createElement("tr", {
+    "aria-hidden": bottom ? undefined : true
+  }, /*#__PURE__*/React.createElement("td", {
+    className: "relative p-0 " + height + (bottom ? lineCls(true) : " border-x border-slate-100")
+  }, bottom && /*#__PURE__*/React.createElement(GridTimeLabel, {
+    label: dayEnd,
+    strong: true
+  })), E.CALENDAR_DAYS.map(d => /*#__PURE__*/React.createElement("td", {
+    key: d,
+    className: "p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-slate-100")
+  })));
   const unscheduledCount = result.violations.unscheduled || 0;
   // Overload is not one of the hard rules the engine fixes, so it is flagged here
   // instead: "Conflict-free" no longer hides a teacher who is over their maximum.
@@ -9391,40 +9420,43 @@ function SchedulesPage({
   }, /*#__PURE__*/React.createElement("table", {
     className: "grid-table w-full text-xs border-collapse"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
-    className: "p-2 border border-slate-100 bg-slate-50 w-24"
+    className: "p-2 border border-slate-100 bg-slate-50 w-24 min-w-[96px]"
   }, "Time"), E.CALENDAR_DAYS.map(d => /*#__PURE__*/React.createElement("th", {
     key: d,
     className: "p-2 border border-slate-100 " + (d === "Sun" ? "grid-sun bg-slate-100 text-slate-400" : "bg-slate-50")
-  }, d)))), /*#__PURE__*/React.createElement("tbody", null, rows.map((row, r) => /*#__PURE__*/React.createElement("tr", {
+  }, d)))), /*#__PURE__*/React.createElement("tbody", null, edgeRow("h-2.5", false), rows.map((row, r) => /*#__PURE__*/React.createElement("tr", {
     key: row.minutes
   }, /*#__PURE__*/React.createElement("td", {
-    className: "h-8 px-2 py-1 border border-slate-100 whitespace-nowrap align-top " + (row.first ? "text-slate-600 font-medium" : "text-slate-400")
-  }, row.label, row.first && /*#__PURE__*/React.createElement("span", {
-    className: "ml-1 text-[10px] font-normal text-slate-400"
+    className: "relative h-8 px-2 pt-2.5 pb-0 align-top whitespace-nowrap" + lineCls(row.first)
+  }, /*#__PURE__*/React.createElement(GridTimeLabel, {
+    label: row.label,
+    strong: row.first
+  }), row.first && /*#__PURE__*/React.createElement("span", {
+    className: "text-[10px] leading-none text-slate-400"
   }, "P", row.period)), E.CALENDAR_DAYS.map(d => {
     // Sunday: one tall greyed cell spanning the whole day (no classes on Sunday).
     if (d === "Sun") {
       return r === 0 ? /*#__PURE__*/React.createElement("td", {
         key: d,
         rowSpan: rows.length,
-        className: "grid-sun border border-slate-100 bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle"
+        className: "grid-sun bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle" + lineCls(true)
       }, "No classes") : null;
     }
     const cells = grid[d][row.period] || [];
     if (cells.length === 0) return /*#__PURE__*/React.createElement("td", {
       key: d,
-      className: "grid-day border border-slate-100 min-w-[140px]"
+      className: "grid-day min-w-[140px]" + lineCls(row.first)
     }); // a free half hour
     if (!row.first) return null; // covered by the block that starts on the period's first row
     return (
       /*#__PURE__*/
       // h-px lets the inner list use h-full, so each class card stretches over the
-      // whole block and a 1.5-hour class visibly covers its three rows. Cards of the
-      // same period sit side by side.
+      // whole block, from its start line to its end line (no padding above or below,
+      // only a pixel). Cards of the same period sit side by side.
       React.createElement("td", {
         key: d,
         rowSpan: rowsPerPeriod,
-        className: "grid-day h-px p-1.5 border border-slate-100 align-top min-w-[140px]"
+        className: "grid-day h-px px-1.5 py-px align-top min-w-[140px]" + lineCls(true)
       }, /*#__PURE__*/React.createElement("div", {
         className: "grid-period h-full flex gap-1.5"
       }, cells.map(cell => /*#__PURE__*/React.createElement("div", {
@@ -9437,7 +9469,7 @@ function SchedulesPage({
         roomById: roomById
       })))))
     );
-  })))))), tab === "faculty" && role === "faculty" && /*#__PURE__*/React.createElement(MyAvailabilitySection, {
+  }))), edgeRow("h-4", true)))), tab === "faculty" && role === "faculty" && /*#__PURE__*/React.createElement(MyAvailabilitySection, {
     me: me,
     leaveRequests: leaveRequests,
     slotById: slotById,

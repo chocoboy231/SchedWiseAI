@@ -365,7 +365,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Scroll the grid sideways to Saturday.
 3. Choose one section (for example **Course: BSIT**, **Section: BSIT-2A**) and look at its cards.
 
-*Expected:* (1) Every class card begins with its time, written as on the left of the grid (for example "8:30-10:00 AM" or "11:30 AM-1:00 PM"), and reaches from the period's first row to its last (a P1 class covers 7:00 to 8:30 AM). Classes held at the same time sit side by side, each as tall as the period, so that day's column is wider. A moved class shows **Moved** next to its time, and clicking a card still opens Edit Assignment. (2) The grid scrolls sideways inside its white box; the rest of the page does not move. (3) One class per period, each card filling its cell and showing its time.
+*Expected:* (1) Every class card begins with its time, written as on the left of the grid (for example "8:30-10:00 AM" or "11:30 AM-1:00 PM"), and runs from the line of its start time to the line of its end time (a 7:00-8:30 AM class starts on the **7:00 AM** line and ends on the **8:30 AM** line). Every time on the left is on its own line, and the last line is **8:30 PM**. Classes held at the same time sit side by side, each as tall as the period, so that day's column is wider. A moved class shows **Moved** next to its time, and clicking a card still opens Edit Assignment. (2) The grid scrolls sideways inside its white box; the rest of the page does not move. (3) One class per period, each card filling its cell and showing its time.
 ☐ Pass ☐ Fail
 
 **B12. Printing the weekly grid** *(Expanded multi-program sample, after Generate Schedule, as Administrator; look at the print preview each time, then cancel or save it as a PDF)*

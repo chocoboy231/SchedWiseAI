@@ -5911,6 +5911,15 @@ function GridClassLines({ cell, moved, roomById }) {
   );
 }
 
+// GridTimeLabel: a time in the Weekly Grid's Time column, centred on the line it names (the top edge of its row),
+// as in a calendar: a class from 7:00 to 8:30 AM runs from the 7:00 line to the 8:30 line. The white background
+// keeps the line from crossing the text.
+function GridTimeLabel({ label, strong }) {
+  return (
+    <span className={"absolute left-1 top-0 -translate-y-1/2 px-1 bg-white leading-4 whitespace-nowrap " + (strong ? "text-slate-600 font-medium" : "text-slate-400")}>{label}</span>
+  );
+}
+
 // WeeklyGridPrint: the Weekly Grid on paper. One row per period (Monday to Saturday across, as there are no classes
 // on Sunday), each class a card with its time. The screen's grid is drawn in half-hour rows; there, a cell that
 // covers three rows cannot grow when a card moves to the next page, so cards would slide under the next period's.
@@ -6041,13 +6050,25 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
       { section: sections[i], faculty: facultyById[g.facultyId], roomId: g.roomId, index: i, time: slot.time });
   });
 
-  // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...). A period's classes
+  // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...), and each time is written on the line
+  // where its row starts; the bottom line is the end of the last period (8:30 PM). A period's classes
   // share one block that covers the period's three rows; a free period stays three
   // separate half-hour cells. Classes in the same period sit side by side, each card
   // as tall as the whole period and starting with its time, so a card is as long as its
-  // time on the grid (a busy period makes its day wider; printing stacks them again).
+  // time on the grid: it runs from its start line to its end line (a busy period makes its
+  // day wider; printing stacks them again).
   const rows = E.halfHourRows();
   const rowsPerPeriod = rows.length / E.PERIODS;
+  const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
+  // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
+  const lineCls = first => " border-x border-t border-slate-100" + (first ? " border-t-slate-300" : "");
+  // The thin rows above the first line and below the last one, where half of 7:00 AM and 8:30 PM is written.
+  const edgeRow = (height, bottom) => (
+    <tr aria-hidden={bottom ? undefined : true}>
+      <td className={"relative p-0 " + height + (bottom ? lineCls(true) : " border-x border-slate-100")}>{bottom && <GridTimeLabel label={dayEnd} strong />}</td>
+      {E.CALENDAR_DAYS.map(d => <td key={d} className={"p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-slate-100")} />)}
+    </tr>
+  );
   const unscheduledCount = result.violations.unscheduled || 0;
   // Overload is not one of the hard rules the engine fixes, so it is flagged here
   // instead: "Conflict-free" no longer hides a teacher who is over their maximum.
@@ -6213,32 +6234,35 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
         <div className={"grid-wrap bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto" + (printingGrid ? " no-print" : "")}>
           <table className="grid-table w-full text-xs border-collapse">
             <thead><tr>
-              <th className="p-2 border border-slate-100 bg-slate-50 w-24">Time</th>
+              {/* Its labels are drawn on the lines, so they give the column no width of their own: min-w keeps it. */}
+              <th className="p-2 border border-slate-100 bg-slate-50 w-24 min-w-[96px]">Time</th>
               {E.CALENDAR_DAYS.map(d => <th key={d} className={"p-2 border border-slate-100 " + (d === "Sun" ? "grid-sun bg-slate-100 text-slate-400" : "bg-slate-50")}>{d}</th>)}
             </tr></thead>
             <tbody>
+              {edgeRow("h-2.5", false)}
               {rows.map((row, r) => (
                 <tr key={row.minutes}>
-                  <td className={"h-8 px-2 py-1 border border-slate-100 whitespace-nowrap align-top " + (row.first ? "text-slate-600 font-medium" : "text-slate-400")}>
-                    {row.label}{row.first && <span className="ml-1 text-[10px] font-normal text-slate-400">P{row.period}</span>}
+                  <td className={"relative h-8 px-2 pt-2.5 pb-0 align-top whitespace-nowrap" + lineCls(row.first)}>
+                    <GridTimeLabel label={row.label} strong={row.first} />
+                    {row.first && <span className="text-[10px] leading-none text-slate-400">P{row.period}</span>}
                   </td>
                   {E.CALENDAR_DAYS.map(d => {
                     // Sunday: one tall greyed cell spanning the whole day (no classes on Sunday).
                     if (d === "Sun") {
                       return r === 0 ? (
-                        <td key={d} rowSpan={rows.length} className="grid-sun border border-slate-100 bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle">
+                        <td key={d} rowSpan={rows.length} className={"grid-sun bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle" + lineCls(true)}>
                           No classes
                         </td>
                       ) : null;
                     }
                     const cells = grid[d][row.period] || [];
-                    if (cells.length === 0) return <td key={d} className="grid-day border border-slate-100 min-w-[140px]" />;   // a free half hour
+                    if (cells.length === 0) return <td key={d} className={"grid-day min-w-[140px]" + lineCls(row.first)} />;   // a free half hour
                     if (!row.first) return null;   // covered by the block that starts on the period's first row
                     return (
                       // h-px lets the inner list use h-full, so each class card stretches over the
-                      // whole block and a 1.5-hour class visibly covers its three rows. Cards of the
-                      // same period sit side by side.
-                      <td key={d} rowSpan={rowsPerPeriod} className="grid-day h-px p-1.5 border border-slate-100 align-top min-w-[140px]">
+                      // whole block, from its start line to its end line (no padding above or below,
+                      // only a pixel). Cards of the same period sit side by side.
+                      <td key={d} rowSpan={rowsPerPeriod} className={"grid-day h-px px-1.5 py-px align-top min-w-[140px]" + lineCls(true)}>
                         <div className="grid-period h-full flex gap-1.5">
                           {cells.map(cell => (
                             <div key={cell.index}
@@ -6255,6 +6279,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                   })}
                 </tr>
               ))}
+              {edgeRow("h-4", true)}
             </tbody>
           </table>
         </div>

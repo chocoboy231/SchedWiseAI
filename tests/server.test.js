@@ -96,6 +96,8 @@ test("the school's data round-trips through the tables", () => {
   const back = DB.loadSchoolData(db).data;
   assert.deepEqual(canon(back), canon(d));
   assert.equal(back.faculty[1].nickname, "kept in extra");
+  assert.deepEqual({ ...db.prepare("SELECT id_number, extra FROM faculty WHERE position = 2").get() }, { id_number: d.faculty[2].idNumber, extra: null }, "the ID number has its own column");
+  assert.ok(d.faculty[2].idNumber);
   assert.equal(back.notifications[0].id, 1764400000000.123, "a number id stays a number");
   assert.equal(back.leaveRequests[1].id, "req-b", "a text id stays text");
   assert.deepEqual({ ...db.prepare("SELECT subject_id, subject_text, extra FROM requests WHERE position = 1").get() },
@@ -104,6 +106,22 @@ test("the school's data round-trips through the tables", () => {
   assert.equal(back.result.feasible, d.result.feasible);
   assert.equal(count(db, "SELECT count(*) AS n FROM faculty_subject_areas"), d.faculty.reduce((a, f) => a + f.specializations.length, 0), "subject areas are rows");
   assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes"), d.sections.length * 3, "the classes of the current schedule and of both versions are rows");
+});
+
+test("a database from before teachers had ID numbers gets the column and keeps its teachers", () => {
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    INSERT INTO settings (key, value) VALUES ('data.version', '3');
+    CREATE TABLE faculty (id INTEGER PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL, max_units REAL NOT NULL, employment_status TEXT, academic_rank TEXT, extra TEXT);
+    INSERT INTO faculty (id, position, name, max_units) VALUES (4, 0, 'Ana Cruz', 21);`);
+  DB.prepareDatabase(db);
+  const f = DB.loadSchoolData(db).data.faculty[0];
+  assert.deepEqual([f.id, f.name, "idNumber" in f], [4, "Ana Cruz", false]);
+  const d = richData();
+  DB.saveSchoolData(db, d);
+  assert.deepEqual(canon(DB.loadSchoolData(db).data), canon(d));
+  assert.equal(db.prepare("SELECT id_number FROM faculty WHERE position = 0").get().id_number, d.faculty[0].idNumber);
 });
 
 test("a database from before requests had a subject gets the columns and keeps its rows", () => {
@@ -1188,6 +1206,221 @@ test("read marks are per account, cover only what that person may see, and chang
     assert.deepEqual(DB.readIdsOf(s.db, teacher.id).sort(), visible.slice().sort());
     assert.equal((await c.post("/api/notifications/read", {})).status, 400);
     assert.equal(DB.loadSchoolData(s.db).version, version, "read marks do not change the data's version");
+  } finally { await s.close(); }
+});
+
+// ---------------- 5b. Accounts made for teachers (server/teacher-accounts.js) ----------------
+const TEMP = /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/;
+// Everything the database holds, as text: to show that no readable password is in it.
+const everything = db => JSON.stringify(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(t => db.prepare('SELECT * FROM "' + t.name + '"').all()));
+const usernames = s => DB.listAccounts(s.db).map(a => a.username).sort();
+// Runs `change` while the server is making the password hashes (the only moment other work can get in between).
+async function whileHashing(change, work) {
+  const real = SA.makeAccount; let once = true;
+  SA.makeAccount = async (...args) => { if (once) { once = false; await change(); } return real(...args); };
+  try { return await work(); } finally { SA.makeAccount = real; }
+}
+
+test("an upload makes an account for every teacher who has none, in the same step; each signs in once and must choose a password", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    d.faculty[3].idNumber = "";                                                    // one without an ID number
+    await addAccount(s, "faculty", { facultyName: d.faculty[0].name.toUpperCase() });   // one has an account already
+    await addAccount(s, "chair", { fields: { name: d.faculty[1].name } });              // one signs in as Chair
+    const r = await admin.put("/api/data", { data: d, baseVersion: 0, makeAccounts: "all", audit: { kind: "Data", detail: "Uploaded college.xlsx" } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const made = r.body.newAccounts;
+    assert.equal(made.length, d.faculty.length - 2);
+    assert.ok(!made.some(m => m.name === d.faculty[0].name || m.name === d.faculty[1].name), "those two are left out");
+    made.forEach(m => { assert.match(m.password, TEMP); assert.deepEqual(Object.keys(m).sort(), ["idNumber", "name", "password", "username"]); });
+    assert.equal(new Set(made.map(m => m.password)).size, made.length); assert.equal(new Set(made.map(m => m.username)).size, made.length);
+    const of = t => made.find(m => m.name === t.name);
+    assert.deepEqual([of(d.faculty[2]).username, of(d.faculty[2]).idNumber], [d.faculty[2].idNumber, d.faculty[2].idNumber], "the ID number is the username");
+    assert.match(of(d.faculty[3]).username, /^[a-z]+[0-9]*$/, "from the name"); assert.equal(of(d.faculty[3]).idNumber, "");
+    // the account: Faculty Member, linked, must choose a password
+    const a = DB.findAccountByUsername(s.db, of(d.faculty[2]).username);
+    assert.deepEqual([a.role, a.facultyName, a.name, a.mustChangePassword, a.disabled], ["faculty", d.faculty[2].name, d.faculty[2].name, true, false]);
+    const c = client(s.url);
+    assert.equal((await c.post("/api/login", { username: a.username, password: of(d.faculty[2]).password })).status, 200);
+    assert.equal((await c.get("/api/data")).status, 403, "first their own password");
+    assert.equal((await c.post("/api/me/password", { next: "zz-my-own-pass-1" })).status, 200);
+    assert.deepEqual((await c.get("/api/data")).body.data.faculty.map(f => f.name), [d.faculty[2].name], "and they see their own teacher");
+    // no readable password anywhere, and the log says how many
+    const dump = everything(s.db), list = JSON.stringify((await admin.get("/api/accounts")).body);
+    made.forEach(m => { assert.ok(!dump.includes(m.password)); assert.ok(!list.includes(m.password)); });
+    const lines = logOf(s).filter(e => e.kind === "Account" && !/first Administrator/.test(e.detail));
+    assert.deepEqual(lines.map(e => [e.who, e.detail]), [["zz-admin", "Made " + made.length + " Faculty Member accounts for teachers in the Faculty list"]]);
+    // a second upload: nobody new, nothing changed
+    const before = DB.listAccounts(s.db);
+    const again = await admin.put("/api/data", { data: d, baseVersion: r.body.version, makeAccounts: "all" });
+    assert.deepEqual([again.status, again.body.newAccounts], [200, []]);
+    assert.deepEqual(DB.listAccounts(s.db), before);
+  } finally { await s.close(); }
+});
+
+test("without makeAccounts a save makes none; with names only those teachers get one", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    const plain = await admin.put("/api/data", { data: d, baseVersion: 0 });
+    assert.deepEqual([plain.status, "newAccounts" in plain.body, usernames(s)], [200, false, ["zz-admin"]]);
+    const r = await admin.put("/api/data", { data: d, baseVersion: 1, makeAccounts: [d.faculty[5].name.toLowerCase(), "Nobody"] });
+    assert.deepEqual(r.body.newAccounts.map(m => m.name), [d.faculty[5].name]);
+    assert.ok(logOf(s).some(e => e.kind === "Account" && e.detail === "Created the account “" + r.body.newAccounts[0].username + "” (Faculty Member)"), "one account is logged by its username");
+    for (const bad of ["some", 5, {}, [5], Array(3000).fill("x")]) {
+      const q = await admin.put("/api/data", { data: d, baseVersion: 2, makeAccounts: bad });
+      assert.equal(q.status, 400, JSON.stringify(bad).slice(0, 40));
+    }
+    assert.equal(DB.dataVersion(s.db), 2);
+  } finally { await s.close(); }
+});
+
+test("all or nothing: a refused upload makes no accounts, and accounts that cannot be made save nothing", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    await admin.put("/api/data", { data: d, baseVersion: 0 });
+    const state = () => [DB.dataVersion(s.db), usernames(s).join()];
+    const was = state();
+    const next = JSON.parse(JSON.stringify(d)); next.faculty[0].maxUnits = 33;
+    const put = extra => admin.put("/api/data", Object.assign({ data: next, baseVersion: 1, makeAccounts: "all", audit: { kind: "Data", detail: "Uploaded" } }, extra));
+    assert.equal((await put({ baseVersion: 0 })).status, 409); assert.deepEqual(state(), was, "a stale version");
+    assert.equal((await put({ data: Object.assign({}, next, { faculty: "x" }) })).status, 400); assert.deepEqual(state(), was, "damaged data");
+    // someone saves while the passwords are being prepared
+    let r = await whileHashing(() => { DB.saveSchoolData(s.db, d); }, () => put({}));
+    assert.equal(r.status, 409); assert.equal(DB.dataVersion(s.db), 2); assert.deepEqual(usernames(s), ["zz-admin"], "no accounts"); assert.equal(DB.loadSchoolData(s.db).data.faculty[0].maxUnits, d.faculty[0].maxUnits);
+    // someone makes one of the accounts meanwhile (the same username, then the same teacher)
+    const rival = async (username, facultyName) => DB.insertAccount(s.db, SA.normalizeAccounts([(await SA.makeAccount({ name: "R", username, role: "faculty", facultyName, password: "zz-rival-pass-1" }, [])).account])[0]);
+    const real = SA.makeAccount;
+    r = await whileHashing(async () => { const patched = SA.makeAccount; SA.makeAccount = real; await rival(d.faculty[2].idNumber, "Someone Else"); SA.makeAccount = patched; }, () => put({ baseVersion: 2 }));
+    assert.deepEqual([r.status, r.body.error], [409, "Accounts were changed meanwhile, so nothing was saved. Try again."]);
+    assert.deepEqual([DB.dataVersion(s.db), usernames(s)], [2, [d.faculty[2].idNumber, "zz-admin"]]);
+    r = await whileHashing(async () => { const patched = SA.makeAccount; SA.makeAccount = real; await rival("rival2", d.faculty[4].name); SA.makeAccount = patched; }, () => put({ baseVersion: 2 }));
+    assert.equal(r.status, 409); assert.equal(DB.dataVersion(s.db), 2);
+    // the database fails on one of the accounts: the data is not saved either
+    const insert = DB.insertAccount; let n = 0;
+    DB.insertAccount = (...a) => { if (++n === 3) throw new Error("disk"); return insert(...a); };
+    const quiet = console.error; console.error = () => {};
+    try { r = await put({ baseVersion: 2 }); } finally { DB.insertAccount = insert; console.error = quiet; }
+    assert.equal(r.status, 500); assert.equal(DB.dataVersion(s.db), 2); assert.equal(usernames(s).length, 3, "the two made by hand and the administrator");
+    assert.ok(!logOf(s).some(e => /^Made /.test(e.detail) || e.detail === "Uploaded"), "nothing is logged either");
+    // and after all that it works
+    r = await put({ baseVersion: 2 });
+    assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.newAccounts.length, d.faculty.length - 1);
+  } finally { await s.close(); }
+});
+
+test("an account follows a changed name on an upload (IT staff may), with the person's name; it must be in the new list", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    await admin.put("/api/data", { data: d, baseVersion: 0 });
+    const t = d.faculty[0], a = await addAccount(s, "faculty", { facultyName: t.name, fields: { name: t.name } });
+    await addAccount(s, "it"); const it = await signIn(s, "zz-it", PW.it);
+    const next = JSON.parse(JSON.stringify(d)); next.faculty[0].name = t.name + "-Uy";
+    const r = await it.put("/api/data", { data: next, baseVersion: 1, makeAccounts: "all", followNames: [{ from: t.name, to: t.name + "-Uy" }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const now = DB.findAccountById(s.db, a.id);
+    assert.deepEqual([now.facultyName, now.name, now.hash], [t.name + "-Uy", t.name + "-Uy", a.hash]);
+    assert.ok(!r.body.newAccounts.some(m => m.name === t.name + "-Uy"), "so no second account");
+    assert.ok(logOf(s).some(e => e.who === "zz-it" && e.detail === "Linked the account “zz-faculty” to the renamed teacher “" + t.name + "-Uy”"));
+    const bad = await it.put("/api/data", { data: next, baseVersion: 2, followNames: [{ from: t.name + "-Uy", to: "Nobody Here" }] });
+    assert.deepEqual([bad.status, bad.body.error], [400, "A renamed teacher must be in the Faculty list."]);
+  } finally { await s.close(); }
+});
+
+test("making accounts needs manageAccounts: a Chair's save with it is refused whole, and the routes refuse a Chair and a Faculty Member", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    await admin.put("/api/data", { data: d, baseVersion: 0 });
+    await addAccount(s, "chair"); await addAccount(s, "faculty", { facultyName: d.faculty[0].name });
+    const chair = await signIn(s, "zz-chair", PW.chair), fac = await signIn(s, "zz-faculty", PW.faculty), was = usernames(s);
+    for (const extra of [{ makeAccounts: "all" }, { makeAccounts: [d.faculty[2].name] }, { followNames: [{ from: d.faculty[1].name, to: d.faculty[2].name }] }]) {
+      const r = await chair.put("/api/data", Object.assign({ data: d, baseVersion: 1 }, extra));
+      assert.deepEqual([r.status, r.body.error], [403, "Your role cannot do that."], JSON.stringify(extra));
+    }
+    for (const c of [chair, fac]) for (const path of ["/api/teacher-accounts", "/api/teacher-accounts/passwords", "/api/teacher-accounts/turn-off-unlinked"]) assert.equal((await c.post(path)).status, 403, path);
+    assert.equal((await client(s.url).post("/api/teacher-accounts")).status, 401);
+    assert.deepEqual([DB.dataVersion(s.db), usernames(s)], [1, was]);
+  } finally { await s.close(); }
+});
+
+test("accounts for the teachers already in the list: all without one, or the named ones; IT staff may", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    const none = await admin.post("/api/teacher-accounts");
+    assert.deepEqual([none.status, none.body.error], [409, "There is no Faculty list yet."]);
+    await admin.put("/api/data", { data: d, baseVersion: 0 });
+    await addAccount(s, "it"); const it = await signIn(s, "zz-it", PW.it);
+    const one = await it.post("/api/teacher-accounts", { names: [d.faculty[7].name] });
+    assert.deepEqual([one.status, one.body.newAccounts.map(m => m.name)], [200, [d.faculty[7].name]]);
+    assert.ok(one.body.accounts.some(a => a.username === one.body.newAccounts[0].username), "with the new account list");
+    const rest = await it.post("/api/teacher-accounts");
+    assert.equal(rest.body.newAccounts.length, d.faculty.length - 1);
+    assert.deepEqual((await it.post("/api/teacher-accounts")).body.newAccounts, []);
+    assert.equal(DB.dataVersion(s.db), 1, "the school's data is not touched");
+  } finally { await s.close(); }
+});
+
+test("a new list for those who have not chosen their own password: only theirs change, and the old ones stop working", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    const made = (await admin.put("/api/data", { data: d, baseVersion: 0, makeAccounts: "all" })).body.newAccounts;
+    const pw = name => made.find(m => m.name === name);
+    const chose = pw(d.faculty[0].name), off = pw(d.faculty[1].name), waiting = pw(d.faculty[2].name), gone = pw(d.faculty[3].name);
+    await firstSignIn(s, chose.username, chose.password, "zz-my-own-pass-1");
+    await admin.post("/api/accounts/" + DB.findAccountByUsername(s.db, off.username).id + "/disabled", { disabled: true });
+    const without = JSON.parse(JSON.stringify(d)); without.faculty.splice(3, 1); without.result = null; without.scheduleHistory = [];
+    await admin.put("/api/data", { data: without, baseVersion: 1 });                            // that teacher left
+    const half = client(s.url); await half.post("/api/login", { username: waiting.username, password: waiting.password });   // at the "choose a password" screen
+    const r = await admin.post("/api/teacher-accounts/passwords");
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.newAccounts.length, d.faculty.length - 3, "not the one who chose, the one turned off, or the one who left");
+    const fresh = r.body.newAccounts.find(m => m.username === waiting.username);
+    assert.match(fresh.password, TEMP); assert.notEqual(fresh.password, waiting.password);
+    assert.equal((await half.post("/api/me/password", { next: "zz-too-late-pass-1" })).status, 401, "signed out");
+    assert.equal((await client(s.url).post("/api/login", { username: waiting.username, password: waiting.password })).status, 401);
+    assert.equal((await client(s.url).post("/api/login", { username: waiting.username, password: fresh.password })).status, 200);
+    assert.equal((await client(s.url).post("/api/login", { username: chose.username, password: "zz-my-own-pass-1" })).status, 200, "their own password still works");
+    assert.ok(!r.body.newAccounts.some(m => [chose.username, off.username, gone.username].includes(m.username)));
+    assert.ok(logOf(s).some(e => e.kind === "Password" && e.detail === "Made new temporary passwords for " + r.body.newAccounts.length + " accounts that had not chosen their own"));
+    assert.ok(!everything(s.db).includes(fresh.password));
+  } finally { await s.close(); }
+});
+
+test("someone who chooses their own password while the new list is being made keeps it", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    const made = (await admin.put("/api/data", { data: d, baseVersion: 0, makeAccounts: [d.faculty[0].name, d.faculty[1].name] })).body.newAccounts;
+    const real = SA.withNewPassword; let once = true;
+    SA.withNewPassword = async (a, p, must) => { const out = await real(a, p, must); if (once && must) { once = false; const x = DB.findAccountByUsername(s.db, made[0].username); DB.updateAccount(s.db, await real(x, "zz-my-own-pass-1", false)); } return out; };
+    let r; try { r = await admin.post("/api/teacher-accounts/passwords"); } finally { SA.withNewPassword = real; }
+    assert.deepEqual(r.body.newAccounts.map(m => m.username), [made[1].username]);
+    assert.equal((await client(s.url).post("/api/login", { username: made[0].username, password: "zz-my-own-pass-1" })).status, 200);
+  } finally { await s.close(); }
+});
+
+test("accounts that belong to nobody in the list are turned off together, never deleted, and only those", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    const none = await admin.post("/api/teacher-accounts/turn-off-unlinked");
+    assert.deepEqual([none.status, none.body.error], [409, "There is no Faculty list yet."], "no list yet: nobody is turned off");
+    await admin.put("/api/data", { data: d, baseVersion: 0 });
+    await addAccount(s, "chair"); await addAccount(s, "faculty", { facultyName: d.faculty[0].name });
+    const left = await addAccount(s, "faculty", { suffix: "-left", facultyName: "Someone Who Left" }), left2 = await addAccount(s, "faculty", { suffix: "-left2", facultyName: "Another" });
+    const c = await signIn(s, "zz-faculty-left", PW.faculty);
+    const r = await admin.post("/api/teacher-accounts/turn-off-unlinked");
+    assert.deepEqual([r.status, r.body.turnedOff], [200, 2]);
+    assert.deepEqual(DB.listAccounts(s.db).filter(a => a.disabled).map(a => a.id).sort(), [left.id, left2.id].sort());
+    assert.equal((await c.get("/api/data")).status, 401, "signed out");
+    assert.ok(logOf(s).some(e => e.kind === "Account" && e.detail === "Turned off 2 accounts not linked to a teacher (zz-faculty-left, zz-faculty-left2)"));
+    assert.equal((await admin.post("/api/teacher-accounts/turn-off-unlinked")).body.turnedOff, 0);
   } finally { await s.close(); }
 });
 

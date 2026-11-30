@@ -224,7 +224,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Sign in as `chair1` and open **Settings**. Then open **Faculty → Leave & Availability → New Request**.
 5. As `msantos`, open **Accounts → Security log** and choose **Privacy** in the kind list.
 
-*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including request reasons) and what is not (contact details, ID numbers, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
+*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including teachers' ID numbers and request reasons) and what is not (contact details, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
 ☐ Pass ☐ Fail
 
 **A21. Starting the server, and when it is not running**
@@ -285,6 +285,35 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Delete the copy, empty the Recycle Bin, and start SchedWiseAI again.
 
 *Expected:* (1) "That password is not right. Try again.", then "Made an unlocked copy of the database: …\data\schedwiseai-unlocked-copy.db", a warning that it is NOT locked and should be deleted, and the window waits for a key. (2) DB Browser opens the copy: the teachers, subjects and accounts are there and the count matches the Subjects page. `password_hash` holds long random-looking text, never a password; the account with two-step sign-in shows "removed from this copy" as its key (the others show nothing); `sessions` is empty. `data\schedwiseai.db` itself still does not open in DB Browser. (3) The window warns that an unlocked copy of the database is on this computer, and the security log has "An unlocked copy of the database is on this computer: schedwiseai-unlocked-copy.db (made …)". (4) No warning, and no new line in the log.
+☐ Pass ☐ Fail
+
+**A28. Accounts made with the workbook** *(a workbook with about ten teachers: give most of them an **ID number**, leave one empty; a Department Chair account whose name is one of the teachers)*
+1. As Administrator, open **Class Schedules → Upload school data**, choose the workbook and press **Replace my data with this file**. Read the question.
+2. Press **Replace my data** and wait for the list. Tick **Show passwords**, then untick it. Press **Save as Excel** and open the file. Press **Print slips** and look at the preview (A4 and Letter); cancel it. Press **Close**.
+3. Sign out. Sign in as one of the teachers with the username and temporary password of the list.
+4. As Administrator, upload the same workbook again, with one teacher added and one teacher's last name changed (the same ID number).
+5. Upload it once more with two teachers' ID numbers swapped (press **Cancel** after reading the question).
+
+*Expected:* (1) A ticked box "Make a sign-in account for the N teachers who have none"; the Chair is named as already signing in with another role. (2) A list "N accounts were made" opens by itself, with the ID number as username (from the name where there is none, like `msantos`) and the passwords as dots until **Show passwords** is ticked. The Excel file has the same four columns. The slips are ten on a sheet with cut lines, nothing else is on the paper, and no slip is cut. Closing does not ask, because the list was saved. (3) You must choose your own password, then see that teacher's own classes. (4) Only the new teacher gets an account ("1 already …" lines for the others); the changed name is listed and its account follows. The teacher of step 3 still signs in with the password they chose. (5) Two red lines say whose ID number is now somebody else's, and that the accounts are not moved.
+☐ Pass ☐ Fail
+
+**A29. A lost list, and accounts of people who left**
+1. After A28, upload a workbook with a new teacher, and close the list without saving or printing it.
+2. Open **Accounts**. Press **Make a new list for them**.
+3. Try one of the old temporary passwords, then the new one.
+4. Delete one of the teachers who has an account in **Faculty**, then look at **Accounts** and press **Turn it off** (or **Turn them off**).
+5. Type part of a name, a username and an ID number in the search box.
+
+*Expected:* (1) It asks first, and says the passwords cannot be shown again. (2) It asks first; then a list with new passwords for exactly the teachers who have not chosen their own. (3) The old one is refused, the new one works. (4) The page says whose account is not linked; after the question the account is *Turned off*, not deleted. (5) The table shows only the matching accounts.
+☐ Pass ☐ Fail
+
+**A30. One new teacher with an account**
+1. As Administrator, **Faculty → Add Faculty**: a name, an ID number, a subject area; leave **Make a sign-in account** ticked and save.
+2. As Department Chair, add a teacher.
+3. As Administrator, open **Accounts** and press **Make the account** in the note about it.
+4. As IT staff, open **Accounts**.
+
+*Expected:* (1) The list opens with that one person. (2) There is no such box, and no account is made. (3) The note says one teacher has no account yet; the list opens with that person. (4) IT staff see the same notes and buttons. In every case **Accounts → Security log** has a line saying who made how many accounts, and never a password.
 ☐ Pass ☐ Fail
 
 ---
@@ -518,6 +547,16 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. In **Settings → Testing tools** press **Teacher overload**, come back to **Faculty** and click the number on the *Overloaded* card.
 
 *Expected:* (1) *Teachers* shows the total and a chip per employment status; *Teaching time* shows Morning, Afternoon, Evening and Any time counts; *Overloaded* and *Without classes* show counts (a dash before any schedule exists). (2) Only teachers whose teaching time includes the evening are listed, "Showing N of M" agrees, and the chip is highlighted; the second click shows everyone again. (3) Teachers whose name or subject area contains the text are listed; Clear filters empties the box and shows everyone. (4) Only part-time teachers, the busiest (largest share of their maximum) first; the CSV holds exactly the teachers shown. (5) The list shows just the overloaded teacher and the load status filter reads *Overloaded*. With a school-sized list (153 teachers) the page opens and filters without a noticeable delay.
+☐ Pass ☐ Fail
+
+**E9. ID numbers**
+1. **Add Faculty**: type `a@b` as the ID number and save; then another teacher's number (in other capitals); then your own.
+2. Look for it in the Faculty list, in the list's search box, in the search box at the top, in **View Profile** and in **Export CSV**.
+3. Edit the teacher and empty the field.
+4. **Import CSV** with the columns `name,idNumber,specializations` and a number that is already taken.
+5. Sign in as a teacher and look at **My details** on the Overview.
+
+*Expected:* (1) The first two are refused with the reason (which characters are allowed; whose number it is); the third is saved. (2) It is there in all of them. (3) It is saved as none; several teachers may have none. (4) Refused with the row and whose number it is; nothing is imported. (5) The ID number is the first line.
 ☐ Pass ☐ Fail
 
 ---
@@ -976,6 +1015,22 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 *Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Chair has no Generate Schedule button: the Overview says it is waiting for the school's workbook, and Class Schedules and Conflict Detection say "An Administrator or IT staff member needs to upload the school's workbook first." (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
 ☐ Pass ☐ Fail
 
+**N11. The ID number column**
+1. Download the blank template and read the line about **ID number** on the Instructions sheet.
+2. In a filled workbook, type `2023-01` in the ID number column so that Excel makes a date of it (or format a cell as a date), and upload it.
+3. Format the column as **Text**, type `00123` for one teacher and the same number for two others (one in capitals, one not, if it has letters), and upload it.
+4. Correct it and upload. Then **Download current data**.
+5. Upload a workbook from before this column existed.
+
+*Expected:* (1) It says the number may be empty, must be different for every teacher, and becomes the username. (2) An error names the row and what Excel shows ("Excel changed this ID number into a date …"). (3) An error names both rows; 00123 keeps its zeros. (4) The numbers are in the Faculty list and in the downloaded workbook. (5) It uploads as before; the teachers have no ID number.
+☐ Pass ☐ Fail
+
+**N12. A school-sized upload with accounts** *(about 130 teachers)*
+1. Upload it with **Make a sign-in account** ticked.
+
+*Expected:* The list opens within a few seconds, with one account per teacher and different usernames; the schedule can then be generated as before.
+☐ Pass ☐ Fail
+
 ---
 
 ## End-to-end scenarios
@@ -1017,9 +1072,9 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Functional suitability** | Does it do what it should, correctly and completely? | B, C, D, E, F, G, H, I, J, M, N, S1, S2 |
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
-| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, and respondent feedback |
+| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A27 (A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
@@ -1041,11 +1096,11 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts, access, security, privacy and the server | 27 | | | |
+| A. Sign-in, accounts, access, security, privacy and the server | 30 | | | |
 | B. Generation and approval | 12 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
-| E. Faculty | 8 | | | |
+| E. Faculty | 9 | | | |
 | F. Subjects and rooms | 9 | | | |
 | G. CSV | 5 | | | |
 | H. Workload and departments | 3 | | | |
@@ -1054,9 +1109,9 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
-| N. Setting up with a school's data | 10 | | | |
+| N. Setting up with a school's data | 12 | | | |
 | End-to-end scenarios | 4 | | | |
-| **Total** | **123** | | | |
+| **Total** | **129** | | | |
 
 **Defect log**
 

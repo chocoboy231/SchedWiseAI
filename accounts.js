@@ -428,11 +428,107 @@
     const key = canonicalName(account.facultyName);
     return (faculty || []).find(f => canonicalName(f.name) === key) || null;
   }
-  // After a teacher is renamed: accounts linked to the old name follow the new one.
-  function relinkAfterRename(accounts, oldName, newName) {
-    const key = canonicalName(oldName);
+  // After a teacher is renamed: accounts linked to the old name follow the new one. personToo: the
+  // person's own name on the account changes as well, when it was the teacher's.
+  function relinkAfterRename(accounts, oldName, newName, options) {
+    const key = canonicalName(oldName), to = String(newName).trim();
     return accounts.map(a => a.role === "faculty" && key && canonicalName(a.facultyName) === key
-      ? Object.assign({}, a, { facultyName: String(newName).trim() }) : a);
+      ? Object.assign({}, a, { facultyName: to }, options && options.personToo && canonicalName(a.name) === key ? { name: to.replace(/\s+/g, " ") } : {}) : a);
+  }
+
+  // ---------------------------------------------------------------------
+  // Accounts made for teachers: with the workbook upload, for everyone without one, or for a new teacher
+  // ---------------------------------------------------------------------
+  // The username is the ID number when it can be one, otherwise the first letter of the first name and the
+  // last name ("Dr. Maria Santos" -> msantos), with a number when that is taken (msantos2).
+  const USERNAME = /^[a-z0-9._-]{3,32}$/;
+  const plainText = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();   // ñ -> n
+  const nameWords = s => plainText(s).split(/\s+/).map(w => w.replace(/[^a-z0-9]/g, "")).filter(Boolean);
+  const TITLE = /^(dr|dra|engr|prof|mr|mrs|ms|mx|atty|sir|madam|maam|arch|rev|fr|hon)$/;
+  const AFTER_NAME = /^(jr|sr|ii|iii|iv|phd|lpt|cpa|mba)$/;                    // letters after a name, with or without a comma
+  const AFTER_COMMA = /^(jr|sr|ii|iii|iv|phd|lpt|cpa|mba|ma|ms|msc|mit|msit|mscs|md|rn|edd|dba|dit|jd|llb|mpa|maed)$/;
+  const withoutTitles = words => { const k = words.findIndex(w => !TITLE.test(w)); return k > 0 ? words.slice(k) : words; };   // all titles: as typed
+  function usernameFromId(idNumber) {
+    const u = plainText(idNumber).trim().replace(/[\s/]+/g, "-").replace(/[^a-z0-9._-]/g, "");
+    return USERNAME.test(u) ? u : "";
+  }
+  function usernameFromName(name) {
+    const [before, ...rest] = String(name == null ? "" : name).split(",");
+    const after = nameWords(rest.join(" "));
+    let first, last = "";
+    if (after.length && !after.every(w => AFTER_COMMA.test(w))) {              // "Santos, Maria"
+      first = withoutTitles(after)[0]; last = nameWords(before).join("");
+    } else {                                                                   // "Maria Santos", "Juan Cruz, PhD"
+      const words = withoutTitles(nameWords(before));
+      while (words.length > 1 && AFTER_NAME.test(words[words.length - 1])) words.pop();
+      first = words[0]; if (words.length > 1) last = words[words.length - 1];
+    }
+    if (!first) return "teacher";                                              // a name without Latin letters
+    return (last ? first[0] + last : first).slice(0, 28);
+  }
+  // `taken`: a Set of the usernames in use; it is not changed.
+  function teacherUsername(teacher, taken) {
+    const byId = usernameFromId(teacher.idNumber);
+    if (byId && !taken.has(byId)) return byId;
+    const base = usernameFromName(teacher.name);
+    for (let n = 1; ; n++) {
+      const u = n === 1 ? base : base + n;
+      if (USERNAME.test(u) && !taken.has(u)) return u;
+    }
+  }
+  // teacherAccountPlan(faculty, accounts) -> { need, linked, otherRole }: the teachers without an account; those
+  // who have a Faculty Member account (turned on or off); and those whose name is that of an account with
+  // another role (a Chair who also teaches is not given a second account without being asked).
+  function teacherAccountPlan(faculty, accounts) {
+    const links = new Set(accounts.filter(a => a.role === "faculty").map(a => canonicalName(a.facultyName)));
+    const others = new Map(accounts.filter(a => a.role !== "faculty").map(a => [canonicalName(a.name), a.role]));
+    const plan = { need: [], linked: [], otherRole: [] };
+    (faculty || []).forEach(t => {
+      const key = canonicalName(t.name);
+      if (links.has(key)) plan.linked.push(t);
+      else if (others.has(key)) plan.otherRole.push({ teacher: t, role: others.get(key) });
+      else plan.need.push(t);
+    });
+    return plan;
+  }
+  // renamesByIdNumber(before, after) -> { follow: [{ from, to }], differ: [{ idNumber, from, to }] }
+  // Teachers whose ID number stays and whose name changes, when an upload replaces the list. Accounts are linked
+  // by name, so the account follows the new name; but only when that is clearly the same person: the names share
+  // a word, the old name is gone from the new list, and the new name was not in the old one. Anything else is
+  // only reported: rows shifted by one in a workbook must never hand one teacher's account to another.
+  function renamesByIdNumber(before, after) {
+    const idKey = s => String(s == null ? "" : s).replace(/\s+/g, "").toLowerCase();
+    const names = list => new Set((list || []).map(t => canonicalName(t.name)));
+    const oldNames = names(before), newNames = names(after);
+    const newById = new Map((after || []).filter(t => idKey(t.idNumber)).map(t => [idKey(t.idNumber), t]));
+    const words = s => plainText(s).split(/[^a-z0-9]+/).filter(w => w.length > 1);
+    const out = { follow: [], differ: [] };
+    (before || []).forEach(t => {
+      const key = idKey(t.idNumber), now = key ? newById.get(key) : null;
+      if (!now || canonicalName(now.name) === canonicalName(t.name)) return;
+      const mine = new Set(words(t.name));
+      const samePerson = words(now.name).some(w => mine.has(w)) && !newNames.has(canonicalName(t.name)) && !oldNames.has(canonicalName(now.name));
+      if (samePerson) out.follow.push({ from: t.name, to: now.name });
+      else out.differ.push({ idNumber: String(now.idNumber).trim(), from: t.name, to: now.name });
+    });
+    return out;
+  }
+  // uploadAccountsPlan(before, after, accounts): what an upload means for the accounts: teacherAccountPlan for the new
+  // list (with the followed names), the names whose accounts follow or do not, and the accounts (turned on) that
+  // belong to nobody in the new list.
+  function uploadAccountsPlan(before, after, accounts) {
+    const { follow, differ } = renamesByIdNumber(before, after);
+    const has = name => accounts.some(a => a.role === "faculty" && canonicalName(a.facultyName) === canonicalName(name));
+    const relinked = follow.reduce((list, x) => relinkAfterRename(list, x.from, x.to, { personToo: true }), accounts);
+    return Object.assign(teacherAccountPlan(after, relinked), { follow: follow.filter(x => has(x.from)), differ: differ.filter(x => has(x.from)),
+      gone: relinked.filter(a => a.role === "faculty" && !a.disabled && !linkedFaculty(a, after)) });
+  }
+  // A temporary password: twelve letters and digits that are not easily confused, in groups of four (about 59
+  // bits). randomInt(n) gives a whole number from 0 to n-1 (the server passes its secure one).
+  const TEMP_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+  function newTempPassword(randomInt) {
+    const group = () => Array.from({ length: 4 }, () => TEMP_LETTERS[randomInt(TEMP_LETTERS.length)]).join("");
+    return group() + "-" + group() + "-" + group();
   }
 
   // ---------------------------------------------------------------------
@@ -596,6 +692,7 @@
     canonicalName, normalizeUsername, checkName, checkUsername, checkPassword,
     makeAccount, verifyPassword, withNewPassword, findByUsername,
     activeAdmins, managerCount, checkChange, linkedFaculty, relinkAfterRename, normalizeAccounts,
+    usernameFromId, usernameFromName, teacherUsername, teacherAccountPlan, renamesByIdNumber, uploadAccountsPlan, newTempPassword,
     PAGES, PERMISSIONS, canSeePage, can, canGiveRole, canManageAccount,
     canSeeNotification, isUnreadFor, markReadFor, forStaffOnly,
     loadAccounts, saveAccounts, loadSession, saveSession,

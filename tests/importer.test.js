@@ -85,7 +85,8 @@
     const out = {};
     Object.keys(sheets).forEach(name => {
       if (sheets[name] === null) return;
-      out[name] = I.COLUMNS[name] ? [I.COLUMNS[name].map(c => c.header)].concat(sheets[name]) : sheets[name];
+      // (The Faculty rows here are those of an older workbook, without the ID number column; see bookWithIds.)
+      out[name] = I.COLUMNS[name] ? [I.COLUMNS[name].filter(c => c.key !== "idNumber").map(c => c.header)].concat(sheets[name]) : sheets[name];
     });
     return out;
   }
@@ -114,6 +115,45 @@
     eq(acc.category, "Major"); eq(acc.fixedSlotId, id("Sat", 1)); eq(acc.prerequisiteCode, null);
     eq(it.semester, "1st Semester"); eq(it.schoolYear, "2026–2027"); eq(it.roomTypeRequired, "laboratory");
     eq(JSON.stringify(r.data.rooms[0]), JSON.stringify({ id: 0, name: "Lab 101", type: "laboratory", capacity: 40 }));
+  });
+
+  // ---- the ID number column (second in the template) ----
+  // ids: one value per Faculty row; shown: what Excel shows for it, when that differs; dates: { rowIndex: text } for date cells.
+  function bookWithIds(ids) {
+    const sheets = book({ Faculty: F, Subjects: SUB, Rooms: R });
+    sheets.Faculty = [I.COLUMNS.Faculty.map(c => c.header)].concat(ids.map((x, k) => { const row = (F[k] || F[1]).slice(); if (k > 1) row[0] = "Teacher " + k; return [row[0], x].concat(row.slice(1)); }));
+    return sheets;
+  }
+  const shownAs = (sheets, texts) => ({ Faculty: sheets.Faculty.map((row, r) => row.map((v, c) => (r > 0 && c === 1 && texts[r - 1] != null ? texts[r - 1] : v == null ? null : String(v)))) });
+  const parseIds = (ids, texts, dates) => { const b = bookWithIds(ids); return I.parseWorkbook(b, Object.assign({}, OPT, texts ? { shown: shownAs(b, texts) } : {}, dates ? { dates: { Faculty: dates } } : {})); };
+  const problem = r => { assert(!r.ok, "should be refused"); const e = r.errors[0]; return [e.sheet, e.row, e.column, e.message].join(" | "); };
+
+  test("ID number: read and trimmed, may be blank, and a workbook without the column works as before", () => {
+    const r = parseIds(["  2023   0145 ", ""]); assert(r.ok, JSON.stringify(r.errors));
+    eq(r.data.faculty[0].idNumber, "2023 0145"); eq("idNumber" in r.data.faculty[1], false);
+    assert(r.notes.some(n => n.sheet === "Faculty" && n.message === "1 teacher has no ID number."), JSON.stringify(r.notes));
+    const old = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT);
+    assert(old.ok); assert(old.data.faculty.every(f => !("idNumber" in f))); assert(!old.notes.some(n => /ID number/.test(n.message)), "no note about a column the file does not have");
+    const all = parseIds(["1001", "1002"]); assert(!all.notes.some(n => /ID number/.test(n.message)));
+  });
+
+  test("ID number: read as Excel shows it, so leading zeros stay; otherwise as it is stored", () => {
+    eq(parseIds([123, ""], ["00123", null]).data.faculty[0].idNumber, "00123");
+    eq(parseIds([123, ""]).data.faculty[0].idNumber, "123", "nothing known about how it is shown");
+    eq(parseIds([123456789012345, ""], ["1.23457E+14", null]).data.faculty[0].idNumber, "123456789012345", "not the scientific form");
+    eq(parseIds([20230145, ""], ["20,230,145", null]).data.faculty[0].idNumber, "20230145", "not with separators");
+    eq(parseIds(["2023-0145", ""], ["2023-0145", null]).data.faculty[0].idNumber, "2023-0145");
+  });
+
+  test("ID number: one that Excel turned into a date is refused, with its row and what Excel shows", () => {
+    eq(problem(parseIds(["1001", 44927], null, { "2:1": "Jan-23" })), "Faculty | 3 | ID number | Excel changed this ID number into a date (Jan-23). Format the column as Text and type it again.");
+  });
+
+  test("ID number: wrong characters, too long, and two teachers with the same one", () => {
+    eq(problem(parseIds(["a@b", ""])), "Faculty | 2 | ID number | " + E.checkIdNumber("a@b"));
+    eq(problem(parseIds(["1001", "x".repeat(31)])), "Faculty | 3 | ID number | An ID number can have at most 30 characters.");
+    eq(problem(parseIds(["WCC 01", "1002", " wcc01 "])), "Faculty | 4 | ID number | Another teacher on row 2 has the same ID number.");
+    assert(parseIds(["", "", ""]).ok, "several without one are fine");
   });
 
   test("notes list every default and spelling change", () => {
@@ -249,6 +289,8 @@
     assert(/different name, because a teacher's sign-in account is linked by name/.test(text) && !/sign in (with it|by name)/.test(text), "the Name line explains the sign-in account link");
     assert(/Teaching time: .*Morning \(P1-P3, 7:00-11:30 AM\).*Afternoon \(P4-P6, 11:30 AM-4:00 PM\).*Evening \(P7-P9, 4:00-8:30 PM\)/.test(text), "the Teaching time line lists the three times");
     assert(/never/.test(text.split("\n").find(l => /^Teaching time:/.test(l)) || ""), "and says the schedule never goes outside them");
+    eq(I.COLUMNS.Faculty[1].header, "ID number", "after the name, and not required");
+    const line = text.split("\n").find(l => /^ID number:/.test(l)) || ""; assert(/different/.test(line) && /May be empty/.test(line) && /username/.test(line) && /Text/.test(line), "the ID number line: " + line);
     const r = I.parseWorkbook(t); assert(!r.ok); assert(r.errors.some(e => e.sheet === "Faculty" && e.row === null), "only the examples, so no data");
   });
 
@@ -257,9 +299,11 @@
     d.faculty.forEach(f => { f.preferredSlotIds = []; f.unavailableSlotIds.sort((a, b) => a - b); f.preferredDays = E.DAYS.filter(x => f.preferredDays.includes(x)); });
     const times = [["Evening"], ["Morning", "Afternoon"], [], ["Afternoon", "Evening"]];
     d.faculty.forEach((f, i) => { f.teachingTimes = times[i % times.length]; });
+    d.faculty[4].idNumber = "";                              // one teacher without an ID number
     const r = I.parseWorkbook(I.currentDataRows(d), { schoolYear: d.sections[0].schoolYear });
     assert(r.ok, r.errors.map(e => e.message).join("; "));
     const pick = (list, keys) => JSON.stringify(list.map(x => keys.map(k => x[k])));
+    eq(JSON.stringify(r.data.faculty.map(f => f.idNumber)), JSON.stringify(d.faculty.map(f => f.idNumber || undefined)));
     eq(pick(r.data.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "academicRank", "teachingTimes"]),
        pick(d.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "academicRank", "teachingTimes"]));
     eq(pick(r.data.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]),

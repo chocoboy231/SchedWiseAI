@@ -380,6 +380,98 @@
     eq(A.normalizeAccounts([Object.assign({}, on, { totpSecret: "not a key!" })]).length, 0, "a damaged key is not quietly ignored");
   });
 
+  // ---------------- accounts made for teachers (with the workbook, or all at once) ----------------
+  const teacher = (id, name, idNumber) => Object.assign({ id, name }, idNumber ? { idNumber } : {});
+  const acc = (username, role, name, facultyName, more) => Object.assign({ id: "acc-" + username, username, name, role, facultyName: facultyName || null, disabled: false }, more || {});
+
+  test("a username from an ID number: small letters, spaces and slashes as dashes; none when it cannot be one", () => {
+    [["2023-0145", "2023-0145"], ["WCC/19 001", "wcc-19-001"], ["Ñ-77", "n-77"], ["a_b.c", "a_b.c"], ["7", ""], ["12", ""], ["", ""], ["x".repeat(40), ""]]
+      .forEach(([id, want]) => eq(A.usernameFromId(id), want, JSON.stringify(id)));
+    eq(A.usernameFromId(null), ""); eq(A.usernameFromId(undefined), "");
+  });
+
+  test("a username from a name: first letter and last name, without titles, accents or letters after the name", () => {
+    [["Maria Santos", "msantos"], ["Dr. Maria Santos", "msantos"], ["Engr. Jose P. Rizal Jr.", "jrizal"], ["Santos, Maria", "msantos"], ["Dela Cruz, Juan Miguel", "jdelacruz"],
+     ["Juan Cruz, PhD", "jcruz"], ["Juan Cruz, MBA, LPT", "jcruz"], ["José Peña", "jpena"], ["Maria Reyes-Cruz", "mreyescruz"], ["Ma. Teresa O'Neill", "moneill"], ["Madonna", "madonna"],
+     ["Li", "li"], ["  anna   lim ", "alim"], ["Dr.", "dr"], ["王小明", "teacher"], ["", "teacher"]]
+      .forEach(([name, want]) => eq(A.usernameFromName(name), want, JSON.stringify(name)));
+  });
+
+  test("a teacher's username: the ID number, else the name; a number is added when it is taken or too short", () => {
+    const taken = new Set(["msantos", "2023-0145"]);
+    eq(A.teacherUsername(teacher(1, "Ana Lim", "2024-0001"), taken), "2024-0001");
+    eq(A.teacherUsername(teacher(2, "Maria Santos", "2023-0145"), taken), "msantos2", "the ID number and the name are taken");
+    taken.add("msantos2");
+    eq(A.teacherUsername(teacher(3, "Mark Santos"), taken), "msantos3");
+    eq(A.teacherUsername(teacher(4, "Li"), taken), "li2", "two letters are too few for a username");
+    eq(A.teacherUsername(teacher(5, "Ben Uy", "7"), taken), "buy", "the ID number is too short for a username");
+    const long = A.teacherUsername(teacher(6, "X " + "y".repeat(60)), taken);
+    eq(A.checkUsername(long, []), null, long); assert(long.length <= 32, long);
+    eq(taken.size, 3, "the set is not changed");
+  });
+
+  test("who needs an account: not those who have one (turned off too), nor those who sign in with another role", () => {
+    const faculty = [teacher(1, "Ana Cruz"), teacher(2, "Ben Uy"), teacher(3, "Cara Diaz"), teacher(4, "Dan Yu")];
+    const accounts = [acc("acruz", "faculty", "Ana Cruz", "ANA  cruz"), acc("buy", "faculty", "Ben Uy", "Ben Uy", { disabled: true }), acc("chair", "chair", "cara diaz"), acc("admin", "admin", "Someone Else")];
+    const p = A.teacherAccountPlan(faculty, accounts);
+    eq(p.need.map(t => t.name).join(), "Dan Yu"); eq(p.linked.map(t => t.name).join(), "Ana Cruz,Ben Uy");
+    eq(p.otherRole.map(x => x.teacher.name + ":" + x.role).join(), "Cara Diaz:chair");
+    eq(A.teacherAccountPlan([], accounts).need.length, 0);
+    // A teacher who has both: the Faculty Member account counts.
+    eq(A.teacherAccountPlan([teacher(3, "Cara Diaz")], accounts.concat(acc("cdiaz", "faculty", "Cara Diaz", "Cara Diaz"))).linked.length, 1);
+  });
+
+  test("a changed name with the same ID number is followed only when the names share a word", () => {
+    const before = [teacher(1, "Maria Reyes", "2023-01"), teacher(2, "Juan Cruz", "2023-02"), teacher(3, "Ana Lim", "2023-03"), teacher(4, "Ben Uy"), teacher(5, "Jo Go", "2023-05")];
+    const after = [teacher(0, "Maria Reyes-Cruz", " 2023-01 "), teacher(1, "Dina Go", "2023-02"), teacher(2, "Ana Lim-Uy", "2023-03"), teacher(3, "Benjamin Uy"), teacher(4, "JO  GO", "2023-05")];
+    const r = A.renamesByIdNumber(before, after);
+    eq(JSON.stringify(r.follow), JSON.stringify([{ from: "Maria Reyes", to: "Maria Reyes-Cruz" }, { from: "Ana Lim", to: "Ana Lim-Uy" }]));
+    eq(JSON.stringify(r.differ), JSON.stringify([{ idNumber: "2023-02", from: "Juan Cruz", to: "Dina Go" }]));
+    // Rows shifted by one in the file: every old name is still there, so nothing is followed, even with a first name in common.
+    const maria = k => "Maria " + ["Santos", "Reyes", "Cruz", "Lim"][k];
+    const shifted = A.renamesByIdNumber([0, 1, 2, 3].map(k => teacher(k, maria(k), "10" + k)), [0, 1, 2, 3].map(k => teacher(k, maria(k), "10" + (k + 1) % 4)));
+    eq(shifted.follow.length, 0, JSON.stringify(shifted.follow)); eq(shifted.differ.length, 4);
+    const same = A.renamesByIdNumber(before, before); eq(same.follow.length + same.differ.length, 0);
+    const none = A.renamesByIdNumber([teacher(1, "A B")], [teacher(1, "C D")]); eq(none.follow.length + none.differ.length, 0, "no ID numbers");
+  });
+
+  test("a name is not followed onto a teacher who is already in the list under that name", () => {
+    // "Maria Reyes" is still in the list; another row has that old ID number and a similar name.
+    const r = A.renamesByIdNumber([teacher(1, "Maria Reyes", "1001"), teacher(2, "Maria Cruz", "1002")], [teacher(1, "Maria Reyes", "1009"), teacher(2, "Maria Cruz", "1001")]);
+    eq(r.follow.length, 0, JSON.stringify(r)); eq(r.differ.length, 1);
+  });
+
+  test("what an upload means for the accounts: who gets one, who keeps one, whose account follows, and who is in the file no more", () => {
+    const before = [teacher(1, "Maria Reyes", "01"), teacher(2, "Juan Cruz", "02"), teacher(3, "Ana Lim", "03"), teacher(4, "Ben Uy", "04"), teacher(5, "No Account", "05")];
+    const after = [teacher(0, "Maria Reyes-Cruz", "01"), teacher(1, "Dina Go", "02"), teacher(2, "Ana Lim", "03"), teacher(3, "Cara Chair"), teacher(4, "No Account-Uy", "05")];
+    const accounts = [acc("a1", "faculty", "Maria Reyes", "Maria Reyes"), acc("a2", "faculty", "Juan Cruz", "Juan Cruz"), acc("a3", "faculty", "Ana Lim", "Ana Lim"), acc("a4", "faculty", "Ben Uy", "Ben Uy"),
+      acc("a6", "faculty", "Long Gone", "Long Gone", { disabled: true }), acc("ch", "chair", "Cara Chair")];
+    const p = A.uploadAccountsPlan(before, after, accounts);
+    eq(p.need.map(t => t.name).join(), "Dina Go,No Account-Uy"); eq(p.linked.map(t => t.name).join(), "Maria Reyes-Cruz,Ana Lim"); eq(p.otherRole.length, 1);
+    eq(JSON.stringify(p.follow), JSON.stringify([{ from: "Maria Reyes", to: "Maria Reyes-Cruz" }]), "only names that have an account");
+    eq(JSON.stringify(p.differ), JSON.stringify([{ idNumber: "02", from: "Juan Cruz", to: "Dina Go" }]));
+    eq(p.gone.map(a => a.username).join(), "a2,a4", "turned-off accounts are not mentioned");
+    eq(accounts[0].facultyName, "Maria Reyes", "the list given is not changed");
+  });
+
+  test("relinking can also carry the person's own name, when it was the teacher's", () => {
+    const accounts = [acc("mreyes", "faculty", "Maria Reyes", "Maria Reyes"), acc("x", "faculty", "Nickname", "Maria Reyes"), acc("chair", "chair", "Maria Reyes")];
+    const plain = A.relinkAfterRename(accounts, "Maria Reyes", "Maria Reyes-Cruz");
+    eq(plain.map(a => a.facultyName + "/" + a.name).join(), "Maria Reyes-Cruz/Maria Reyes,Maria Reyes-Cruz/Nickname,null/Maria Reyes", "as before");
+    const both = A.relinkAfterRename(accounts, "Maria Reyes", "Maria Reyes-Cruz", { personToo: true });
+    eq(both.map(a => a.facultyName + "/" + a.name).join(), "Maria Reyes-Cruz/Maria Reyes-Cruz,Maria Reyes-Cruz/Nickname,null/Maria Reyes");
+    eq(accounts[0].name, "Maria Reyes", "the list given is not changed");
+  });
+
+  test("a temporary password: three groups of four, only easily read letters and digits, each from the random source", () => {
+    const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+    let asked = 0; const counting = n => { eq(n, abc.length); return asked++ % n; };
+    const p = A.newTempPassword(counting);
+    eq(p, "abcd-efgh-jkmn"); eq(asked, 12);
+    eq(A.checkPassword(p, "msantos"), null);
+    assert(!/[01ilo]/.test(abc), "no letters that look alike");
+  });
+
   // ---------------- run ----------------
   (async () => {
     show("\nAccounts tests");

@@ -181,6 +181,25 @@ function newRequestText(r, teacherName, slotById) {
   return "New " + r.type.toLowerCase() + " from " + teacherName + (subject ? " for " + subject : "") + ": " + requestTimesText(r, slotById) + ".";
 }
 // ---------------------------------------------------------------------
+// ID numbers: the school's own number for a teacher (optional). Letters, numbers, spaces and - . / _,
+// at most 30 characters; two teachers never share one, whatever the capitals and spaces. The form, the
+// workbook upload and the accounts use these.
+// cleanIdNumber("  2023   0145 ") -> "2023 0145"; a number from a spreadsheet becomes text; none is "".
+// idNumberKey(" wcc 01 ")         -> "wcc01", to compare two of them ("" for none).
+// checkIdNumber("a@b")            -> a message saying what is wrong, or null when it is fine (or blank).
+// ---------------------------------------------------------------------
+const ID_NUMBER_MAX = 30;
+function cleanIdNumber(text) { return String(text == null ? "" : text).trim().replace(/\s+/g, " "); }
+function idNumberKey(text) { return cleanIdNumber(text).replace(/ /g, "").toLowerCase(); }
+function checkIdNumber(text) {
+  const id = cleanIdNumber(text);
+  if (!id) return null;
+  if (id.length > ID_NUMBER_MAX) return "An ID number can have at most " + ID_NUMBER_MAX + " characters.";
+  if (!/^[\p{L}\p{N} ._\/-]+$/u.test(id)) return "An ID number can use only letters, numbers, spaces, dashes (-), dots (.), slashes (/) and underscores (_).";
+  if (!/[\p{L}\p{N}]/u.test(id)) return "An ID number needs at least one letter or number.";
+  return null;
+}
+// ---------------------------------------------------------------------
 // Teaching time: the part of the day a teacher teaches in (the Faculty sheet's
 // "Teaching time" column, or the Faculty form). It is a hard rule: a class is
 // never placed outside its teacher's teaching time, just as if those periods
@@ -926,6 +945,7 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
 // It also guarantees the data is solvable: every specialization has at
 // least 2 qualified faculty, and lab/lecture rooms are big enough.
 // ---------------------------------------------------------------------
+const sampleIdNumber = i => "2026-" + String(i + 1).padStart(4, "0");      // a made-up ID number for a sample teacher
 function generateSyntheticData(nFaculty, nSections, nRooms, seed) {
   nFaculty = nFaculty || 10; nSections = nSections || 20; nRooms = nRooms || 7; seed = seed || 42;
   // Park–Miller "minimal standard" pseudo-random generator (deterministic for a given seed).
@@ -945,7 +965,7 @@ function generateSyntheticData(nFaculty, nSections, nRooms, seed) {
   const LAST_NAMES = ["Santos","Reyes","Cruz","Bautista","Garcia","Torres","Ramos","Flores","Rivera","Gonzales","Mendoza","Castillo"];
   for (let i=0;i<nFaculty;i++){
     faculty.push({
-      id: i, name: pick(FIRST_NAMES) + " " + pick(LAST_NAMES),
+      id: i, name: pick(FIRST_NAMES) + " " + pick(LAST_NAMES), idNumber: sampleIdNumber(i),
       specializations: sample(SPECS, 1+rint(3)),
       maxUnits: pick([18,21,24]),
       preferredDays: sample(DAYS, 2+rint(3)),
@@ -1072,7 +1092,7 @@ function generateExpandedData(seed) {
   for (let i = 0; i < 22; i++) {
     const partTime = i >= 16;                       // the last 6 are part-time
     faculty.push({
-      id: i, name: FIRST[i] + " " + pick(LAST),
+      id: i, name: FIRST[i] + " " + pick(LAST), idNumber: sampleIdNumber(i),
       specializations: sample(SPECIALIZATIONS, 1 + rint(2)),
       maxUnits: partTime ? pick([9, 12]) : pick([18, 21, 24]),
       preferredDays: sample(DAYS, 3 + rint(3)),
@@ -1097,7 +1117,7 @@ function generateExpandedData(seed) {
 // PUBLIC API — everything app.jsx is allowed to use from this file.
 // ---------------------------------------------------------------------
 window.SchedEngine = {
-  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
+  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, cleanIdNumber, idNumberKey, checkIdNumber, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
   repairSchedule, findConflictingIndices, currentSchoolYear, schoolYearOptions,

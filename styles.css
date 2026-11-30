@@ -48,6 +48,21 @@
      Anything with class "print-only" (headings, the section timetables) shows only on
      paper, and "page-break" starts the next section's timetable on a new page. */
   .print-only { display: none; }
+  /* The sign-in slips (AccountSlipsPrint): at the end of the page, on paper only, and then nothing else is. */
+  .account-slips { display: none; }
+  @media print {
+    body.printing-slips > #root, body.printing-slips > *:not(.account-slips) { display: none !important; }   /* #root: it has a rule of its own below */
+    body.printing-slips .account-slips { display: block !important; }
+    .account-sheet { display: grid; grid-template-columns: 1fr 1fr; break-after: page; page-break-after: always; border: 0 dashed #94a3b8; border-width: 0 1px 1px 0; }   /* the cut lines */
+    .account-sheet:last-child { break-after: auto; page-break-after: auto; }
+    .account-slip { height: 49mm; padding: 4mm 5mm; border: 0 dashed #94a3b8; border-width: 1px 0 0 1px; overflow: hidden; break-inside: avoid; page-break-inside: avoid;
+      font-size: 12px; line-height: 1.4; color: #0f172a; }
+    .account-slip-name { font-size: 14px; font-weight: 700; line-height: 1.25; max-height: 2.5em; overflow: hidden; }
+    .account-slip-small { font-size: 10px; color: #334155; }
+    .account-slip table { margin: 1.5mm 0; }
+    .account-slip td { padding: 0.5mm 4mm 0.5mm 0; white-space: nowrap; }
+    .account-slip td b { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 13px; }
+  }
   @media print {
     .no-print { display: none !important; }
     .print-only { display: block !important; }

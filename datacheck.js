@@ -35,7 +35,7 @@
     const checks = {
       faculty: f => num(f.id) && str(f.name) && strArr(f.specializations) && num(f.maxUnits) && opt(strArr)(f.preferredDays)
         && opt(arrOf(x => E.TEACHING_TIMES.some(t => t.name === x)))(f.teachingTimes)
-        && optNumArr(f.unavailableSlotIds) && optNumArr(f.preferredSlotIds) && optStr(f.employmentStatus) && optStr(f.academicRank),
+        && optNumArr(f.unavailableSlotIds) && optNumArr(f.preferredSlotIds) && optStr(f.employmentStatus) && optStr(f.academicRank) && optStr(f.idNumber),
       rooms: r => num(r.id) && str(r.name) && str(r.type) && num(r.capacity),
       sections: s => num(s.id) && str(s.subjectCode) && optStr(s.subjectName) && str(s.sectionName) && str(s.requiredSpecialization)
         && ["online", "laboratory", "lecture"].includes(s.roomTypeRequired) && num(s.units) && num(s.enrolledStudents)

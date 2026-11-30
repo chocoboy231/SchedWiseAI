@@ -667,8 +667,10 @@ function loadSheetLibrary() {
   return sheetLibraryPromise;
 }
 
-// readWorkbookFile(file) -> { "Faculty": rows, ... } with rows[0] = Excel row 1, even when a
-// sheet's data does not start in cell A1, so every message can name the row Excel shows.
+// readWorkbookFile(file) -> { sheets, shown, dates }. sheets: { "Faculty": rows, ... } with rows[0] = Excel
+// row 1, even when a sheet's data does not start in cell A1, so every message can name the row Excel shows.
+// shown: the same cells as the texts Excel shows (an ID number stored as 123 may be shown as 00123);
+// dates: for each sheet, the cells Excel holds as dates, { "row:column": text }, counted from 0.
 // Only the template's sheets are turned into rows (other sheets come back empty, for the
 // "not used" note), and a sheet that reaches past row 2,001 or column CV is refused before
 // any rows are built, so a stray cell far away cannot make the page build millions of cells.
@@ -684,10 +686,10 @@ async function readWorkbookFile(file) {
   // nodim: each sheet's size is worked out from the cells it really holds, not from the size the
   // file claims (a wrong claim could leave rows out, or make the reader build millions of empty cells).
   let wb;
-  try { wb = XLSX.read(bytes, { type: "array", cellFormula: false, cellHTML: false, nodim: true }); }
+  try { wb = XLSX.read(bytes, { type: "array", cellFormula: false, cellHTML: false, cellNF: true, nodim: true }); }
   catch (e) { throw notWorkbook; }
   const maxRows = SchedImport.LIMITS.maxRows, n = x => x.toLocaleString("en-US");
-  const sheets = {};
+  const sheets = {}, shown = {}, dates = {};
   wb.SheetNames.forEach(name => {
     const ws = wb.Sheets[name];
     const used = SchedImport.SHEETS.some(s => SchedImport.canonical(s) === SchedImport.canonical(name));
@@ -699,12 +701,22 @@ async function readWorkbookFile(file) {
     if (end.c + 1 > MAX_SHEET_COLUMNS)
       throw new Error("The " + name + " sheet has something in column " + XLSX.utils.encode_col(end.c) + ". SchedWiseAI reads columns A to "
         + XLSX.utils.encode_col(MAX_SHEET_COLUMNS - 1) + " only: delete anything to the right of your data, save, and choose the file again.");
+    const known = SchedImport.SHEETS.find(s => SchedImport.canonical(s) === SchedImport.canonical(name));
     try {
-      sheets[name] = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true,
-        range: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: end }) });
+      const as = raw => XLSX.utils.sheet_to_json(ws, { header: 1, raw, defval: null, blankrows: true, range: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: end }) });
+      sheets[name] = as(true);
+      if (!shown[known]) {
+        shown[known] = as(false); dates[known] = {};
+        Object.keys(ws).forEach(address => {
+          const cell = ws[address];
+          if (address[0] === "!" || !cell || cell.t !== "n" || !cell.z || !XLSX.SSF.is_date(cell.z)) return;
+          const at = XLSX.utils.decode_cell(address);
+          dates[known][at.r + ":" + at.c] = cell.w || String(cell.v);
+        });
+      }
     } catch (e) { throw notWorkbook; }
   });
-  return sheets;
+  return { sheets, shown, dates };
 }
 
 // downloadWorkbook(filename, { "Sheet name": rows, ... }): one sheet per key, in key order.
@@ -790,7 +802,7 @@ function Modal({ title, onClose, children, wide }) {
     return () => { document.removeEventListener("keydown", onKey); if (before && before.focus && document.contains(before)) before.focus(); };
   }, []);
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 !m-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
       {/* max-h + overflow-y-auto: long forms scroll inside the pop-up instead of running off small screens.
           `wide` gives extra room for the weekly time picker. */}
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
@@ -873,9 +885,13 @@ const choicesOf = (...lists) => Array.from(new Set([].concat(...lists).filter(v 
 // FacultyModal: add/edit a faculty member (subject areas, preferred days,
 // max units, employment status, academic rank). The subject areas offered are the
 // school's own (subjectAreas), and a new one can be added with the box below them.
-function FacultyModal({ initial, allFaculty, subjectAreas, onSave, onClose }) {
+// canMakeAccount (a new teacher, and a role that manages accounts): a ticked box that also makes their sign-in
+// account; onSave's second argument says whether it is ticked.
+function FacultyModal({ initial, allFaculty, subjectAreas, canMakeAccount, onSave, onClose }) {
   const [error, setError] = useState("");
+  const [makeAccount, setMakeAccount] = useState(true);
   const [name, setName] = useState(initial ? initial.name : "");
+  const [idNumber, setIdNumber] = useState(initial ? initial.idNumber || "" : "");
   const [specs, setSpecs] = useState(initial ? initial.specializations : []);
   const [addedAreas, setAddedAreas] = useState([]);      // areas typed into "Add subject area" in this form
   const [newArea, setNewArea] = useState("");
@@ -915,6 +931,9 @@ function FacultyModal({ initial, allFaculty, subjectAreas, onSave, onClose }) {
       <Field label="Full Name">
         <input className={inputCls} value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Maria Santos" />
       </Field>
+      <Field label="ID number (optional)">
+        <input className={inputCls} value={idNumber} onChange={e=>setIdNumber(e.target.value)} placeholder="e.g. 2023-0145" spellCheck={false} autoComplete="off" />
+      </Field>
       <Field label="Subject areas">
         <div>
           {areaOptions.length > 0
@@ -950,13 +969,22 @@ function FacultyModal({ initial, allFaculty, subjectAreas, onSave, onClose }) {
           {rankOptions.map(r => <option key={r} value={r}>{r}</option>)}
         </select>
       </Field>
+      {canMakeAccount && (
+        <label className="flex items-start gap-2 text-sm text-slate-700 mb-3">
+          <input type="checkbox" className="mt-0.5" checked={makeAccount} onChange={e => setMakeAccount(e.target.checked)} />
+          <span>Make a sign-in account for this teacher<span className="block text-xs text-slate-500">You get their username and a temporary password to give them.</span></span>
+        </label>
+      )}
       <FormError message={error} />
       <button
         className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2"
         onClick={() => {
-          // A teacher's sign-in account is linked by name, so two teachers must not share one.
+          // A teacher's sign-in account is linked by name, so two teachers must not share one; nor an ID number.
+          const idKey = E.idNumberKey(idNumber), sameId = idKey ? others.find(f => E.idNumberKey(f.idNumber) === idKey) : null;
           const problem = !name.trim() ? "Enter the teacher's full name."
             : (allFaculty || []).some(f => (!initial || f.id !== initial.id) && sameText(f.name, name)) ? "Another teacher is already called \"" + name.trim() + "\". Names must be different, because a teacher's sign-in account is linked by name."
+            : E.checkIdNumber(idNumber) ? E.checkIdNumber(idNumber)
+            : sameId ? "The ID number \"" + sameId.idNumber + "\" already belongs to " + sameId.name + "."
             : specs.length === 0 ? "Tick or add at least one subject area."
             : wholeNumberError(maxUnits, 1, 40, "Maximum teaching units");
           if (problem) { setError(problem); return; }
@@ -966,13 +994,14 @@ function FacultyModal({ initial, allFaculty, subjectAreas, onSave, onClose }) {
             ...(initial || { unavailableSlotIds: [], preferredSlotIds: [] }),
             id: initial ? initial.id : Date.now(),
             name: name.trim(),
+            idNumber: E.cleanIdNumber(idNumber),
             specializations: specs,
             maxUnits: Number(maxUnits),
             preferredDays,
             teachingTimes: teachingTimesOrAny(teachingTimes),
             employmentStatus,
             academicRank,
-          });
+          }, !!canMakeAccount && makeAccount);
           onClose();
         }}
       >Save</button>
@@ -1234,6 +1263,7 @@ function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm mb-3">
+        <div><div className="text-xs text-slate-400 mb-0.5">ID Number</div><div className="font-medium text-slate-800">{faculty.idNumber || "—"}</div></div>
         <div><div className="text-xs text-slate-400 mb-0.5">Employment Status</div><div className="font-medium text-slate-800">{faculty.employmentStatus || "—"}</div></div>
         <div><div className="text-xs text-slate-400 mb-0.5">Academic Rank</div><div className="font-medium text-slate-800">{faculty.academicRank || "—"}</div></div>
         <div><div className="text-xs text-slate-400 mb-0.5">Max Units</div><div className="font-medium text-slate-800">{faculty.maxUnits}</div></div>
@@ -1547,12 +1577,12 @@ function validateCurriculumSequence(sections) {
 // CSVImportModal: bulk-add faculty, subjects, or rooms by pasting CSV text.
 // Columns are matched by header NAME (not position), so column order doesn't
 // matter. Multi-value fields use semicolons, e.g. "Programming;Databases".
-function CSVImportModal({ kind, onImportFaculty, onImportSections, onImportRooms, onClose }) {
+function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onImportRooms, onClose }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
 
   const templates = {
-    faculty: "name,specializations,maxUnits,preferredDays,employmentStatus,academicRank\nJuan Dela Cruz,\"Programming;Databases\",21,\"Mon;Wed;Fri\",Full-time,Instructor I",
+    faculty: "name,idNumber,specializations,maxUnits,preferredDays,employmentStatus,academicRank\nJuan Dela Cruz,2023-0145,\"Programming;Databases\",21,\"Mon;Wed;Fri\",Full-time,Instructor I",
     subjects: "program,schoolYear,category,subjectCode,subjectName,sectionName,units,requiredSpecialization,classType,enrolledStudents,yearLevel,semester,fixedDay,fixedPeriod\nBSIT," + E.currentSchoolYear() + ",Major,IT103,Web Systems,BSIT-2A,3,Web Development,laboratory,35,2,1st Semester,,\nBSIT," + E.currentSchoolYear() + ",Minor,NSTP1,National Service Training Program 1,BSIT-1A,3,General Education,online,40,1,1st Semester,Sat,1",
     rooms: "name,capacity\nLab 210,40",
   };
@@ -1566,9 +1596,14 @@ function CSVImportModal({ kind, onImportFaculty, onImportSections, onImportRooms
 
       // Reject rows that would silently turn into unschedulable or nameless records.
       const problems = [];
+      const ids = new Map((kind === "faculty" ? faculty || [] : []).filter(f => E.idNumberKey(f.idNumber)).map(f => [E.idNumberKey(f.idNumber), f.name]));   // whose ID numbers are taken
       rows.forEach((r, i) => {
         const line = "Row " + (i + 1) + ": ";
         if (kind === "faculty") {
+          const id = E.cleanIdNumber(r[idx("idNumber")]), key = E.idNumberKey(id);
+          if (E.checkIdNumber(id)) problems.push(line + E.checkIdNumber(id));
+          else if (key && ids.has(key)) problems.push(line + "the ID number " + id + " already belongs to " + ids.get(key) + ".");
+          else if (key) ids.set(key, (r[idx("name")] || "").trim());
           if (!(r[idx("name")] || "").trim()) problems.push(line + "name is missing.");
           const specs = (r[idx("specializations")] || "").split(";").map(s => s.trim()).filter(Boolean);
           const tooLong = specs.filter(s => s.length > 120);   // any subject area is accepted (the school's own names)
@@ -1592,6 +1627,7 @@ function CSVImportModal({ kind, onImportFaculty, onImportSections, onImportRooms
         const records = rows.map((r, i) => ({
           id: Date.now() + i,
           name: r[idx("name")] || "Unnamed",
+          idNumber: E.cleanIdNumber(r[idx("idNumber")]),
           specializations: (r[idx("specializations")] || "").split(";").map(s=>s.trim()).filter(Boolean),
           maxUnits: Number(r[idx("maxUnits")]) || 21,
           preferredDays: (r[idx("preferredDays")] || "Mon;Wed;Fri").split(";").map(s=>s.trim()).filter(Boolean),
@@ -1708,12 +1744,12 @@ function PrivacyNotice({ privacy }) {
       </p>
       <h4 className={h}>What SchedWiseAI keeps</h4>
       <ul className={p + " list-disc pl-5 space-y-1"}>
-        <li><strong>About teachers:</strong> name, subject areas, employment status, academic rank, maximum units, preferred days,
+        <li><strong>About teachers:</strong> name, the school's ID number, subject areas, employment status, academic rank, maximum units, preferred days,
           teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision;
           and the classes and rooms they are given.</li>
-        <li><strong>About people with an account:</strong> full name, username and role; a scrambled form of the password (never the
+        <li><strong>About people with an account:</strong> full name, username (a teacher's is often the ID number) and role; a scrambled form of the password (never the
           password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions.</li>
-        <li>It does not keep contact details, ID numbers or health information. Please keep request reasons short, without health or
+        <li>It does not keep contact details or health information. Please keep request reasons short, without health or
           other sensitive details.</li>
       </ul>
       <h4 className={h}>Why</h4>
@@ -1994,6 +2030,7 @@ function AccountModal({ initial, accounts, me, faculty, onSave, onClose }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const teacherNames = faculty.map(f => f.name).sort((a, b) => a.localeCompare(b));
+  const idOf = Object.fromEntries(faculty.map(f => [f.name, f.idNumber]));
   // The other account already linked to this teacher, if any.
   const takenBy = n => accounts.find(a => a.role === "faculty" && (!editing || a.id !== initial.id) && SA.canonicalName(a.facultyName) === SA.canonicalName(n));
   async function save(e) {
@@ -2034,7 +2071,7 @@ function AccountModal({ initial, accounts, me, faculty, onSave, onClose }) {
               <option value="">Choose a teacher…</option>
               {teacher && !teacherNames.some(n => SA.canonicalName(n) === SA.canonicalName(teacher)) &&
                 <option value={teacher}>{teacher} (not in the Faculty list)</option>}
-              {teacherNames.map(n => <option key={n} value={n}>{n}{takenBy(n) ? " — has an account" : ""}</option>)}
+              {teacherNames.map(n => <option key={n} value={n}>{n}{idOf[n] ? " (" + idOf[n] + ")" : ""}{takenBy(n) ? " — has an account" : ""}</option>)}
             </select>
           </Field>
         )}
@@ -2086,13 +2123,125 @@ function ResetPasswordModal({ account, accounts, me, onSave, onClose }) {
   );
 }
 
+// NewAccountsModal: the new temporary passwords, to hand out (after an upload, Add Faculty, or from the Accounts page).
+// It is shown once: the server keeps only scrambled forms, and the browser keeps nothing. So closing it before it was
+// saved asks first, and so does leaving the page. The passwords stay hidden on the screen until asked for.
+function NewAccountsModal({ list, renewed, onClose }) {
+  const [show, setShow] = useState(false);
+  const [saved, setSaved] = useState(false);               // as an Excel file
+  const [printed, setPrinted] = useState(false);           // sent to the printer at least once
+  const [printing, setPrinting] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (saved) return undefined;
+    const ask = e => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [saved]);
+  // Printing: the slips are put at the end of the page and everything else is left off the paper (body.printing-slips
+  // in styles.css). The browser says when printing is over.
+  useEffect(() => {
+    if (!printing) return undefined;
+    document.body.classList.add("printing-slips");
+    const done = () => setPrinting(false);
+    window.addEventListener("afterprint", done);
+    const t = setTimeout(() => { window.print(); done(); }, 60);
+    return () => { clearTimeout(t); window.removeEventListener("afterprint", done); document.body.classList.remove("printing-slips"); };
+  }, [printing]);
+  async function saveExcel() {
+    setError("");
+    try {
+      await downloadWorkbook("SchedWiseAI-accounts-" + new Date().toISOString().slice(0, 10) + ".xlsx",
+        { Accounts: [["Name", "ID number", "Username", "Temporary password"]].concat(list.map(a => [a.name, a.idNumber, a.username, a.password])) });
+      setSaved(true);
+    } catch (e) { setError(e.message); }
+  }
+  function close() {
+    if (!saved && !confirm(printed
+      ? "Close the list? Check that the slips printed well: these passwords cannot be shown again."
+      : "Close the list without saving or printing it? These passwords cannot be shown again. (Accounts → Make a new list gives new ones.)")) return;
+    onClose();
+  }
+  const one = list.length === 1 ? list[0] : null;
+  const btn = "flex items-center justify-center gap-1.5 text-sm font-medium px-4 py-2 rounded-lg border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-800";
+  return (
+    <Modal title={renewed ? "New temporary passwords for " + countOf(list.length, "account") : one ? "An account was made for " + one.name : list.length + " accounts were made"} onClose={close} wide>
+      <p className="text-sm text-slate-700 mb-2">
+        Give {one ? "the person" : "each person"} their username and temporary password. They choose their own password the first time they sign in.
+      </p>
+      <p className="text-sm text-slate-700 mb-3">
+        <strong>This list is shown only now</strong>: SchedWiseAI keeps no readable passwords. Keep the file and the slips safe, and destroy them once everyone has theirs.
+      </p>
+      <label className="flex items-center gap-2 text-sm text-slate-700 mb-2">
+        <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} /> Show passwords
+      </label>
+      <div className="border border-slate-100 rounded-lg overflow-auto max-h-[45vh] mb-4">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-100">
+            <th className="px-4 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium whitespace-nowrap">ID number</th>
+            <th className="px-3 py-2 font-medium">Username</th><th className="px-4 py-2 font-medium whitespace-nowrap">Temporary password</th>
+          </tr></thead>
+          <tbody>
+            {list.map(a => (
+              <tr key={a.username} className="border-b border-slate-50 last:border-0">
+                <td className="px-4 py-2 text-slate-900">{a.name}</td><td className="px-3 py-2 text-slate-600 whitespace-nowrap">{a.idNumber}</td>
+                <td className="px-3 py-2 font-mono text-xs text-slate-700 whitespace-nowrap">{a.username}</td>
+                <td className="px-4 py-2 font-mono text-xs text-slate-700 whitespace-nowrap">{show ? a.password : "••••-••••-••••"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <FormError message={error} />
+      <div className="flex flex-col sm:flex-row gap-2">
+        <button type="button" className={btn} onClick={saveExcel}><IconDownload size={15} /> Save as Excel</button>
+        <button type="button" className={btn} onClick={() => { setPrinted(true); setPrinting(true); }}><IconPrinter size={15} /> Print slips</button>
+        <button type="button" className="sm:ml-auto text-sm font-medium px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800" onClick={close}>Close</button>
+      </div>
+      {printing && ReactDOM.createPortal(<AccountSlipsPrint list={list} />, document.body)}
+    </Modal>
+  );
+}
+
+// AccountSlipsPrint: one slip per person, ten on a sheet with cut lines, on paper only (styles.css).
+function AccountSlipsPrint({ list }) {
+  const sheets = [];
+  for (let i = 0; i < list.length; i += 10) sheets.push(list.slice(i, i + 10));
+  return (
+    <div className="account-slips">
+      <style media="print">{"@page { size: portrait; margin: 10mm; }"}</style>
+      {sheets.map((sheet, k) => (
+        <div key={k} className="account-sheet">
+          {sheet.map(a => (
+            <div key={a.username} className="account-slip">
+              <div className="account-slip-small">SchedWiseAI · World Citi Colleges</div>
+              <div className="account-slip-name">{a.name}</div>
+              {a.idNumber && <div className="account-slip-small">ID number {a.idNumber}</div>}
+              <table><tbody>
+                <tr><td>Username</td><td><b>{a.username}</b></td></tr>
+                <tr><td>Temporary password</td><td><b>{a.password}</b></td></tr>
+              </tbody></table>
+              <div className="account-slip-small">Sign in at {window.location.origin}. You choose your own password the first time.</div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // AccountsPage (Administrator and IT): everyone who can sign in. Add, edit, reset a
 // password, turn an account off or on, or delete it. The accounts are the server's (GET
 // /api/accounts), and every change is made there, which checks the rules again and logs it.
 // The rules that keep the school from being locked out (always one active Administrator;
 // nobody removes, turns off or changes the role of their own account) are in accounts.js
 // (checkChange), used by the server and, for a quick answer, here.
-function AccountsPage({ me, faculty, onSession, onSignedOut }) {
+// Accounts for several teachers at once (those without one, a new list for those who have not chosen a password, and
+// turning off the ones that belong to nobody) are made by the server too (server/teacher-accounts.js); onNewAccounts
+// gets the list to hand out. dataReady: the Faculty list is the school's, or a sample chosen on purpose.
+function AccountsPage({ me, faculty, dataReady, onNewAccounts, onSession, onSignedOut }) {
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);          // a step for several accounts is running
   const [accounts, setAccounts] = useState(null);   // the server's list (never a password hash or two-step key); null while loading
   const [securityLog, setSecurityLog] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -2119,8 +2268,38 @@ function AccountsPage({ me, faculty, onSession, onSignedOut }) {
   }
   async function act(method, path, body, text) { const err = await call(method, path, body, text); if (err) setMsg({ ok: false, text: err }); }
   if (!accounts) return <EmptyNote>{loadError || "Loading the accounts…"}</EmptyNote>;
-  const sorted = accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
-  const unlinked = accounts.filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));
+  // One step for several accounts: post(path) -> the server's answer, or null after showing the reason.
+  async function several(path) {
+    setBusy(true); setMsg(null);
+    try { const r = await api.send("POST", path); setAccounts(r.accounts); loadLog(); return r; }
+    catch (e) { const why = reasonOf(e); if (why) setMsg({ ok: false, text: why }); return null; }
+    finally { setBusy(false); }
+  }
+  const people = n => countOf(n, "teacher");
+  async function makeForAll() {
+    const r = await several("/api/teacher-accounts");
+    if (r && r.newAccounts.length) onNewAccounts(r.newAccounts, false);
+    else if (r) setMsg({ ok: true, text: "Everyone in the Faculty list already has an account." });
+  }
+  async function newListFor(n) {
+    if (!confirm("Make new temporary passwords for " + people(n) + "?\n\nThe ones they were given stop working, and anyone who is choosing a password right now is signed out. You get the new list to hand out.")) return;
+    const r = await several("/api/teacher-accounts/passwords");
+    if (r && r.newAccounts.length) onNewAccounts(r.newAccounts, true);
+    else if (r) setMsg({ ok: true, text: "Everyone has chosen their own password by now." });
+  }
+  async function turnOffUnlinked(list) {
+    if (!confirm("Turn off " + countOf(list.length, "account") + " that " + (list.length === 1 ? "belongs" : "belong") + " to nobody in the Faculty list?\n\n"
+      + list.slice(0, 15).map(a => a.name + " (" + a.username + ")").join("\n") + (list.length > 15 ? "\nand " + (list.length - 15) + " more" : "")
+      + "\n\nThey can no longer sign in. Nothing is deleted: an account can be turned on again here.")) return;
+    const r = await several("/api/teacher-accounts/turn-off-unlinked");
+    if (r) setMsg({ ok: true, text: "Turned off " + countOf(r.turnedOff, "account") + "." });
+  }
+  const words = search.trim().toLowerCase();
+  const matches = a => { const t = SA.linkedFaculty(a, faculty); return [a.name, a.username, a.facultyName || "", t ? t.idNumber || "" : ""].some(x => x.toLowerCase().includes(words)); };
+  const sorted = accounts.filter(a => !words || matches(a)).sort((a, b) => a.name.localeCompare(b.name));
+  const without = dataReady ? SA.teacherAccountPlan(faculty, accounts).need : [];
+  const waiting = accounts.filter(a => a.role === "faculty" && a.mustChangePassword && !a.disabled && SA.linkedFaculty(a, faculty));
+  const unlinked = accounts.filter(a => a.role === "faculty" && !a.disabled && !SA.linkedFaculty(a, faculty));
   // For someone who lost their phone: they sign in with only their password until they turn it on again.
   function turnOffTwoStep(a) {
     const err = SA.checkChange(accounts, me.id, a.id, { kind: "twoStep" });
@@ -2140,6 +2319,7 @@ function AccountsPage({ me, faculty, onSession, onSignedOut }) {
     act("DELETE", "/api/accounts/" + a.id, {}, "Deleted the account “" + a.username + "”");
   }
   const note = "rounded-xl px-4 py-3 text-sm border";
+  const noteBtn = "shrink-0 text-sm font-medium px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:bg-amber-50 text-slate-800 disabled:opacity-60";
   const link = "text-blue-800 hover:underline";
   return (
     <div className="space-y-4">
@@ -2149,9 +2329,24 @@ function AccountsPage({ me, faculty, onSession, onSignedOut }) {
         </div>
       )}
       {unlinked.length > 0 && (
-        <div role="note" className={note + " bg-amber-50 border-amber-200 text-amber-900"}>
-          {countOf(unlinked.length, "teacher account")} {unlinked.length === 1 ? "is" : "are"} not linked to anyone in the Faculty list ({unlinked.map(a => a.username).join(", ")}).
-          {" "}{unlinked.length === 1 ? "That person sees" : "They see"} no schedule until you edit the account and choose the teacher.
+        <div role="note" className={note + " bg-amber-50 border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"}>
+          <span>
+            {countOf(unlinked.length, "teacher account")} {unlinked.length === 1 ? "is" : "are"} not linked to anyone in the Faculty list ({unlinked.slice(0, 12).map(a => a.username).join(", ")}{unlinked.length > 12 ? ", and " + (unlinked.length - 12) + " more" : ""}).
+            {" "}{unlinked.length === 1 ? "That person sees" : "They see"} no schedule until you edit the account and choose the teacher. If {unlinked.length === 1 ? "that person has" : "they have"} left, turn {unlinked.length === 1 ? "it" : "them"} off.
+          </span>
+          <button disabled={busy} onClick={() => turnOffUnlinked(unlinked)} className={noteBtn}>Turn {unlinked.length === 1 ? "it" : "them"} off</button>
+        </div>
+      )}
+      {without.length > 0 && (
+        <div role="note" className={note + " bg-blue-50 border-blue-100 text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"}>
+          <span>{people(without.length)} in the Faculty list {without.length === 1 ? "has" : "have"} no account yet.</span>
+          <button disabled={busy} onClick={makeForAll} className={noteBtn}>{busy ? "Working…" : without.length === 1 ? "Make the account" : "Make their accounts"}</button>
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <div role="note" className={note + " bg-slate-50 border-slate-200 text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2"}>
+          <span>{people(waiting.length)} {waiting.length === 1 ? "has" : "have"} not chosen their own password yet. If the list or a slip was lost, make a new one.</span>
+          <button disabled={busy} onClick={() => newListFor(waiting.length)} className={noteBtn}>{busy ? "Working…" : "Make a new list for them"}</button>
         </div>
       )}
       {!SA.can(me.role, "manageAdmins") && (
@@ -2170,6 +2365,10 @@ function AccountsPage({ me, faculty, onSession, onSignedOut }) {
             className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg">
             <IconPlus size={15} /> Add account
           </button>
+        </div>
+        <div className="px-5 sm:px-6 py-3 border-b border-slate-100 flex items-center gap-3">
+          <input type="search" className={inputCls + " sm:max-w-xs"} placeholder="Search name, username or ID number" aria-label="Search accounts" value={search} onChange={e => setSearch(e.target.value)} />
+          {words && <span className="text-xs text-slate-500" aria-live="polite">Showing {sorted.length} of {accounts.length}</span>}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -2193,7 +2392,7 @@ function AccountsPage({ me, faculty, onSession, onSignedOut }) {
                     <td className="px-3 py-3 text-slate-600">{roleLabelOf(a.role)}</td>
                     <td className="px-3 py-3">
                       {a.role !== "faculty" ? <span className="text-slate-300">—</span>
-                        : teacher ? <span className="text-slate-600">{teacher.name}</span>
+                        : teacher ? <span className="text-slate-600">{teacher.name}{teacher.idNumber && <span className="block text-[11px] text-slate-400">{teacher.idNumber}</span>}</span>
                         : <span className="text-rose-700">Not linked{a.facultyName && <span className="block text-[11px] text-slate-400">was {a.facultyName}</span>}</span>}
                     </td>
                     <td className="px-3 py-3">
@@ -2221,7 +2420,8 @@ function AccountsPage({ me, faculty, onSession, onSignedOut }) {
         </div>
         <p className="px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed">
           Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the
-          school's data: Reset Demo Data, uploading a school's workbook and restoring a backup do not change them. A password reset, turning an
+          school's data: Reset Demo Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for
+          teachers who have none (and lets one follow a changed name). A password reset, turning an
           account off and deleting it sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.
         </p>
       </div>
@@ -2559,8 +2759,8 @@ function GlobalSearch({ role, faculty, sections, rooms, result, myFacultyId, onO
         .map(s => ({ key: "s" + s.id, label: s.subjectCode + " · " + (s.subjectName || ""), sub: s.sectionName, go: () => onOpenMySchedule() })) }];
     } else {
       groups = [
-        { title: "Faculty", items: faculty.filter(f => hit(f.name, f.specializations.join(" "))).slice(0, 5)
-          .map(f => ({ key: "f" + f.id, label: f.name, sub: f.specializations.join(", "), go: () => onOpenFaculty(f) })) },
+        { title: "Faculty", items: faculty.filter(f => hit(f.name, f.idNumber || "", f.specializations.join(" "))).slice(0, 5)
+          .map(f => ({ key: "f" + f.id, label: f.name, sub: (f.idNumber ? f.idNumber + " · " : "") + f.specializations.join(", "), go: () => onOpenFaculty(f) })) },
         { title: "Subjects", items: sections.filter(s => hit(s.subjectCode, s.subjectName, s.sectionName, s.program)).slice(0, 5)
           .map(s => ({ key: "s" + s.id, label: s.subjectCode + " · " + (s.subjectName || ""), sub: s.sectionName, go: () => onOpenSection(s) })) },
         { title: "Rooms", items: rooms.filter(r => hit(r.name)).slice(0, 5)
@@ -3082,6 +3282,13 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const adoptRef = useRef(initialVersion > 0);           // the next data seen is the server's own: nothing to save
   const pendingAuditRef = useRef([]);                    // { kind, detail } lines for the next save
   const pendingRenamesRef = useRef([]);                  // { from, to } teachers renamed since the last save
+  const pendingAccountsRef = useRef(null);               // accounts the next save asks for: { make: "all" | [names] | null, follow: [{ from, to }] }
+  const [newAccounts, setNewAccounts] = useState(null);  // { list, renewed }: the new temporary passwords to hand out (NewAccountsModal); kept nowhere else
+  function wantAccounts(more) {
+    const now = pendingAccountsRef.current || { make: null, follow: [] };
+    pendingAccountsRef.current = { follow: now.follow.concat(more.follow || []),
+      make: now.make === "all" || more.make === "all" ? "all" : now.make || more.make ? (now.make || []).concat(more.make || []) : null };
+  }
   const savingRef = useRef(false), againRef = useRef(false), offlineRef = useRef(false), retryRef = useRef(null), dirtyRef = useRef(false);
   function dataSnapshot() {
     return { faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS };
@@ -3102,25 +3309,29 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   async function save(snapshot, json) {
     if (savingRef.current) { againRef.current = true; return; }      // one save at a time; the newest data goes next
     savingRef.current = true;
-    const lines = pendingAuditRef.current, renamed = pendingRenamesRef.current;
-    pendingAuditRef.current = []; pendingRenamesRef.current = [];
+    const lines = pendingAuditRef.current, renamed = pendingRenamesRef.current, wanted = pendingAccountsRef.current;
+    pendingAuditRef.current = []; pendingRenamesRef.current = []; pendingAccountsRef.current = null;
     try {
-      if (json === savedJsonRef.current) {
+      if (json === savedJsonRef.current && !wanted) {
         for (const line of lines) await api.send("POST", "/api/audit", line);   // an action to log, with no change to save
       } else {
-        const r = await api.send("PUT", "/api/data", { data: snapshot, baseVersion: versionRef.current, audit: lines, renamed: renamed.length ? renamed : undefined });
+        const r = await api.send("PUT", "/api/data", { data: snapshot, baseVersion: versionRef.current, audit: lines, renamed: renamed.length ? renamed : undefined,
+          makeAccounts: wanted && wanted.make ? wanted.make : undefined, followNames: wanted && wanted.follow.length ? wanted.follow : undefined });
         versionRef.current = r.version; savedJsonRef.current = json;
+        if (r.newAccounts && r.newAccounts.length) setNewAccounts({ list: r.newAccounts, renewed: false });
+        else if (wanted && wanted.make) setToast("Saved. No account was made: " + (wanted.make === "all" ? "everyone already has one." : "that name already signs in with an account."));
       }
       dirtyRef.current = false;
       if (offlineRef.current) { offlineRef.current = false; setToast("Saved. The SchedWiseAI server is answering again."); }
     } catch (e) {
       if (e.body && e.body.signedOut) { onSignedOut(e.message); return; }
       if (e.status === 409) {
-        // The log lines and renames belonged to the change that was refused: they are dropped with it.
+        // The log lines, renames and accounts belonged to the change that was refused: they are dropped with it.
         try { applyData(await api.get("/api/data")); } catch (e2) { /* the next change tries again */ }
         setToast("Someone else saved changes first, so your last change was not saved. The newest data is shown now: make the change again if it is still needed.");
       } else if (e.status === 0) {
         pendingAuditRef.current = lines.concat(pendingAuditRef.current); pendingRenamesRef.current = renamed.concat(pendingRenamesRef.current);
+        if (wanted) wantAccounts(wanted);
         if (!offlineRef.current) setToast("The SchedWiseAI server is not answering, so your latest changes are not saved yet. Check that its window (start-server.cmd) is open: saving is tried again every few seconds.");
         offlineRef.current = true;
         clearTimeout(retryRef.current);
@@ -3137,7 +3348,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     if (!canSave) return undefined;
     const snapshot = dataSnapshot(), json = JSON.stringify(snapshot);
     if (adoptRef.current) { adoptRef.current = false; savedJsonRef.current = json; if (!pendingAuditRef.current.length) return undefined; }
-    if (json === savedJsonRef.current && !pendingAuditRef.current.length) return undefined;
+    if (json === savedJsonRef.current && !pendingAuditRef.current.length && !pendingAccountsRef.current) return undefined;
     dirtyRef.current = true;
     const timer = setTimeout(() => save(snapshot, json), 500);
     return () => clearTimeout(timer);
@@ -3577,8 +3788,10 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // Replaces the data with a checked upload, all at once. Like Reset Demo Data it clears the
   // schedule, its saved versions and the requests; notifications and the activity log are kept,
   // but earlier notifications become staff-only (new teachers may reuse old teacher numbers).
-  function handleApplySchoolData(data, fileName) {
+  // accounts ({ make, follow }, from "Replace your data?"): the accounts are made by the server in the same save.
+  function handleApplySchoolData(data, fileName, accounts) {
     if (!SA.can(role, "uploadData")) return;
+    if (accounts && SA.can(role, "manageAccounts") && (accounts.make || accounts.follow.length)) wantAccounts({ make: accounts.make ? "all" : null, follow: accounts.follow });
     const d = normalizeData({ faculty: data.faculty, sections: data.sections, rooms: data.rooms });
     setFaculty(d.faculty); setSections(d.sections); setRooms(d.rooms);
     setResult(null); setScheduleHistory([]); setLeaveRequests([]); setTestLog([]);
@@ -3719,7 +3932,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const onPage = key => shownPage === key;
   const schoolDataCard = (
     <SchoolDataCard open={schoolDataOpen} onToggle={() => setSchoolDataOpen(o => !o)}
-      datasetKind={datasetKind} datasetInfo={datasetInfo}
+      datasetKind={datasetKind} datasetInfo={datasetInfo} faculty={faculty} canMakeAccounts={SA.can(role, "manageAccounts")}
       onDownloadTemplate={handleDownloadTemplate} onDownloadCurrent={handleDownloadCurrentData}
       onApply={handleApplySchoolData} onDownloadBackup={handleDownloadBackup} />
   );
@@ -3919,7 +4132,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           {onPage("reports") && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById} />}
 
           {onPage("accounts") && (
-            <AccountsPage me={me} faculty={faculty} onSession={onSession} onSignedOut={onSignedOut} />
+            <AccountsPage me={me} faculty={faculty} dataReady={canGenerate} onSession={onSession} onSignedOut={onSignedOut}
+              onNewAccounts={(list, renewed) => setNewAccounts({ list, renewed })} />
           )}
 
           {onPage("settings") && (
@@ -3941,7 +4155,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
       {facultyModal && (
         <FacultyModal initial={facultyModal === "new" ? null : facultyModal} allFaculty={faculty} subjectAreas={subjectAreasOf(faculty, sections)}
-          onSave={f => {
+          canMakeAccount={facultyModal === "new" && SA.can(role, "manageAccounts")}
+          onSave={(f, makeAccount) => {
+            if (makeAccount) wantAccounts({ make: [f.name] });
             // A renamed teacher keeps their sign-in account: accounts are linked by name, so the
             // server relinks them when it saves the new name (PUT /api/data, `renamed`).
             const old = facultyModal !== "new" && faculty.find(x => x.id === f.id);
@@ -3975,8 +4191,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           onSave={handleSubmitRequest}
           onClose={() => setLeaveRequestModal(false)} />
       )}
+      {newAccounts && <NewAccountsModal list={newAccounts.list} renewed={newAccounts.renewed} onClose={() => setNewAccounts(null)} />}
       {csvImportKind && (
-        <CSVImportModal kind={csvImportKind}
+        <CSVImportModal kind={csvImportKind} faculty={faculty}
           onImportFaculty={recs => { setFaculty([...faculty, ...recs]); pushNotification("Imported " + recs.length + " faculty record(s)."); logActivity("Import", recs.length + " faculty record(s)"); }}
           onImportSections={recs => {
             const next = [...sections, ...recs];
@@ -4480,6 +4697,7 @@ function TodayPanel({ myClasses, roomById, hasSchedule }) {
 function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
   const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
   const rows = [
+    ["ID number", myFaculty.idNumber || "—"],
     ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"],
     ["Maximum units", myFaculty.maxUnits],
     ["Employment", [myFaculty.employmentStatus, myFaculty.academicRank].filter(Boolean).join(" · ") || "—"],
@@ -4879,7 +5097,7 @@ const filterCls = "border border-slate-200 rounded-lg px-2.5 py-2 text-sm bg-whi
 function filterFaculty(faculty, statusById, f) {
   const text = (f.text || "").trim().toLowerCase();
   const shown = faculty.filter(x => {
-    if (text && !x.name.toLowerCase().includes(text) && !x.specializations.some(s => s.toLowerCase().includes(text))) return false;
+    if (text && !x.name.toLowerCase().includes(text) && !(x.idNumber || "").toLowerCase().includes(text) && !x.specializations.some(s => s.toLowerCase().includes(text))) return false;
     if (f.area && !x.specializations.includes(f.area)) return false;
     const times = teachingTimesOrAny(x.teachingTimes);
     if (f.time === "Any time" ? times.length > 0 : f.time && !times.includes(f.time)) return false;
@@ -4975,11 +5193,11 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
       {tab === "list" && (
         <TableShell title={"Faculty (" + faculty.length + ")"} onAdd={onAdd} addLabel="Add Faculty" onImport={onImport}
           onExport={() => downloadCSV("faculty.csv",
-            ["Name","Specializations","Max Units","Current Load","Status","Preferred Days","Teaching Time","Employment Status","Academic Rank"],
-            shown.map(f => { const st = statusById[f.id]; return [f.name, f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || "", f.academicRank || ""]; }))}>
+            ["Name","ID Number","Specializations","Max Units","Current Load","Status","Preferred Days","Teaching Time","Employment Status","Academic Rank"],
+            shown.map(f => { const st = statusById[f.id]; return [f.name, f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || "", f.academicRank || ""]; }))}>
           {/* Search, filters and sort. Export CSV exports the teachers shown. */}
           <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print">
-            <input type="search" className={filterCls + " w-full sm:w-56"} placeholder="Search name or subject area" aria-label="Search faculty"
+            <input type="search" className={filterCls + " w-full sm:w-56"} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
               value={filter.text} onChange={e => set("text", e.target.value)} />
             <select className={filterCls} aria-label="Subject area" value={filter.area} onChange={e => set("area", e.target.value)}>
               <option value="">All subject areas</option>
@@ -5010,13 +5228,13 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-                <th className="px-6 py-3 font-medium">Name</th><th className="px-6 py-3 font-medium">Specializations</th>
+                <th className="px-6 py-3 font-medium">Name</th><th className="px-6 py-3 font-medium whitespace-nowrap">ID Number</th><th className="px-6 py-3 font-medium">Specializations</th>
                 <th className="px-6 py-3 font-medium">Current Load</th><th className="px-6 py-3 font-medium">Status</th>
                 <th className="px-6 py-3 font-medium">Preferred Days</th><th className="px-6 py-3 font-medium">Teaching Time</th><th className="px-6 py-3 font-medium"></th>
               </tr></thead>
               <tbody>
                 {shown.length === 0 && (
-                  <tr><td colSpan={7} className="px-6 py-10 text-center text-sm text-slate-400">
+                  <tr><td colSpan={8} className="px-6 py-10 text-center text-sm text-slate-400">
                     {faculty.length === 0 ? "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules." : "No teacher matches these filters."}
                     {filtered && <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="ml-2 text-blue-800 hover:underline">Clear filters</button>}
                   </td></tr>
@@ -5026,6 +5244,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
                   return (
                     <tr key={f.id} className="border-b border-slate-50 hover:bg-slate-50/50">
                       <td className="px-6 py-3 font-medium text-slate-900">{f.name}</td>
+                      <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{f.idNumber || "—"}</td>
                       <td className="px-6 py-3 text-slate-500">{f.specializations.join(", ")}</td>
                       <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} units</td>
                       <td className="px-6 py-3"><span title={status.reason} className={"text-xs font-medium px-2 py-1 rounded-full " + status.color}>{status.label}</span></td>
@@ -6828,7 +7047,12 @@ function RestorePasswordModal({ fileName, onOpen, onClose }) {
   );
 }
 
-function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
+// With canMakeAccounts (a role that manages accounts), "Replace your data?" also says what the upload means for the
+// teachers' accounts (SA.uploadAccountsPlan, against the current list) and offers to make the missing ones; onApply's
+// third argument is { make, follow }: whether to make them, and the changed names whose accounts follow.
+function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, canMakeAccounts, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
+  const [plan, setPlan] = useState(null);                // for "Replace your data?": null while the accounts are asked for, { error }, or the plan
+  const [makeAccounts, setMakeAccounts] = useState(true);
   const [backupForm, setBackupForm] = useState(false);   // the backup password form, inside "Replace your data?"
   const [busy, setBusy] = useState("");             // what is happening now, e.g. "Reading the file…"
   const [fileName, setFileName] = useState("");
@@ -6852,12 +7076,18 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
     e.target.value = "";                               // lets the same file be chosen again after fixing it
     if (!file) return;
     setFileName(file.name); setCheck(null); setReadError(""); setMessage(null); setBusy("Reading and checking " + file.name + "…");
-    try { setCheck(SchedImport.parseWorkbook(await readWorkbookFile(file))); }
+    try { const { sheets, shown, dates } = await readWorkbookFile(file); setCheck(SchedImport.parseWorkbook(sheets, { shown, dates })); }
     catch (err) { setReadError(err.message); }
     setBusy("");
   }
+  async function askToReplace() {
+    setMessage(null); setBackupForm(false); setPlan(null); setMakeAccounts(true); setConfirming(true);
+    if (!canMakeAccounts) return;
+    try { setPlan(SA.uploadAccountsPlan(faculty, check.data.faculty, (await api.get("/api/accounts")).accounts)); }
+    catch (e) { setPlan({ error: e.message }); }
+  }
   function replace() {
-    onApply(check.data, fileName);
+    onApply(check.data, fileName, plan && !plan.error ? { make: makeAccounts && plan.need.length > 0, follow: plan.follow } : null);
     setConfirming(false); setCheck(null); setFileName("");
   }
 
@@ -6916,7 +7146,7 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
           <UploadIssueList title="Errors" items={check.errors} tone="error" open />
           <UploadIssueList title="Warnings" items={check.warnings} tone="warning" open={check.ok} />
           <UploadIssueList title="Notes" items={check.notes} tone="note" open={false} />
-          <button disabled={!check.ok} onClick={() => { setMessage(null); setBackupForm(false); setConfirming(true); }}
+          <button disabled={!check.ok} onClick={askToReplace}
             className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-semibold text-sm py-2.5 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
             Replace my data with this file
           </button>
@@ -6930,10 +7160,11 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
           </p>
           <p className="text-sm text-slate-700 mb-2">The current schedule, its saved versions and all leave and availability requests will be cleared. Notifications and the activity log are kept.</p>
           <p className="text-sm text-slate-700 mb-4">This cannot be undone. If you may need the current data later, download a backup first.</p>
+          {canMakeAccounts && <UploadAccounts plan={plan} make={makeAccounts} onMake={setMakeAccounts} />}
           {message && <div role="status" className={"text-sm rounded-lg px-3 py-2 mb-3 " + (message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{message.text}</div>}
           <div className="flex flex-col sm:flex-row gap-2">
             <button className={btn + " flex-1 text-center"} onClick={() => { setMessage(null); setBackupForm(true); }}>Download a backup first</button>
-            <button className="flex-1 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-semibold text-sm py-2 rounded-lg" onClick={replace}>Replace my data</button>
+            <button className="flex-1 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-semibold text-sm py-2 rounded-lg disabled:opacity-60" disabled={canMakeAccounts && !plan} onClick={replace}>Replace my data</button>
             <button className={btn + " flex-1 text-center"} onClick={() => setConfirming(false)}>Cancel</button>
           </div>
           {backupForm && (
@@ -6948,6 +7179,33 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, onDownloadTe
         </Modal>
       )}
       </>}
+    </div>
+  );
+}
+
+// UploadAccounts: what an upload means for the teachers' accounts, inside "Replace your data?".
+function UploadAccounts({ plan, make, onMake }) {
+  const some = (list, n) => list.slice(0, n).join("; ") + (list.length > n ? "; and " + (list.length - n) + " more" : "");
+  const box = "border border-slate-200 rounded-lg px-3 py-2.5 mb-4 text-xs text-slate-600 space-y-1";
+  if (!plan) return <div className={box}>Checking which teachers have an account…</div>;
+  if (plan.error) return <div className={box + " text-rose-700"}>The accounts could not be checked ({plan.error}), so none will be made now. The Accounts page can make them later.</div>;
+  const n = plan.need.length, k = plan.linked.length, o = plan.otherRole.length, g = plan.gone.length;
+  return (
+    <div className={box}>
+      {n > 0 ? (
+        <label className="flex items-start gap-2 text-sm font-medium text-slate-800">
+          <input type="checkbox" className="mt-0.5" checked={make} onChange={e => onMake(e.target.checked)} />
+          <span>Make a sign-in account for the {countOf(n, "teacher")} who {n === 1 ? "has" : "have"} none</span>
+        </label>
+      ) : <div className="text-sm font-medium text-slate-800">Every teacher in the file already has an account.</div>}
+      {k > 0 && <div>{k} already {k === 1 ? "has an account and keeps it, with its password." : "have an account and keep it, with their password."}</div>}
+      {o > 0 && <div>{o} already {o === 1 ? "signs" : "sign"} in with another role ({some(plan.otherRole.map(x => x.teacher.name + ", " + roleLabelOf(x.role)), 4)}) and {o === 1 ? "gets" : "get"} no second account.</div>}
+      {plan.follow.length > 0 && <div>{countOf(plan.follow.length, "name")} changed (same ID number): {some(plan.follow.map(x => x.from + " → " + x.to), 6)}. {plan.follow.length === 1 ? "The account follows." : "The accounts follow."}</div>}
+      {plan.differ.map(x => (
+        <div key={x.idNumber} className="text-rose-700">⚠ ID number {x.idNumber} is {x.from}'s now and {x.to}'s in this file. The account is not moved to {x.to}: check the file if that is a mistake.</div>
+      )).slice(0, 6)}
+      {plan.differ.length > 6 && <div className="text-rose-700">⚠ and {plan.differ.length - 6} more like this. Are the ID numbers in the right rows?</div>}
+      {g > 0 && <div>{countOf(g, "account")} {g === 1 ? "belongs" : "belong"} to nobody in this file ({some(plan.gone.map(a => a.name), 6)}). {g === 1 ? "It stays" : "They stay"}; the Accounts page lists {g === 1 ? "it" : "them"}.</div>}
     </div>
   );
 }

@@ -9,5 +9,6 @@
 module.exports = [
   require("./api-auth.js"),       // signing in, sessions, your own account, privacy details, the security log
   require("./api-accounts.js"),   // managing accounts (Administrator and IT)
+  require("./teacher-accounts.js"),   // accounts for teachers, several at a time (Administrator and IT)
   require("./api-data.js"),       // the school's data, requests and read marks
 ];

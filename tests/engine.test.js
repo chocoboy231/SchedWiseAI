@@ -325,6 +325,16 @@
     E.SPECIALIZATIONS.forEach(s => assert(d.faculty.filter(f => f.specializations.includes(s)).length >= 3, "fewer than 3 teachers for " + s));
   });
 
+  test("the samples' teachers each have an ID number, and nothing else in the samples changed", () => {
+    const fnv = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x; };
+    const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; return c; }), r: d.rooms, s: d.sections.map(s => Object.assign({}, s, { schoolYear: "" })) });
+    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 3438658774], [E.generateExpandedData(7), 722565174]]) {
+      eq(new Set(d.faculty.map(f => E.idNumberKey(f.idNumber))).size, d.faculty.length, "all different");
+      d.faculty.forEach(f => { assert(f.idNumber, "no ID number"); eq(E.checkIdNumber(f.idNumber), null); });
+      eq(fnv(rest(d)), before, "the rest of the sample");
+    }
+  });
+
   // ====================================================================
   // 4. FULL GENERATION (runGA)
   // ====================================================================
@@ -674,6 +684,18 @@
     const genes = [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 1) }];
     eq(JSON.stringify(E.whyNotAt(faculty, [], sections, SLOTS, genes, 0, 0, slotAt("Mon", 8))), '[{"kind":"teachingTime","times":["Morning"]}]');
     eq(JSON.stringify(E.whyNotAt(faculty, [], sections, SLOTS, genes, 0, 0, slotAt("Tue", 2))), "[]", "Tue P2 is in the morning");
+  });
+
+  test("ID numbers: what one may look like, and how two are compared", () => {
+    ["", null, undefined, "   ", "2023-0145", "WCC/19 001", "Ñ-7", "a_b.c", "7", "x".repeat(30)].forEach(x => eq(E.checkIdNumber(x), null, JSON.stringify(x)));
+    eq(E.checkIdNumber("x".repeat(31)), "An ID number can have at most 30 characters.");
+    ["<b>", "a@b", "1,2", "#5", "a\\b", "a;b"].forEach(x => eq(E.checkIdNumber(x), "An ID number can use only letters, numbers, spaces, dashes (-), dots (.), slashes (/) and underscores (_).", x));
+    ["---", ". /", "_"].forEach(x => eq(E.checkIdNumber(x), "An ID number needs at least one letter or number.", x));
+    eq(E.cleanIdNumber("  2023   0145 "), "2023 0145"); eq(E.cleanIdNumber(20230145), "20230145"); eq(E.cleanIdNumber(null), ""); eq(E.cleanIdNumber(undefined), "");
+    eq(E.idNumberKey(" wcc 01 "), E.idNumberKey("WCC01"), "capitals and spaces do not matter");
+    eq(E.idNumberKey("Ñ-7"), E.idNumberKey("ñ-7"));
+    assert(E.idNumberKey("2023-0145") !== E.idNumberKey("20230145"), "a dash does");
+    eq(E.idNumberKey(""), ""); eq(E.idNumberKey(null), "");
   });
 
   test("describeSlots: times grouped by day, back-to-back periods as a range, whole days named", () => {

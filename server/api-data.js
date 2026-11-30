@@ -15,11 +15,12 @@
 const { E, SA, SD } = require("./shared.js");
 const DB = require("./db.js");
 const A = require("./auth.js");
+const TA = require("./teacher-accounts.js");
 
 const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];   // roles that replace the data
 const REQUEST_TYPES = ["Availability Change", "Leave Request"];
 const NOTIFICATIONS_KEPT = 100;                       // as in the app: newest first, the oldest dropped after 100
-const AUDIT_MAX = 20, RENAMES_MAX = 50;               // log lines and renamed teachers one save may carry
+const AUDIT_MAX = 20, RENAMES_MAX = 50, FOLLOW_MAX = 2000;   // log lines, renamed teachers and names an upload changes, in one save
 const SLOT_BY_ID = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
 const STALE = "Someone else saved changes after you loaded the data, so this change was not saved.";
 const NOT_LINKED = "Your account is not linked to a teacher in the Faculty list. Ask an Administrator or IT staff member to check your account on the Accounts page.";
@@ -102,33 +103,52 @@ function register({ db, route, HttpError, LIMITS }) {
   //          the actions this save carries; all are checked before anything is saved.
   //   renamed: [{ from, to }] teachers renamed on the Faculty page: the Faculty Member accounts linked
   //          to the old name follow the new one (accounts are linked to a teacher by name).
-  route("PUT", "/api/data", ctx => {
+  //   followNames: the same for names an upload changes (and the person's own name, when it was the teacher's).
+  //   makeAccounts: "all" or a list of names: an account for each of those teachers who has none. The answer
+  //          then has newAccounts, the list to hand out (see teacher-accounts.js). Both need manageAccounts.
+  // Everything a save carries is one transaction: the data, the log lines, the links and the accounts.
+  route("PUT", "/api/data", async ctx => {
     const s = A.requireAccount(db, ctx, HttpError), b = ctx.body;
     if (!canReplace(s.account.role)) throw new HttpError(403, "Your role cannot do that.");
     const lines = (Array.isArray(b.audit) ? b.audit.slice(0, AUDIT_MAX) : [b.audit]).map(a => A.checkAudit(s.account, a, HttpError)).filter(Boolean);
     if (b.renamed != null && !SA.can(s.account.role, "editSchedule")) throw new HttpError(403, "Your role cannot do that.");
+    if (b.makeAccounts != null || b.followNames != null) A.requirePermission(s.account, "manageAccounts", HttpError);
+    const asked = TA.teachersAsked(b.makeAccounts, HttpError);
     const current = DB.dataVersion(db);
     if (b.baseVersion !== current) throw new HttpError(409, STALE, { changed: true, version: current });
     const problem = SD.checkData(b.data, { where: "the data" });
     if (problem) throw new HttpError(400, problem);
     const names = new Set(b.data.faculty.map(f => SA.canonicalName(f.name)));
-    const renames = (Array.isArray(b.renamed) ? b.renamed.slice(0, RENAMES_MAX) : []).filter(x => x && typeof x.from === "string" && typeof x.to === "string");
+    const pairs = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []).filter(y => y && typeof y.from === "string" && typeof y.to === "string");
+    const renames = pairs(b.renamed, RENAMES_MAX).map(x => ({ from: x.from, to: x.to, options: {} }))
+      .concat(pairs(b.followNames, FOLLOW_MAX).map(x => ({ from: x.from, to: x.to, options: { personToo: true } })));
     if (renames.some(x => !names.has(SA.canonicalName(x.to)))) throw new HttpError(400, "A renamed teacher must be in the Faculty list.");
+    const relinked = accounts => renames.reduce((list, x) => SA.relinkAfterRename(list, x.from, x.to, x.options), accounts);
+    // New accounts first need their passwords hashed, which takes a moment: then the version is checked again.
+    const accountsNow = relinked(DB.listAccounts(db));
+    const teachers = TA.teachersToMake(asked, b.data.faculty, accountsNow);
+    const prepared = teachers.length ? await TA.prepare(teachers, accountsNow) : [];
+    if (prepared.length) {
+      A.requireAccount(db, ctx, HttpError);
+      if (DB.dataVersion(db) !== current) throw new HttpError(409, STALE, { changed: true, version: DB.dataVersion(db) });
+    }
     let version;
-    try { version = DB.saveSchoolData(db, b.data); }
-    catch (e) { if (e.badData) throw new HttpError(400, e.message); throw e; }
-    lines.forEach(line => A.logEvent(db, ctx.now, line.kind, s.account.username, line.detail));
-    let accounts = DB.listAccounts(db);
-    renames.forEach(x => {
-      const next = SA.relinkAfterRename(accounts, x.from, x.to);
-      next.forEach((a, i) => {
-        if (a === accounts[i]) return;
-        DB.updateAccount(db, a);
-        A.logEvent(db, ctx.now, "Account", s.account.username, "Linked the account “" + a.username + "” to the renamed teacher “" + a.facultyName + "”");
+    try {
+      version = DB.transaction(db, () => {
+        const saved = DB.saveSchoolData(db, b.data);
+        lines.forEach(line => A.logEvent(db, ctx.now, line.kind, s.account.username, line.detail));
+        const accounts = DB.listAccounts(db);
+        relinked(accounts).forEach((a, i) => {
+          if (a === accounts[i]) return;
+          DB.updateAccount(db, a);
+          A.logEvent(db, ctx.now, "Account", s.account.username, "Linked the account “" + a.username + "” to the renamed teacher “" + a.facultyName + "”");
+        });
+        TA.insert(db, prepared, HttpError);
+        TA.logMade(db, ctx.now, s.account.username, prepared);
+        return saved;
       });
-      accounts = next;
-    });
-    return { body: { version } };
+    } catch (e) { if (e.badData) throw new HttpError(400, e.message); throw e; }
+    return { body: Object.assign({ version }, asked ? { newAccounts: TA.listOf(prepared) } : {}) };
   }, { limit: LIMITS.data });
 
   // A Faculty Member files for their own teacher, whatever the browser says; the Administrator and the

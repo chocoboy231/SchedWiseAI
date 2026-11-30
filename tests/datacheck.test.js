@@ -59,6 +59,11 @@
     eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: null, subjectText: null }); })), null);
   });
 
+  test("a teacher may have no ID number (older data), or one as text", () => {
+    eq(D.checkData(damaged(d => { d.faculty.forEach(f => { delete f.idNumber; }); })), null);
+    eq(D.checkData(damaged(d => { d.faculty[0].idNumber = ""; d.faculty[1].idNumber = "2023-0145"; })), null);
+  });
+
   test("lists that may be empty can be left out", () => {
     eq(D.checkData(damaged(d => { delete d.leaveRequests; delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
   });
@@ -66,6 +71,7 @@
   test("each kind of damage is named", () => {
     const cases = [
       [d => { d.faculty[0].name = 5; }, "Entry 1 of the faculty list in the data is damaged."],
+      [d => { d.faculty[0].idNumber = 5; }, "Entry 1 of the faculty list in the data is damaged."],
       [d => { d.faculty = "x"; }, "The faculty list in the data is missing or damaged."],
       [d => { d.sections[1].id = d.sections[0].id; }, "The subject list in the data has repeated ids."],
       [d => { d.result.genes = d.result.genes.concat([d.result.genes[0]]); }, "The saved schedule in the data does not match its subject list, or is damaged."],

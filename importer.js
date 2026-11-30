@@ -27,7 +27,7 @@
   const column = (header, key) => ({ key, header, required: header.endsWith("*") });
   const COLUMNS = {
     Faculty: [
-      column("Name *", "name"), column("Subject areas *", "subjectAreas"), column("Max units *", "maxUnits"),
+      column("Name *", "name"), column("ID number", "idNumber"), column("Subject areas *", "subjectAreas"), column("Max units *", "maxUnits"),
       column("Employment status", "employmentStatus"), column("Academic rank", "academicRank"),
       column("Preferred days", "preferredDays"), column("Not available", "notAvailable"), column("Teaching time", "teachingTime"),
     ],
@@ -179,6 +179,9 @@
   //           row 1 (the headers) and rows[i] is Excel row i + 1.
   //   options.schoolYear: used when a subject's School year is blank
   //           (default: the current school year).
+  //   options.shown: { "Faculty": rows } of the cells' texts as Excel shows them (an ID number
+  //           stored as 123 may be shown as 00123); options.dates: { "Faculty": { "r:c": text } }
+  //           for cells Excel holds as dates (row and column counted from 0). Both may be left out.
   // Returns { ok, data, counts, errors, warnings, notes }. Each problem is
   // { sheet, row, column, message }, with the row number Excel shows.
   // data is null whenever there is an error: an upload is all or nothing.
@@ -231,7 +234,11 @@
       const kept = dataRows.filter(d => !/^example/i.test(cellText(d.cells[index[idKey]])));
       const examples = dataRows.length - kept.length;
       if (examples) add(notes, sheet, null, null, plural(examples, "example row", "example rows") + " skipped.");
-      tables[sheet] = kept.map(d => ({ row: d.row, get: key => (index[key] === undefined ? null : d.cells[index[key]]) }));
+      const shown = (options && options.shown && options.shown[sheet]) || [], dates = (options && options.dates && options.dates[sheet]) || {};
+      tables[sheet] = kept.map(d => ({ row: d.row, has: key => index[key] !== undefined,
+        get: key => (index[key] === undefined ? null : d.cells[index[key]]),
+        shown: key => (index[key] === undefined ? null : (shown[d.row - 1] || [])[index[key]]),
+        date: key => (index[key] === undefined ? undefined : dates[(d.row - 1) + ":" + index[key]]) }));
     });
     if (tables.Faculty && !tables.Faculty.length) add(errors, "Faculty", null, null, "The Faculty sheet has no teachers (EXAMPLE rows are skipped).");
     if (tables.Subjects && !tables.Subjects.length) add(errors, "Subjects", null, null, "The Subjects sheet has no subjects (EXAMPLE rows are skipped).");
@@ -270,9 +277,23 @@
       return areaSpelling[key];
     }
     const counts = { faculty: 0, sections: 0, rooms: 0 };
-    const defaults = { preferredDays: 0, teachingTime: 0, employment: 0, schoolYear: 0, category: 0, program: 0 };
+    const defaults = { idNumber: 0, preferredDays: 0, teachingTime: 0, employment: 0, schoolYear: 0, category: 0, program: 0 };
 
     // 3. Faculty
+    // The ID number as Excel shows it, when that is one (00123 keeps its zeros; 1.2E+14 and 20,230,145 are not).
+    const idRow = dict();
+    function idNumber(r, x) {
+      const date = r.date("idNumber");
+      if (date !== undefined) { x.fail("idNumber", "Excel changed this ID number into a date (" + date + "). Format the column as Text and type it again."); return ""; }
+      const shown = E.cleanIdNumber(r.shown("idNumber"));
+      const id = shown && !E.checkIdNumber(shown) ? shown : E.cleanIdNumber(r.get("idNumber"));
+      const problem = E.checkIdNumber(id), key = E.idNumberKey(id);
+      if (problem) { x.fail("idNumber", problem); return ""; }
+      if (!id) { if (r.has("idNumber")) defaults.idNumber++; return ""; }
+      if (idRow[key]) x.fail("idNumber", "Another teacher on row " + idRow[key] + " has the same ID number.");
+      else idRow[key] = r.row;
+      return id;
+    }
     const faculty = [], teacherRow = dict(), facultyRows = [];
     (tables.Faculty || []).forEach(r => {
       counts.faculty++;
@@ -284,6 +305,7 @@
         if (teacherRow[key]) x.fail("name", "Another teacher on row " + teacherRow[key] + " has the same name. Names must be different, because a teacher's sign-in account is linked by name.");
         else teacherRow[key] = r.row;
       }
+      const teacherId = idNumber(r, x);
       const areasText = x.text("subjectAreas", true);
       const areas = [];
       if (areasText) {
@@ -306,7 +328,7 @@
       const teaching = x.parsed("teachingTime", parseTeachingTime, false);
       if (teaching === null || (teaching && !teaching.times.length)) defaults.teachingTime++;
       faculty.push({
-        id: faculty.length, name, specializations: areas, maxUnits,
+        id: faculty.length, name, ...(teacherId ? { idNumber: teacherId } : {}), specializations: areas, maxUnits,
         preferredDays: days && days.days.length ? days.days : E.DAYS.slice(),
         unavailableSlotIds: away ? away.ids : [], preferredSlotIds: [], employmentStatus, academicRank,
         teachingTimes: teaching ? teaching.times : [],
@@ -385,6 +407,7 @@
     });
 
     // 6. One note per kind of default used, so nothing changes silently.
+    if (defaults.idNumber) add(notes, "Faculty", null, null, plural(defaults.idNumber, "teacher has", "teachers have") + " no ID number.");
     if (defaults.preferredDays) add(notes, "Faculty", null, null, plural(defaults.preferredDays, "teacher has", "teachers have") + " no preferred days: all days used.");
     if (defaults.teachingTime) add(notes, "Faculty", null, null, plural(defaults.teachingTime, "teacher has", "teachers have") + " no teaching time: they can be scheduled at any time of day.");
     if (defaults.employment) add(notes, "Faculty", null, null, plural(defaults.employment, "teacher has", "teachers have") + " no employment status: Full-time used.");
@@ -459,6 +482,8 @@
       "",
       "FACULTY SHEET (one row per teacher)",
       "Name *: the teacher's full name. Every teacher needs a different name, because a teacher's sign-in account is linked by name.",
+      "ID number: the school's number for the teacher: letters, numbers, spaces and - . / _, at most 30 characters. Every teacher needs a different one. May be empty."
+        + " It becomes the username of the teacher's account, if accounts are made when you upload. If Excel changes your numbers (into dates, or without their first zeros), format the column as Text and type them again.",
       "Subject areas *: what the teacher can teach, separated by ; (for example: Programming; Databases). Spell each area exactly as in the Subjects sheet.",
       "Max units *: a whole number from 1 to 40.",
       "Employment status: Full-time, Part-time or Contractual. If empty: Full-time.",
@@ -502,8 +527,8 @@
     return {
       Instructions: instructionRows(),
       Faculty: [headerRow("Faculty"),
-        toRow("Faculty", { name: "EXAMPLE Maria Santos", subjectAreas: "Programming; Databases", maxUnits: 21, employmentStatus: "Full-time", academicRank: "Instructor I", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
-        toRow("Faculty", { name: "EXAMPLE Jose Reyes", subjectAreas: "Accounting", maxUnits: 12, employmentStatus: "Part-time", academicRank: "", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
+        toRow("Faculty", { name: "EXAMPLE Maria Santos", idNumber: "2026-0001", subjectAreas: "Programming; Databases", maxUnits: 21, employmentStatus: "Full-time", academicRank: "Instructor I", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
+        toRow("Faculty", { name: "EXAMPLE Jose Reyes", idNumber: "2026-0002", subjectAreas: "Accounting", maxUnits: 12, employmentStatus: "Part-time", academicRank: "", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
       Subjects: [headerRow("Subjects"),
         toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", units: 3, subjectArea: "Programming", classType: "Laboratory", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major" }),
         toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", units: 3, subjectArea: "Accounting", classType: "Online", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
@@ -517,7 +542,7 @@
     const fixed = id => SLOTS.find(t => t.id === id) || null;
     return {
       Faculty: [headerRow("Faculty")].concat((data.faculty || []).map(f => toRow("Faculty", {
-        name: f.name, subjectAreas: (f.specializations || []).join("; "), maxUnits: f.maxUnits, employmentStatus: f.employmentStatus,
+        name: f.name, idNumber: f.idNumber, subjectAreas: (f.specializations || []).join("; "), maxUnits: f.maxUnits, employmentStatus: f.employmentStatus,
         academicRank: f.academicRank, preferredDays: allDays(f.preferredDays) ? "" : E.DAYS.filter(d => (f.preferredDays || []).includes(d)).join("; "),
         notAvailable: formatSlotList(f.unavailableSlotIds), teachingTime: formatTeachingTime(f.teachingTimes),
       }))),

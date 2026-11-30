@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS time_slots (
 
 CREATE TABLE IF NOT EXISTS faculty (
   id INTEGER PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL, max_units REAL NOT NULL,
-  employment_status TEXT, academic_rank TEXT, extra TEXT);
+  employment_status TEXT, academic_rank TEXT, extra TEXT, id_number TEXT);
 CREATE TABLE IF NOT EXISTS faculty_subject_areas (
   faculty_id INTEGER NOT NULL REFERENCES faculty(id) ON DELETE CASCADE, position INTEGER NOT NULL, area TEXT NOT NULL,
   PRIMARY KEY (faculty_id, position));
@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
 
 // Columns that came after the first version of the database. A new database has them from SCHEMA; a file made
 // before gets them when it is opened (its rows have no value there), and keeps everything it holds.
-const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"]];
+const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"], ["faculty", "id_number", "TEXT"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -129,11 +129,15 @@ function extraOf(record, known) {
   return Object.keys(rest).length ? JSON.stringify(rest) : null;
 }
 function withExtra(obj, text) { return text ? Object.assign(obj, JSON.parse(text)) : obj; }
-// Runs `work` in one transaction: everything or nothing.
+// Runs `work` in one transaction: everything or nothing. Inside another one it is part of that one.
+const inTransaction = new WeakSet();
 function transaction(db, work) {
+  if (inTransaction.has(db)) return work();
   db.exec("BEGIN");
+  inTransaction.add(db);
   try { const out = work(); db.exec("COMMIT"); return out; }
   catch (e) { db.exec("ROLLBACK"); throw e; }
+  finally { inTransaction.delete(db); }
 }
 // groupRows(rows, key): { [key]: [row, ...] } keeping the rows' order.
 function groupRows(rows, key) {
@@ -142,7 +146,7 @@ function groupRows(rows, key) {
   return out;
 }
 
-const FACULTY_FIELDS = ["id", "name", "specializations", "maxUnits", "preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds", "employmentStatus", "academicRank"];
+const FACULTY_FIELDS = ["id", "name", "idNumber", "specializations", "maxUnits", "preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds", "employmentStatus", "academicRank"];
 const ROOM_FIELDS = ["id", "name", "type", "capacity"];
 const SUBJECT_FIELDS = ["id", "subjectCode", "subjectName", "sectionName", "program", "requiredSpecialization", "roomTypeRequired", "units", "enrolledStudents",
   "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"];
@@ -214,13 +218,13 @@ function saveSchoolData(db, d) {
   }
   return transaction(db, () => {
     db.exec("DELETE FROM faculty; DELETE FROM rooms; DELETE FROM subjects; DELETE FROM schedules; DELETE FROM requests; DELETE FROM activity_log;");
-    const addF = db.prepare("INSERT INTO faculty (id, position, name, max_units, employment_status, academic_rank, extra) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const addF = db.prepare("INSERT INTO faculty (id, position, name, max_units, employment_status, academic_rank, extra, id_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     const addArea = db.prepare("INSERT INTO faculty_subject_areas (faculty_id, position, area) VALUES (?, ?, ?)");
     const addDay = db.prepare("INSERT INTO faculty_days (faculty_id, position, day) VALUES (?, ?, ?)");
     const addTime = db.prepare("INSERT INTO faculty_teaching_times (faculty_id, position, time) VALUES (?, ?, ?)");
     const addSlot = db.prepare("INSERT INTO faculty_slots (faculty_id, kind, position, slot_id) VALUES (?, ?, ?, ?)");
     (d.faculty || []).forEach((f, i) => {
-      addF.run(f.id, i, f.name, f.maxUnits, f.employmentStatus ?? null, f.academicRank ?? null, extraOf(f, FACULTY_FIELDS));
+      addF.run(f.id, i, f.name, f.maxUnits, f.employmentStatus ?? null, f.academicRank ?? null, extraOf(f, FACULTY_FIELDS), f.idNumber || null);
       (f.specializations || []).forEach((a, k) => addArea.run(f.id, k, a));
       (f.preferredDays || []).forEach((x, k) => addDay.run(f.id, k, x));
       (f.teachingTimes || []).forEach((x, k) => addTime.run(f.id, k, x));
@@ -301,7 +305,7 @@ function loadSchoolData(db, options) {
   const times = lists("SELECT * FROM faculty_teaching_times ORDER BY faculty_id, position", "faculty_id");
   const slots = lists("SELECT * FROM faculty_slots ORDER BY faculty_id, kind, position", "faculty_id");
   const slotsOf = (id, kind) => (slots.get(id) || []).filter(r => r.kind === kind).map(r => r.slot_id);
-  const faculty = db.prepare("SELECT * FROM faculty ORDER BY position").all().map(f => withExtra(put(put({
+  const faculty = db.prepare("SELECT * FROM faculty ORDER BY position").all().map(f => withExtra(put(put(put({
     id: f.id, name: f.name,
     specializations: (areas.get(f.id) || []).map(r => r.area),
     maxUnits: f.max_units,
@@ -309,7 +313,7 @@ function loadSchoolData(db, options) {
     teachingTimes: (times.get(f.id) || []).map(r => r.time),
     unavailableSlotIds: slotsOf(f.id, "unavailable"),
     preferredSlotIds: slotsOf(f.id, "preferred"),
-  }, "employmentStatus", f.employment_status), "academicRank", f.academic_rank), f.extra));
+  }, "employmentStatus", f.employment_status), "academicRank", f.academic_rank), "idNumber", f.id_number), f.extra));
   const rooms = db.prepare("SELECT * FROM rooms ORDER BY position").all()
     .map(r => withExtra({ id: r.id, name: r.name, type: r.type, capacity: r.capacity }, r.extra));
   const sections = db.prepare("SELECT * FROM subjects ORDER BY position").all().map(s => {
@@ -434,7 +438,7 @@ function markRead(db, accountId, ids) {
 const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(accountId).map(r => idValue(r.notification_id));
 
 module.exports = {
-  LOG_MAX, prepareDatabase, openDatabase, getSetting, setSetting, saveSchoolData, dataVersion, loadSchoolData,
+  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
   createSession, findSession, touchSession, updateSession, deleteSession, deleteSessionsOf,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,

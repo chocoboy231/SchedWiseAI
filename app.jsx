@@ -5886,6 +5886,56 @@ function SectionTimetablesPrint({ course, timetables, timeSlots }) {
   );
 }
 
+// GridClassLines: the lines of one class on the Weekly Grid, on screen and on paper: its time (with "Moved"
+// beside it, or under it when the card is too narrow), the class, the teacher and the room.
+function GridClassLines({ cell, moved, roomById }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-x-1 text-[10px] font-medium text-slate-500">
+        <span className="whitespace-nowrap">{cell.time}</span>
+        {moved && <span className="font-semibold text-orange-700 uppercase">Moved</span>}
+      </div>
+      <div className="font-semibold text-slate-900">{cell.section.subjectCode} · {cell.section.sectionName}
+        {cell.section.fixedSlotId != null && <span title="Fixed day/period" className="ml-1 text-[10px] text-slate-500">📌</span>}
+      </div>
+      <div className="text-slate-500">{cell.faculty ? cell.faculty.name : "—"}</div>
+      <div className="text-slate-400">{roomLabel(cell.roomId, roomById)}</div>
+    </>
+  );
+}
+
+// WeeklyGridPrint: the Weekly Grid on paper. One row per period (Monday to Saturday across, as there are no classes
+// on Sunday), each class a card with its time. The screen's grid is drawn in half-hour rows; there, a cell that
+// covers three rows cannot grow when a card moves to the next page, so cards would slide under the next period's.
+// A plain row simply continues on the next page, and a card is never split. It is drawn only while printing.
+function WeeklyGridPrint({ grid, timeSlots, roomById, movedSet }) {
+  const periods = Array.from({ length: E.PERIODS }, (_, k) => k + 1);
+  const timeOf = p => { const s = timeSlots.find(x => x.day === E.DAYS[0] && x.period === p); return s ? s.time : "P" + p; };
+  return (
+    <table className="print-grid">
+      <thead>
+        <tr><th className="print-time">Time</th>{E.DAYS.map(d => <th key={d}>{d}</th>)}</tr>
+      </thead>
+      <tbody>
+        {periods.map(p => (
+          <tr key={p}>
+            <td className="print-time">{timeOf(p)}<div className="print-period">P{p}</div></td>
+            {E.DAYS.map(d => (
+              <td key={d}>
+                {((grid[d] || {})[p] || []).map(cell => (
+                  <div key={cell.index} className={"print-card " + (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200")}>
+                    <GridClassLines cell={cell} moved={movedSet.has(cell.index)} roomById={roomById} />
+                  </div>
+                ))}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • Approval panel (Approve/Reject for Admin & Chair, Export CSV, Print/PDF)
 //   • Convergence chart for the latest run
@@ -5921,6 +5971,22 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     const t = setTimeout(() => { window.print(); setPrintingSections(false); }, 60);
     return () => clearTimeout(t);
   }, [printingSections]);
+  // The paper version of the Weekly Grid (WeeklyGridPrint) exists only while printing: drawing every class twice
+  // on screen would slow a big timetable down. The browser says when it is about to print (the Print button and
+  // Ctrl+P alike), and flushSync draws the paper version before it takes the page.
+  const [printingGrid, setPrintingGrid] = useState(false);
+  useEffect(() => {
+    if (tab !== "grid" || printingSections) return;
+    const start = () => ReactDOM.flushSync(() => setPrintingGrid(true));
+    const end = () => setPrintingGrid(false);
+    window.addEventListener("beforeprint", start);
+    window.addEventListener("afterprint", end);
+    return () => {
+      window.removeEventListener("beforeprint", start);
+      window.removeEventListener("afterprint", end);
+      setPrintingGrid(false);
+    };
+  }, [tab, printingSections]);
 
   if (!result) {
     return (
@@ -5984,6 +6050,19 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   // For the printed heading: the semester and school year when every class shown shares them.
   const viewSections = sections.filter((s, i) => inView(i));
   const viewShared = key => { const v = Array.from(new Set(viewSections.map(s => s[key] || ""))); return v.length === 1 ? v[0] : ""; };
+  // The printed grid's heading: the chosen course or section, the Faculty Member's own classes, or everything.
+  // The status line (with the buttons) is left off paper, so the details say what matters from it: whether the
+  // schedule is approved and, for the people who see the whole timetable, what is still wrong with it.
+  const mineName = facultyById[myFacultyId] ? " — " + facultyById[myFacultyId].name : "";
+  const printTitle = !seeWhole ? "Class schedule" + mineName
+    : courseView.course === "all" ? "Class schedule — all courses"
+    : (courseView.section === "all" ? courseView.course : courseView.section) + " — Class schedule";
+  const notScheduled = seeWhole ? result.genes.filter((g, i) => g.facultyId === -1 && inView(i)).length : 0;
+  const printDetails = [seeWhole && courseView.course !== "all" && (courseView.section === "all" ? "All sections" : courseView.course),
+    semesterText(viewShared("semester")), viewShared("schoolYear") && "School year " + viewShared("schoolYear"),
+    result.approvalStatus || "Pending Review",
+    seeWhole && !result.feasible && "⚠ " + countOf(result.violations.total, "conflict", "conflicts") + " remaining in the schedule",
+    notScheduled > 0 && countOf(notScheduled, "class", "classes") + " not scheduled"].filter(Boolean).join(" · ");
   // The section timetables to print: every section of the chosen course, or the chosen section.
   const printTimetables = printingSections && courseView.course !== "all"
     ? sectionTimetables(sections, result.genes, courseView.course, slotById, facultyById, roomById)
@@ -5998,7 +6077,10 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
         myFacultyId={myFacultyId} />
       <UpdateSummary result={result} sections={sections} facultyById={facultyById} slotById={slotById}
         onlyFacultyId={seeWhole ? undefined : myFacultyId} />
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      {/* The weekly grid prints on landscape paper (the person's own paper size), so all seven columns fit.
+          Only while the grid is open: the section timetables, By Faculty and Reports print upright, as before. */}
+      {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
+      <div className="no-print flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3 flex-wrap">
           <span className={"text-sm font-medium px-3 py-1.5 rounded-lg " + (result.feasible ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
             {result.feasible ? "✓ Conflict-free" : "⚠ " + result.violations.total + " conflicts remaining"}
@@ -6108,22 +6190,24 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           shown={sections.filter((s, i) => inView(i)).length} total={sections.length}
           onPrintSections={() => setPrintingSections(true)} />
       )}
-      {tab === "grid" && courseView.course !== "all" && (
+      {tab === "grid" && (
         <div className="print-only">
-          <h1 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>{courseView.section === "all" ? courseView.course : courseView.section} — Class schedule</h1>
-          <p style={{ fontSize: "12px", color: "#475569", margin: "2px 0 8px" }}>
-            {[courseView.section === "all" ? "All sections" : courseView.course, semesterText(viewShared("semester")),
-              viewShared("schoolYear") && "School year " + viewShared("schoolYear")].filter(Boolean).join(" · ")}
-          </p>
+          <h1 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>{printTitle}</h1>
+          <p style={{ fontSize: "12px", color: "#475569", margin: "2px 0 8px" }}>{printDetails}</p>
         </div>
       )}
 
+      {/* On paper: the same classes, one row per period, drawn only while printing. The screen grid (grid-wrap) is
+          not printed as well; if a browser never announces the print, it is the one that prints. */}
+      {tab === "grid" && printingGrid && (
+        <div className="print-only"><WeeklyGridPrint grid={grid} timeSlots={timeSlots} roomById={roomById} movedSet={movedSet} /></div>
+      )}
       {tab === "grid" && (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto">
-          <table className="w-full text-xs border-collapse">
+        <div className={"grid-wrap bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto" + (printingGrid ? " no-print" : "")}>
+          <table className="grid-table w-full text-xs border-collapse">
             <thead><tr>
               <th className="p-2 border border-slate-100 bg-slate-50 w-24">Time</th>
-              {E.CALENDAR_DAYS.map(d => <th key={d} className={"p-2 border border-slate-100 " + (d === "Sun" ? "bg-slate-100 text-slate-400" : "bg-slate-50")}>{d}</th>)}
+              {E.CALENDAR_DAYS.map(d => <th key={d} className={"p-2 border border-slate-100 " + (d === "Sun" ? "grid-sun bg-slate-100 text-slate-400" : "bg-slate-50")}>{d}</th>)}
             </tr></thead>
             <tbody>
               {rows.map((row, r) => (
@@ -6135,19 +6219,19 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                     // Sunday: one tall greyed cell spanning the whole day (no classes on Sunday).
                     if (d === "Sun") {
                       return r === 0 ? (
-                        <td key={d} rowSpan={rows.length} className="border border-slate-100 bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle">
+                        <td key={d} rowSpan={rows.length} className="grid-sun border border-slate-100 bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle">
                           No classes
                         </td>
                       ) : null;
                     }
                     const cells = grid[d][row.period] || [];
-                    if (cells.length === 0) return <td key={d} className="border border-slate-100 min-w-[140px]" />;   // a free half hour
+                    if (cells.length === 0) return <td key={d} className="grid-day border border-slate-100 min-w-[140px]" />;   // a free half hour
                     if (!row.first) return null;   // covered by the block that starts on the period's first row
                     return (
                       // h-px lets the inner list use h-full, so each class card stretches over the
                       // whole block and a 1.5-hour class visibly covers its three rows. Cards of the
-                      // same period sit side by side (grid-period / grid-class: stacked when printed).
-                      <td key={d} rowSpan={rowsPerPeriod} className="h-px p-1.5 border border-slate-100 align-top min-w-[140px]">
+                      // same period sit side by side.
+                      <td key={d} rowSpan={rowsPerPeriod} className="grid-day h-px p-1.5 border border-slate-100 align-top min-w-[140px]">
                         <div className="grid-period h-full flex gap-1.5">
                           {cells.map(cell => (
                             <div key={cell.index}
@@ -6155,16 +6239,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                               className={(E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200") +
                                 " grid-class flex-1 min-w-[120px] border rounded-lg p-2 " + (movedSet.has(cell.index) ? "ring-2 ring-orange-400 " : "") +
                                 (canEdit ? "cursor-pointer hover:brightness-95 transition" : "")}>
-                              {/* The time, with "Moved" beside it, or under it when the card is too narrow. */}
-                              <div className="flex flex-wrap items-center justify-between gap-x-1 text-[10px] font-medium text-slate-500">
-                                <span className="whitespace-nowrap">{cell.time}</span>
-                                {movedSet.has(cell.index) && <span className="font-semibold text-orange-700 uppercase">Moved</span>}
-                              </div>
-                              <div className="font-semibold text-slate-900">{cell.section.subjectCode} · {cell.section.sectionName}
-                                {cell.section.fixedSlotId != null && <span title="Fixed day/period" className="ml-1 text-[10px] text-slate-500">📌</span>}
-                              </div>
-                              <div className="text-slate-500">{cell.faculty ? cell.faculty.name : "—"}</div>
-                              <div className="text-slate-400">{roomLabel(cell.roomId, roomById)}</div>
+                              <GridClassLines cell={cell} moved={movedSet.has(cell.index)} roomById={roomById} />
                             </div>
                           ))}
                         </div>

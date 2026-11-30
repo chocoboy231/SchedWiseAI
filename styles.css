@@ -54,10 +54,28 @@
     .page-break { break-after: page; page-break-after: always; }
     #root, .print-main { display: block !important; }
     body { background: white !important; }
+    /* The page is not a scroll box on paper either, so no scrollbar is drawn at the right edge. */
+    body, main { overflow: visible !important; }
     .print-area { box-shadow: none !important; border: none !important; }
-    /* The weekly grid: classes of the same period sit side by side on screen (each as tall as
-       its period); on paper they stack again, so the printed grid keeps its old width instead
-       of growing a column per class. Every card says its time, so the printout stays correct. */
+    /* The weekly grid prints as WeeklyGridPrint (class print-grid): one row per period, on landscape paper (the
+       @page rule in app.jsx, while the grid is open). Its columns share the page's width; a row may continue on
+       the next page, and a class card is never split. */
+    .print-grid { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; line-height: 1.35; }
+    .print-grid th, .print-grid td { border: 1px solid #cbd5e1; padding: 4px; vertical-align: top; text-align: left; }
+    .print-grid th { background: #f1f5f9; font-weight: 600; }
+    .print-grid .print-time { width: 12%; color: #334155; }   /* on landscape paper "11:30 AM-1:00 PM" fits on one line */
+    .print-card .whitespace-nowrap { white-space: normal !important; }   /* on upright paper the times wrap instead of spilling over */
+    .print-grid .print-period { font-size: 9px; color: #64748b; }
+    .print-card { border-width: 1px; border-style: solid; border-radius: 6px; padding: 4px 6px; margin-bottom: 5px; break-inside: avoid; page-break-inside: avoid; }
+    .print-card:last-child { margin-bottom: 0; }
+    /* Light grey reads badly on paper. */
+    .print-card .text-slate-400, .print-card .text-slate-500 { color: #475569 !important; }
+    /* Only if a browser never announces that it is printing (beforeprint): the screen grid prints instead. */
+    .grid-wrap { overflow: visible !important; border: none !important; box-shadow: none !important; }
+    .grid-table { table-layout: fixed; width: 100% !important; }
+    .grid-table th:first-child { width: 8% !important; }
+    .grid-table th.grid-sun { width: 6% !important; }
+    .grid-day, .grid-sun { min-width: 0 !important; }
     .grid-period { flex-direction: column !important; }
     .grid-class { min-width: 0 !important; }
   }

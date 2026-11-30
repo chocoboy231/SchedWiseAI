@@ -15,7 +15,7 @@ Each scene has **Show** (what is on screen and what to click) and **Say** (the n
 - **Data:** for Scene 4 you need the sample workbooks `SchedWiseAI-college-with-mistakes.xlsx` and `SchedWiseAI-college-normal.xlsx` (in your `test-data` folder). For the other scenes, you can use the college workbook, or **Settings → Testing tools → Expanded multi-program sample**.
 - **Two-step sign-in (Scene 10):** a phone with Google Authenticator or Microsoft Authenticator.
 - **Screen:** 1920×1080, browser zoom 100–110%, other tabs closed, bookmarks bar hidden, Windows notifications off (Focus assist). Record each scene as its own clip; cutting is easier than redoing a long take.
-- **Printing:** to show printing, print a **section timetable** (Class Schedules → Course and Section → **Print section timetables**). The full weekly grid is cut off on portrait paper; if you print it, choose **Landscape** in the print window.
+- **Printing:** to show printing, print a **section timetable** (Class Schedules → Course and Section → **Print section timetables**). The weekly grid prints in landscape by itself; a very full one (the school-sized sample) takes several pages, so for the video print the sample or one section.
 - **DB Browser (Scene 10):** DB Browser for SQLite installed, with SchedWiseAI's window closed when you open the database file in it.
 
 ---

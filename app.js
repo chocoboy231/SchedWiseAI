@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-29T18:31:35.110Z with Babel 7.23.5. source-hash: 12feea0ccfb1d5 */
+   Built 2026-11-30T01:48:55.946Z with Babel 7.23.5. source-hash: 1b414fad1cb761 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -8971,6 +8971,72 @@ function SectionTimetablesPrint({
   }, "Printed from SchedWiseAI on ", printed, "."))));
 }
 
+// GridClassLines: the lines of one class on the Weekly Grid, on screen and on paper: its time (with "Moved"
+// beside it, or under it when the card is too narrow), the class, the teacher and the room.
+function GridClassLines({
+  cell,
+  moved,
+  roomById
+}) {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center justify-between gap-x-1 text-[10px] font-medium text-slate-500"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "whitespace-nowrap"
+  }, cell.time), moved && /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold text-orange-700 uppercase"
+  }, "Moved")), /*#__PURE__*/React.createElement("div", {
+    className: "font-semibold text-slate-900"
+  }, cell.section.subjectCode, " \xB7 ", cell.section.sectionName, cell.section.fixedSlotId != null && /*#__PURE__*/React.createElement("span", {
+    title: "Fixed day/period",
+    className: "ml-1 text-[10px] text-slate-500"
+  }, "\uD83D\uDCCC")), /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-500"
+  }, cell.faculty ? cell.faculty.name : "—"), /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-400"
+  }, roomLabel(cell.roomId, roomById)));
+}
+
+// WeeklyGridPrint: the Weekly Grid on paper. One row per period (Monday to Saturday across, as there are no classes
+// on Sunday), each class a card with its time. The screen's grid is drawn in half-hour rows; there, a cell that
+// covers three rows cannot grow when a card moves to the next page, so cards would slide under the next period's.
+// A plain row simply continues on the next page, and a card is never split. It is drawn only while printing.
+function WeeklyGridPrint({
+  grid,
+  timeSlots,
+  roomById,
+  movedSet
+}) {
+  const periods = Array.from({
+    length: E.PERIODS
+  }, (_, k) => k + 1);
+  const timeOf = p => {
+    const s = timeSlots.find(x => x.day === E.DAYS[0] && x.period === p);
+    return s ? s.time : "P" + p;
+  };
+  return /*#__PURE__*/React.createElement("table", {
+    className: "print-grid"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    className: "print-time"
+  }, "Time"), E.DAYS.map(d => /*#__PURE__*/React.createElement("th", {
+    key: d
+  }, d)))), /*#__PURE__*/React.createElement("tbody", null, periods.map(p => /*#__PURE__*/React.createElement("tr", {
+    key: p
+  }, /*#__PURE__*/React.createElement("td", {
+    className: "print-time"
+  }, timeOf(p), /*#__PURE__*/React.createElement("div", {
+    className: "print-period"
+  }, "P", p)), E.DAYS.map(d => /*#__PURE__*/React.createElement("td", {
+    key: d
+  }, ((grid[d] || {})[p] || []).map(cell => /*#__PURE__*/React.createElement("div", {
+    key: cell.index,
+    className: "print-card " + (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200")
+  }, /*#__PURE__*/React.createElement(GridClassLines, {
+    cell: cell,
+    moved: movedSet.has(cell.index),
+    roomById: roomById
+  })))))))));
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • Approval panel (Approve/Reject for Admin & Chair, Export CSV, Print/PDF)
 //   • Convergence chart for the latest run
@@ -9039,6 +9105,22 @@ function SchedulesPage({
     }, 60);
     return () => clearTimeout(t);
   }, [printingSections]);
+  // The paper version of the Weekly Grid (WeeklyGridPrint) exists only while printing: drawing every class twice
+  // on screen would slow a big timetable down. The browser says when it is about to print (the Print button and
+  // Ctrl+P alike), and flushSync draws the paper version before it takes the page.
+  const [printingGrid, setPrintingGrid] = useState(false);
+  useEffect(() => {
+    if (tab !== "grid" || printingSections) return;
+    const start = () => ReactDOM.flushSync(() => setPrintingGrid(true));
+    const end = () => setPrintingGrid(false);
+    window.addEventListener("beforeprint", start);
+    window.addEventListener("afterprint", end);
+    return () => {
+      window.removeEventListener("beforeprint", start);
+      window.removeEventListener("afterprint", end);
+      setPrintingGrid(false);
+    };
+  }, [tab, printingSections]);
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
       className: "space-y-5"
@@ -9109,6 +9191,13 @@ function SchedulesPage({
     const v = Array.from(new Set(viewSections.map(s => s[key] || "")));
     return v.length === 1 ? v[0] : "";
   };
+  // The printed grid's heading: the chosen course or section, the Faculty Member's own classes, or everything.
+  // The status line (with the buttons) is left off paper, so the details say what matters from it: whether the
+  // schedule is approved and, for the people who see the whole timetable, what is still wrong with it.
+  const mineName = facultyById[myFacultyId] ? " — " + facultyById[myFacultyId].name : "";
+  const printTitle = !seeWhole ? "Class schedule" + mineName : courseView.course === "all" ? "Class schedule — all courses" : (courseView.section === "all" ? courseView.course : courseView.section) + " — Class schedule";
+  const notScheduled = seeWhole ? result.genes.filter((g, i) => g.facultyId === -1 && inView(i)).length : 0;
+  const printDetails = [seeWhole && courseView.course !== "all" && (courseView.section === "all" ? "All sections" : courseView.course), semesterText(viewShared("semester")), viewShared("schoolYear") && "School year " + viewShared("schoolYear"), result.approvalStatus || "Pending Review", seeWhole && !result.feasible && "⚠ " + countOf(result.violations.total, "conflict", "conflicts") + " remaining in the schedule", notScheduled > 0 && countOf(notScheduled, "class", "classes") + " not scheduled"].filter(Boolean).join(" · ");
   // The section timetables to print: every section of the chosen course, or the chosen section.
   const printTimetables = printingSections && courseView.course !== "all" ? sectionTimetables(sections, result.genes, courseView.course, slotById, facultyById, roomById).filter(t => courseView.section === "all" || t.section === courseView.section) : [];
   return /*#__PURE__*/React.createElement(React.Fragment, null, printingSections && /*#__PURE__*/React.createElement(SectionTimetablesPrint, {
@@ -9131,8 +9220,10 @@ function SchedulesPage({
     facultyById: facultyById,
     slotById: slotById,
     onlyFacultyId: seeWhole ? undefined : myFacultyId
-  }), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between flex-wrap gap-3"
+  }), tab === "grid" && !printingSections && /*#__PURE__*/React.createElement("style", {
+    media: "print"
+  }, "@page { size: landscape; margin: 10mm; }"), /*#__PURE__*/React.createElement("div", {
+    className: "no-print flex items-center justify-between flex-wrap gap-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-3 flex-wrap"
   }, /*#__PURE__*/React.createElement("span", {
@@ -9257,7 +9348,7 @@ function SchedulesPage({
     shown: sections.filter((s, i) => inView(i)).length,
     total: sections.length,
     onPrintSections: () => setPrintingSections(true)
-  }), tab === "grid" && courseView.course !== "all" && /*#__PURE__*/React.createElement("div", {
+  }), tab === "grid" && /*#__PURE__*/React.createElement("div", {
     className: "print-only"
   }, /*#__PURE__*/React.createElement("h1", {
     style: {
@@ -9265,21 +9356,28 @@ function SchedulesPage({
       fontWeight: 700,
       margin: 0
     }
-  }, courseView.section === "all" ? courseView.course : courseView.section, " \u2014 Class schedule"), /*#__PURE__*/React.createElement("p", {
+  }, printTitle), /*#__PURE__*/React.createElement("p", {
     style: {
       fontSize: "12px",
       color: "#475569",
       margin: "2px 0 8px"
     }
-  }, [courseView.section === "all" ? "All sections" : courseView.course, semesterText(viewShared("semester")), viewShared("schoolYear") && "School year " + viewShared("schoolYear")].filter(Boolean).join(" · "))), tab === "grid" && /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto"
+  }, printDetails)), tab === "grid" && printingGrid && /*#__PURE__*/React.createElement("div", {
+    className: "print-only"
+  }, /*#__PURE__*/React.createElement(WeeklyGridPrint, {
+    grid: grid,
+    timeSlots: timeSlots,
+    roomById: roomById,
+    movedSet: movedSet
+  })), tab === "grid" && /*#__PURE__*/React.createElement("div", {
+    className: "grid-wrap bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto" + (printingGrid ? " no-print" : "")
   }, /*#__PURE__*/React.createElement("table", {
-    className: "w-full text-xs border-collapse"
+    className: "grid-table w-full text-xs border-collapse"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     className: "p-2 border border-slate-100 bg-slate-50 w-24"
   }, "Time"), E.CALENDAR_DAYS.map(d => /*#__PURE__*/React.createElement("th", {
     key: d,
-    className: "p-2 border border-slate-100 " + (d === "Sun" ? "bg-slate-100 text-slate-400" : "bg-slate-50")
+    className: "p-2 border border-slate-100 " + (d === "Sun" ? "grid-sun bg-slate-100 text-slate-400" : "bg-slate-50")
   }, d)))), /*#__PURE__*/React.createElement("tbody", null, rows.map((row, r) => /*#__PURE__*/React.createElement("tr", {
     key: row.minutes
   }, /*#__PURE__*/React.createElement("td", {
@@ -9292,46 +9390,35 @@ function SchedulesPage({
       return r === 0 ? /*#__PURE__*/React.createElement("td", {
         key: d,
         rowSpan: rows.length,
-        className: "border border-slate-100 bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle"
+        className: "grid-sun border border-slate-100 bg-slate-50 text-center text-slate-400 min-w-[70px] align-middle"
       }, "No classes") : null;
     }
     const cells = grid[d][row.period] || [];
     if (cells.length === 0) return /*#__PURE__*/React.createElement("td", {
       key: d,
-      className: "border border-slate-100 min-w-[140px]"
+      className: "grid-day border border-slate-100 min-w-[140px]"
     }); // a free half hour
     if (!row.first) return null; // covered by the block that starts on the period's first row
     return (
       /*#__PURE__*/
       // h-px lets the inner list use h-full, so each class card stretches over the
       // whole block and a 1.5-hour class visibly covers its three rows. Cards of the
-      // same period sit side by side (grid-period / grid-class: stacked when printed).
+      // same period sit side by side.
       React.createElement("td", {
         key: d,
         rowSpan: rowsPerPeriod,
-        className: "h-px p-1.5 border border-slate-100 align-top min-w-[140px]"
+        className: "grid-day h-px p-1.5 border border-slate-100 align-top min-w-[140px]"
       }, /*#__PURE__*/React.createElement("div", {
         className: "grid-period h-full flex gap-1.5"
       }, cells.map(cell => /*#__PURE__*/React.createElement("div", {
         key: cell.index,
         onClick: () => canEdit && onEditAssignment(cell.index, result.genes[cell.index]),
         className: (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200") + " grid-class flex-1 min-w-[120px] border rounded-lg p-2 " + (movedSet.has(cell.index) ? "ring-2 ring-orange-400 " : "") + (canEdit ? "cursor-pointer hover:brightness-95 transition" : "")
-      }, /*#__PURE__*/React.createElement("div", {
-        className: "flex flex-wrap items-center justify-between gap-x-1 text-[10px] font-medium text-slate-500"
-      }, /*#__PURE__*/React.createElement("span", {
-        className: "whitespace-nowrap"
-      }, cell.time), movedSet.has(cell.index) && /*#__PURE__*/React.createElement("span", {
-        className: "font-semibold text-orange-700 uppercase"
-      }, "Moved")), /*#__PURE__*/React.createElement("div", {
-        className: "font-semibold text-slate-900"
-      }, cell.section.subjectCode, " \xB7 ", cell.section.sectionName, cell.section.fixedSlotId != null && /*#__PURE__*/React.createElement("span", {
-        title: "Fixed day/period",
-        className: "ml-1 text-[10px] text-slate-500"
-      }, "\uD83D\uDCCC")), /*#__PURE__*/React.createElement("div", {
-        className: "text-slate-500"
-      }, cell.faculty ? cell.faculty.name : "—"), /*#__PURE__*/React.createElement("div", {
-        className: "text-slate-400"
-      }, roomLabel(cell.roomId, roomById))))))
+      }, /*#__PURE__*/React.createElement(GridClassLines, {
+        cell: cell,
+        moved: movedSet.has(cell.index),
+        roomById: roomById
+      })))))
     );
   })))))), tab === "faculty" && role === "faculty" && /*#__PURE__*/React.createElement(MyAvailabilitySection, {
     me: me,

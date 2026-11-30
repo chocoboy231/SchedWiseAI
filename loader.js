@@ -61,7 +61,7 @@
       console.warn("SchedWiseAI: app.js is " + (built ? "older than app.jsx" : "missing") +
         ", so app.jsx is being compiled in the browser (slower start). Rebuild app.js with tools/build.html.");
       return loadScript("vendor/babel.min.js").then(function () {
-        run(Babel.transform(source, { presets: ["react"] }).code, "app.jsx");
+        run(Babel.transform(source, { presets: ["react"], compact: false }).code, "app.jsx");
       });
     });
   }

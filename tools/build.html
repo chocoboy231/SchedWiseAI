@@ -40,9 +40,10 @@
   const say = (html, cls) => { statusEl.className = cls || ""; statusEl.innerHTML = html; };
   async function text(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(url + " returned " + r.status); return r.text(); }
 
-  // Same Babel settings the app uses when it compiles app.jsx in the browser.
+  // Same Babel settings the app uses when it compiles app.jsx in the browser. compact: false keeps the
+  // result readable (without it, Babel puts it on one line once app.jsx is larger than 500 KB).
   function compile(source) {
-    const code = Babel.transform(source, { presets: ["react"] }).code;
+    const code = Babel.transform(source, { presets: ["react"], compact: false }).code;
     return "/* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.\n" +
            "   Built " + new Date().toISOString() + " with Babel " + Babel.version + ". source-hash: " + SchedWiseSourceHash(source) + " */\n" + code + "\n";
   }

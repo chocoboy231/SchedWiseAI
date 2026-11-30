@@ -435,6 +435,8 @@ function greedySeed(faculty, rooms, timeSlots, sections) {
 //   overload          — total units ABOVE each teacher's maximum (reported, not in `total`;
 //                       fitness() penalises it, so the GA avoids it whenever another teacher has room)
 //   unscheduled       — sections manually removed by an admin (reported, not in `total`)
+//   waiting           — subjects added after the schedule was made that no update has placed yet
+//                       (reported, not in `total`)
 // `total` is the number used to decide if a schedule is "conflict-free".
 // ---------------------------------------------------------------------
 // canBePlaced(faculty, rooms, section): is there at least one qualified teacher AND one
@@ -446,18 +448,19 @@ function countViolations(faculty, rooms, sections, timeSlots, genes) {
   // Lookup tables so we can find a faculty member / room by id quickly.
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
-  let facultyConflicts = 0, roomConflicts = 0, sectionConflicts = 0, unqualified = 0, unavailable = 0, roomTypeMismatch = 0, capacityViol = 0, unscheduled = 0, fixedSlot = 0, unplaceable = 0;
+  let facultyConflicts = 0, roomConflicts = 0, sectionConflicts = 0, unqualified = 0, unavailable = 0, roomTypeMismatch = 0, capacityViol = 0, unscheduled = 0, waiting = 0, fixedSlot = 0, unplaceable = 0;
   // facSlot["3-12"] = how many classes faculty 3 has in slot 12 (same idea for rooms and sections).
   const facSlot = {}, roomSlot = {}, secSlot = {};
   const unitsPerFaculty = {};
   faculty.forEach(f => unitsPerFaculty[f.id] = 0);
   genes.forEach((g, i) => {
     const sec = sections[i];
-    // A gene with -1 is a class with no place. If the section COULD be placed, an admin
-    // removed it on purpose (tracked separately, not a conflict). If it cannot be placed
-    // at all (no qualified teacher / no big-enough lab), that IS a problem to report.
+    // A gene with -1 is a class with no place. If the section COULD be placed, it is new and
+    // still waiting (isNew), or an admin removed it on purpose (both tracked separately, not a
+    // conflict). If it cannot be placed at all (no qualified teacher / no big-enough lab), that
+    // IS a problem to report.
     if (g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) {
-      if (sec && !canBePlaced(faculty, rooms, sec)) unplaceable++; else unscheduled++;
+      if (sec && !canBePlaced(faculty, rooms, sec)) unplaceable++; else if (g.isNew) waiting++; else unscheduled++;
       return;
     }
     const fkey = g.facultyId + "-" + g.slotId, rkey = g.roomId + "-" + g.slotId;
@@ -486,7 +489,7 @@ function countViolations(faculty, rooms, sections, timeSlots, genes) {
   Object.values(secSlot).forEach(c => { if (c > 1) sectionConflicts += c - 1; });
   const overload = faculty.reduce((s, f) => s + Math.max(0, unitsPerFaculty[f.id] - f.maxUnits), 0);
   const total = facultyConflicts + roomConflicts + sectionConflicts + unqualified + unavailable + roomTypeMismatch + capacityViol + fixedSlot + unplaceable;
-  return { facultyConflicts, roomConflicts, sectionConflicts, unqualified, unavailable, roomTypeMismatch, capacityViol, fixedSlot, unplaceable, overload, unscheduled, total };
+  return { facultyConflicts, roomConflicts, sectionConflicts, unqualified, unavailable, roomTypeMismatch, capacityViol, fixedSlot, unplaceable, overload, unscheduled, waiting, total };
 }
 // averageUnits(faculty, sections, genes): all assigned units ÷ number of teachers. Classes with no
 // teacher, or with a teacher no longer in the list, are not counted. The app calls a teacher's load
@@ -794,6 +797,9 @@ function whyNotAt(faculty, rooms, sections, timeSlots, genes, i, facultyId, slot
 //      favouring the smallest possible change and the same placementRank order.
 // Returns the usual GA result plus `changes`: [{ index, from, to }] for every
 // class that moved, so the UI can show exactly what changed.
+//   opts.keepOthers (a locked schedule): no other class is ever moved to make room. An affected class
+//   that then fits nowhere keeps its place exactly (the GA does not touch it either, so it cannot end
+//   up on top of another class). `unplaced` lists the affected classes that still have no good place.
 // ---------------------------------------------------------------------
 function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
   opts = opts || {};
@@ -804,7 +810,7 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
   if (affected.length === 0) {
     const violations = countViolations(faculty, rooms, sections, timeSlots, genes);
     return { genes: genes.slice(), fitness: fitness(faculty, rooms, sections, timeSlots, genes),
-      convergence: [], violations, feasible: violations.total === 0, changes: [], affectedCount: 0 };
+      convergence: [], violations, feasible: violations.total === 0, changes: [], affectedCount: 0, shiftedToMakeRoom: 0, unplaced: [] };
   }
   const affectedSet = new Set(affected);
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
@@ -914,11 +920,33 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
   }
 
   // Step 3: place each affected class in a free spot; if that fails, make room.
-  const unplaced = affected.filter(i => !placeFree(i));
-  unplaced.forEach(i => { placeWithBump(i); });
+  const stuck = new Set();            // keepOthers: the classes that fit nowhere, and so keep their places
+  if (opts.keepOthers) {
+    // Each round places the affected classes around everything that stays, the stuck ones included;
+    // when one more fits nowhere it stays too, and the round starts again.
+    for (;;) {
+      [facOcc, roomOcc, secOcc, load].forEach(map => Object.keys(map).forEach(k => { delete map[k]; }));
+      faculty.forEach(f => { load[f.id] = 0; });
+      genes.forEach((g, i) => {
+        cur[i] = g;
+        if ((!affectedSet.has(i) || stuck.has(i)) && g.facultyId !== -1 && g.roomId !== -1 && g.slotId !== -1) occupy(i, g);
+      });
+      const failed = affected.filter(i => !stuck.has(i) && !placeFree(i));
+      if (!failed.length) break;
+      failed.forEach(i => stuck.add(i));
+    }
+  } else {
+    const unplaced = affected.filter(i => !placeFree(i));
+    unplaced.forEach(i => { placeWithBump(i); });
+  }
   // (A class that still can't be placed keeps its old spot and shows as a conflict.)
   const seed = cur;
-  const mutableIdx = affected.concat(Array.from(bumped)).sort((a, b) => a - b);
+  const mutableIdx = affected.filter(i => !stuck.has(i)).concat(Array.from(bumped)).sort((a, b) => a - b);
+  if (mutableIdx.length === 0) {      // keepOthers, and every affected class is stuck
+    const violations = countViolations(faculty, rooms, sections, timeSlots, genes);
+    return { genes: genes.slice(), fitness: fitness(faculty, rooms, sections, timeSlots, genes), convergence: [], violations, feasible: violations.total === 0,
+      changes: [], affectedCount: affected.length, shiftedToMakeRoom: 0, unplaced: affected };
+  }
 
   // Step 4: GA polishes ONLY the classes that were re-placed (affected + any
   // blocker that had to shift). Every other gene is locked.
@@ -933,7 +961,119 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
     const o = genes[i];
     if (g.facultyId !== o.facultyId || g.roomId !== o.roomId || g.slotId !== o.slotId) changes.push({ index: i, from: o, to: g });
   });
-  return { ...r, fitness: finalFitness, changes, affectedCount: affected.length, shiftedToMakeRoom: bumped.size };
+  const still = findConflictingIndices(faculty, rooms, sections, timeSlots, r.genes);
+  const unplaced = affected.filter(i => stuck.has(i) || still.has(i) || r.genes[i].slotId === -1);
+  return { ...r, fitness: finalFitness, changes, affectedCount: affected.length, shiftedToMakeRoom: bumped.size, unplaced };
+}
+
+// ---------------------------------------------------------------------
+// isLocked(schedule): an approved schedule is locked. What must still change (a new teacher, an approved
+// request, a new subject, someone who left) changes only its own classes; the app and the server ask this.
+// ---------------------------------------------------------------------
+function isLocked(schedule) { return !!schedule && schedule.approvalStatus === "Approved"; }
+
+// ---------------------------------------------------------------------
+// giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId)
+// Which classes a teacher (a new one, usually) should take over, by a fixed rule: the same situation always
+// gives the same list. Only classes of their subject areas, at times they are free and teach, never past their
+// maximum units, in this order:
+//   1. "noTeacher"  classes nobody could teach until now, and new classes still waiting: the first free time
+//                   (preferred days first) and, for a laboratory class, the smallest free lab that fits. A class
+//                   somebody removed by hand stays removed.
+//   2. "left"       classes whose teacher is no longer in the list: day, time and room stay.
+//   3. "over"       classes of teachers over their maximum, the most overloaded first, until they are within it.
+//   4. "share"      classes of the busiest teachers of the same areas (the largest share of their own maximum),
+//                   until this teacher carries the fair share: their maximum x (all units of the teachers who
+//                   share one of these areas, this one included / all their maximums), as nearly as whole classes
+//                   allow. Nobody gives so much that they end below the one who receives.
+// In 2 to 4 only the teacher changes. Ties: the teacher's preferred days, then the earlier time.
+// Returns { picks: [{ index, from, to, why }], load, max, target, none }: load is what the teacher has now;
+// none says why the list is empty: "area" (no class needs these areas), "full" (no room for one more class),
+// "time" (never free when those classes are), "even" (nobody carries more).
+// ---------------------------------------------------------------------
+function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId) {
+  const me = faculty.find(f => f.id === teacherId), others = faculty.filter(f => f.id !== teacherId);
+  const facultyById = Object.fromEntries(faculty.map(f => [f.id, f])), slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
+  const capacity = Object.fromEntries(rooms.map(r => [r.id, r.capacity]));
+  const all = sections.map((s, i) => genes[i] || { facultyId: -1, roomId: -1, slotId: -1, isNew: true });   // a subject added later has no class yet
+  const placed = g => g.facultyId !== -1 && g.roomId !== -1 && g.slotId !== -1;
+  const load = {}, mySlots = new Set(), roomAt = new Set(), studentsAt = new Set();
+  faculty.forEach(f => { load[f.id] = 0; });
+  function occupy(i, g) {
+    if (g.roomId !== ONLINE_ROOM_ID) roomAt.add(g.roomId + "-" + g.slotId);
+    const key = keyOf(sections[i]);
+    if (key !== null) studentsAt.add(key + "@" + g.slotId);
+  }
+  all.forEach((g, i) => {
+    if (!placed(g)) return;
+    occupy(i, g);
+    if (g.facultyId in load) load[g.facultyId] += sections[i].units;
+    if (g.facultyId === me.id) mySlots.add(g.slotId);
+  });
+  const before = load[me.id], max = Math.max(1, me.maxUnits);
+  let mine = before;
+  const picks = [], taken = new Set();
+  const open = i => !taken.has(i) && all[i].facultyId !== me.id && me.specializations.includes(sections[i].requiredSpecialization);
+  const fits = i => mine + sections[i].units <= me.maxUnits;
+  const free = slotId => !mySlots.has(slotId) && !!slotById[slotId] && availableAt(me, slotById[slotId]);
+  const liked = slotId => ((me.preferredDays || []).includes(slotById[slotId].day) ? 0 : 1);
+  const byTime = (a, b) => liked(all[a].slotId) - liked(all[b].slotId) || all[a].slotId - all[b].slotId || a - b;
+  const share = f => load[f.id] / Math.max(1, f.maxUnits);
+  const waits = i => !placed(all[i]) && (!!all[i].isNew || !canBePlaced(others, rooms, sections[i]));
+  function take(i, to, why) {
+    picks.push({ index: i, from: all[i], to, why });
+    taken.add(i); mySlots.add(to.slotId); mine += sections[i].units;
+    if (!placed(all[i])) occupy(i, to);
+    else if (all[i].facultyId in load) load[all[i].facultyId] -= sections[i].units;
+  }
+  const keepPlace = i => ({ facultyId: me.id, roomId: all[i].roomId, slotId: all[i].slotId });
+  const index = sections.map((_, i) => i);
+  // 1. classes nobody could teach
+  index.filter(waits).forEach(i => {
+    const s = sections[i], key = keyOf(s);
+    if (!open(i) || !fits(i)) return;
+    const times = s.fixedSlotId != null ? [s.fixedSlotId] : timeSlots.map(t => t.id).sort((a, b) => liked(a) - liked(b) || a - b);
+    const labs = validRooms(rooms, s).sort((a, b) => (capacity[a] || 0) - (capacity[b] || 0));
+    for (const slotId of times) {
+      if (!free(slotId) || (key !== null && studentsAt.has(key + "@" + slotId))) continue;
+      const roomId = labs.find(r => r === ONLINE_ROOM_ID || !roomAt.has(r + "-" + slotId));
+      if (roomId === undefined) continue;
+      take(i, { facultyId: me.id, roomId, slotId }, "noTeacher");
+      return;
+    }
+  });
+  // 2. classes whose teacher is gone
+  index.filter(i => placed(all[i]) && !facultyById[all[i].facultyId]).sort(byTime)
+    .forEach(i => { if (open(i) && fits(i) && free(all[i].slotId)) take(i, keepPlace(i), "left"); });
+  // 3. and 4.: the classes of a teacher that could be taken over now, best first
+  const classesOf = f => index.filter(i => placed(all[i]) && all[i].facultyId === f.id && open(i) && fits(i) && free(all[i].slotId)).sort(byTime);
+  const busiest = list => list.slice().sort((a, b) => share(b) - share(a));   // ties keep the list's order
+  for (;;) {
+    const from = busiest(others.filter(f => load[f.id] > f.maxUnits)).map(classesOf).find(list => list.length);
+    if (!from) break;
+    take(from[0], keepPlace(from[0]), "over");
+  }
+  const peers = faculty.filter(f => f.specializations.some(a => me.specializations.includes(a)));
+  const fair = () => peers.reduce((t, f) => t + (f.id === me.id ? mine : load[f.id]), 0) / Math.max(1, peers.reduce((t, f) => t + f.maxUnits, 0));
+  const even = 1e-9, closer = i => Math.abs(mine + sections[i].units - fair() * max) < Math.abs(mine - fair() * max) - even;   // nearer to the fair share with it than without
+  while (mine / max < fair() - even) {
+    const from = busiest(others).map(f => classesOf(f).filter(i => closer(i) && (load[f.id] - sections[i].units) / Math.max(1, f.maxUnits) >= (mine + sections[i].units) / max - even)).find(list => list.length);
+    if (!from) break;
+    take(from[0], keepPlace(from[0]), "share");
+  }
+  let none = null;
+  if (!picks.length) {
+    const inArea = index.filter(i => open(i) && (placed(all[i]) || waits(i)));
+    none = !inArea.length ? "area" : !inArea.some(fits) ? "full" : !inArea.some(i => fits(i) && (!placed(all[i]) || free(all[i].slotId))) ? "time" : "even";
+  }
+  return { picks, load: before, max: me.maxUnits, target: Math.round(fair() * me.maxUnits * 10) / 10, none };
+}
+// withPicks(genes, sections, picks): the schedule with those classes given; every other class is untouched
+// (a subject without a class yet keeps waiting).
+function withPicks(genes, sections, picks) {
+  const out = sections.map((s, i) => genes[i] || { facultyId: -1, roomId: -1, slotId: -1, isNew: true });
+  picks.forEach(p => { out[p.index] = p.to; });
+  return out;
 }
 
 // ---------------------------------------------------------------------
@@ -1120,7 +1260,7 @@ window.SchedEngine = {
   buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, cleanIdNumber, idNumberKey, checkIdNumber, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
-  repairSchedule, findConflictingIndices, currentSchoolYear, schoolYearOptions,
+  repairSchedule, findConflictingIndices, fitness, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
 };

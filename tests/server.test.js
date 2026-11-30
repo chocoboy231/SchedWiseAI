@@ -45,12 +45,12 @@ function richData() {
   s.sections[0].note = "also kept";
   const r = E.runGA(s.faculty, s.rooms, s.sections, s.timeSlots, { generations: 10, popSize: 10 });
   const t = new Date(1764400000000).toISOString();
-  const current = Object.assign({}, r, { id: 1764400000000, kind: "full", generatedAt: t, approvalStatus: "Approved", approvalComment: "Looks good",
+  const current = Object.assign({}, r, { id: 1764400000000, kind: "full", generatedAt: t, approvalStatus: "Pending Review", approvalComment: "Looks good",
     elapsedMs: 412.5, settings: { popSize: 10, generations: 10 },
     needsRegeneration: { reason: "x", triggers: [{ kind: "blocked", facultyId: s.faculty[0].id, slotIds: [1, 2], preferredSlotIds: [3], reason: "y" }], at: t },
     updateSummary: { changes: [{ index: 0, from: r.genes[0], to: r.genes[0] }], moved: 1, unchanged: 47, shifted: 0,
       honoured: [{ facultyId: s.faculty[0].id, name: "A", slots: "Mon", prefSlots: "", clashes: 1, moved: 1, inPref: 0, notes: ["n"] }], reasons: ["r"] } });
-  const older = Object.assign({}, r, { id: "v-older", kind: "update", generatedAt: t, approvalStatus: "Pending Review", approvalComment: "", affectedCount: 0 });
+  const older = Object.assign({}, r, { id: "v-older", kind: "update", generatedAt: t, approvalStatus: "Approved", approvalComment: "", affectedCount: 0 });
   return JSON.parse(JSON.stringify({
     faculty: s.faculty, rooms: s.rooms, sections: s.sections, result: current, scheduleHistory: [current, older],
     leaveRequests: [
@@ -106,6 +106,27 @@ test("the school's data round-trips through the tables", () => {
   assert.equal(back.result.feasible, d.result.feasible);
   assert.equal(count(db, "SELECT count(*) AS n FROM faculty_subject_areas"), d.faculty.reduce((a, f) => a + f.specializations.length, 0), "subject areas are rows");
   assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes"), d.sections.length * 3, "the classes of the current schedule and of both versions are rows");
+});
+
+test("a class that still waits to be placed keeps its mark through a save and a load, also in an older database", () => {
+  const { DatabaseSync } = require("node:sqlite");
+  const old = new DatabaseSync(":memory:");
+  old.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE schedules (row_id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL CHECK (role IN ('current', 'version')), position INTEGER NOT NULL,
+      version_id TEXT, kind TEXT, generated_at TEXT, approval_status TEXT, approval_comment TEXT, fitness REAL, feasible INTEGER,
+      elapsed_ms REAL, settings TEXT, violations TEXT, convergence TEXT, needs_regeneration TEXT, update_summary TEXT, extra TEXT);
+    CREATE TABLE schedule_classes (schedule_row_id INTEGER NOT NULL REFERENCES schedules(row_id) ON DELETE CASCADE, position INTEGER NOT NULL,
+      subject_id INTEGER, faculty_id INTEGER NOT NULL, room_id INTEGER NOT NULL, slot_id INTEGER NOT NULL, PRIMARY KEY (schedule_row_id, position));`);
+  for (const db of [DB.openDatabase(":memory:"), DB.prepareDatabase(old)]) {
+    const d = richData(), n = d.result.genes.length;
+    d.result.genes[n - 1] = { facultyId: -1, roomId: -1, slotId: -1, isNew: true };
+    d.result.genes[n - 2] = { facultyId: -1, roomId: -1, slotId: -1 };                 // removed by hand
+    DB.saveSchoolData(db, d);
+    const back = DB.loadSchoolData(db).data;
+    assert.deepEqual(back.result.genes.slice(-2), d.result.genes.slice(-2));
+    assert.ok(!back.result.genes.slice(0, -1).some(g => "isNew" in g), "only that one");
+    assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes WHERE is_new = 1"), 1);
+  }
 });
 
 test("a database from before teachers had ID numbers gets the column and keeps its teachers", () => {
@@ -868,7 +889,8 @@ function sharedData() {
       { kind: "blocked", facultyId: me.id, slotIds: [1, 2], preferredSlotIds: [3], reason: me.name + "'s availability changed (Mon P2–P3) — 2 current class(es) now clash." },
       { kind: "removed", reason: third.name + " was removed — 3 class(es) need a new teacher." },
       { kind: "blocked", facultyId: other.id, slotIds: [0], preferredSlotIds: [], reason: other.name + "'s availability changed (Mon P1) — 1 current class(es) now clash." }] },
-    updateSummary: { changes, moved: 2, unchanged: g.length - 2, shifted: 1, reasons: [other.name + "'s availability changed (Mon P1)"],
+    approvalStatus: "Approved", approvedAt: t, approvedBy: other.name,
+    updateSummary: { changes, moved: 2, unchanged: g.length - 2, shifted: 1, reasons: [other.name + "'s availability changed (Mon P1)"], gaveTo: other.name,
       honoured: [
         { facultyId: me.id, name: me.name, slots: "Mon P2–P3", prefSlots: "Mon P4", clashes: 0, moved: 1, inPref: 0, notes: ["Wed P2: " + other.name + " already teaches IT101 then."] },
         { facultyId: other.id, name: other.name, slots: "Mon P1", prefSlots: "", clashes: 0, moved: 1, inPref: 0, notes: [] }] } });
@@ -927,7 +949,8 @@ test("faculty receive only their own: no other teacher's name or request reason 
     const u = got.result.updateSummary;
     assert.deepEqual(u.honoured.map(h => [h.name, h.notes]), [[me.name, []]]);
     assert.deepEqual([u.changes.map(c => c.index), got.result.changes.map(c => c.index)], [[0], [0]]);
-    assert.deepEqual([u.moved, u.unchanged, u.shifted], [2, d.result.genes.length - 2, 1]);
+    assert.deepEqual([u.moved, u.unchanged, u.shifted, u.given], [2, d.result.genes.length - 2, 1, true], "that classes were given to somebody, not to whom");
+    assert.deepEqual([got.result.approvalStatus, got.result.approvedAt], ["Approved", d.result.approvedAt], "that it is approved and when, not by whom");
     for (const f of d.faculty.filter(f => f.id !== me.id)) assert.ok(!text.includes(f.name), "no other teacher's name: " + f.name);
     for (const q of d.leaveRequests.filter(q => q.facultyId !== me.id)) assert.ok(!text.includes(q.description), "no other teacher's reason: " + q.description);
     assert.ok(!text.includes("Uploaded college.xlsx"), "no staff-only notice");
@@ -1064,6 +1087,174 @@ test("renaming a teacher moves their account with them", async () => {
     r = await (await signIn(s, "zz-it", PW.it)).put("/api/data", { data: renamed, baseVersion: 2, renamed: [{ from: "x", to: "Zz Renamed Teacher" }] });
     assert.equal(r.status, 403, "renaming teachers is the academic staff's work");
     assert.equal(DB.loadSchoolData(s.db).version, 2);
+  } finally { await s.close(); }
+});
+
+// ---------------- 5a. A locked schedule (server/lock.js) ----------------
+const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
+// A server with an approved schedule saved, and someone of each role signed in.
+async function lockedServer() {
+  const s = await startServer(), admin = await setUp(s), d = richData();
+  d.result.approvalStatus = "Approved";
+  d.faculty.forEach(f => { f.maxUnits = 40; });
+  DB.saveSchoolData(s.db, d);
+  await addAccount(s, "chair"); await addAccount(s, "it");
+  const c = { admin, chair: await signIn(s, "zz-chair", PW.chair), it: await signIn(s, "zz-it", PW.it) };
+  const copy = () => JSON.parse(JSON.stringify(DB.loadSchoolData(s.db).data));
+  const put = (role, data, extra) => c[role].put("/api/data", Object.assign({ data, baseVersion: DB.dataVersion(s.db) }, extra));
+  const move = (data, k) => { const g = data.result.genes[k]; data.result.genes[k] = Object.assign({}, g, { slotId: (g.slotId + 1) % 54 }); return data.sections[k].id; };
+  const refused = async (what, r, message) => { assert.deepEqual([r.status, r.body.error, r.body.scheduleLocked], [403, message || LOCKED, true], what); };
+  return { s, c, d, copy, put, move, refused };
+}
+
+test("a locked schedule: everything that leaves its classes alone is saved as always, for every role that saves", async () => {
+  const { s, copy, put } = await lockedServer();
+  try {
+    for (const [k, role] of ["admin", "chair", "it"].entries()) {
+      const x = copy();
+      x.faculty[0].maxUnits += 1; x.rooms.push({ id: 900 + k, name: "Lab " + role, type: "laboratory", capacity: 30 });
+      x.leaveRequests[0].description = "Changed by " + role; x.notifications.unshift({ id: "n-" + role, message: "Hello", timestamp: new Date(0).toISOString(), readBy: [] });
+      x.faculty.push(Object.assign({}, x.faculty[0], { id: 7000 + k, name: "New " + role, idNumber: "N-" + role }));
+      x.result.needsRegeneration = { reason: "x", triggers: [], at: new Date(0).toISOString() }; x.scheduleHistory = x.scheduleHistory.slice(0, 1);
+      const r = await put(role, x);
+      assert.equal(r.status, 200, role + " " + JSON.stringify(r.body));
+    }
+    assert.equal(copy().result.approvalStatus, "Approved");
+  } finally { await s.close(); }
+});
+
+test("a locked schedule: a class that is not part of a declared change is refused, whatever changes about it", async () => {
+  const { s, copy, put, move, refused } = await lockedServer();
+  try {
+    const was = JSON.stringify(copy());
+    for (const role of ["admin", "chair", "it"]) {
+      for (const change of [g => { g.slotId = (g.slotId + 5) % 54; }, g => { g.facultyId += 1; }, g => { g.roomId = 1; }, g => { g.facultyId = -1; g.roomId = -1; g.slotId = -1; }]) {
+        const x = copy(); change(x.result.genes[3]); await refused(role, await put(role, x));
+      }
+      const gone = copy(); gone.result = null; gone.scheduleHistory = []; await refused(role + ": cleared", await put(role, gone));
+      const swapped = copy(), other = richData(); swapped.faculty = other.faculty.slice(0, 5); swapped.result = null; await refused(role + ": replaced", await put(role, swapped));
+      const opened = copy(); opened.result.approvalStatus = "Pending Review"; await refused(role + ": opened without unlocking", await put(role, opened));
+      const reordered = copy(); reordered.sections.reverse(); await refused(role + ": other subjects for the same classes", await put(role, reordered));
+    }
+    assert.equal(JSON.stringify(copy()), was, "nothing was saved");
+    // reordered together with their classes, nothing changes for any class
+    const both = copy(); both.sections.reverse(); both.result.genes.reverse(); both.scheduleHistory = [];
+    both.result.updateSummary = null; assert.equal((await put("admin", both)).status, 200);
+  } finally { await s.close(); }
+});
+
+test("a locked schedule: a declared change by an Administrator or Chair changes exactly the declared classes", async () => {
+  const { s, copy, put, move, refused } = await lockedServer();
+  try {
+    for (const role of ["admin", "chair"]) {
+      const x = copy(), id = move(x, 4), id2 = move(x, 6);
+      await refused(role + ": one of two declared", await put(role, x, { lock: { kind: "change", subjects: [id] } }));
+      await refused(role + ": not a list", await put(role, x, { lock: { kind: "change", subjects: "all" } }));
+      await refused(role + ": unknown kind", await put(role, x, { lock: { kind: "anything", subjects: [id, id2] } }));
+      const r = await put(role, x, { lock: { kind: "change", subjects: [id, id2] } });
+      assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(copy().result.approvalStatus, "Approved");
+      const opened = copy(), id3 = move(opened, 8); opened.result.approvalStatus = "Pending Review";
+      await refused(role + ": a declared change may not open it", await put(role, opened, { lock: { kind: "change", subjects: [id3] } }));
+    }
+    const y = copy(), id = move(y, 5); await refused("IT staff", await put("it", y, { lock: { kind: "change", subjects: [id] } }));
+  } finally { await s.close(); }
+});
+
+test("a locked schedule: unlocking is for an Administrator or Chair, and can carry an edit made right after it", async () => {
+  for (const role of ["admin", "chair"]) {
+    const { s, copy, put, move, refused } = await lockedServer();
+    try {
+      const x = copy(); x.result.approvalStatus = "Pending Review"; move(x, 2);
+      await refused("IT staff", await put("it", x, { lock: { kind: "unlock" } }));
+      const r = await put(role, x, { lock: { kind: "unlock" } });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const y = copy(); move(y, 9); assert.equal((await put("it", y)).status, 200, "unlocked: as always");
+      const z = copy(); z.result.approvalStatus = "Approved"; await refused("IT staff approving", await put("it", z), "Only an Administrator or a Department Chair can approve a schedule.");
+      assert.equal((await put(role, z)).status, 200);
+    } finally { await s.close(); }
+  }
+});
+
+test("a locked schedule: unlocking, changing and approving it are always in the security log, also when the save brings no line of its own", async () => {
+  const { s, copy, put, move } = await lockedServer();
+  try {
+    const last = () => logOf(s).filter(x => ["Schedule", "Request", "Backup"].includes(x.kind))[0] || null, n = () => logOf(s).length;
+    const said = () => { const x = last(); return x && x.kind + ": " + x.detail + " (" + x.who + ")"; };
+    let before = n(); const x = copy(), ids = [move(x, 1), move(x, 2)];
+    assert.equal((await put("chair", x, { lock: { kind: "change", subjects: ids } })).status, 200);
+    assert.deepEqual([said(), n() - before], ["Schedule: Changed the locked schedule: 2 classes (zz-chair)", 1]);
+    before = n(); const y = copy(); y.result.approvalStatus = "Pending Review";
+    assert.equal((await put("admin", y, { lock: { kind: "unlock" }, audit: { kind: "Request", detail: "Denied something" } })).status, 200);
+    assert.deepEqual([said(), n() - before], ["Schedule: Unlocked the approved schedule (zz-admin)", 2], "a line about something else does not stand in for it");
+    before = n(); const z = copy(); z.result.approvalStatus = "Approved";
+    assert.equal((await put("chair", z)).status, 200);
+    assert.deepEqual([said(), n() - before], ["Schedule: Approved the schedule (zz-chair)", 1]);
+    // the page's own line, with more detail, is enough; and nothing is logged when the lock has no part in it
+    before = n(); const w = copy(), id = move(w, 3);
+    assert.equal((await put("admin", w, { lock: { kind: "change", subjects: [id] }, audit: { kind: "Schedule", detail: "Changed the locked schedule: 1 class (IT101 · BSIT-1A)" } })).status, 200);
+    assert.deepEqual([said(), n() - before], ["Schedule: Changed the locked schedule: 1 class (IT101 · BSIT-1A) (zz-admin)", 1]);
+    before = n(); const same = copy(); same.faculty[0].maxUnits += 1;
+    assert.equal((await put("admin", same)).status, 200); assert.equal(n() - before, 0);
+    before = n(); const backup = richData();
+    assert.equal((await put("it", backup, { lock: { kind: "restore" }, audit: { kind: "Backup", detail: "Replaced all data with the backup" } })).status, 200);
+    assert.deepEqual([said(), n() - before], ["Backup: Replaced all data with the backup (zz-it)", 1]);
+    before = n(); const open = copy(); open.result.approvalStatus = "Rejected"; assert.equal((await put("admin", open)).status, 200); assert.equal(n() - before, 0);
+  } finally { await s.close(); }
+});
+
+test("a locked schedule: restoring a backup works for those who may, with an approved schedule in it too", async () => {
+  const { s, copy, put, refused } = await lockedServer();
+  try {
+    const backup = richData(); backup.result.approvalStatus = "Approved"; backup.faculty[0].name = "From The Backup";
+    await refused("Chair", await put("chair", backup, { lock: { kind: "restore" } }));
+    await refused("without saying so", await put("it", backup));
+    assert.equal((await put("it", backup, { lock: { kind: "restore" } })).status, 200);
+    assert.deepEqual([copy().faculty[0].name, copy().result.approvalStatus], ["From The Backup", "Approved"]);
+    // on an unlocked one as well
+    const open = copy(); open.result.approvalStatus = "Pending Review"; assert.equal((await put("admin", open, { lock: { kind: "unlock" } })).status, 200);
+    assert.equal((await put("it", backup, { lock: { kind: "restore" } })).status, 200);
+  } finally { await s.close(); }
+});
+
+test("a locked schedule: a subject is added and waits; placing it must be declared; deleting one takes only its own class", async () => {
+  const { s, copy, put, refused } = await lockedServer();
+  try {
+    const x = copy(); x.sections.push(Object.assign({}, x.sections[0], { id: 99001, subjectCode: "LATE101", sectionName: "BSIT-9Z" }));
+    assert.equal((await put("chair", x)).status, 200, "waiting, without a class");
+    const marked = copy(); marked.result.genes.push({ facultyId: -1, roomId: -1, slotId: -1, isNew: true });
+    assert.equal((await put("chair", marked)).status, 200, "waiting, with its mark");
+    const placed = copy(); placed.result.genes[placed.sections.length - 1] = { facultyId: placed.faculty[0].id, roomId: E.ONLINE_ROOM_ID, slotId: 5 };
+    await refused("placed", await put("chair", placed));
+    assert.equal((await put("chair", placed, { lock: { kind: "change", subjects: [99001] } })).status, 200);
+    const atOnce = copy(); atOnce.sections.push(Object.assign({}, atOnce.sections[0], { id: 99002, subjectCode: "LATE102", sectionName: "BSIT-9Y" }));
+    atOnce.result.genes.push({ facultyId: atOnce.faculty[1].id, roomId: E.ONLINE_ROOM_ID, slotId: 6 });
+    await refused("added and placed in one save", await put("chair", atOnce));
+    assert.equal((await put("chair", atOnce, { lock: { kind: "change", subjects: [99002] } })).status, 200);
+    const less = copy(), k = 7; less.sections.splice(k, 1); [less.result].concat(less.scheduleHistory).forEach(h => { h.genes.splice(k, 1); h.updateSummary = null; });
+    assert.equal((await put("admin", less)).status, 200);
+    const wrong = copy(); wrong.sections.splice(k, 1); wrong.result.updateSummary = null; wrong.result.genes.splice(k + 1, 1); wrong.scheduleHistory = [];
+    await refused("a subject deleted with another one's class", await put("admin", wrong));
+  } finally { await s.close(); }
+});
+
+test("a schedule approved before this version is locked, and only approvers approve, also at the first save", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData(); d.result.approvalStatus = "Approved";
+    await addAccount(s, "it"); const it = await signIn(s, "zz-it", PW.it);
+    const r = await it.put("/api/data", { data: d, baseVersion: 0 });
+    assert.deepEqual([r.status, r.body.error], [403, "Only an Administrator or a Department Chair can approve a schedule."]);
+    assert.equal((await admin.put("/api/data", { data: d, baseVersion: 0 })).status, 200);
+    const x = JSON.parse(JSON.stringify(d)); x.result.genes[0].slotId = (x.result.genes[0].slotId + 1) % 54;
+    assert.equal((await admin.put("/api/data", { data: x, baseVersion: 1 })).status, 403);
+    // an upload with accounts is refused whole, before any account is made
+    const up = JSON.parse(JSON.stringify(d)); up.result = null; up.scheduleHistory = [];
+    const u = await it.put("/api/data", { data: up, baseVersion: 1, makeAccounts: "all" });
+    assert.deepEqual([u.status, u.body.error, DB.listAccounts(s.db).length], [403, LOCKED, 2]);
+    // a teacher files a request as always
+    await addAccount(s, "faculty", { facultyName: d.faculty[0].name });
+    const q = await (await signIn(s, "zz-faculty", PW.faculty)).post("/api/requests", { type: "Leave Request", description: "Seminar", slotIds: [3], preferredSlotIds: [], dateFrom: "", dateTo: "" });
+    assert.equal(q.status, 200, JSON.stringify(q.body));
   } finally { await s.close(); }
 });
 

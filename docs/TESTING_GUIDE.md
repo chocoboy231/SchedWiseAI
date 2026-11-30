@@ -43,6 +43,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 - The sample data is random. **Names, subjects and conflict counts differ each time you load a sample**, so the steps say "any teacher" instead of a name.
 - To start a test from a known state: sign in as **Administrator**, open **Settings → Testing tools → Standard sample** and confirm. That gives 9 faculty, 18 subjects and 6 labs, with no schedule yet. Sign-in accounts are not part of the data: loading a sample keeps every account.
 - **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Demo Data. On the sample a new database starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
+- **An approved schedule is locked** (tests B13 to B19). When a test loads a sample, regenerates, edits a class or uploads a workbook, and the schedule is approved, press **Unlock…** on Class Schedules first (Administrator or Chair).
 
 **Roles**
 
@@ -65,7 +66,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 - *Schedule*: the generated weekly timetable. *Gene* or *class*: one subject section placed at a day, period, teacher and room.
 - *Conflict*: a rule the schedule breaks, such as one teacher in two places at once.
-- *Pending Review / Approved / Rejected*: the approval status of the current schedule.
+- *Pending Review / Approved / Rejected*: the approval status of the current schedule. An approved schedule is *locked* (B13).
 
 ---
 
@@ -351,17 +352,17 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **B5. Approve a schedule**
 1. In the approval panel, type a comment and press **Approve**.
 
-*Expected:* The status changes to **Approved** and your comment is shown. A notification says the schedule was approved.
+*Expected:* A line under the buttons says that approving locks the schedule. The status changes to **Approved · locked** with "by" your name, the date and the time, and your comment is shown. A notification says the schedule was approved. (B13 shows what locked means.)
 ☐ Pass
 
 **B6. Reject a schedule**
-1. Type a comment and press **Reject**.
+1. Press **Unlock…** and confirm (B5 left it approved). Type a comment and press **Reject**.
 
 *Expected:* The status changes to **Rejected** with your comment, and a notification says so.
 ☐ Pass
 
 **B7. A change returns the schedule to Pending Review**
-1. Approve the schedule. Then edit one class (see D1).
+1. With the schedule rejected (B6), edit one class (see D1).
 
 *Expected:* The status goes back to **Pending Review**.
 ☐ Pass 
@@ -405,6 +406,65 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. Sign in as a Faculty Member and print their Weekly Grid.
 
 *Expected:* (1) Landscape paper, with the Time column and Monday to Saturday all on the sheet and one row per period (7:00–8:30 AM P1 … 7:00–8:30 PM P9); each class is a card with its time, class, teacher and room. A busy grid takes several pages: the day names repeat on each page, no card is cut in half and no card covers another. No sidebar, buttons, filters, banners or status line are printed. The heading is "Class schedule — all courses" with the school year and "Pending Review" (or "Approved"). (2) "BSCS — Class schedule" and "BSCS-2A — Class schedule", with the semester and only those classes; one section fits on one page. (3) The heading says "⚠ 1 conflict remaining in the schedule". (4) Both print upright, as before. (5) Landscape, headed "Class schedule — " and the teacher's name, with only their own classes and no note about conflicts.
+☐ Pass ☐ Fail
+
+**B13. An approved schedule is locked** *(Expanded multi-program sample, after Generate Schedule, as Administrator)*
+1. In **Settings → Testing tools**, press **Teacher double-booking**. On Class Schedules type a comment and press **Approve**: read the question and press **Cancel**. Press **Approve** again and **OK**.
+2. Look at the approval panel. Click a class in the **Weekly Grid** and in **By Faculty**, and look for **Full Regenerate**.
+3. Open **Overview**, **Schedule History** and **Settings → Testing tools**, and press **Reset Demo Data** in the sidebar.
+4. On Class Schedules press **Upload school data** and choose a correct workbook (N3).
+5. Change a teacher's maximum units, add a room, and add an online subject for any section. Reload the page.
+6. Sign in as `chair1`, then as `it1`, and look for the same things.
+
+*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. The header says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Chair finds the same, and may unlock. IT finds the samples and the upload off in Settings, with "An Administrator or Department Chair can unlock it".
+☐ Pass ☐ Fail
+
+**B14. Unlock**
+1. As Administrator or Chair, press **Unlock…** on Class Schedules and **Cancel**; press it again and **OK**.
+2. Look at the bell (also as `teacher1`) and, as Administrator, at the security log (**Accounts**).
+3. Edit a class (D1), press **Update affected classes**, then **Approve** the schedule again.
+
+*Expected:* (1) The question says that it goes back to Pending Review and that any class can be changed until it is approved again. Cancel changes nothing. After OK: **Pending Review**, classes open again, Full Regenerate is back. (2) "Schedule unlocked: it is under review again and may change." for everyone; the log has "Schedule — Unlocked the approved schedule", with who and when. (3) Everything works as before the lock existed; approving locks it again.
+☐ Pass ☐ Fail
+
+**B15. Changing a locked schedule: you see it first** *(approved, no conflicts)*
+1. Approve a request that blocks a time when a teacher has a class (I2). Press **Update affected classes** and read the window.
+2. Press **Cancel**. Press **Update affected classes** again, then **Apply**.
+3. Look at the approval panel, **What changed**, **Schedule History**, the security log, and the bell of the teacher concerned and of another teacher.
+4. Do steps 1 and 2 for a new online subject, for a deleted teacher who has classes, and for a deleted room that is in use.
+
+*Expected:* (1) "Changes to the locked schedule" says why, lists each class that would change (from → to) and how many do not change; the timetable behind it has not changed. (2) Cancel changes nothing. Apply makes exactly the changes that were shown; every other class is where it was. (3) Still **Approved · locked**, by the same person as before; "What changed" lists the same classes; one more version; the log has "Changed the locked schedule: … class(es)" with the classes; everyone is told that the schedule was updated, and only the teacher concerned (and the staff) also "Schedule change for …". (4) Each time only the classes of that subject, teacher or room change.
+☐ Pass ☐ Fail
+
+**B16. A class that fits nowhere** *(approved and locked)*
+1. Add an online subject for a section, with a **Fixed Day & Period** when that section already has a class. Press **Update affected classes**, read the window and close it. Reload the page.
+2. Edit the subject, choose **No fixed time**, and press **Update affected classes** and **Apply**.
+
+*Expected:* (1) "1 class cannot be placed without moving another one", with the reason (its fixed time, and the class that section already has then) and what would help; there is no Apply, and nothing changes. After the reload the subject is still "1 waiting to be placed" and the update is still offered. (2) The window shows only that class; Apply places it and the note is gone.
+☐ Pass ☐ Fail
+
+**B17. A new teacher: Give classes** *(approved and locked)*
+1. **Faculty → Add Faculty**: a new name, subject area **General Education**; untick *Make a sign-in account*; **Save**. Read the question and press **Not now**.
+2. In that teacher's row press **Give classes** (the calendar with a plus). Untick a line, look at the numbers, untick them all, then tick them again and press **Apply**.
+3. Look at Class Schedules, **By Faculty** for that teacher, **Schedule History**, the bell and the security log. Press **Give classes** for the same teacher again.
+
+*Expected:* (1) "… was added. Give them classes now?"; Not now changes nothing. (2) The window names the teacher's areas, maximum and fair share, and lists classes with their day, time, room and whom they come from, with that teacher's units before → after. The numbers below follow every tick, no other line appears, and Apply is off when nothing is ticked. (3) Exactly the ticked classes have the new teacher, at the same day, time and room; nothing else changed, and it is still **Approved · locked** with no conflicts. "Classes given to …" is at the top, the cards say **New teacher**, the history has "Gave classes (…)", and the new teacher and each teacher who gave a class have their own notification, which names nobody else. The log has "Changed the locked schedule: gave … to …". The list for the same teacher no longer has the classes they were given.
+☐ Pass ☐ Fail
+
+**B18. Give classes: nothing to give, and a schedule that is not locked**
+1. Add a teacher with a subject area of their own (type it under *Add subject area*), and press **Give classes…** in the question.
+2. Press **Give classes** for a teacher whose load is at their maximum, and for a busy one.
+3. **Unlock…** the schedule. On **Class Schedules → By Faculty** choose a teacher with few classes, press **Give classes…** and, if there is a list, **Apply**.
+
+*Expected:* (1) "No other class needs their subject areas (…)." and no Apply. (2) The window says why there is nothing to give: no room for another class, never free when those classes are, or the loads are about even. (3) The same window; after Apply the status stays **Pending Review**.
+☐ Pass ☐ Fail
+
+**B19. The server keeps the lock too** *(developer test: needs the browser's developer tools; the schedule is approved)*
+1. Sign in as `it1`, press **F12**, open the **Console** tab, paste this line and press Enter:
+   `fetch("/api/data").then(r => r.json()).then(d => { const g = d.data.result.genes[0]; g.slotId = (g.slotId + 1) % 54; return fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: JSON.stringify({ data: d.data, baseVersion: d.version }) }); }).then(r => r.json()).then(console.log)`
+2. Do the same as Administrator. Reload the page.
+
+*Expected:* Both answers are `{error: "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).", scheduleLocked: true}` and the timetable is as it was: the server refuses it, whatever a page sends and whoever is signed in.
 ☐ Pass ☐ Fail
 
 ---
@@ -698,7 +758,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **I3. Update affected classes after an approval**
 1. Press **Update affected classes** in that banner (on the Leave & Availability tab or on Class Schedules).
 
-*Expected:* Class Schedules opens. The teacher's clashing classes move to the "prefer instead" times when those are free, otherwise to another free time on the same day, and the others stay. The "What changed" panel confirms the approved request is now respected, and for any class that missed the time asked for it says why (for example "Wed P2: … already teaches … then").
+*Expected:* Class Schedules opens. The teacher's clashing classes move to the "prefer instead" times when those are free, otherwise to another free time on the same day, and the others stay. The "What changed" panel confirms the approved request is now respected, and for any class that missed the time asked for it says why (for example "Wed P2: … already teaches … then"). (On an approved, locked schedule the changes are shown first: B15.)
 ☐ Pass ☐ Fail
 
 **I4. Approve a request that does not clash**
@@ -761,7 +821,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **J2. Restore a version**
 1. After Restore, open **Class Schedules** and **Conflict Detection**.
 
-*Expected:* The older schedule is now current and its conflict count is checked against *today's* data. A notification says it was restored. If subjects were added after that version, a banner says how many need to be placed, and **Update affected classes** places them.
+*Expected:* The older schedule is now current and its conflict count is checked against *today's* data. A notification says it was restored. If subjects were added after that version, a banner says how many need to be placed, and **Update affected classes** places them. (Restore is off while the schedule is approved: B13.)
 ☐ Pass ☐ Fail
 
 **J3. Reports**
@@ -919,7 +979,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `79 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `68 passed, 0 failed`, the importer tests with `24 passed, 0 failed`, the data checks with `10 passed, 0 failed`, the accounts tests with `37 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `102 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1040,11 +1100,11 @@ Run these after the individual tests. Each should work from start to finish with
 **S1. Planning a semester (Administrator)**
 1. Load the Standard sample. Add one teacher and two subjects. Generate. Check Conflict Detection. Approve with a comment. Export the timetable to CSV and print it to PDF. Download a backup (choose its password).
 
-*Expected:* Every step succeeds and the final schedule is conflict-free and Approved.
+*Expected:* Every step succeeds and the final schedule is conflict-free and **Approved · locked**.
 ☐ Pass ☐ Fail
 
 **S2. A teacher goes on leave mid-semester**
-1. Faculty Member submits a leave for a day when they teach. Administrator approves it. Update affected classes. Check that no class of that teacher is on that day. End the leave afterwards.
+1. Faculty Member submits a leave for a day when they teach. Administrator approves it. Update affected classes (and **Apply**, if the schedule is locked). Check that no class of that teacher is on that day. End the leave afterwards.
 
 *Expected:* The teacher's classes move away from the leave days, no conflicts remain, and ending the leave frees the times without changing the schedule.
 ☐ Pass ☐ Fail
@@ -1061,6 +1121,12 @@ Run these after the individual tests. Each should work from start to finish with
 *Expected:* No role can reach a page or button outside the table in section 1.
 ☐ Pass ☐ Fail
 
+**S5. After the schedule is approved (Administrator or Chair)**
+1. Approve a generated schedule. Add a new teacher and give them classes (B17). Approve a leave and apply the update (B15). Delete a teacher who has classes and apply the update. Open Conflict Detection after each.
+
+*Expected:* After each step only the classes in the window have changed, there are no conflicts, the schedule is still **Approved · locked**, and Schedule History has one more version. The teachers concerned, and nobody else among the teachers, are told what changed for them.
+☐ Pass ☐ Fail
+
 ---
 
 ## Quality characteristics (ISO/IEC 25010)
@@ -1069,16 +1135,16 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 
 | Characteristic | What it asks | Tests that give evidence |
 |---|---|---|
-| **Functional suitability** | Does it do what it should, correctly and completely? | B, C, D, E, F, G, H, I, J, M, N, S1, S2 |
+| **Functional suitability** | Does it do what it should, correctly and completely? | B (B13–B18: an approved schedule changes only where a change is about, and a new teacher's fair share), C, D, E, F, G, H, I, J, M, N, S1, S2, S5 |
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
-| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
-| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15 and B17 (a change is shown before it is made), E3, E6, F8, F9, G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
+| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), B13 and B14 (an approved schedule is safe from accidents), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
-**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. A server on the computer checks every request against the role, sends each role only what it may see, and alone writes the database, so the browser's developer tools can no longer read other people's data, clear the lockout or erase the log. What remains: the server answers only that one computer; the database file is not encrypted by SchedWiseAI, so someone who can open the computer's files can copy it (protect it with Windows BitLocker); and the server checks who may replace the school's data, not which part of it. Describe it in your paper as server-enforced access control on one computer, not as protection against someone who controls the machine.
+**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. A server on the computer checks every request against the role, sends each role only what it may see, and alone writes the database, so the browser's developer tools can no longer read other people's data, clear the lockout or erase the log. The database file is locked with a password, and an approved schedule is locked on the server for every role. What remains: the server answers only that one computer; while it runs, the data is unlocked in its memory; an unlocked copy made for DB Browser is readable until it is deleted; and until a schedule is approved, the server checks who may replace the school's data, not which part of it. Describe it in your paper as server-enforced access control on one computer, not as protection against someone who controls the machine.
 
 ---
 
@@ -1097,7 +1163,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
 | A. Sign-in, accounts, access, security, privacy and the server | 30 | | | |
-| B. Generation and approval | 12 | | | |
+| B. Generation, approval and the locked schedule | 19 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
 | E. Faculty | 9 | | | |
@@ -1110,8 +1176,8 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 12 | | | |
-| End-to-end scenarios | 4 | | | |
-| **Total** | **129** | | | |
+| End-to-end scenarios | 5 | | | |
+| **Total** | **137** | | | |
 
 **Defect log**
 

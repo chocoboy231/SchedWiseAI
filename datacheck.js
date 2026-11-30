@@ -28,7 +28,7 @@
     const arrOf = test => x => Array.isArray(x) && x.every(test);
     const optStr = opt(str), optNum = opt(num), numArr = arrOf(num), optNumArr = opt(numArr), strArr = arrOf(str);
     const id = x => num(x) || str(x);
-    const gene = x => obj(x) && num(x.facultyId) && num(x.roomId) && num(x.slotId);
+    const gene = x => obj(x) && num(x.facultyId) && num(x.roomId) && num(x.slotId) && opt(y => typeof y === "boolean")(x.isNew);
     const periodsInFile = d.periodsPerDay === E.PERIODS ? E.PERIODS : 6;          // six: saved before the evening periods
     const slotId = x => x == null || (Number.isInteger(x) && x >= 0 && x < E.DAYS.length * periodsInFile);
     const list = k => (d[k] == null && OPTIONAL_LISTS.includes(k) ? [] : d[k]);
@@ -67,11 +67,11 @@
       && opt(strArr)(h.notes);
     const change = c => obj(c) && Number.isInteger(c.index) && c.index >= 0 && c.index < n && gene(c.from) && gene(c.to);
     const summary = u => obj(u) && arrOf(change)(u.changes) && optNum(u.moved) && optNum(u.unchanged) && optNum(u.shifted)
-      && opt(arrOf(honoured))(u.honoured) && opt(strArr)(u.reasons);
+      && opt(arrOf(honoured))(u.honoured) && opt(strArr)(u.reasons) && optStr(u.gaveTo);
     const schedule = s => obj(s) && Array.isArray(s.genes) && s.genes.length <= n && s.genes.every(gene)
       && arrOf(c => obj(c) && num(c.best) && num(c.avg))(s.convergence) && num(s.fitness)
       && opt(v => obj(v) && Object.values(v).every(num) && num(v.total))(s.violations)
-      && optStr(s.approvalStatus) && optStr(s.approvalComment) && optStr(s.generatedAt) && optStr(s.kind) && opt(id)(s.id)
+      && optStr(s.approvalStatus) && optStr(s.approvalComment) && optStr(s.approvedAt) && optStr(s.approvedBy) && optStr(s.generatedAt) && optStr(s.kind) && opt(id)(s.id)
       && optNum(s.elapsedMs) && opt(obj)(s.settings)
       && opt(r => obj(r) && optStr(r.reason) && opt(arrOf(trigger))(r.triggers))(s.needsRegeneration)
       && opt(summary)(s.updateSummary);

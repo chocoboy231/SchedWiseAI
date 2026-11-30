@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS schedules (
   elapsed_ms REAL, settings TEXT, violations TEXT, convergence TEXT, needs_regeneration TEXT, update_summary TEXT, extra TEXT);
 CREATE TABLE IF NOT EXISTS schedule_classes (
   schedule_row_id INTEGER NOT NULL REFERENCES schedules(row_id) ON DELETE CASCADE, position INTEGER NOT NULL,
-  subject_id INTEGER, faculty_id INTEGER NOT NULL, room_id INTEGER NOT NULL, slot_id INTEGER NOT NULL,
+  subject_id INTEGER, faculty_id INTEGER NOT NULL, room_id INTEGER NOT NULL, slot_id INTEGER NOT NULL, is_new INTEGER,
   PRIMARY KEY (schedule_row_id, position));
 
 CREATE TABLE IF NOT EXISTS requests (
@@ -108,7 +108,8 @@ CREATE TABLE IF NOT EXISTS activity_log (
 
 // Columns that came after the first version of the database. A new database has them from SCHEMA; a file made
 // before gets them when it is opened (its rows have no value there), and keeps everything it holds.
-const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"], ["faculty", "id_number", "TEXT"]];
+const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"], ["faculty", "id_number", "TEXT"],
+  ["schedule_classes", "is_new", "INTEGER"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -204,8 +205,9 @@ function insertSchedule(db, schedule, role, position, subjects) {
     .run(role, position, s.id === undefined || s.id === null ? null : idText(s.id), s.kind ?? null, s.generatedAt ?? null, s.approvalStatus ?? null,
       s.approvalComment ?? null, s.fitness ?? null, toBit(s.feasible), s.elapsedMs ?? null, toJson(s.settings), toJson(s.violations),
       toJson(s.convergence), toJson(s.needsRegeneration), toJson(s.updateSummary), extraOf(s, SCHEDULE_FIELDS));
-  const add = db.prepare("INSERT INTO schedule_classes (schedule_row_id, position, subject_id, faculty_id, room_id, slot_id) VALUES (?, ?, ?, ?, ?, ?)");
-  (s.genes || []).forEach((g, i) => add.run(row.lastInsertRowid, i, subjects[i] ? subjects[i].id : null, g.facultyId, g.roomId, g.slotId));
+  // is_new: a class that still waits to be placed, unlike one that somebody removed by hand (both have no place).
+  const add = db.prepare("INSERT INTO schedule_classes (schedule_row_id, position, subject_id, faculty_id, room_id, slot_id, is_new) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  (s.genes || []).forEach((g, i) => add.run(row.lastInsertRowid, i, subjects[i] ? subjects[i].id : null, g.facultyId, g.roomId, g.slotId, g.isNew ? 1 : null));
 }
 
 // saveSchoolData(db, data) -> the new version number. Replaces everything in one transaction.
@@ -281,7 +283,7 @@ function loadSchedules(db) {
     const s = one(r);
     put(s, "needsRegeneration", fromJson(r.needs_regeneration));
     put(s, "updateSummary", fromJson(r.update_summary));
-    s.genes = (classes.get(r.row_id) || []).map(c => ({ facultyId: c.faculty_id, roomId: c.room_id, slotId: c.slot_id }));
+    s.genes = (classes.get(r.row_id) || []).map(c => Object.assign({ facultyId: c.faculty_id, roomId: c.room_id, slotId: c.slot_id }, c.is_new ? { isNew: true } : {}));
     return s;
   };
   const current = rows.find(r => r.role === "current");
@@ -290,6 +292,11 @@ function loadSchedules(db) {
 
 // The version of the school's data: 0 before the first save, then one more per save.
 const dataVersion = db => getSetting(db, "data.version", 0);
+// The approval status of the saved schedule, or null when there is none.
+function scheduleStatus(db) {
+  const row = db.prepare("SELECT approval_status FROM schedules WHERE role = 'current'").get();
+  return row ? row.approval_status : null;
+}
 
 // loadSchoolData(db, { readerId }) -> { data, version }; data is null when nothing has been saved yet.
 // Each notification's readBy is [readerId] when that account has read it, otherwise []. A notification
@@ -438,7 +445,7 @@ function markRead(db, accountId, ids) {
 const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(accountId).map(r => idValue(r.notification_id));
 
 module.exports = {
-  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, loadSchoolData,
+  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, scheduleStatus, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
   createSession, findSession, touchSession, updateSession, deleteSession, deleteSessionsOf,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,

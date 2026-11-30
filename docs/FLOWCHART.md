@@ -2,11 +2,12 @@
 
 These flowcharts describe the scheduling engine **as it is now built** (`engine.js`). They replace the earlier flowchart, which showed a Python engine using Google OR-Tools CP-SAT. That engine is no longer part of the system: the starting schedule is now built with a **greedy constraint-based method** and then improved by a **Genetic Algorithm (GA)**.
 
-There are three charts:
+There are four charts:
 
 1. [Full schedule generation](#1-full-schedule-generation-runga) — what happens when you press **Generate Schedule** or **Full Regenerate**.
 2. [Fitness evaluation](#2-fitness-evaluation-fitness) — how one candidate schedule is scored. It is used inside charts 1 and 3.
-3. [Incremental update](#3-incremental-update-repairschedule) — what happens when you press **Update affected classes**.
+3. [Incremental update](#3-incremental-update-repairschedule) — what happens when you press **Update affected classes**, also on an approved (locked) schedule.
+4. [Giving classes to a teacher](#4-giving-classes-to-a-teacher-giveclasses) — which classes a new teacher takes over.
 
 Each chart has a diagram (GitHub draws it from the Mermaid code) and a step table you can use to redraw it in your paper with standard flowchart symbols: **oval** = start/end, **rectangle** = process, **diamond** = decision, **parallelogram** = input/output.
 
@@ -131,7 +132,10 @@ flowchart TD
     F --> G["List options for each affected class, best first:<br/>same teacher, then qualified teachers with room under<br/>their maximum (least loaded first), then the rest;<br/>its own time if still allowed, then requested times,<br/>other times on those days, preferred days, other times;<br/>same room first; never an unavailable time"]
     G --> H{A free option exists?<br/>teacher, room and section all free}
     H -- Yes --> I[Place the class there]
-    H -- No --> J["Make room: try an option held by up to three other classes<br/>(the teacher's, the room's, the section's),<br/>move those classes to free places of their own"]
+    H -- No --> H2{Is the schedule locked?}
+    H2 -- Yes --> L2["Keep the old place exactly;<br/>list the class as not placed, with the reason"]
+    L2 --> M
+    H2 -- No --> J["Make room: try an option held by up to three other classes<br/>(the teacher's, the room's, the section's),<br/>move those classes to free places of their own"]
     J --> K{Blocking classes<br/>could be moved?}
     K -- Yes --> I
     K -- No --> L[Undo the attempt; keep the old place<br/>so it still shows as a conflict]
@@ -140,8 +144,14 @@ flowchart TD
     M -- Yes --> H
     M -- No --> N["Small GA run on ONLY the re-placed classes<br/>(every other class locked): 100 generations,<br/>40 schedules, 30% mutation, stability penalty"]
     N --> O[Compare with the old schedule:<br/>list every class that moved, from - to]
-    O --> P[/Output: updated schedule, What changed list,<br/>status Pending Review/]
+    O --> O2{Is the schedule locked?}
+    O2 -- No --> P[/Output: updated schedule, What changed list,<br/>status Pending Review/]
     P --> Z
+    O2 -- Yes --> Q[/"Show the changes; nothing is changed yet"/]
+    Q --> R{Apply?}
+    R -- No --> Z
+    R -- Yes --> S[/"Output: exactly the changes shown,<br/>status stays Approved"/]
+    S --> Z
 ```
 
 | Step | Symbol | What happens |
@@ -153,12 +163,55 @@ flowchart TD
 | U5 | Rectangle | **Freeze** every other class. |
 | U6 | Rectangle | **Rank options** for each affected class: its current teacher first, then qualified teachers who still have room under their maximum units (least loaded first), and last those it would take over their maximum. Times in this order: the class's own time if it is still allowed (for example when only its room was removed), the times the teacher asked for in an approved *Prefer instead* request, other times on those days, the teacher's preferred days, then other times (ties in week order). Its current room first. Times the teacher is unavailable, or that are outside their teaching time, are never used. |
 | U7 | Diamond | Is any option free (the teacher, the room and the class's section have nothing else at that time)? **Yes** → place the class (U9). **No** → U8. |
-| U8 | Rectangle + diamond | **Make room**: take an option held by up to three other classes (the one holding the teacher, the room or the section's students) and move those classes to free places. If they cannot all be moved, undo everything and leave the class where it was (it still shows as a conflict). |
+| U8 | Rectangle + diamond | **Make room**: take an option held by up to three other classes (the one holding the teacher, the room or the section's students) and move those classes to free places. If they cannot all be moved, undo everything and leave the class where it was (it still shows as a conflict). **On a locked schedule** this step is left out: no other class ever moves, the class keeps its place exactly (the GA in U10 does not touch it), and it is listed as not placed, with the reason. |
 | U9 | Rectangle | Place the class. Repeat U7 to U9 for every affected class. |
 | U10 | Rectangle | **GA polish** on only the re-placed classes (affected classes plus any that were moved to make room). Every other class is locked. 100 generations, 40 schedules, 30% mutation, and the stability penalty (chart 2, F7) so the smallest change wins. |
 | U11 | Rectangle | Compare with the old schedule and list every class that moved (from → to). |
-| U12 | Parallelogram | **Output**: the updated schedule and the "What changed" list. Approval status *Pending Review*. |
+| U12 | Parallelogram | **Output**: the updated schedule and the "What changed" list. Approval status *Pending Review*. **On a locked schedule** the changes are shown first; **Apply** makes exactly those and the status stays *Approved*, Cancel changes nothing. |
 | U13 | Oval | **End**. |
+
+---
+
+## 4. Giving classes to a teacher (`giveClasses`)
+
+A fixed rule, without random numbers: the same situation always gives the same list, so what is shown first is what is applied. In every step only classes of the teacher's subject areas, at times when they are free, available and teach, and never past their maximum units.
+
+```mermaid
+flowchart TD
+    A([Start: Give classes]) --> B[/"Input: the current schedule; the teacher's<br/>subject areas, maximum units and times"/]
+    B --> C["Classes nobody could teach until now, and new ones still waiting:<br/>the first free time, preferred days first,<br/>and the smallest free lab that fits"]
+    C --> D["Classes whose teacher is no longer in the list<br/>(day, time and room stay)"]
+    D --> E{"Is a teacher over their maximum, with<br/>a class this teacher could take?"}
+    E -- Yes --> F[Take one class of the most overloaded teacher]
+    F --> E
+    E -- No --> G{"Is this teacher below the fair share, and would a class<br/>bring them nearer to it, without its teacher<br/>ending below them?"}
+    G -- Yes --> H[Take one class of the busiest teacher<br/>who shares a subject area]
+    H --> G
+    G -- No --> I{Any classes found?}
+    I -- No --> J[/"Say why there is nothing to give"/]
+    J --> Z([End])
+    I -- Yes --> K[/"Show the list; any line can be unticked"/]
+    K --> L{Apply?}
+    L -- No --> Z
+    L -- Yes --> M[/"Output: the ticked classes have the new teacher;<br/>a new version; a locked schedule stays Approved"/]
+    M --> Z
+```
+
+| Step | Symbol | What happens |
+|---|---|---|
+| G1 | Oval | **Start** (Give classes: from the question after Add Faculty, the Faculty list, or Class Schedules → By Faculty). |
+| G2 | Parallelogram | **Input**: the current schedule and the teacher's subject areas, maximum units, unavailable times, teaching time and preferred days. |
+| G3 | Rectangle | Classes **nobody could teach** until now, and **new classes still waiting** to be placed: the first free time, preferred days first, and for a laboratory class the smallest free lab that fits. A class somebody removed by hand stays removed. |
+| G4 | Rectangle | Classes whose teacher **is no longer in the list**. From here on only the teacher changes; day, time and room stay. |
+| G5 | Diamond + rectangle | While a teacher is **over their maximum**: take one class of the most overloaded one, until they are within it. |
+| G6 | Diamond + rectangle | While the teacher carries less than the **fair share** (their maximum × all units of the teachers who share one of their areas ÷ all those teachers' maximums): take one class of the **busiest** of them (the largest share of their own maximum), if it brings the teacher nearer to the fair share and its teacher does not end below them. |
+| G7 | Diamond | Any classes? **No** → say why: no class needs these areas, no room for one more class, never free when those classes are, or the loads are about even. |
+| G8 | Parallelogram | **Show the list**: each class with its day, time, room and whom it comes from (their units before → after). Unticking a line recalculates the numbers and adds no other line. |
+| G9 | Diamond | Apply? **No** → nothing changes. |
+| G10 | Parallelogram | **Output**: exactly the ticked classes have the new teacher; a new version in Schedule History; a notification for each teacher concerned. A locked schedule stays *Approved*. |
+| G11 | Oval | **End**. |
+
+Ties in steps G4 to G6 go to the teacher's preferred days, then to the earlier time.
 
 ---
 

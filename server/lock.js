@@ -1,0 +1,56 @@
+/* =====================================================================
+   SchedWiseAI — the lock on an approved schedule  (server/lock.js)
+   ---------------------------------------------------------------------
+   An approved schedule is locked (E.isLocked). The app refuses what may
+   not change; this file makes the server refuse it too, for every role
+   that saves. A save says what it carries in `lock`:
+     { kind: "change", subjects: [ids] }   only the classes of these subjects change
+     { kind: "unlock" }                    the schedule goes back to Pending Review
+     { kind: "restore" }                   a backup replaces everything
+   ===================================================================== */
+"use strict";
+const { E, SA } = require("./shared.js");
+
+const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
+const NOT_APPROVER = "Only an Administrator or a Department Chair can approve a schedule.";
+const NO_CLASS = { facultyId: -1, roomId: -1, slotId: -1 };          // a subject without a class yet
+
+const classesById = data => new Map(data.sections.map((s, i) => [s.id, data.result.genes[i] || NO_CLASS]));
+const same = (a, b) => a.facultyId === b.facultyId && a.roomId === b.roomId && a.slotId === b.slotId;
+
+// changedSubjects(before, after) -> the ids of the subjects in both whose class has another teacher, room or time.
+// By id, not by position: a subject that is deleted moves the ones after it up. A new subject counts as one whose
+// class was still waiting, so placing it is a change as well.
+function changedSubjects(before, after) {
+  const was = classesById(before), now = classesById(after);
+  return Array.from(now.keys()).filter(id => !same(now.get(id), was.get(id) || NO_CLASS));
+}
+
+// checkLock(before, after, lock, role) -> null when the save may go ahead, otherwise why not.
+// before: the saved data (null when nothing is saved yet); after: the data this save brings.
+function checkLock(before, after, lock, role) {
+  const kind = lock && typeof lock === "object" ? lock.kind : null;
+  const approver = SA.can(role, "approveSchedule");
+  if (kind === "restore" && SA.can(role, "backup")) return null;
+  if (!before || !E.isLocked(before.result)) return E.isLocked(after.result) && !approver ? NOT_APPROVER : null;
+  if (kind === "unlock" && approver) return null;
+  if (!E.isLocked(after.result)) return LOCKED;
+  const changed = changedSubjects(before, after);
+  if (!changed.length) return null;
+  const declared = new Set(kind === "change" && approver && Array.isArray(lock.subjects) ? lock.subjects : []);
+  return changed.every(id => declared.has(id)) ? null : LOCKED;
+}
+
+// lockEvent(before, after, lock) -> what a save that may go ahead does to the lock, in the security log's words, or
+// null. The page sends its own line, with more detail; the server writes this one when a save brings none.
+function lockEvent(before, after, lock) {
+  const was = !!before && E.isLocked(before.result), now = E.isLocked(after.result);
+  if (!was && !now) return null;
+  if (lock && lock.kind === "restore") return "Replaced the school's data with a backup";
+  if (!now) return "Unlocked the approved schedule";
+  if (!was) return "Approved the schedule";
+  const n = changedSubjects(before, after).length;
+  return n ? "Changed the locked schedule: " + n + (n === 1 ? " class" : " classes") : null;
+}
+
+module.exports = { checkLock, lockEvent, changedSubjects, LOCKED, NOT_APPROVER };

@@ -16,6 +16,7 @@ const { E, SA, SD } = require("./shared.js");
 const DB = require("./db.js");
 const A = require("./auth.js");
 const TA = require("./teacher-accounts.js");
+const { checkLock, lockEvent } = require("./lock.js");
 
 const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];   // roles that replace the data
 const REQUEST_TYPES = ["Availability Change", "Leave Request"];
@@ -31,16 +32,18 @@ const canReplace = role => SAVE_ACTIONS.some(action => SA.can(role, action));
 // with the subjects), with other teachers by number only. The update notices keep only what is about
 // this teacher: the flag that their own approved request moves classes, their own line in "What
 // changed" (without the notes, which name other teachers) and their own moved classes. The reasons
-// are left out: they name the teacher or room concerned.
+// are left out: they name the teacher or room concerned. So are the names of who approved it and of
+// the teacher who was given classes (`given` says that somebody was).
 function scheduleFor(schedule, mine) {
   const out = Object.assign({}, schedule);
+  delete out.approvedBy;
   const own = c => mine(c.from) || mine(c.to);
   const flag = schedule.needsRegeneration;
   if (flag) out.needsRegeneration = { at: flag.at, triggers: (flag.triggers || []).filter(t => t && t.kind === "blocked" && mine(t))
     .map(t => ({ kind: t.kind, facultyId: t.facultyId, slotIds: t.slotIds, preferredSlotIds: t.preferredSlotIds })) };
   const u = schedule.updateSummary;
   if (u) out.updateSummary = { changes: (u.changes || []).filter(own), moved: u.moved, unchanged: u.unchanged, shifted: u.shifted,
-    honoured: (u.honoured || []).filter(mine).map(h => Object.assign({}, h, { notes: [] })) };
+    honoured: (u.honoured || []).filter(mine).map(h => Object.assign({}, h, { notes: [] })), given: !!u.gaveTo };
   if (Array.isArray(schedule.changes)) out.changes = schedule.changes.filter(own);
   return out;
 }
@@ -106,6 +109,9 @@ function register({ db, route, HttpError, LIMITS }) {
   //   followNames: the same for names an upload changes (and the person's own name, when it was the teacher's).
   //   makeAccounts: "all" or a list of names: an account for each of those teachers who has none. The answer
   //          then has newAccounts, the list to hand out (see teacher-accounts.js). Both need manageAccounts.
+  //   lock: what a save does to an approved, and so locked, schedule (see lock.js); refused (403) when it
+  //          changes more than it says, or when the role may not. What happens to the lock is always in the
+  //          security log: the server writes the line itself when the save brings none.
   // Everything a save carries is one transaction: the data, the log lines, the links and the accounts.
   route("PUT", "/api/data", async ctx => {
     const s = A.requireAccount(db, ctx, HttpError), b = ctx.body;
@@ -118,6 +124,12 @@ function register({ db, route, HttpError, LIMITS }) {
     if (b.baseVersion !== current) throw new HttpError(409, STALE, { changed: true, version: current });
     const problem = SD.checkData(b.data, { where: "the data" });
     if (problem) throw new HttpError(400, problem);
+    if (E.isLocked(b.data.result) || E.isLocked({ approvalStatus: DB.scheduleStatus(db) })) {
+      const before = DB.loadSchoolData(db).data, refused = checkLock(before, b.data, b.lock, s.account.role);
+      if (refused) throw new HttpError(403, refused, { scheduleLocked: true });
+      const event = lockEvent(before, b.data, b.lock);
+      if (event && !lines.some(l => l.kind === "Schedule" || l.kind === "Backup")) lines.push({ kind: "Schedule", detail: event });
+    }
     const names = new Set(b.data.faculty.map(f => SA.canonicalName(f.name)));
     const pairs = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []).filter(y => y && typeof y.from === "string" && typeof y.to === "string");
     const renames = pairs(b.renamed, RENAMES_MAX).map(x => ({ from: x.from, to: x.to, options: {} }))

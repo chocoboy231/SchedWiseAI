@@ -53,6 +53,20 @@
     eq(D.checkData(damaged(d => { d.scheduleHistory[0].genes = d.scheduleHistory[0].genes.slice(0, -3); })), null, "an older version is three shorter");
   });
 
+  test("a class may be marked as still waiting, and a schedule may say who approved it and when", () => {
+    const set = change => D.checkData(damaged(d => change(d.result, d)));
+    eq(set(r => { r.genes[0] = { facultyId: -1, roomId: -1, slotId: -1, isNew: true }; }), null);
+    eq(set(r => { r.approvedAt = new Date(0).toISOString(); r.approvedBy = "Demo Admin"; }), null);
+    eq(set(r => { r.approvedAt = null; r.approvedBy = null; }), null);
+    const bad = "The saved schedule in the data does not match its subject list, or is damaged.";
+    eq(set(r => { r.genes[0] = { facultyId: -1, roomId: -1, slotId: -1, isNew: "yes" }; }), bad);
+    eq(set(r => { r.approvedBy = { name: "x" }; }), bad);
+    eq(set(r => { r.approvedAt = 5; }), bad);
+    eq(set((r, d) => { d.scheduleHistory[0].approvedBy = ["x"]; }), "Version 1 in the data's schedule history does not match its subject list, or is damaged.");
+    const given = to => set(r => { r.kind = "update"; r.updateSummary = { changes: [{ index: 0, from: r.genes[0], to: r.genes[0] }], moved: 1, unchanged: 17, shifted: 0, honoured: [], reasons: [], gaveTo: to }; });
+    eq(given("Juan Cruz"), null); eq(given(undefined), null); eq(given({ name: "x" }), bad);
+  });
+
   test("a request may name the subject it is about (also one that is no longer in the list)", () => {
     eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: d.sections[0].id, subjectText: "IT101 · BSIT-1A" }); })), null);
     eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: 987654, subjectText: "IT999 · BSIT-9Z" }); })), null);

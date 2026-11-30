@@ -1473,6 +1473,66 @@ test("server.js --unlocked-copy makes the copy from the command line, and does n
   } finally { removeDir(dir); }
 });
 
+// ---------------- 10. One SchedWiseAI per database (server/running.js, start.js) ----------------
+test("--change-password is refused while SchedWiseAI runs with that database: nothing is asked or changed, and it works after the stop", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), NEW = "zz-new-db-pass-456";
+  try {
+    const run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW, DBPW]), say: quiet });
+    let stopped = false;
+    try {
+      assert.ok(lockFs.existsSync(file + ".running"), "the running server leaves a marker beside the database");
+      const before = lockFs.readFileSync(file);
+      await assert.rejects(START.start({ dbFile: file, changePassword: true, ask: askWith([]), say: quiet }),
+        e => e.code === "RUNNING" && e.message.includes(run.url), "refused before any password is asked");
+      assert.ok(lockFs.readFileSync(file).equals(before), "nothing changed");
+      assert.equal((await fetch(run.url + "/api/health")).status, 200, "the running server is left alone");
+      await run.stop(); stopped = true;
+    } finally { if (!stopped) await run.stop(); }
+    assert.ok(!lockFs.existsSync(file + ".running"), "the marker goes when the server stops");
+    const done = await START.start({ dbFile: file, changePassword: true, ask: askWith([DBPW, NEW, NEW]), say: quiet });
+    assert.equal(done.changed, true);
+    ST.openStore(file, NEW).db.close();
+  } finally { removeDir(dir); }
+});
+
+test("a second start on a database that is already running is refused before the password, and writes nothing", async () => {
+  const START = require("../server/start.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db");
+  try {
+    const run = await START.start({ port: 0, dbFile: file, ask: askWith([DBPW, DBPW]), say: quiet });
+    try {
+      const before = lockFs.readFileSync(file);
+      await assert.rejects(START.start({ port: 0, dbFile: file, ask: askWith([]), say: quiet }),
+        e => e.code === "ALREADY_RUNNING" && e.message.includes(run.url));
+      assert.ok(lockFs.readFileSync(file).equals(before), "the second start wrote nothing");
+      assert.equal((await fetch(run.url + "/api/health")).status, 200);
+    } finally { await run.stop(); }
+  } finally { removeDir(dir); }
+});
+
+test("a marker left by a stopped server, or answered by another server, does not block", async () => {
+  const START = require("../server/start.js"), ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), NEW = "zz-new-db-pass-456";
+  try {
+    ST.createStore(file, DBPW).close();
+    const other = await START.start({ port: 0, dbFile: lockPath.join(dir, "other.db"), ask: askWith([DBPW, DBPW]), say: quiet });
+    try {
+      // The marker's port now serves another database: a different id answers.
+      lockFs.writeFileSync(file + ".running", JSON.stringify({ port: other.port, instance: "zz-not-this-one", pid: 1, startedAt: "" }));
+      assert.equal((await START.start({ dbFile: file, changePassword: true, ask: askWith([DBPW, NEW, NEW]), say: quiet })).changed, true);
+      assert.ok(!lockFs.existsSync(file + ".running"), "the left-over marker is removed");
+    } finally { await other.stop(); }
+    // Nothing answers on the marker's port any more (the window was killed).
+    lockFs.writeFileSync(file + ".running", JSON.stringify({ port: other.port, instance: "zz-gone", pid: 1, startedAt: "" }));
+    await (await START.start({ port: 0, dbFile: file, ask: askWith([NEW]), say: quiet })).stop();
+    // A marker that cannot even be read.
+    lockFs.writeFileSync(file + ".running", "not json");
+    await (await START.start({ port: 0, dbFile: file, ask: askWith([NEW]), say: quiet })).stop();
+    assert.ok(!lockFs.existsSync(file + ".running"));
+  } finally { removeDir(dir); }
+});
+
 // ---------------- run ----------------
 (async () => {
   console.log("\nServer and database tests");

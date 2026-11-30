@@ -126,8 +126,10 @@ function createApp(options) {
   }
 
   const context = { db, root, now, route, HttpError, LIMITS };
-  route("GET", "/api/health", () => ({ body: { ok: true, app: "SchedWiseAI" } }));
-  route("POST", "/api/health", () => ({ body: { ok: true, app: "SchedWiseAI" } }));
+  // The instance (a random id from start.js) tells server/running.js that this is the server named in its marker.
+  const health = () => ({ body: Object.assign({ ok: true, app: "SchedWiseAI" }, options.instance ? { instance: options.instance } : {}) });
+  route("GET", "/api/health", health);
+  route("POST", "/api/health", health);
   (options.apis || []).forEach(api => api.register(context));
 
   return async function handle(req, res) {

@@ -20,14 +20,19 @@
    { copied: file } without serving; the locked file is only read. While
    such a copy exists, every start warns about it in the window and
    records it in the security log.
+   One server per database (server/running.js): while a server runs, a
+   start or a password change on the same database is refused before any
+   password is asked, and nothing is written.
    ===================================================================== */
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
+const crypto = require("node:crypto");
 const ST = require("./store.js");
 const LF = require("./locked-file.js");
 const UC = require("./unlocked-copy.js");
+const RUN = require("./running.js");
 const A = require("./auth.js");
 const { ROOT } = require("./shared.js");
 const { createApp } = require("./app.js");
@@ -84,6 +89,8 @@ async function start(options) {
   if (options.changePassword) {
     if (state === "missing") throw failure("MISSING", "There is no database yet. Start SchedWiseAI to create one, with its password.");
     if (state === "plain") throw failure("NOT_LOCKED", "The database has no password yet. Start SchedWiseAI to choose one.");
+    const running = await RUN.findRunning(dbFile);   // it would write the file again with the old password
+    if (running) throw failure("RUNNING", "SchedWiseAI is running with this database (" + running.url + "). Close its window first, then change the password. Nothing was changed.");
     say("To change the database password, type the current one first.");
     const { store } = await unlock(dbFile, ask, say);
     try {
@@ -107,6 +114,10 @@ async function start(options) {
     say("until then, SchedWiseAI warns about it every time it starts.");
     return { copied: copy };
   }
+
+  const running = await RUN.findRunning(dbFile);
+  if (running) throw failure("ALREADY_RUNNING", "SchedWiseAI is already running with this database: open " + running.url
+    + " in your browser. To start it again, close its window first.");
 
   let store, detail;
   if (state === "locked") {
@@ -133,7 +144,8 @@ async function start(options) {
   store.flush();
 
   // Serve, writing a new locked copy after any request that changed something.
-  const handler = createApp({ db: store.db, root: ROOT, now, apis: APIS });
+  const instance = crypto.randomBytes(16).toString("hex");      // named in the marker, answered by /api/health
+  const handler = createApp({ db: store.db, root: ROOT, now, apis: APIS, instance });
   const serve = (req, res) => { res.on("finish", () => store.noteChanges()); return handler(req, res); };
   const main = http.createServer(serve), v6 = http.createServer(serve);
   const port = options.port == null ? 8080 : options.port;
@@ -146,12 +158,14 @@ async function start(options) {
     throw e;
   }
   const actual = main.address().port;
+  const marker = RUN.writeMarker(dbFile, { port: actual, instance });
   let stopping = null;
   v6.on("error", () => { /* no IPv6 loopback on this computer: 127.0.0.1 is enough */ });
   v6.listen(actual, "::1", () => { if (stopping) v6.close(); });
 
   // stop(): no new requests, then the last change is written. It rejects if that write fails, so the
-  // window can say so instead of the change being lost without a word.
+  // window can say so instead of the change being lost without a word. The marker goes only after
+  // that last write, so a password change can never slip in before it.
   function stop() {
     if (!stopping) {
       stopping = new Promise((resolve, reject) => {
@@ -160,7 +174,7 @@ async function start(options) {
         let left = open.length;
         const done = () => {
           if (--left > 0) return;
-          try { store.close(); resolve(); } catch (e) { reject(e); }
+          try { store.close(); marker.remove(); resolve(); } catch (e) { marker.remove(); reject(e); }
         };
         if (!left) { left = 1; done(); return; }
         open.forEach(s => s.close(done));

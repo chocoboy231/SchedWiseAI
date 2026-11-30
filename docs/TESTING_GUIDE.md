@@ -231,8 +231,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. Close any SchedWiseAI server window. Double-click **`start-server.cmd`** in the SchedWiseAI folder and type the database password.
 2. Close the server's window, then reload the app's page in the browser.
 3. Double-click **`start-server.cmd`** again, type the password, and press **Try again** on the page.
+4. With that window still open, double-click **`start-server.cmd`** once more.
 
-*Expected:* (1) A window opens, asks for the database password (nothing shows while you type), then says "SchedWiseAI is running at http://localhost:8080", and the browser opens the app (the set-up screen on a new database, otherwise the sign-in screen). (2) "The SchedWiseAI server is not running", with the steps to start it. (3) The sign-in screen. If Node.js is missing, the window says so and where to get it instead.
+*Expected:* (1) A window opens, asks for the database password (nothing shows while you type), then says "SchedWiseAI is running at http://localhost:8080", and the browser opens the app (the set-up screen on a new database, otherwise the sign-in screen). (2) "The SchedWiseAI server is not running", with the steps to start it. (3) The sign-in screen. (4) The second window asks for no password: "SchedWiseAI is already running with this database: open http://localhost:8080 in your browser. To start it again, close its window first." The first window keeps running. If Node.js is missing, the window says so and where to get it instead.
 ☐ Pass ☐ Fail
 
 **A22. The server enforces the roles** *(developer test: needs the browser's developer tools)*
@@ -270,10 +271,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A26. Changing the database password**
-1. Close the server's window. In the SchedWiseAI folder, open PowerShell and run `.\start-server.cmd --change-password`. Type the current password, then a new one twice.
-2. Double-click **`start-server.cmd`** and type the old password, then the new one.
+1. With SchedWiseAI running, open PowerShell in the SchedWiseAI folder and run `.\start-server.cmd --change-password`.
+2. Close the server's window. Run `.\start-server.cmd --change-password` again. Type the current password, then a new one twice.
+3. Double-click **`start-server.cmd`** and type the old password, then the new one.
 
-*Expected:* (1) "The database password was changed. Start SchedWiseAI with the new one." (2) The old password is refused; the new one starts the app with all the data. The security log has "Changed the database password".
+*Expected:* (1) No password is asked: "SchedWiseAI is running with this database (http://localhost:8080). Close its window first, then change the password. Nothing was changed." (2) "The database password was changed. Start SchedWiseAI with the new one." (3) The old password is refused; the new one starts the app with all the data. The security log has "Changed the database password".
 ☐ Pass ☐ Fail
 
 **A27. Looking inside with DB Browser: the unlocked copy** *(after A24; best after A15, so one account has two-step sign-in)*
@@ -858,7 +860,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `76 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `56 passed, 0 failed`, the importer tests with `20 passed, 0 failed`, the data checks with `6 passed, 0 failed`, the accounts tests with `28 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `79 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**

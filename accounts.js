@@ -7,11 +7,12 @@
    decides the role (Administrator, Department Chair, Faculty Member or IT
    staff); a Faculty Member account is linked to one teacher by name.
 
-   WHERE ACCOUNTS ARE KEPT: in this browser, under their own key
-   (schedwiseai_accounts_v1), apart from the school's data. Reset Demo Data,
-   uploading a school's workbook and restoring a backup never touch them,
-   and backups do not contain them. Who is signed in is kept for the open
-   tab only (sessionStorage), so closing the browser signs the person out.
+   WHERE ACCOUNTS ARE KEPT: by the server (server/db.js), apart from the
+   school's data. Reset Demo Data, uploading a school's workbook and
+   restoring a backup never touch them, and backups do not contain them.
+   Who is signed in is a session of the server's. The functions here that
+   save in the browser (loadAccounts, saveAccounts, loadSession and the
+   like) are from the browser-only version; nothing uses them now.
 
    PASSWORDS are never stored. Each account keeps a random salt and a
    PBKDF2-HMAC-SHA256 hash (100,000 rounds). The browser's own crypto.subtle
@@ -19,10 +20,9 @@
    network has none, so the same calculation is also written out below in
    plain JavaScript (it gives exactly the same result, only slower).
 
-   LIMIT: there is no server. Anyone who can open the browser's developer
-   tools on this computer can read or change what the browser stores. The
-   sign-in keeps people in their own role on a shared computer; it is not
-   protection against someone with full access to the machine.
+   LIMIT: the server checks every call, and the database file is locked
+   with a password on disk. That is not protection against someone with
+   full access to this computer while the server runs.
    ===================================================================== */
 (function () {
   "use strict";
@@ -438,7 +438,7 @@
   // ---------------------------------------------------------------------
   // Notifications: who may see them, and who has read them
   // ---------------------------------------------------------------------
-  // Everyone shares one list in this browser, so each notification says who it is for:
+  // The school's data has one list for everyone, so each notification says who it is for:
   //   audience: "all" -> schedule news (generated, updated, approved, restored): everyone;
   //   facultyId: N    -> about teacher N's own request: Administrator, Chair and that teacher;
   //   request: true   -> was about a teacher's request (see forStaffOnly): Administrator, Chair;

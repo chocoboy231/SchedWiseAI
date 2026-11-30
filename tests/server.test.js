@@ -920,6 +920,30 @@ test("a stale version is refused, so two editors never overwrite each other", as
   } finally { await s.close(); }
 });
 
+test("a subject added after the schedule was made is saved with it, and is there after a reload", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const d = richData();
+    let version = DB.saveSchoolData(s.db, d);
+    const late = Object.assign({}, d.sections[0], { id: 99001, subjectCode: "LATE101" });
+    const next = Object.assign({}, d, { sections: d.sections.concat([late]) });          // the schedule and its versions do not have it yet
+    const r = await admin.put("/api/data", { data: next, baseVersion: version });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const back = (await admin.get("/api/data")).body;
+    assert.equal(back.version, r.body.version);
+    assert.equal(back.data.sections[back.data.sections.length - 1].subjectCode, "LATE101");
+    assert.equal(back.data.result.genes.length, d.sections.length, "the schedule keeps its own classes");
+    assert.deepEqual(back.data.scheduleHistory.map(h => h.genes.length), [d.sections.length, d.sections.length]);
+    // Once placed, the schedule has it; a schedule longer than the subject list is still refused.
+    const placed = Object.assign({}, next, { result: Object.assign({}, next.result, { genes: next.result.genes.concat([{ facultyId: d.faculty[0].id, roomId: E.ONLINE_ROOM_ID, slotId: 3 }]) }) });
+    const ok = await admin.put("/api/data", { data: placed, baseVersion: back.version });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const tooLong = await admin.put("/api/data", { data: Object.assign({}, placed, { sections: d.sections }), baseVersion: ok.body.version });
+    assert.deepEqual([tooLong.status, tooLong.body.error], [400, "The saved schedule in the data does not match its subject list, or is damaged."]);
+  } finally { await s.close(); }
+});
+
 test("damaged data is refused with the reason, and nothing changes", async () => {
   const s = await startServer();
   try {

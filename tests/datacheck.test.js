@@ -47,6 +47,12 @@
     eq(D.checkData(sample()), null);
   });
 
+  test("a schedule and its versions may be shorter than the subject list: subjects added later wait to be placed", () => {
+    eq(D.checkData(damaged(d => { d.sections.push(Object.assign({}, d.sections[0], { id: 99001, subjectCode: "NEW1" })); })), null, "one subject added after the schedule was made");
+    eq(D.checkData(damaged(d => { d.result.genes = d.result.genes.slice(0, -1); })), null, "the current schedule is one shorter");
+    eq(D.checkData(damaged(d => { d.scheduleHistory[0].genes = d.scheduleHistory[0].genes.slice(0, -3); })), null, "an older version is three shorter");
+  });
+
   test("lists that may be empty can be left out", () => {
     eq(D.checkData(damaged(d => { delete d.leaveRequests; delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
   });
@@ -56,9 +62,10 @@
       [d => { d.faculty[0].name = 5; }, "Entry 1 of the faculty list in the data is damaged."],
       [d => { d.faculty = "x"; }, "The faculty list in the data is missing or damaged."],
       [d => { d.sections[1].id = d.sections[0].id; }, "The subject list in the data has repeated ids."],
-      [d => { d.result.genes = d.result.genes.slice(1); }, "The saved schedule in the data does not match its subject list, or is damaged."],
+      [d => { d.result.genes = d.result.genes.concat([d.result.genes[0]]); }, "The saved schedule in the data does not match its subject list, or is damaged."],
+      [d => { d.result.genes = "x"; }, "The saved schedule in the data does not match its subject list, or is damaged."],
       [d => { d.result.violations = { total: "x" }; }, "The saved schedule in the data does not match its subject list, or is damaged."],
-      [d => { d.scheduleHistory[0].genes = []; }, "Version 1 in the data's schedule history does not match its subject list, or is damaged."],
+      [d => { d.scheduleHistory[0].genes.push(d.result.genes[0]); }, "Version 1 in the data's schedule history does not match its subject list, or is damaged."],
       [d => { d.scheduleHistory = "x"; }, "The schedule history in the data is missing or damaged."],
       [d => { d.notifications[0].message = {}; }, "Entry 1 of the notification list in the data is damaged."],
       [d => { d.datasetKind = "weird"; }, "The settings part of the data is damaged."],
@@ -73,7 +80,7 @@
 
   test("`where` changes only the wording (the backup restore's messages stay as they were)", () => {
     eq(D.checkData(damaged(d => { d.faculty[0].name = 5; }), { where: "the backup" }), "Entry 1 of the faculty list in the backup is damaged.");
-    eq(D.checkData(damaged(d => { d.scheduleHistory[0].genes = []; }), { where: "the backup" }),
+    eq(D.checkData(damaged(d => { d.scheduleHistory[0].genes.push(d.result.genes[0]); }), { where: "the backup" }),
       "Version 1 in the backup's schedule history does not match its subject list, or is damaged.");
     eq(D.checkData(damaged(d => { d.datasetKind = "weird"; }), { where: "the backup" }), "The settings part of the backup is damaged.");
   });

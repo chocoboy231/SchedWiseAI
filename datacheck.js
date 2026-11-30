@@ -57,8 +57,10 @@
     for (const k of ["faculty", "rooms", "sections"]) {
       if (new Set(d[k].map(x => x.id)).size !== d[k].length) return "The " + NAMES[k] + " list in " + where + " has repeated ids.";
     }
-    // A schedule (the current one or a saved version): its classes must match the subject list,
-    // and every value the Schedules, History and Reports pages show must have the right type.
+    // A schedule (the current one or a saved version): its classes must match the subject list, and every
+    // value the Schedules, History and Reports pages show must have the right type. Its classes go by the
+    // subjects' positions, and subjects added after it was made come last in the list: they have no class
+    // in it until an update places them, so it may be shorter than the list, never longer.
     const n = d.sections.length;
     const trigger = t => obj(t) && optStr(t.kind) && optStr(t.reason) && optNum(t.facultyId) && optNumArr(t.slotIds) && optNumArr(t.preferredSlotIds);
     const honoured = h => obj(h) && optNum(h.facultyId) && optStr(h.name) && optStr(h.slots) && optStr(h.prefSlots) && optNum(h.clashes) && optNum(h.moved) && optNum(h.inPref)
@@ -66,7 +68,7 @@
     const change = c => obj(c) && Number.isInteger(c.index) && c.index >= 0 && c.index < n && gene(c.from) && gene(c.to);
     const summary = u => obj(u) && arrOf(change)(u.changes) && optNum(u.moved) && optNum(u.unchanged) && optNum(u.shifted)
       && opt(arrOf(honoured))(u.honoured) && opt(strArr)(u.reasons);
-    const schedule = s => obj(s) && Array.isArray(s.genes) && s.genes.length === n && s.genes.every(gene)
+    const schedule = s => obj(s) && Array.isArray(s.genes) && s.genes.length <= n && s.genes.every(gene)
       && arrOf(c => obj(c) && num(c.best) && num(c.avg))(s.convergence) && num(s.fitness)
       && opt(v => obj(v) && Object.values(v).every(num) && num(v.total))(s.violations)
       && optStr(s.approvalStatus) && optStr(s.approvalComment) && optStr(s.generatedAt) && optStr(s.kind) && opt(id)(s.id)

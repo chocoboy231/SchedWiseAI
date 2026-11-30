@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-30T01:48:55.946Z with Babel 7.23.5. source-hash: 1b414fad1cb761 */
+   Built 2026-11-30T12:15:35.315Z with Babel 7.23.5. source-hash: 1f4978c5ccbbb4 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -2679,7 +2679,7 @@ function PrivacyNotice({
     className: h
   }, "Where it is kept"), /*#__PURE__*/React.createElement("p", {
     className: p
-  }, "Only in the web browser on this computer. Nothing is sent to a server or over the internet. Backups are files that an Administrator or IT staff member downloads, and each one is locked with a password."), /*#__PURE__*/React.createElement("h4", {
+  }, "In SchedWiseAI's database file on this computer, which is locked with a password. The SchedWiseAI server on this computer reads it and answers this computer only; nothing is sent over the internet. Backups are files that an Administrator or IT staff member downloads, and each one is locked with a password."), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "Who can see it"), /*#__PURE__*/React.createElement("p", {
     className: p
@@ -2695,7 +2695,7 @@ function PrivacyNotice({
     className: h
   }, "How it is protected"), /*#__PURE__*/React.createElement("p", {
     className: p
-  }, "Personal accounts, with passwords stored only as salted PBKDF2-SHA256 hashes; each role limited to what its work needs; a lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log; and backups locked with a password (AES-256)."));
+  }, "Personal accounts, with passwords stored only as salted PBKDF2-SHA256 hashes; each role limited to what its work needs; a lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log; the database file locked with a password (AES-256); and backups locked with a password (AES-256)."));
 }
 
 // PrivacyNoticeModal: the notice in a pop-up (set-up, sign-in and Settings).
@@ -3580,8 +3580,8 @@ const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Sign-out", "
 const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" ? "bg-rose-50 text-rose-700" : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
 // SecurityLogCard (Accounts page, Administrator and IT): who signed in, who failed and why, who was
-// locked out, and who changed accounts, approved things or replaced the data. Kept in this browser
-// apart from the school's data (accounts.js: logSecurity), newest first, the newest 500.
+// locked out, and who changed accounts, approved things or replaced the data. Kept by the server
+// apart from the school's data, newest first, the newest 500.
 function SecurityLogCard({
   log
 }) {
@@ -5138,7 +5138,7 @@ function SchoolApp({
   // Math.random() is added to the id so two notifications in the same
   // millisecond still get unique ids.
   function pushNotification(message, about) {
-    // Newest first; the oldest are dropped after 100, so a long session cannot fill the browser's storage.
+    // Newest first; the oldest are dropped after 100, so the list cannot grow without end.
     setNotifications(prev => [{
       id: Date.now() + Math.random(),
       message,
@@ -5423,6 +5423,23 @@ function SchoolApp({
       violations,
       feasible: violations.total === 0
     };
+    // Subjects added after that version are not in it: they wait for an update, like any new subject.
+    const missing = sections.length - entry.genes.length;
+    if (missing > 0) {
+      const reason = countOf(missing, "subject") + " added after this version " + (missing === 1 ? "needs" : "need") + " to be placed.";
+      entry = {
+        ...entry,
+        approvalStatus: "Pending Review",
+        needsRegeneration: {
+          reason,
+          triggers: [{
+            kind: "subject",
+            reason
+          }],
+          at: new Date().toISOString()
+        }
+      };
+    }
     setResult(entry);
     pushNotification("Restored schedule from " + new Date(entry.generatedAt).toLocaleString() + ".", SCHEDULE_NEWS);
     setPage("schedules");
@@ -10520,7 +10537,7 @@ function SettingsPage({
     className: "font-semibold text-slate-900"
   }, "Testing tools"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mt-1"
-  }, "For Admin and IT testers. These change the data in this browser only.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
+  }, "For Admin and IT testers. These change the school's data in SchedWiseAI, for everyone.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
     className: "text-sm font-semibold text-slate-800 mb-1"
   }, "Sample data"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mb-2"

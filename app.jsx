@@ -1703,8 +1703,9 @@ function PrivacyNotice({ privacy }) {
       </p>
       <h4 className={h}>Where it is kept</h4>
       <p className={p}>
-        Only in the web browser on this computer. Nothing is sent to a server or over the internet. Backups are files that an
-        Administrator or IT staff member downloads, and each one is locked with a password.
+        In SchedWiseAI's database file on this computer, which is locked with a password. The SchedWiseAI server on this computer
+        reads it and answers this computer only; nothing is sent over the internet. Backups are files that an Administrator or IT
+        staff member downloads, and each one is locked with a password.
       </p>
       <h4 className={h}>Who can see it</h4>
       <p className={p}>
@@ -1727,8 +1728,8 @@ function PrivacyNotice({ privacy }) {
       <h4 className={h}>How it is protected</h4>
       <p className={p}>
         Personal accounts, with passwords stored only as salted PBKDF2-SHA256 hashes; each role limited to what its work needs; a
-        lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log; and
-        backups locked with a password (AES-256).
+        lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log; the
+        database file locked with a password (AES-256); and backups locked with a password (AES-256).
       </p>
     </div>
   );
@@ -2227,8 +2228,8 @@ const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" ? "bg-
   : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
 // SecurityLogCard (Accounts page, Administrator and IT): who signed in, who failed and why, who was
-// locked out, and who changed accounts, approved things or replaced the data. Kept in this browser
-// apart from the school's data (accounts.js: logSecurity), newest first, the newest 500.
+// locked out, and who changed accounts, approved things or replaced the data. Kept by the server
+// apart from the school's data, newest first, the newest 500.
 function SecurityLogCard({ log }) {
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
@@ -3181,7 +3182,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // Math.random() is added to the id so two notifications in the same
   // millisecond still get unique ids.
   function pushNotification(message, about) {
-    // Newest first; the oldest are dropped after 100, so a long session cannot fill the browser's storage.
+    // Newest first; the oldest are dropped after 100, so the list cannot grow without end.
     setNotifications(prev => [{ id: Date.now() + Math.random(), message, timestamp: new Date().toISOString(), readBy: [], ...about }, ...prev].slice(0, 100));
   }
 
@@ -3372,6 +3373,12 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     // changed since it was generated), so its conflict count is accurate.
     const violations = E.countViolations(faculty, rooms, sections, timeSlots, entry.genes);
     entry = { ...entry, violations, feasible: violations.total === 0 };
+    // Subjects added after that version are not in it: they wait for an update, like any new subject.
+    const missing = sections.length - entry.genes.length;
+    if (missing > 0) {
+      const reason = countOf(missing, "subject") + " added after this version " + (missing === 1 ? "needs" : "need") + " to be placed.";
+      entry = { ...entry, approvalStatus: "Pending Review", needsRegeneration: { reason, triggers: [{ kind: "subject", reason }], at: new Date().toISOString() } };
+    }
     setResult(entry);
     pushNotification("Restored schedule from " + new Date(entry.generatedAt).toLocaleString() + ".", SCHEDULE_NEWS);
     setPage("schedules");
@@ -7038,7 +7045,7 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
         <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100 space-y-6">
           <div>
             <h2 className="font-semibold text-slate-900">Testing tools</h2>
-            <p className="text-xs text-slate-500 mt-1">For Admin and IT testers. These change the data in this browser only.</p>
+            <p className="text-xs text-slate-500 mt-1">For Admin and IT testers. These change the school's data in SchedWiseAI, for everyone.</p>
           </div>
 
           <div>

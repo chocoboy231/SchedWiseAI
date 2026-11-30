@@ -224,7 +224,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Sign in as `chair1` and open **Settings**. Then open **Faculty → Leave & Availability → New Request**.
 5. As `msantos`, open **Accounts → Security log** and choose **Privacy** in the kind list.
 
-*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including request reasons) and what is not (contact details, ID numbers, health information), why, where, who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
+*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including request reasons) and what is not (contact details, ID numbers, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
 ☐ Pass ☐ Fail
 
 **A21. Starting the server, and when it is not running**
@@ -527,7 +527,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **F1. Add an online subject**
 1. Open **Subjects → Add Subject**. Fill in the fields (code, name, section such as `BSIT-2A`, units, subject area, **Class Type: Online**, students) and save.
 
-*Expected:* The subject appears in the list. If a schedule exists, a banner says the new subject needs to be placed. **Update affected classes** places it without moving other classes.
+*Expected:* The subject appears in the list, and is still there after you reload the page. If a schedule exists, a banner says the new subject needs to be placed (also after a reload). **Update affected classes** places it without moving other classes.
 ☐ Pass ☐ Fail
 
 **F2. Subject with a fixed day and period**
@@ -711,7 +711,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **J2. Restore a version**
 1. After Restore, open **Class Schedules** and **Conflict Detection**.
 
-*Expected:* The older schedule is now current and its conflict count is checked against *today's* data. A notification says it was restored.
+*Expected:* The older schedule is now current and its conflict count is checked against *today's* data. A notification says it was restored. If subjects were added after that version, a banner says how many need to be placed, and **Update affected classes** places them.
 ☐ Pass ☐ Fail
 
 **J3. Reports**

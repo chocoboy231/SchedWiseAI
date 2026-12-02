@@ -1112,7 +1112,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **N11. The ID number column**
 1. Download the blank template and read the line about **ID number** on the Instructions sheet.
-2. In a filled workbook, type `2023-01` in the ID number column so that Excel makes a date of it (or format a cell as a date), and upload it.
+2. In a filled workbook, type `08-2003` in the ID number column of one teacher, so that Excel makes a date of it (it shows Aug-03), and upload it.
 3. Format the column as **Text**, type `00123` for one teacher and the same number for two others (one in capitals, one not, if it has letters), and upload it.
 4. Correct it and upload. Then **Download current data**.
 5. Upload a workbook from before this column existed.
@@ -1163,7 +1163,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **O3. A workbook with bad rows, and one without Chairs**
-1. In a copy of `Two-Departments.xlsx`, add these rows to **Chairs** and choose the file: an empty Employee No. with `No Number` · `Nursing`; `2003-08` · `Twice` · `Nursing`; `X-1` · `Wrong` · `Nursng`; `X-2` with an empty name · `Nursing`; and an Employee No. typed as `2023-01` so that Excel makes a date of it.
+1. In a copy of `Two-Departments.xlsx`, add these rows to **Chairs** and choose the file: an empty Employee No. with `No Number` · `Nursing`; `2003-08` · `Twice` · `Nursing`; `X-1` · `Wrong` · `Nursng`; `X-2` with an empty name · `Nursing`; and `08-2003` · `By Date` · `Nursing`, typed so that Excel makes a date of it: the template keeps the Employee No. column as Text, so first set that one cell to **General** (**Home → Number Format → General**), then type `08-2003` (Excel shows Aug-03).
 2. Delete the **Chairs** sheet, save and choose the file. Read "Replace your data?" and press **Cancel**.
 
 *Expected:* (1) ✗, and under **Errors → Chairs** exactly one line for each bad row, with the row number Excel shows: the Employee No. is missing; it is also in another row; the Department “Nursng” is not in the list of departments; the Name is missing; Excel changed this Employee No. into a date. The file cannot replace the data. (2) "✓ 4 teachers · 7 subjects · 1 room", and the window says nothing about Department Chairs: an older workbook works as before.

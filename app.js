@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-11-30T18:01:45.923Z with Babel 7.23.5. source-hash: 11e62426543bb6 */
+   Built 2026-12-01T20:00:13.056Z with Babel 7.23.5. source-hash: 8d37d2c07bc55 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -89,6 +89,8 @@ const E = window.SchedEngine;
 const SA = window.SchedAccounts;
 // Shortcut to the backup encryption defined in cipher.js (SC.protectText, SC.openProtected).
 const SC = window.SchedCipher;
+// Shortcut to the departments' rules defined in departments.js (DEP.engineView, DEP.repair, etc.).
+const DEP = window.SchedDepartments;
 
 // api: the SchedWiseAI server on this computer (server/ in the project folder, started with
 // start-server.cmd). It keeps the accounts, the sessions, the security log and the school's data.
@@ -655,6 +657,7 @@ function whyNotText(reasons, sections, teacher) {
   return reasons.map(b => {
     const other = b.index != null ? sections[b.index] : null;
     if (b.kind === "unavailable") return (you ? "you are" : teacher + " is") + " unavailable then";
+    if (b.kind === "elsewhere") return (you ? "you teach" : teacher + " teaches") + " for another department then";
     if (b.kind === "teachingTime") return (you ? "you teach" : teacher + " teaches") + " only in the " + b.times.join(" and ");
     if (b.kind === "fixed") return "the subject has a fixed time";
     if (b.kind === "teacher") return (you ? "you already teach " : teacher + " already teaches ") + other.subjectCode + " · " + other.sectionName + " then";
@@ -663,25 +666,45 @@ function whyNotText(reasons, sections, teacher) {
   }).join(", and ");
 }
 
-// whyUnplaced(i, data): why an update of the locked schedule, which moves no other class, found no place for
-// class i, and what would help. data = { faculty, rooms, sections, timeSlots, genes }
+// whyNotAt(copy, timeSlots, genes, i, facultyId, slotId): E.whyNotAt for the data this browser has, copy = { faculty, rooms,
+// sections, busy }. A Department Chair's copy has other departments' classes only as busy times: { kind: "elsewhere" }
+// says that the teacher is busy with one of those then.
+function whyNotAt(copy, timeSlots, genes, i, facultyId, slotId) {
+  const v = DEP.engineView(copy),
+    teacher = copy.faculty.find(f => f.id === facultyId);
+  const own = teacher && teacher.unavailableSlotIds || [];
+  return E.whyNotAt(v.faculty, v.rooms, v.sections, timeSlots, v.genes(genes), i, facultyId, slotId).map(w => w.kind === "unavailable" && !own.includes(slotId) ? {
+    kind: "elsewhere"
+  } : w);
+}
+
+// whyUnplaced(i, data): why an update that moves no other class (the schedule is locked, or it is a Department Chair's)
+// found no place for class i, and what would help. data = { faculty, rooms, sections, timeSlots, genes, busy }; what a
+// chair (busy) cannot change, the Administrator can.
 function whyUnplaced(i, {
   faculty,
   rooms,
   sections,
   timeSlots,
-  genes
+  genes,
+  busy
 }) {
   const s = sections[i],
-    teachers = E.qualifiedFaculty(faculty, s);
-  if (!teachers.length) return "no teacher has the subject area " + s.requiredSpecialization + ". Add one in Faculty, or change the subject's area.";
-  if (!E.validRooms(rooms, s).length) return "no laboratory seats " + s.enrolledStudents + " students. Add a larger one in Rooms.";
+    teachers = E.qualifiedFaculty(faculty, s),
+    chair = !!busy;
+  if (!teachers.length) return "no teacher has the subject area " + s.requiredSpecialization + ". Add one in Faculty, or " + (chair ? "ask an Administrator." : "change the subject's area.");
+  if (!E.validRooms(rooms, s).length) return "no laboratory seats " + s.enrolledStudents + " students. " + (chair ? "Ask an Administrator." : "Add a larger one in Rooms.");
   if (s.fixedSlotId != null) {
-    const taken = E.whyNotAt(faculty, rooms, sections, timeSlots, genes, i, teachers[0], s.fixedSlotId).filter(r => r.kind === "section" || r.kind === "room");
-    return "its fixed time (" + E.describeSlots([s.fixedSlotId], Object.fromEntries(timeSlots.map(t => [t.id, t]))) + ") does not work: " + (taken.length ? whyNotText(taken, sections, "") : "no qualified teacher is free then") + ". Change its fixed time in Subjects, or unlock the schedule.";
+    const taken = whyNotAt({
+      faculty,
+      rooms,
+      sections,
+      busy
+    }, timeSlots, genes, i, teachers[0], s.fixedSlotId).filter(r => r.kind === "section" || r.kind === "room");
+    return "its fixed time (" + E.describeSlots([s.fixedSlotId], Object.fromEntries(timeSlots.map(t => [t.id, t]))) + ") does not work: " + (taken.length ? whyNotText(taken, sections, "") : "no qualified teacher is free then") + ". Change its fixed time in Subjects, or " + (chair ? "ask an Administrator." : "unlock the schedule.");
   }
   const lab = !E.isOnline(s);
-  return "at no time are a qualified teacher, the section" + (lab ? " and a laboratory" : "") + " all free. Another teacher for " + s.requiredSpecialization + (lab ? " or another laboratory" : "") + " would help, or unlocking the schedule, so that other classes can move.";
+  return "at no time are a qualified teacher, the section" + (lab ? " and a laboratory" : "") + " all free. Another teacher for " + s.requiredSpecialization + (lab && !chair ? " or another laboratory" : "") + " would help, or " + (chair ? "an Administrator, who can move other classes." : "unlocking the schedule, so that other classes can move.");
 }
 // changeTexts(change, tables) -> ["Mon 7:00-8:30 AM · Ana Cruz", "Wed 10:00-11:30 AM · Ana Cruz"]: where a class was and
 // where it goes; with the room when that changes. tables = { facultyById, slotById, roomById }
@@ -1111,17 +1134,20 @@ function makeTestConflict(kind, data) {
 /* ---------------------------------------------------------------------
    4. SAVING & LOADING
    The school's data is kept by the SchedWiseAI server (GET and PUT
-   /api/data; see SchoolLoader and SchoolApp). The Administrator, Chair and
-   IT staff, who edit, upload, reset or restore it, receive all of it and
-   save it back whole; a Faculty Member receives their own part.
+   /api/data; see SchoolLoader and SchoolApp). The Administrator and IT
+   staff, who edit, upload, reset or restore it, receive all of it and save
+   it back whole. A Department Chair receives and saves their department's
+   copy, which the server merges (departments.js). A Faculty Member receives
+   their own part.
    --------------------------------------------------------------------- */
 const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];
-// canSaveData(role): this role receives the whole data and saves it (the server's rule too).
+// canSaveData(role): this role saves the data it receives (the server's rule too).
 const canSaveData = role => SAVE_ACTIONS.some(action => SA.can(role, action));
 
 // dataFromServer({ data, version }, role) -> { initial, version, averageUnits }: the data as the
 // app uses it. Before anything is saved (data null), a role that saves starts from the first-visit
-// sample, which SchoolApp then saves; a Faculty Member starts with nothing to show.
+// sample, which SchoolApp then saves; a Faculty Member starts with nothing to show. (A Department Chair
+// always gets a copy, perhaps an empty one; its conflict counts go by the busy times, so they are kept.)
 function dataFromServer(answer, role) {
   const canSave = canSaveData(role);
   const raw = answer.data ? upgradeSlots(answer.data) // upgradeSlots: data saved with six periods a day
@@ -1133,7 +1159,7 @@ function dataFromServer(answer, role) {
   };
   return {
     initial: normalizeData(raw, {
-      keepCounts: !canSave
+      keepCounts: !canSave || SA.isScoped(role)
     }),
     version: answer.version,
     averageUnits: answer.data && typeof answer.data.averageUnits === "number" ? answer.data.averageUnits : null
@@ -1303,7 +1329,7 @@ async function readWorkbookFile(file, onlySheet) {
     dates = {};
   (onlySheet ? [onlySheet(wb.SheetNames)] : wb.SheetNames).forEach(name => {
     const ws = wb.Sheets[name];
-    const known = onlySheet ? name : SchedImport.SHEETS.find(s => SchedImport.canonical(s) === SchedImport.canonical(name));
+    const known = onlySheet ? name : SchedImport.ALL_SHEETS.find(s => SchedImport.canonical(s) === SchedImport.canonical(name));
     if (!known || !ws || !ws["!ref"]) {
       sheets[name] = [];
       return;
@@ -1347,14 +1373,14 @@ async function readWorkbookFile(file, onlySheet) {
   };
 }
 
-// keepAsText(XLSX, ws, name, rows): formats the columns of SchedImport.TEXT_COLUMNS as Text, so that Excel keeps a
+// keepAsText(XLSX, ws, name, rows): formats the columns of SchedImport.textColumns as Text, so that Excel keeps a
 // typed 00123 as it is: their values, their empty cells (with nothing in them but the format) and, on a sheet of the
 // school workbook, the rows below, where more is typed.
 const TEXT_ROWS_BELOW = 1000;
 function keepAsText(XLSX, ws, name, rows) {
-  const columns = (SchedImport.TEXT_COLUMNS[name] || []).map(header => rows[0].indexOf(header)).filter(c => c >= 0);
+  const columns = SchedImport.textColumns(name).map(header => rows[0].indexOf(header)).filter(c => c >= 0);
   if (!columns.length) return;
-  const last = SchedImport.SHEETS.includes(name) ? Math.min(rows.length + TEXT_ROWS_BELOW, SchedImport.LIMITS.maxRows + 1) : rows.length;
+  const last = SchedImport.ALL_SHEETS.includes(name) ? Math.min(rows.length + TEXT_ROWS_BELOW, SchedImport.LIMITS.maxRows + 1) : rows.length;
   columns.forEach(c => {
     for (let r = 1; r < last; r++) {
       const v = (rows[r] || [])[c];
@@ -1478,7 +1504,7 @@ function canGenerateFrom(datasetKind, sampleChosen) {
 // An approved schedule is locked (E.isLocked): what the screen refuses, the server refuses too (server/lock.js).
 // lockedText(role): why something is refused, and who can unlock it.
 function lockedText(role) {
-  return "The schedule is approved and locked. " + (SA.can(role, "approveSchedule") ? "Unlock it first (Class Schedules → Unlock)." : "An Administrator or Department Chair can unlock it (Class Schedules → Unlock).");
+  return "The schedule is approved and locked. " + (SA.can(role, "approveSchedule") ? "Unlock it first (Class Schedules → Unlock)." : "An Administrator can unlock it (Class Schedules → Unlock).");
 }
 // waitingCount(result, sections): the subjects added after the schedule was made that no update has placed yet.
 function waitingCount(result, sections) {
@@ -1713,10 +1739,13 @@ const choicesOf = (...lists) => Array.from(new Set([].concat(...lists).filter(v 
 // school's own (subjectAreas), and a new one can be added with the box below them.
 // canMakeAccount (a new teacher, and a role that manages accounts): a ticked box that also makes their sign-in
 // account; onSave's second argument says whether it is ticked.
+// otherAreas: subject areas that only an Administrator can give a teacher (a Department Chair's form: other departments'
+// classes need them too, so the teacher would be shared).
 function FacultyModal({
   initial,
   allFaculty,
   subjectAreas,
+  otherAreas,
   canMakeAccount,
   onSave,
   onClose
@@ -1806,7 +1835,9 @@ function FacultyModal({
     type: "button",
     onClick: addArea,
     className: "shrink-0 border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 text-sm"
-  }, "Add")))), /*#__PURE__*/React.createElement(Field, {
+  }, "Add")), otherAreas && otherAreas.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 mt-1.5"
+  }, "Other departments need ", otherAreas.join(", "), " too: only an Administrator can give ", otherAreas.length === 1 ? "it" : "these", " to a teacher."))), /*#__PURE__*/React.createElement(Field, {
     label: "Preferred Days"
   }, /*#__PURE__*/React.createElement(CheckboxGroup, {
     options: E.DAYS,
@@ -1870,7 +1901,7 @@ function FacultyModal({
       // A teacher's sign-in account is linked by name, so two teachers must not share one; nor an ID number.
       const idKey = E.idNumberKey(idNumber),
         sameId = idKey ? others.find(f => E.idNumberKey(f.idNumber) === idKey) : null;
-      const problem = !name.trim() ? "Enter the teacher's full name." : (allFaculty || []).some(f => (!initial || f.id !== initial.id) && sameText(f.name, name)) ? "Another teacher is already called \"" + name.trim() + "\". Names must be different, because a teacher's sign-in account is linked by name." : E.checkIdNumber(idNumber) ? E.checkIdNumber(idNumber) : sameId ? "The ID number \"" + sameId.idNumber + "\" already belongs to " + sameId.name + "." : specs.length === 0 ? "Tick or add at least one subject area." : wholeNumberError(maxUnits, 1, 40, "Maximum teaching units");
+      const problem = !name.trim() ? "Enter the teacher's full name." : (allFaculty || []).some(f => (!initial || f.id !== initial.id) && sameText(f.name, name)) ? "Another teacher is already called \"" + name.trim() + "\". Names must be different, because a teacher's sign-in account is linked by name." : E.checkIdNumber(idNumber) ? E.checkIdNumber(idNumber) : sameId ? "The ID number \"" + sameId.idNumber + "\" already belongs to " + sameId.name + "." : specs.length === 0 ? "Tick or add at least one subject area." : otherAreas && specs.some(s => otherAreas.some(a => sameText(a, s))) ? "Only an Administrator can give a teacher a subject area that other departments need too (" + specs.filter(s => otherAreas.some(a => sameText(a, s))).join(", ") + ")." : wholeNumberError(maxUnits, 1, 40, "Maximum teaching units");
       if (problem) {
         setError(problem);
         return;
@@ -2219,12 +2250,14 @@ function RoomModal({
 // The dropdowns only offer qualified faculty and valid rooms for that section,
 // so an admin can't accidentally assign an unqualified teacher.
 // "Remove" unschedules the class (stored as -1 in the engine).
+// busy (a Department Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
 function AssignmentModal({
   assignment,
   faculty,
   rooms,
   sections,
   timeSlots,
+  busy,
   onSave,
   onDelete,
   onClose
@@ -2235,6 +2268,11 @@ function AssignmentModal({
   const [facultyId, setFacultyId] = useState(assignment.gene.facultyId);
   const [roomId, setRoomId] = useState(E.isOnline(sec) ? E.ONLINE_ROOM_ID : assignment.gene.roomId);
   const [slotId, setSlotId] = useState(assignment.gene.slotId);
+  const [error, setError] = useState("");
+  // What another department holds at a time: "" (nothing), the teacher, or the laboratory.
+  const takenAt = sid => (busy || []).some(b => b.facultyId === facultyId && b.slotId === sid) ? "teaches for another department" : roomId >= 0 && (busy || []).some(b => b.roomId === roomId && b.slotId === sid) ? "laboratory used by another department" : "";
+  const was = assignment.gene,
+    sameAsBefore = facultyId === was.facultyId && roomId === was.roomId && slotId === was.slotId;
   return /*#__PURE__*/React.createElement(Modal, {
     title: "Edit Assignment — " + sec.subjectCode + " " + sec.sectionName,
     onClose: onClose
@@ -2272,16 +2310,25 @@ function AssignmentModal({
     onChange: e => setSlotId(Number(e.target.value))
   }, timeSlots.map(t => {
     const fac = faculty.find(f => f.id === facultyId);
-    const blocked = fac && (fac.unavailableSlotIds || []).includes(t.id);
+    const blocked = fac && (fac.unavailableSlotIds || []).includes(t.id),
+      taken = takenAt(t.id);
     return /*#__PURE__*/React.createElement("option", {
       key: t.id,
-      value: t.id
-    }, t.label, blocked ? " — teacher unavailable" : "");
-  }))), /*#__PURE__*/React.createElement("div", {
+      value: t.id,
+      disabled: !!taken && t.id !== slotId
+    }, t.label, blocked ? " — teacher unavailable" : taken ? " — " + taken : "");
+  }))), /*#__PURE__*/React.createElement(FormError, {
+    message: error
+  }), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2 mt-2"
   }, /*#__PURE__*/React.createElement("button", {
     className: "flex-1 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg",
     onClick: () => {
+      const taken = sameAsBefore ? "" : takenAt(slotId);
+      if (taken) {
+        setError(taken.startsWith("teaches") ? "This teacher teaches for another department at that time. Choose another time or teacher." : "Another department uses this laboratory at that time. Choose another time or laboratory.");
+        return;
+      }
       onSave(assignment.index, {
         facultyId,
         roomId,
@@ -2298,21 +2345,24 @@ function AssignmentModal({
   }, "Remove")));
 }
 
-// ChangePreviewModal: what an update would change in the locked schedule, before anything is changed. `changes` is what
-// Apply makes, exactly; `unplaced` ([{ index, why }]) the classes that could not be placed without moving another one.
+// ChangePreviewModal: what an update would change, before anything is changed (the schedule is locked, or it is a Department
+// Chair's update that cannot place every class). `changes` is what Apply makes, exactly; `unplaced` ([{ index, why }]) the
+// classes that could not be placed without moving another one. department: a chair's, whose classes these are.
 function ChangePreviewModal({
   changes,
   unplaced,
   reasons,
   sections,
   tables,
+  locked,
+  department,
   onApply,
   onClose
 }) {
   const n = changes.length,
     rest = sections.length - n;
   return /*#__PURE__*/React.createElement(Modal, {
-    title: "Changes to the locked schedule",
+    title: locked ? "Changes to the locked schedule" : "Changes to the schedule",
     onClose: onClose,
     wide: true
   }, reasons.length > 0 && /*#__PURE__*/React.createElement("div", {
@@ -2350,9 +2400,11 @@ function ChangePreviewModal({
     key: u.index
   }, /*#__PURE__*/React.createElement("span", {
     className: "font-medium"
-  }, nameOfClass(sections[u.index])), ": ", u.why)))), /*#__PURE__*/React.createElement("p", {
+  }, nameOfClass(sections[u.index])), ": ", u.why))), department && /*#__PURE__*/React.createElement("p", {
+    className: "mt-2"
+  }, "Only an Administrator can move other departments' classes.")), /*#__PURE__*/React.createElement("p", {
     className: "text-sm font-medium text-slate-900 mb-4"
-  }, n > 0 ? countOf(n, "class", "classes") + (n === 1 ? " changes. " : " change. ") + rest + (rest === 1 ? " does" : " do") + " not change." : "Nothing is changed."), /*#__PURE__*/React.createElement("div", {
+  }, n > 0 ? countOf(n, "class", "classes") + (n === 1 ? " changes. " : " change. ") + rest + (department ? " of " + department : "") + (rest === 1 ? " does" : " do") + " not change." + (department ? " No other department's class changes." : "") : "Nothing is changed."), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2 justify-end"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: onClose,
@@ -2380,7 +2432,11 @@ function GiveClassesModal({
   const chosen = give.picks.filter(p => !off.includes(p.index)),
     n = chosen.length,
     rest = sections.length - n;
-  const total = give.load + chosen.reduce((t, p) => t + sections[p.index].units, 0);
+  // A shared teacher (a Department Chair's list) has units in other departments too: they count against the maximum.
+  const elsewhere = teacher.unitsElsewhere || 0,
+    load = give.load + elsewhere,
+    max = teacher.shared ? teacher.maxUnits : give.max;
+  const total = load + chosen.reduce((t, p) => t + sections[p.index].units, 0);
   const left = {}; // what each giving teacher has left, line by line
   const fromText = p => {
     const giver = tables.facultyById[p.from.facultyId];
@@ -2394,7 +2450,7 @@ function GiveClassesModal({
   const areas = teacher.specializations.join(", ");
   const none = {
     area: "No other class needs their subject areas (" + areas + ").",
-    full: teacher.name + " teaches " + give.load + " of at most " + give.max + " units, so there is no room for another class.",
+    full: teacher.name + " teaches " + load + " of at most " + max + " units, so there is no room for another class.",
     time: teacher.name + " is not free at the time of any class in their subject areas (already teaching, unavailable, or outside their teaching time).",
     even: "The loads are about even already: nobody who teaches these subjects carries enough more than " + teacher.name + " to give a class away."
   }[give.none];
@@ -2404,11 +2460,11 @@ function GiveClassesModal({
     wide: true
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700"
-  }, areas, " \xB7 maximum ", give.max, " units \xB7 now ", give.load), none ? /*#__PURE__*/React.createElement("p", {
+  }, areas, " \xB7 maximum ", max, " units \xB7 now ", load, elsewhere > 0 ? " (" + elsewhere + " for other departments)" : ""), none ? /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 bg-slate-100 rounded-lg px-4 py-3 my-4"
   }, none) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 mb-3"
-  }, "Fair share: about ", countOf(give.target, "unit"), ", like the others who teach these subjects"), /*#__PURE__*/React.createElement("ul", {
+  }, "Fair share: about ", countOf(give.target + elsewhere, "unit"), ", like the others who teach these subjects"), /*#__PURE__*/React.createElement("ul", {
     className: "border border-slate-200 rounded-xl divide-y divide-slate-100 mb-2"
   }, give.picks.map(p => /*#__PURE__*/React.createElement("li", {
     key: p.index,
@@ -2430,7 +2486,7 @@ function GiveClassesModal({
     className: "text-xs text-slate-500 mb-3"
   }, "First classes that nobody teaches, then those of teachers over their maximum, then those of the busiest, until the loads are about even. A class that somebody teaches keeps its day, time and room. Untick a line to leave that class as it is."), /*#__PURE__*/React.createElement("p", {
     className: "text-sm font-medium text-slate-900 mb-1"
-  }, teacher.name, ": ", give.load, " \u2192 ", total, " units. ", countOf(n, "class", "classes"), " ", n === 1 ? "goes" : "go", " to ", teacher.name, ". ", rest, " ", rest === 1 ? "does" : "do", " not change."), locked && /*#__PURE__*/React.createElement("p", {
+  }, teacher.name, ": ", load, " \u2192 ", total, " units. ", countOf(n, "class", "classes"), " ", n === 1 ? "goes" : "go", " to ", teacher.name, ". ", rest, " ", rest === 1 ? "does" : "do", " not change."), locked && /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500"
   }, "The schedule stays approved and locked.")), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2 justify-end mt-4"
@@ -2610,8 +2666,8 @@ function FacultyProfileModal({
   slotById,
   onClose
 }) {
-  const assignedUnits = result ? result.genes.reduce((sum, g, i) => g.facultyId === faculty.id ? sum + sections[i].units : sum, 0) : 0;
-  const loadPct = faculty.maxUnits > 0 ? Math.round(assignedUnits / faculty.maxUnits * 100) : 0; // guard: a maximum of 0 would show NaN%
+  const units = assignedUnits(faculty, sections, result);
+  const loadPct = faculty.maxUnits > 0 ? Math.round(units / faculty.maxUnits * 100) : 0; // guard: a maximum of 0 would show NaN%
   return /*#__PURE__*/React.createElement(Modal, {
     title: "Faculty Profile",
     onClose: onClose
@@ -2623,9 +2679,9 @@ function FacultyProfileModal({
     className: "font-semibold text-slate-900"
   }, faculty.name), /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-400"
-  }, faculty.academicRank || "—"))), /*#__PURE__*/React.createElement("div", {
+  }, faculty.shared ? "Also teaches for other departments" : faculty.academicRank || "—"))), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-2 gap-3 text-sm mb-3"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, !faculty.shared && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-400 mb-0.5"
   }, "ID Number"), /*#__PURE__*/React.createElement("div", {
     className: "font-medium text-slate-800"
@@ -2637,7 +2693,7 @@ function FacultyProfileModal({
     className: "text-xs text-slate-400 mb-0.5"
   }, "Academic Rank"), /*#__PURE__*/React.createElement("div", {
     className: "font-medium text-slate-800"
-  }, faculty.academicRank || "—")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, faculty.academicRank || "—"))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-400 mb-0.5"
   }, "Max Units"), /*#__PURE__*/React.createElement("div", {
     className: "font-medium text-slate-800"
@@ -2645,7 +2701,9 @@ function FacultyProfileModal({
     className: "text-xs text-slate-400 mb-0.5"
   }, "Current Load"), /*#__PURE__*/React.createElement("div", {
     className: "font-medium text-slate-800"
-  }, assignedUnits, " units (", loadPct, "%)"))), /*#__PURE__*/React.createElement("div", {
+  }, units, " units (", loadPct, "%)", faculty.unitsElsewhere > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "block text-xs font-normal text-slate-500"
+  }, faculty.unitsElsewhere, " of them for other departments")))), /*#__PURE__*/React.createElement("div", {
     className: "mb-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-400 mb-1"
@@ -2801,6 +2859,7 @@ function SlotPicker({
 // only; otherwise a dropdown lets an admin file on someone's behalf.
 // Nothing changes until an Admin/Chair approves — see handleRequestDecision in App().
 // ---------------------------------------------------------------------
+// busy: a Department Chair's other departments' classes (departments.js), which count when a time is checked.
 function AvailabilityRequestModal({
   faculty,
   lockedFacultyId,
@@ -2808,6 +2867,7 @@ function AvailabilityRequestModal({
   sections,
   rooms,
   result,
+  busy,
   onSave,
   onClose
 }) {
@@ -2850,10 +2910,15 @@ function AvailabilityRequestModal({
   preferIds.slice().sort((a, b) => a - b).forEach(p => {
     const whys = moving.map(i => ({
       i,
-      why: E.whyNotAt(faculty, rooms || [], sections, timeSlots, result.genes, i, facultyId, p)
+      why: whyNotAt({
+        faculty,
+        rooms: rooms || [],
+        sections,
+        busy
+      }, timeSlots, result.genes, i, facultyId, p)
     })).filter(x => x.why.length);
-    const busy = whys.find(x => x.why.some(b => b.kind === "teacher"));
-    if (busy) preferProblems.push(describeSlots([p], slotById) + ": " + whyNotText(busy.why.filter(b => b.kind === "teacher"), sections, "you") + ", so no class can move there.");else whys.forEach(({
+    const teaching = whys.find(x => x.why.some(b => b.kind === "teacher"));
+    if (teaching) preferProblems.push(describeSlots([p], slotById) + ": " + whyNotText(teaching.why.filter(b => b.kind === "teacher"), sections, "you") + ", so no class can move there.");else whys.forEach(({
       i,
       why
     }) => preferProblems.push(describeSlots([p], slotById) + " can't take " + sections[i].subjectCode + " · " + sections[i].sectionName + ": " + whyNotText(why, sections, "you") + "."));
@@ -3271,7 +3336,7 @@ function PrivacyNotice({
     className: h
   }, "What SchedWiseAI keeps"), /*#__PURE__*/React.createElement("ul", {
     className: p + " list-disc pl-5 space-y-1"
-  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About teachers:"), " name, the school's ID number, subject areas, employment status, academic rank, maximum units, preferred days, teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision; and the classes and rooms they are given."), /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About people with an account:"), " full name, username (a teacher's is often the ID number) and role; a scrambled form of the password (never the password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions."), /*#__PURE__*/React.createElement("li", null, "It does not keep contact details or health information. Please keep request reasons short, without health or other sensitive details.")), /*#__PURE__*/React.createElement("h4", {
+  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About teachers:"), " name, the school's ID number, subject areas, employment status, academic rank, maximum units, preferred days, teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision; and the classes and rooms they are given."), /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About people with an account:"), " full name, username (a teacher's is often the ID number, a Department Chair's is the employee number), role, and a Chair's department; a scrambled form of the password (never the password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions."), /*#__PURE__*/React.createElement("li", null, "It does not keep contact details or health information. Please keep request reasons short, without health or other sensitive details.")), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "Why"), /*#__PURE__*/React.createElement("p", {
     className: p
@@ -3283,7 +3348,7 @@ function PrivacyNotice({
     className: h
   }, "Who can see it"), /*#__PURE__*/React.createElement("p", {
     className: p
-  }, "Each role sees only what its work needs. The Academic Administrator and Department Chairs see the scheduling information. A Faculty Member sees their own classes, details and requests. IT staff manage the accounts, the school's data files, backups and the security log, but not the timetable or people's records."), /*#__PURE__*/React.createElement("h4", {
+  }, "Each role sees only what its work needs. The Academic Administrator sees the scheduling information, a Department Chair that of their own department (and when a teacher they share with another department, or a laboratory, is taken there). A Faculty Member sees their own classes, details and requests. IT staff manage the accounts, the school's data files, backups and the security log, but not the timetable or people's records."), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "How long it is kept"), /*#__PURE__*/React.createElement("p", {
     className: p
@@ -3733,11 +3798,13 @@ function TempPasswordField({
 // gets a temporary password; the person chooses their own at first sign-in. The rules are
 // checked here for a quick answer, and again by the server, which saves it:
 // onSave(fields) -> null when saved, otherwise the reason.
+// A Department Chair has exactly one department (of `departments`), and their username is the employee number.
 function AccountModal({
   initial,
   accounts,
   me,
   faculty,
+  departments,
   onSave,
   onClose
 }) {
@@ -3746,6 +3813,8 @@ function AccountModal({
   const [name, setName] = useState(initial ? initial.name : "");
   const [username, setUsername] = useState(initial ? initial.username : "");
   const [role, setRole] = useState(initial ? initial.role : "faculty");
+  const [department, setDepartment] = useState(initial && DEP.findDepartment(departments, initial.department) ? initial.department : "");
+  const chair = role === "chair";
   const [teacher, setTeacher] = useState(() => {
     if (!initial || !initial.facultyName) return "";
     const linked = SA.linkedFaculty(initial, faculty);
@@ -3772,6 +3841,13 @@ function AccountModal({
         return;
       }
     }
+    if (chair) {
+      const err = SA.checkName(name) || SA.checkEmployeeNumber(username, accounts, editing ? initial.id : undefined) || SA.checkDepartment(department, departments);
+      if (err) {
+        setError(err);
+        return;
+      }
+    }
     if (!editing && !SA.canGiveRole(me.role, role)) {
       setError("Only an Administrator can make someone an Administrator.");
       return;
@@ -3793,12 +3869,19 @@ function AccountModal({
     const err = await onSave(editing ? {
       name: name.trim().replace(/\s+/g, " "),
       role,
-      facultyName: role === "faculty" ? teacher : null
+      facultyName: role === "faculty" ? teacher : null,
+      ...(chair ? {
+        department,
+        username
+      } : {})
     } : {
       name,
       username,
       role,
       facultyName: role === "faculty" ? teacher : "",
+      ...(chair ? {
+        department
+      } : {}),
       password
     });
     setBusy(false);
@@ -3817,15 +3900,15 @@ function AccountModal({
     value: name,
     onChange: e => setName(e.target.value)
   })), /*#__PURE__*/React.createElement(Field, {
-    label: "Username"
+    label: chair ? "Employee number (it is also the username)" : "Username"
   }, /*#__PURE__*/React.createElement("input", {
     className: inputCls,
     value: username,
     onChange: e => setUsername(e.target.value),
-    disabled: editing,
+    disabled: editing && !chair,
     autoCapitalize: "none",
     spellCheck: false,
-    placeholder: "e.g. acruz"
+    placeholder: chair ? "e.g. 2026-0145" : "e.g. acruz"
   })), /*#__PURE__*/React.createElement(Field, {
     label: "Role"
   }, /*#__PURE__*/React.createElement("select", {
@@ -3849,14 +3932,27 @@ function AccountModal({
   }, teacher, " (not in the Faculty list)"), teacherNames.map(n => /*#__PURE__*/React.createElement("option", {
     key: n,
     value: n
-  }, n, idOf[n] ? " (" + idOf[n] + ")" : "", takenBy(n) ? " — has an account" : "")))), !editing && /*#__PURE__*/React.createElement(TempPasswordField, {
+  }, n, idOf[n] ? " (" + idOf[n] + ")" : "", takenBy(n) ? " — has an account" : "")))), chair && /*#__PURE__*/React.createElement(Field, {
+    label: "Department"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
+    value: department,
+    onChange: e => setDepartment(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Choose a department\u2026"), departments.map(d => /*#__PURE__*/React.createElement("option", {
+    key: d.id,
+    value: d.id
+  }, d.name, " (", d.programs.join(", ") || "no program yet", ")")))), chair && /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 -mt-1 mb-2"
+  }, "A Department Chair (dean or program head) sees and changes only this department.", editing && department !== (initial.department || "") ? " After this change they must sign in again." : ""), !editing && /*#__PURE__*/React.createElement(TempPasswordField, {
     value: password,
     onChange: setPassword
   }), !editing && /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 -mt-1 mb-2"
   }, "Give this password to the person. They must choose their own the first time they sign in."), editing && /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mb-2"
-  }, "The username cannot be changed.", self ? " You cannot change your own role." : ""), /*#__PURE__*/React.createElement(FormError, {
+  }, chair ? SA.usernameFromId(username) !== initial.username ? "They sign in with the new number from now on; the password stays." : "" : "The username cannot be changed.", self ? " You cannot change your own role." : ""), /*#__PURE__*/React.createElement(FormError, {
     message: error
   }), /*#__PURE__*/React.createElement("div", {
     className: "flex justify-end gap-2 mt-4"
@@ -3968,7 +4064,7 @@ function NewAccountsModal({
     setError("");
     try {
       await downloadWorkbook("SchedWiseAI-accounts-" + new Date().toISOString().slice(0, 10) + ".xlsx", {
-        Accounts: [["Name", "ID number", "Username", "Temporary password"]].concat(list.map(a => [a.name, a.idNumber, a.username, a.password]))
+        Accounts: [["Name", "ID number", "Username", "Temporary password"].concat(withChairs ? ["Department Chair of"] : [])].concat(list.map(a => [a.name, a.idNumber, a.username, a.password].concat(withChairs ? [a.department || ""] : [])))
       });
       setSaved(true);
     } catch (e) {
@@ -3980,6 +4076,7 @@ function NewAccountsModal({
     onClose();
   }
   const one = list.length === 1 ? list[0] : null;
+  const withChairs = list.some(a => a.department); // Department Chairs among them: their department too
   const btn = "flex items-center justify-center gap-1.5 text-sm font-medium px-4 py-2 rounded-lg border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-800";
   return /*#__PURE__*/React.createElement(Modal, {
     title: renewed ? "New temporary passwords for " + countOf(list.length, "account") : one ? "An account was made for " + one.name : list.length + " accounts were made",
@@ -4014,7 +4111,9 @@ function NewAccountsModal({
     className: "border-b border-slate-50 last:border-0"
   }, /*#__PURE__*/React.createElement("td", {
     className: "px-4 py-2 text-slate-900"
-  }, a.name), /*#__PURE__*/React.createElement("td", {
+  }, a.name, a.department && /*#__PURE__*/React.createElement("span", {
+    className: "block text-[11px] text-slate-500"
+  }, "Department Chair \xB7 ", a.department)), /*#__PURE__*/React.createElement("td", {
     className: "px-3 py-2 text-slate-600 whitespace-nowrap"
   }, a.idNumber), /*#__PURE__*/React.createElement("td", {
     className: "px-3 py-2 font-mono text-xs text-slate-700 whitespace-nowrap"
@@ -4070,9 +4169,270 @@ function AccountSlipsPrint({
     className: "account-slip-name"
   }, a.name), a.idNumber && /*#__PURE__*/React.createElement("div", {
     className: "account-slip-small"
-  }, "ID number ", a.idNumber), /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("tbody", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", null, "Username"), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, a.username))), /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", null, "Temporary password"), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, a.password))))), /*#__PURE__*/React.createElement("div", {
+  }, a.department ? "Employee No. " + a.idNumber + " · Department Chair, " + a.department : "ID number " + a.idNumber), /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("tbody", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", null, "Username"), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, a.username))), /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", null, "Temporary password"), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, a.password))))), /*#__PURE__*/React.createElement("div", {
     className: "account-slip-small"
   }, "Sign in at ", window.location.origin, ". You choose your own password the first time."))))));
+}
+
+// ChairsModal ("Chairs from Excel…", Accounts page): accounts for Department Chairs, several at a time. A template is
+// downloaded, filled in Excel and chosen; it is checked first (SchedImport.parseChairs, and again by the server), and one bad
+// row stops all of them. Chairs who have an account are kept as they are. onMake(rows) -> null when made, otherwise the reason.
+function ChairsModal({
+  departments,
+  accounts,
+  teachers,
+  onMake,
+  onClose
+}) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [file, setFile] = useState(null); // the chosen file: { name, error }, or { name, book } as readWorkbookFile read it
+  const check = useMemo(() => file && file.book ? SchedImport.parseChairs(file.book.sheets, {
+    ...file.book,
+    departments,
+    accounts,
+    teachers
+  }) : null, [file, departments, accounts, teachers]);
+  async function download() {
+    setError("");
+    setBusy("Preparing the template…");
+    try {
+      await downloadWorkbook("SchedWiseAI-chairs-template.xlsx", SchedImport.chairsTemplateRows({
+        departments
+      }));
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy("");
+  }
+  async function onPick(e) {
+    const picked = e.target.files && e.target.files[0];
+    e.target.value = ""; // lets the same file be chosen again after fixing it
+    if (!picked) return;
+    setError("");
+    setFile(null);
+    setBusy("Reading and checking " + picked.name + "…");
+    try {
+      setFile({
+        name: picked.name,
+        book: await readWorkbookFile(picked, SchedImport.chairsSheet)
+      });
+    } catch (err) {
+      setFile({
+        name: picked.name,
+        error: err.message
+      });
+    }
+    setBusy("");
+  }
+  async function make() {
+    setError("");
+    setBusy("Making the accounts…");
+    const why = await onMake(check.rows.map(({
+      employeeNo,
+      name,
+      department
+    }) => ({
+      employeeNo,
+      name,
+      department
+    })));
+    setBusy("");
+    if (why) setError(why);
+  }
+  const btn = "border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm font-medium text-slate-800";
+  const n = check ? check.make.length : 0,
+    kept = check ? check.kept : [],
+    differ = kept.filter(k => k.differs);
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Chairs from Excel",
+    onClose: onClose,
+    wide: true
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-700 mb-3"
+  }, "One row per Department Chair (dean or program head): Employee No., Name and Department. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Chairs sheet works too."), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-3"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: btn + " disabled:opacity-50",
+    disabled: !!busy,
+    onClick: download
+  }, "Download template (.xlsx)"), /*#__PURE__*/React.createElement("label", {
+    className: btn + " inline-block cursor-pointer focus-within:border-amber-400 focus-within:bg-amber-50" + (busy ? " opacity-50 pointer-events-none" : "")
+  }, "Choose filled list (.xlsx)\u2026", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    onChange: onPick,
+    disabled: !!busy,
+    className: "sr-only",
+    "aria-label": "Choose a filled list of Department Chairs"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "mt-4 space-y-2"
+  }, busy && /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    className: "text-sm text-slate-600"
+  }, busy), file && file.error && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    className: "text-sm rounded-lg px-3 py-2 bg-rose-50 text-rose-800"
+  }, file.name, ": ", file.error), check && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    className: "text-sm font-medium break-words " + (check.ok ? "text-slate-900" : "text-rose-700")
+  }, file.name, ": ", check.ok ? countOf(n, "new account") + (kept.length ? " · " + kept.length + " already " + (kept.length === 1 ? "has one" : "have one") : "") : "✗ fix the errors in the file, save it, and choose it again. No account was made."), /*#__PURE__*/React.createElement(UploadIssueList, {
+    title: "Errors",
+    items: check.errors,
+    tone: "error",
+    open: true
+  }), check.ok && n === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-700"
+  }, "Everyone in the list already has an account."), n > 0 && /*#__PURE__*/React.createElement("ul", {
+    tabIndex: 0,
+    "aria-label": "New accounts",
+    className: "border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-64 overflow-y-auto"
+  }, check.make.map(m => /*#__PURE__*/React.createElement("li", {
+    key: m.username,
+    "data-chair": m.username,
+    className: "px-4 py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-4 gap-y-0.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-medium text-slate-900"
+  }, m.name, " ", /*#__PURE__*/React.createElement("span", {
+    className: "font-mono text-xs font-normal text-slate-600"
+  }, m.username)), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-slate-600"
+  }, DEP.findDepartment(departments, m.department).name)))), differ.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2"
+  }, "The list names another department than the account of ", differ.slice(0, 6).map(k => k.name + " (" + k.username + ")").join(", "), differ.length > 6 ? " and " + (differ.length - 6) + " more" : "", ". Accounts are kept as they are: change the department with Edit on this page.")), /*#__PURE__*/React.createElement(FormError, {
+    message: error
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2 justify-end mt-4"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClose,
+    className: "border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg"
+  }, check && n ? "Cancel" : "Close"), check && n > 0 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: make,
+    disabled: !!busy,
+    className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-semibold px-5 py-2 rounded-lg disabled:opacity-50"
+  }, "Make ", countOf(n, "account"))));
+}
+
+// DepartmentsModal ("Departments…", Administrator): the list of departments and the program codes of each, which decide what
+// its Department Chair sees. A program is in one department only; one with a Chair cannot be removed (the server checks it all
+// again). programs: those the classes have, [{ program, classes }], to see which are in no department.
+// onSave(list) -> null when saved, otherwise the reason.
+function DepartmentsModal({
+  departments,
+  programs,
+  accounts,
+  onSave,
+  onClose
+}) {
+  const [rows, setRows] = useState(() => departments.map(d => ({
+    key: d.id,
+    id: d.id,
+    name: d.name,
+    programs: d.programs.join(", ")
+  })));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const chairsOf = id => id ? accounts.filter(a => a.role === "chair" && a.department === id).length : 0;
+  const change = (key, field, value) => setRows(rows.map(r => r.key === key ? {
+    ...r,
+    [field]: value
+  } : r));
+  const list = rows.map(r => ({
+    ...(r.id ? {
+      id: r.id
+    } : {}),
+    name: r.name,
+    programs: r.programs.split(/[,;]/).map(p => p.trim()).filter(Boolean)
+  }));
+  const inList = new Set(list.flatMap(d => d.programs.map(SA.canonicalName)));
+  const none = programs.filter(p => !inList.has(SA.canonicalName(p.program)));
+  async function save(e) {
+    e.preventDefault();
+    if (busy) return;
+    const problem = DEP.checkDepartments(list.map((d, k) => ({
+      id: "new-" + k,
+      ...d
+    })));
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const why = await onSave(list);
+    setBusy(false);
+    if (why) setError(why);
+  }
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Departments",
+    onClose: onClose,
+    wide: true
+  }, /*#__PURE__*/React.createElement("form", {
+    onSubmit: save,
+    noValidate: true
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-700 mb-3"
+  }, "A Department Chair sees and changes only the classes of their department's programs. Several codes are separated by commas (BSIT, BSCS, BSIS). A program can be in one department only."), /*#__PURE__*/React.createElement("div", {
+    className: "border border-slate-200 rounded-xl divide-y divide-slate-100 mb-3"
+  }, rows.map((r, k) => /*#__PURE__*/React.createElement("div", {
+    key: r.key,
+    "data-department": r.id || "new",
+    className: "px-3 py-2 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_1fr_auto] gap-2 items-center"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    value: r.name,
+    onChange: e => change(r.key, "name", e.target.value),
+    "aria-label": "Name of department " + (k + 1),
+    placeholder: "Department"
+  }), /*#__PURE__*/React.createElement("input", {
+    className: inputCls + " col-start-1 col-span-2 sm:col-start-auto sm:col-span-1",
+    value: r.programs,
+    onChange: e => change(r.key, "programs", e.target.value),
+    "aria-label": "Programs of " + (r.name || "department " + (k + 1)),
+    placeholder: "no program yet",
+    spellCheck: false,
+    autoComplete: "off"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "row-start-1 col-start-2 sm:row-start-auto sm:col-start-auto sm:w-24 text-right text-xs"
+  }, chairsOf(r.id) ? /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500",
+    title: "Give the account another department first"
+  }, countOf(chairsOf(r.id), "Chair")) : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setRows(rows.filter(x => x.key !== r.key)),
+    "aria-label": "Remove " + (r.name || "department " + (k + 1)),
+    className: "text-rose-700 hover:underline font-medium"
+  }, "Remove"))))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setRows(rows.concat({
+      key: "new-" + Date.now() + rows.length,
+      id: null,
+      name: "",
+      programs: ""
+    })),
+    className: "flex items-center gap-1.5 text-sm font-medium text-blue-800 hover:underline mb-3"
+  }, /*#__PURE__*/React.createElement(IconPlus, {
+    size: 14
+  }), " Add department"), none.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2 mb-2"
+  }, "In no department, so only the Administrator sees their classes: ", none.map(p => (p.program || "classes without a program") + " (" + countOf(p.classes, "class", "classes") + ")").join(", "), "."), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 mb-2"
+  }, "Saving is in the security log. Department Chairs who are signed in get what is theirs now with their next change."), /*#__PURE__*/React.createElement(FormError, {
+    message: error
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "flex justify-end gap-2 mt-4"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClose,
+    className: "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50"
+  }, "Cancel"), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    disabled: busy,
+    className: "text-sm font-medium px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-60"
+  }, busy ? "Saving…" : "Save departments"))));
 }
 
 // AccountsPage (Administrator and IT): everyone who can sign in. Add, edit, reset a
@@ -4084,20 +4444,23 @@ function AccountSlipsPrint({
 // Accounts for several teachers at once (those without one, a new list for those who have not chosen a password, and
 // turning off the ones that belong to nobody) are made by the server too (server/teacher-accounts.js); onNewAccounts
 // gets the list to hand out. dataReady: the Faculty list is the school's, or a sample chosen on purpose.
+// onDataVersion(from, to): saving the departments has put the version of the (same) data up, so that Chairs' copies are out of date.
 function AccountsPage({
   me,
   faculty,
   dataReady,
   onNewAccounts,
+  onDataVersion,
   onSession,
   onSignedOut
 }) {
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false); // a step for several accounts is running
   const [accounts, setAccounts] = useState(null); // the server's list (never a password hash or two-step key); null while loading
+  const [departments, setDepartments] = useState(null); // { departments, programs }: the list, and the programs the classes have
   const [securityLog, setSecurityLog] = useState(null);
   const [loadError, setLoadError] = useState("");
-  const [modal, setModal] = useState(null); // { kind: "add" } | { kind: "edit" | "reset", account }
+  const [modal, setModal] = useState(null); // { kind: "add" | "chairs" | "departments" } | { kind: "edit" | "reset", account }
   const [msg, setMsg] = useState(null); // { ok, text } about the last action
   const canLog = SA.can(me.role, "viewSecurityLog");
   // A refused call: a session that has ended signs out; otherwise the server's reason.
@@ -4113,6 +4476,7 @@ function AccountsPage({
   }
   useEffect(() => {
     api.get("/api/accounts").then(r => setAccounts(r.accounts), e => setLoadError(reasonOf(e) || ""));
+    api.get("/api/departments").then(setDepartments, e => setLoadError(reasonOf(e) || ""));
     loadLog();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // call(method, path, body, text): one change on the server -> null when done, otherwise the reason.
@@ -4141,7 +4505,56 @@ function AccountsPage({
       text: err
     });
   }
-  if (!accounts) return /*#__PURE__*/React.createElement(EmptyNote, null, loadError || "Loading the accounts…");
+  if (!accounts || !departments) return /*#__PURE__*/React.createElement(EmptyNote, null, loadError || "Loading the accounts…");
+  const departmentOf = a => DEP.findDepartment(departments.departments, a.department);
+  const usernameOf = f => f.role === "chair" ? SA.usernameFromId(f.username) : SA.normalizeUsername(f.username);
+  // The chairs of a checked list, and a changed list of departments: null when done, otherwise the reason.
+  async function makeChairs(rows) {
+    try {
+      const r = await api.send("POST", "/api/chair-accounts", {
+        rows
+      });
+      setAccounts(r.accounts);
+      setModal(null);
+      loadLog();
+      if (r.newAccounts.length) onNewAccounts(r.newAccounts, false);
+      return null;
+    } catch (e) {
+      const why = reasonOf(e);
+      return why && e.body && e.body.errors ? why + " " + e.body.errors.slice(0, 3).map(x => rows[x.row - 1].name + ": " + x.message).join(" ") : why;
+    }
+  }
+  async function saveDepartments(list) {
+    try {
+      const r = await api.send("PUT", "/api/departments", {
+        departments: list,
+        was: departments.departments
+      });
+      setDepartments(r);
+      onDataVersion(r.baseVersion, r.version);
+      setModal(null);
+      setMsg({
+        ok: true,
+        text: "Saved the departments."
+      });
+      loadLog();
+      return null;
+    } catch (e) {
+      if (e.body && e.body.departments) {
+        setDepartments({
+          ...departments,
+          departments: e.body.departments
+        });
+        setModal(null);
+        setMsg({
+          ok: false,
+          text: e.message
+        });
+        return null;
+      }
+      return reasonOf(e);
+    }
+  }
   // One step for several accounts: post(path) -> the server's answer, or null after showing the reason.
   async function several(path) {
     setBusy(true);
@@ -4188,13 +4601,15 @@ function AccountsPage({
   }
   const words = search.trim().toLowerCase();
   const matches = a => {
-    const t = SA.linkedFaculty(a, faculty);
-    return [a.name, a.username, a.facultyName || "", t ? t.idNumber || "" : ""].some(x => x.toLowerCase().includes(words));
+    const t = SA.linkedFaculty(a, faculty),
+      d = departmentOf(a);
+    return [a.name, a.username, a.facultyName || "", t ? t.idNumber || "" : "", a.role === "chair" && d ? d.name : ""].some(x => x.toLowerCase().includes(words));
   };
   const sorted = accounts.filter(a => !words || matches(a)).sort((a, b) => a.name.localeCompare(b.name));
   const without = dataReady ? SA.teacherAccountPlan(faculty, accounts).need : [];
   const waiting = accounts.filter(a => a.role === "faculty" && a.mustChangePassword && !a.disabled && SA.linkedFaculty(a, faculty));
   const unlinked = accounts.filter(a => a.role === "faculty" && !a.disabled && !SA.linkedFaculty(a, faculty));
+  const noDepartment = accounts.filter(a => a.role === "chair" && !a.disabled && !departmentOf(a)); // Chairs without a department
   // For someone who lost their phone: they sign in with only their password until they turn it on again.
   function turnOffTwoStep(a) {
     const err = SA.checkChange(accounts, me.id, a.id, {
@@ -4254,7 +4669,10 @@ function AccountsPage({
     disabled: busy,
     onClick: () => turnOffUnlinked(unlinked),
     className: noteBtn
-  }, "Turn ", unlinked.length === 1 ? "it" : "them", " off")), without.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "Turn ", unlinked.length === 1 ? "it" : "them", " off")), noDepartment.length > 0 && /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    className: note + " bg-amber-50 border-amber-200 text-amber-900"
+  }, countOf(noDepartment.length, "Department Chair"), " ", noDepartment.length === 1 ? "has" : "have", " no department yet (", noDepartment.slice(0, 12).map(a => a.username).join(", "), noDepartment.length > 12 ? ", and " + (noDepartment.length - 12) + " more" : "", "), so there is nothing for ", noDepartment.length === 1 ? "that person" : "them", " to see. Press Edit and choose one."), without.length > 0 && /*#__PURE__*/React.createElement("div", {
     role: "note",
     className: note + " bg-blue-50 border-blue-100 text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
   }, /*#__PURE__*/React.createElement("span", null, people(without.length), " in the Faculty list ", without.length === 1 ? "has" : "have", " no account yet."), /*#__PURE__*/React.createElement("button", {
@@ -4282,7 +4700,29 @@ function AccountsPage({
     className: "font-semibold text-slate-900"
   }, "Accounts (", accounts.length, ")"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mt-0.5"
-  }, "Everyone who can sign in. The role decides which pages they see.")), /*#__PURE__*/React.createElement("button", {
+  }, "Everyone who can sign in. The role decides which pages they see; a Department Chair sees only their department.")), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-2"
+  }, SA.can(me.role, "editDepartments") && /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      setMsg(null);
+      setModal({
+        kind: "departments"
+      });
+    },
+    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconBuilding, {
+    size: 15
+  }), " Departments\u2026"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      setMsg(null);
+      setModal({
+        kind: "chairs"
+      });
+    },
+    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconUpload, {
+    size: 15
+  }), " Chairs from Excel\u2026"), /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       setMsg(null);
       setModal({
@@ -4292,12 +4732,12 @@ function AccountsPage({
     className: "flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg"
   }, /*#__PURE__*/React.createElement(IconPlus, {
     size: 15
-  }), " Add account")), /*#__PURE__*/React.createElement("div", {
+  }), " Add account"))), /*#__PURE__*/React.createElement("div", {
     className: "px-5 sm:px-6 py-3 border-b border-slate-100 flex items-center gap-3"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
-    className: inputCls + " sm:max-w-xs",
-    placeholder: "Search name, username or ID number",
+    className: inputCls + " sm:max-w-sm",
+    placeholder: "Name, username, ID number or department",
     "aria-label": "Search accounts",
     value: search,
     onChange: e => setSearch(e.target.value)
@@ -4318,7 +4758,7 @@ function AccountsPage({
     className: "px-3 py-3 font-medium"
   }, "Role"), /*#__PURE__*/React.createElement("th", {
     className: "px-3 py-3 font-medium"
-  }, "Teacher"), /*#__PURE__*/React.createElement("th", {
+  }, "Teacher / Department"), /*#__PURE__*/React.createElement("th", {
     className: "px-3 py-3 font-medium"
   }, "Status"), /*#__PURE__*/React.createElement("th", {
     className: "px-5 sm:px-6 py-3 font-medium text-right"
@@ -4338,7 +4778,11 @@ function AccountsPage({
       className: "px-3 py-3 text-slate-600"
     }, roleLabelOf(a.role)), /*#__PURE__*/React.createElement("td", {
       className: "px-3 py-3"
-    }, a.role !== "faculty" ? /*#__PURE__*/React.createElement("span", {
+    }, a.role === "chair" ? departmentOf(a) ? /*#__PURE__*/React.createElement("span", {
+      className: "text-slate-600"
+    }, departmentOf(a).name) : /*#__PURE__*/React.createElement("span", {
+      className: "text-rose-700"
+    }, "No department") : a.role !== "faculty" ? /*#__PURE__*/React.createElement("span", {
       className: "text-slate-300"
     }, "\u2014") : teacher ? /*#__PURE__*/React.createElement("span", {
       className: "text-slate-600"
@@ -4391,19 +4835,33 @@ function AccountsPage({
     }, "Administrator only")));
   })))), /*#__PURE__*/React.createElement("p", {
     className: "px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed"
-  }, "Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the school's data: Reset Demo Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for teachers who have none (and lets one follow a changed name). A password reset, turning an account off and deleting it sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.")), canLog && /*#__PURE__*/React.createElement(SecurityLogCard, {
+  }, "Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the school's data: Reset Demo Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for teachers and Department Chairs who have none (and lets one follow a changed name). A password reset, turning an account off, deleting it and another department sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.")), canLog && /*#__PURE__*/React.createElement(SecurityLogCard, {
     log: securityLog || []
   }), modal && modal.kind === "add" && /*#__PURE__*/React.createElement(AccountModal, {
     accounts: accounts,
     me: me,
     faculty: faculty,
+    departments: departments.departments,
     onClose: () => setModal(null),
-    onSave: f => call("POST", "/api/accounts", f, "Created the account “" + SA.normalizeUsername(f.username) + "” (" + roleLabelOf(f.role) + ")")
+    onSave: f => call("POST", "/api/accounts", f, "Created the account “" + usernameOf(f) + "” (" + roleLabelOf(f.role) + ")")
+  }), modal && modal.kind === "chairs" && /*#__PURE__*/React.createElement(ChairsModal, {
+    departments: departments.departments,
+    accounts: accounts,
+    teachers: dataReady ? faculty : NO_TEACHERS,
+    onMake: makeChairs,
+    onClose: () => setModal(null)
+  }), modal && modal.kind === "departments" && /*#__PURE__*/React.createElement(DepartmentsModal, {
+    departments: departments.departments,
+    programs: departments.programs,
+    accounts: accounts,
+    onSave: saveDepartments,
+    onClose: () => setModal(null)
   }), modal && modal.kind === "edit" && /*#__PURE__*/React.createElement(AccountModal, {
     initial: modal.account,
     accounts: accounts,
     me: me,
     faculty: faculty,
+    departments: departments.departments,
     onClose: () => setModal(null),
     onSave: f => call("PUT", "/api/accounts/" + modal.account.id, f, "Updated the account “" + modal.account.username + "”")
   }), modal && modal.kind === "reset" && /*#__PURE__*/React.createElement(ResetPasswordModal, {
@@ -4416,10 +4874,12 @@ function AccountsPage({
     }, "Reset the password of “" + modal.account.username + "”")
   }));
 }
+const NO_TEACHERS = []; // the Faculty list is only the first visit's sample
 
-// The kinds of entries in the security log (its "What" column and filter).
-const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup", "Privacy"];
-const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" ? "bg-rose-50 text-rose-700" : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
+// The kinds of entries in the security log (its "What" column and filter). Refused: a Department Chair reached outside their
+// department.
+const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup", "Privacy"];
+const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k === "Refused" ? "bg-rose-50 text-rose-700" : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
 // SecurityLogCard (Accounts page, Administrator and IT): who signed in, who failed and why, who was
 // locked out, and who changed accounts, approved things or replaced the data. Kept by the server
@@ -4444,7 +4904,7 @@ function SecurityLogCard({
     className: "font-semibold text-slate-900"
   }, "Security log (", log.length, ")"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mt-0.5"
-  }, "Sign-ins, failed sign-ins, lockouts and important changes, recorded by the server, newest first. The newest 500 are kept.")), /*#__PURE__*/React.createElement("button", {
+  }, "Sign-ins, failed sign-ins, lockouts, refusals and important changes, recorded by the server, newest first. The newest 500 are kept.")), /*#__PURE__*/React.createElement("button", {
     onClick: exportCsv,
     disabled: !rows.length,
     className: "text-sm font-medium px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
@@ -5682,12 +6142,36 @@ function SchoolLoader(props) {
     title: "Loading\u2026",
     subtitle: "Getting the school's data from the SchedWiseAI server."
   });
+  // A Department Chair sees their department's data: there must be a department, and data.
+  if (SA.isScoped(props.me.role) && (!loaded.initial.department || !loaded.version)) {
+    return /*#__PURE__*/React.createElement(AuthCard, {
+      title: loaded.initial.department ? "There is no school data yet" : "Your account has no department yet",
+      subtitle: loaded.initial.department ? "An Administrator or IT staff member uploads the school's workbook first." : "Ask an Administrator or IT staff member to choose it on the Accounts page. Until then there is nothing to show."
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: authBtn,
+      onClick: load
+    }, "Try again"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: props.onSignOut,
+      className: "w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1"
+    }, "Sign out"));
+  }
   return /*#__PURE__*/React.createElement(SchoolApp, _extends({}, props, {
     initial: loaded.initial,
     initialVersion: loaded.version,
     averageUnits: loaded.averageUnits
   }));
 }
+
+// The part of a Department Chair's copy that is only read (departments.js, DEP.forChair): other departments' classes as busy
+// times, their department, the subject areas others need too, and the school's average load. null for everyone else.
+const chairPart = d => d.department ? {
+  busy: d.busy || [],
+  department: d.department,
+  sharedAreas: d.sharedAreas || [],
+  averageUnits: d.averageUnits
+} : null;
 
 // SchoolApp: the app itself, for the signed-in account `me` (the server's public account details),
 // starting from `initial` (the data as loaded, at `initialVersion`). onSession passes on the server's
@@ -5707,8 +6191,8 @@ function SchoolApp({
   // The data as loaded from the server (SchoolLoader; normalizeData upgraded anything older).
   const init = initial;
   const role = me.role; // the account decides the role
-  // Whether this account has the whole data and saves it (Administrator, Chair, IT). A Faculty
-  // Member's copy holds only their own teacher record, requests and notices (see the server).
+  // Whether this account saves the data it has: the whole of it (Administrator, IT), or their department's copy, which the
+  // server merges (a Department Chair). A Faculty Member's copy holds only their own teacher record, requests and notices.
   const canSave = canSaveData(role);
 
   // ---- Core data ----
@@ -5716,6 +6200,16 @@ function SchoolApp({
   const [rooms, setRooms] = useState(init.rooms);
   const [sections, setSections] = useState(init.sections);
   const [timeSlots] = useState(init.timeSlots); // Mon–Sat × 9 periods (from normalizeData)
+  // A Department Chair's: see chairPart; null for the others. Every call of the engine goes through it (DEP.engineView, or
+  // DEP.conflicts, DEP.affected and DEP.repair): the other departments' classes hold their teachers and laboratories, and are
+  // never moved, counted or saved.
+  const [chair, setChair] = useState(() => chairPart(init));
+  const dataNow = {
+    faculty,
+    rooms,
+    sections,
+    busy: chair ? chair.busy : undefined
+  };
   const [storedResult, setResult] = useState(init.result); // the CURRENT schedule (output of the GA), or null
   // `result` is what every page reads. Its conflict counts are recalculated from the
   // CURRENT teachers, rooms and subjects, so editing any of them (a maximum, a
@@ -5725,14 +6219,18 @@ function SchoolApp({
   // counts are kept), because the rule checker reads sections[i] for every gene, and for a
   // Faculty Member, whose copy of the data has no other teachers to check against.
   const result = useMemo(() => {
-    if (!canSave || !storedResult || !storedResult.genes || storedResult.genes.length !== sections.length) return storedResult;
-    const violations = E.countViolations(faculty, rooms, sections, timeSlots, storedResult.genes);
-    return {
+    const withAverage = r => chair && r ? {
+      ...r,
+      averageUnits: chair.averageUnits
+    } : r; // the school's, for the load statuses
+    if (!canSave || !storedResult || !storedResult.genes || storedResult.genes.length !== sections.length) return withAverage(storedResult);
+    const violations = DEP.conflicts(dataNow, storedResult.genes);
+    return withAverage({
       ...storedResult,
       violations,
       feasible: violations.total === 0
-    };
-  }, [storedResult, faculty, rooms, sections, timeSlots]);
+    });
+  }, [storedResult, faculty, rooms, sections, timeSlots, chair]); // eslint-disable-line react-hooks/exhaustive-deps
   const [page, setPage] = useState("dashboard"); // which page is on screen
   // The privacy notice's Data Protection Officer, and who accepted the notice at set-up (from the server).
   const [privacy, setPrivacy] = useState(serverPrivacy);
@@ -5761,6 +6259,7 @@ function SchoolApp({
   // first visit starts with may not (see canGenerateFrom): Generate waits for the school's workbook.
   const [sampleChosen, setSampleChosen] = useState(init.sampleChosen === true);
   const canGenerate = canGenerateFrom(datasetKind, sampleChosen);
+  const mayGenerate = canGenerate && SA.can(role, "generateSchedule"); // the timetable is everybody's: only the Administrator builds it
   const [datasetInfo, setDatasetInfo] = useState(init.datasetInfo || null); // { fileName, uploadedAt } of the uploaded school data
   const [testLog, setTestLog] = useState([]); // results of test-conflict buttons
   const [toast, setToast] = useState(null); // short "what happens next" message (see Toast)
@@ -5787,15 +6286,22 @@ function SchoolApp({
   const adoptRef = useRef(initialVersion > 0); // the next data seen is the server's own: nothing to save
   const pendingAuditRef = useRef([]); // { kind, detail } lines for the next save
   const pendingRenamesRef = useRef([]); // { from, to } teachers renamed since the last save
-  const pendingAccountsRef = useRef(null); // accounts the next save asks for: { make: "all" | [names] | null, follow: [{ from, to }] }
+  const pendingRemovedRef = useRef({
+    sections: [],
+    faculty: []
+  }); // what a Department Chair deleted since the last save (a partial copy is never a deletion)
+  const editsRef = useRef(0); // counts the changes seen, to know whether one came while saving
+  const pendingAccountsRef = useRef(null); // accounts the next save asks for: { make: "all" | [names] | null, follow: [{ from, to }], chairs: [rows] | null }
   const [newAccounts, setNewAccounts] = useState(null); // { list, renewed }: the new temporary passwords to hand out (NewAccountsModal); kept nowhere else
   function wantAccounts(more) {
     const now = pendingAccountsRef.current || {
       make: null,
-      follow: []
+      follow: [],
+      chairs: null
     };
     pendingAccountsRef.current = {
       follow: now.follow.concat(more.follow || []),
+      chairs: more.chairs || now.chairs,
       make: now.make === "all" || more.make === "all" ? "all" : now.make || more.make ? (now.make || []).concat(more.make || []) : null
     };
   }
@@ -5857,6 +6363,7 @@ function SchoolApp({
     setScheduleHistory(d.scheduleHistory || []);
     setActivityLog(d.activityLog || []);
     setChairDept(d.chairDept || "All");
+    setChair(chairPart(d));
     setDatasetKind(d.datasetKind === "expanded" || d.datasetKind === "school" ? d.datasetKind : "standard");
     setDatasetInfo(d.datasetInfo || null);
     setSampleChosen(d.sampleChosen === true);
@@ -5871,11 +6378,17 @@ function SchoolApp({
     const lines = pendingAuditRef.current,
       renamed = pendingRenamesRef.current,
       wanted = pendingAccountsRef.current,
-      lock = pendingLockRef.current;
+      lock = pendingLockRef.current,
+      removed = pendingRemovedRef.current;
     pendingAuditRef.current = [];
     pendingRenamesRef.current = [];
     pendingAccountsRef.current = null;
     pendingLockRef.current = null;
+    pendingRemovedRef.current = {
+      sections: [],
+      faculty: []
+    };
+    const edits = editsRef.current;
     try {
       if (json === savedJsonRef.current && !wanted) {
         for (const line of lines) await api.send("POST", "/api/audit", line); // an action to log, with no change to save
@@ -5887,14 +6400,22 @@ function SchoolApp({
           renamed: renamed.length ? renamed : undefined,
           makeAccounts: wanted && wanted.make ? wanted.make : undefined,
           followNames: wanted && wanted.follow.length ? wanted.follow : undefined,
-          lock: lock || undefined
+          makeChairs: wanted && wanted.chairs || undefined,
+          lock: lock || undefined,
+          removed: chair ? removed : undefined
         });
         versionRef.current = r.version;
         savedJsonRef.current = json;
         if (r.newAccounts && r.newAccounts.length) setNewAccounts({
           list: r.newAccounts,
           renewed: false
-        });else if (wanted && wanted.make) setToast("Saved. No account was made: " + (wanted.make === "all" ? "everyone already has one." : "that name already signs in with an account."));
+        });else if (wanted && (wanted.make || wanted.chairs)) setToast("Saved. No account was made: " + (wanted.make === "all" || wanted.chairs ? "everyone already has one." : "that name already signs in with an account."));
+        // A Department Chair's own change can change which teachers they see: then their copy is loaded again, unless they
+        // have changed something else meanwhile (that is saved first, and the server says so again).
+        if (r.refresh && editsRef.current === edits) {
+          const fresh = await api.get("/api/data").catch(() => null);
+          if (fresh && editsRef.current === edits) applyData(fresh);
+        }
       }
       dirtyRef.current = false;
       if (offlineRef.current) {
@@ -5906,18 +6427,22 @@ function SchoolApp({
         onSignedOut(e.message);
         return;
       }
-      const lockRefused = !!(e.body && e.body.scheduleLocked);
-      if (e.status === 409 || lockRefused) {
+      const refused = !!(e.body && (e.body.scheduleLocked || e.body.outsideDepartment)); // the lock, or outside a chair's department
+      if (e.status === 409 || refused) {
         // The log lines, renames and accounts belonged to the change that was refused: they are dropped with it.
         try {
           applyData(await api.get("/api/data"));
         } catch (e2) {/* the next change tries again */}
-        setToast(lockRefused ? e.message + " Your last change was not saved; the saved data is shown." : "Someone else saved changes first, so your last change was not saved. The newest data is shown now: make the change again if it is still needed.");
+        setToast(refused ? e.message + " Your last change was not saved; the saved data is shown." : "Someone else saved changes first, so your last change was not saved. The newest data is shown now: make the change again if it is still needed.");
       } else if (e.status === 0) {
         pendingAuditRef.current = lines.concat(pendingAuditRef.current);
         pendingRenamesRef.current = renamed.concat(pendingRenamesRef.current);
         if (wanted) wantAccounts(wanted);
         if (lock) wantLock(lock);
+        pendingRemovedRef.current = {
+          sections: removed.sections.concat(pendingRemovedRef.current.sections),
+          faculty: removed.faculty.concat(pendingRemovedRef.current.faculty)
+        };
         if (!offlineRef.current) setToast("The SchedWiseAI server is not answering, so your latest changes are not saved yet. Check that its window (start-server.cmd) is open: saving is tried again every few seconds.");
         offlineRef.current = true;
         clearTimeout(retryRef.current);
@@ -5944,6 +6469,7 @@ function SchoolApp({
     }
     if (json === savedJsonRef.current && !pendingAuditRef.current.length && !pendingAccountsRef.current) return undefined;
     dirtyRef.current = true;
+    editsRef.current += 1;
     const timer = setTimeout(() => save(snapshot, json), 500);
     return () => clearTimeout(timer);
   }, [faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -6055,7 +6581,7 @@ function SchoolApp({
   //  4. Saves it as the current schedule AND at the top of history (max 20).
   // ------------------------------------------------------------------
   function handleGenerate() {
-    if (!canGenerate || !SA.can(role, "editSchedule") || refuseLocked()) return; // the right data, and a role that schedules (the buttons say so)
+    if (!mayGenerate || refuseLocked()) return; // the right data, and the role that builds the timetable (the buttons say so)
     setGenerating(true);
     setTimeout(() => {
       const settings = {
@@ -6095,6 +6621,8 @@ function SchoolApp({
   // request is actually respected, and records exactly what moved.
   // On a locked schedule no other class moves to make room (keepOthers), and the
   // changes are shown first (ChangePreviewModal): applyUpdate makes exactly those.
+  // A Department Chair's update moves only their own classes that need it, never another one; what it
+  // cannot place without moving others is shown first as well, for the Administrator.
   // ------------------------------------------------------------------
   function handleUpdateSchedule() {
     if (!result || !SA.can(role, "editSchedule")) return;
@@ -6104,7 +6632,7 @@ function SchoolApp({
       const {
         unplaced,
         ...r
-      } = E.repairSchedule(faculty, rooms, sections, timeSlots, result.genes, {
+      } = DEP.repair(dataNow, result.genes, {
         generations: 100,
         popSize: 40,
         keepOthers: locked
@@ -6126,7 +6654,7 @@ function SchoolApp({
           const s = sections[c.index];
           const why = pref.map(p => ({
             p,
-            why: E.whyNotAt(faculty, rooms, sections, timeSlots, r.genes, c.index, t.facultyId, p)
+            why: whyNotAt(dataNow, timeSlots, r.genes, c.index, t.facultyId, p)
           })).filter(x => x.why.length);
           const shown = why.slice(0, 3).map(x => describeSlots([x.p], slotById) + ": " + whyNotText(x.why, sections, teacherName) + ".");
           return s.subjectCode + " · " + s.sectionName + " went to " + describeSlots([r.genes[c.index].slotId], slotById) + " instead. " + shown.join(" ") + (why.length > 3 ? " (" + (why.length - 3) + " more asked-for times were taken too.)" : "");
@@ -6143,12 +6671,10 @@ function SchoolApp({
         };
       });
       setGenerating(false);
-      const why = locked ? unplaced.map(index => ({
+      const why = locked || chair ? unplaced.map(index => ({
         index,
         why: whyUnplaced(index, {
-          faculty,
-          rooms,
-          sections,
+          ...dataNow,
           timeSlots,
           genes: r.genes
         })
@@ -6164,7 +6690,7 @@ function SchoolApp({
           feasible: r.feasible,
           needsRegeneration: null
         });
-        pushNotification("Schedule checked — no classes needed to move.", SCHEDULE_NEWS);
+        pushNotification("Schedule checked" + ofChair + " — no classes needed to move.", SCHEDULE_NEWS);
         return;
       }
       const stamped = {
@@ -6188,7 +6714,7 @@ function SchoolApp({
           reasons: triggers.map(t => t.reason)
         }
       };
-      if (locked) {
+      if (locked || why.length) {
         const {
           approvalStatus,
           approvalComment,
@@ -6197,13 +6723,13 @@ function SchoolApp({
         } = result;
         setChange({
           kind: "update",
-          version: {
+          version: locked ? {
             ...stamped,
             approvalStatus,
             approvalComment,
             approvedAt,
             approvedBy
-          },
+          } : stamped,
           changes: r.changes,
           unplaced: why,
           reasons: triggers.map(t => t.reason),
@@ -6214,16 +6740,20 @@ function SchoolApp({
       setResult(stamped);
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
       setPage("schedules");
-      pushNotification("Schedule updated: " + r.changes.length + " class(es) moved, " + (r.genes.length - r.changes.length) + " unchanged.", SCHEDULE_NEWS);
+      pushNotification(scheduleUpdated + r.changes.length + " class(es) moved, " + (r.genes.length - r.changes.length) + " unchanged.", SCHEDULE_NEWS);
+      if (chair) audit("Schedule", "Updated the schedule: " + countOf(r.changes.length, "class", "classes") + " (" + namesText(r.changes.map(c => nameOfClass(sections[c.index]))) + ")");
     }, 60);
   }
+  // The news about a Department Chair's update says whose classes it is about.
+  const ofChair = chair ? " (" + chair.department.name + ")" : "",
+    scheduleUpdated = "Schedule updated" + ofChair + ": ";
 
   // ------------------------------------------------------------------
   // CHANGES THAT ARE SHOWN BEFORE THEY ARE MADE (an update of a locked schedule; Give classes)
   // ------------------------------------------------------------------
   // What a list of changes is worked out from. When any of it changes while the list is open (somebody
   // else's save was loaded), the list is closed: what is applied is only ever what is true now.
-  const changeInputs = [faculty, rooms, sections, storedResult];
+  const changeInputs = [faculty, rooms, sections, storedResult, chair];
   useEffect(() => {
     if (change && change.inputs.some((x, k) => x !== changeInputs[k])) {
       setChange(null);
@@ -6276,7 +6806,7 @@ function SchoolApp({
   function applyUpdate() {
     const n = change.changes.length,
       rest = change.version.genes.length - n;
-    commitChange(change.version, change.changes, "Schedule updated: " + n + " class(es) moved, " + rest + " unchanged.", "Changed the locked schedule: " + countOf(n, "class", "classes"));
+    commitChange(change.version, change.changes, scheduleUpdated + n + " class(es) moved, " + rest + " unchanged.", (locked ? "Changed the locked schedule: " : "Updated the schedule: ") + countOf(n, "class", "classes"));
   }
 
   // Give classes: which classes a teacher (a new one, usually) should take over, by E.giveClasses' fixed rule. The list
@@ -6284,11 +6814,12 @@ function SchoolApp({
   function openGive(teacherId) {
     if (!result || !SA.can(role, "editSchedule")) return;
     setGivePrompt(null);
+    const v = DEP.engineView(dataNow);
     setChange({
       kind: "give",
       teacherId,
       off: [],
-      give: E.giveClasses(faculty, rooms, sections, timeSlots, result.genes, teacherId),
+      give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId),
       inputs: changeInputs
     });
   }
@@ -6304,7 +6835,7 @@ function SchoolApp({
     if (!teacher || !picks.length) return;
     const genes = E.withPicks(result.genes, sections, picks),
       n = picks.length;
-    const violations = E.countViolations(faculty, rooms, sections, timeSlots, genes);
+    const violations = DEP.conflicts(dataNow, genes);
     const {
       changes: _changes,
       affectedCount: _affected,
@@ -6312,7 +6843,7 @@ function SchoolApp({
       ...base
     } = result; // an earlier update's figures
     // The flag that an update is needed stays only while something still is (another request, another new subject).
-    const open = E.findConflictingIndices(faculty, rooms, sections, timeSlots, genes).size > 0;
+    const open = DEP.affected(dataNow, genes).length > 0;
     const changes = picks.map(({
       index,
       from,
@@ -6339,7 +6870,7 @@ function SchoolApp({
         reasons: [],
         gaveTo: teacher.name
       }
-    }, changes, "Schedule updated: " + countOf(n, "class", "classes") + (n === 1 ? " has" : " have") + " a new teacher, " + (genes.length - n) + " unchanged.", (locked ? "Changed the locked schedule: gave " : "Gave ") + countOf(n, "class", "classes") + " to " + teacher.name);
+    }, changes, scheduleUpdated + countOf(n, "class", "classes") + (n === 1 ? " has" : " have") + " a new teacher, " + (genes.length - n) + " unchanged.", (locked ? "Changed the locked schedule: gave " : "Gave ") + countOf(n, "class", "classes") + " to " + teacher.name);
   }
 
   // Save a subject (add or edit). If a schedule exists and this change means
@@ -6361,7 +6892,10 @@ function SchoolApp({
       slotId: -1,
       isNew: true
     })));
-    const affected = E.findConflictingIndices(faculty, rooms, next, timeSlots, padded).size;
+    const affected = DEP.affected({
+      ...dataNow,
+      sections: next
+    }, padded).length;
     if (affected > 0) {
       flagForUpdate(faculty, next, {
         kind: "subject",
@@ -6431,6 +6965,7 @@ function SchoolApp({
     if (!confirm("Delete " + s.subjectCode + " (" + s.sectionName + ")?\n\nIts class is also removed from the current schedule and from saved versions. This cannot be undone.")) return;
     const next = sections.filter(x => x.id !== id);
     setSections(next);
+    pendingRemovedRef.current.sections.push(id);
     const dropK = res => res && res.genes && res.genes.length > k ? {
       ...res,
       genes: res.genes.filter((_, i) => i !== k),
@@ -6438,7 +6973,10 @@ function SchoolApp({
     } : res;
     if (result) {
       const r2 = dropK(result);
-      const violations = E.countViolations(faculty, rooms, next, timeSlots, r2.genes);
+      const violations = DEP.conflicts({
+        ...dataNow,
+        sections: next
+      }, r2.genes);
       setResult({
         ...r2,
         violations,
@@ -6452,10 +6990,12 @@ function SchoolApp({
   // schedule is flagged for an update (otherwise it would still read "conflict-free").
   function handleDeleteFaculty(id) {
     const who = faculty.find(x => x.id === id);
+    if (who && who.shared) return; // only the Administrator changes a teacher of several departments
     const teaching = result ? result.genes.filter(g => g.facultyId === id).length : 0;
     if (!confirm("Delete " + (who ? who.name : "this teacher") + "?\n\n" + (teaching ? "They teach " + teaching + " class(es) in the current schedule; those classes will need a new teacher (Update affected classes). " : "") + "This cannot be undone.")) return;
     const next = faculty.filter(f => f.id !== id);
     setFaculty(next);
+    pendingRemovedRef.current.faculty.push(id);
     const used = result ? result.genes.filter(g => g.facultyId === id).length : 0;
     if (used > 0) {
       const f = faculty.find(x => x.id === id);
@@ -6466,6 +7006,7 @@ function SchoolApp({
     }
   }
   function handleDeleteRoom(id) {
+    if (!SA.can(role, "editRooms")) return;
     const room = rooms.find(x => x.id === id);
     const inUse = result ? result.genes.filter(g => g.roomId === id).length : 0;
     if (!confirm("Delete " + (room ? room.name : "this room") + "?\n\n" + (inUse ? inUse + " class(es) use it in the current schedule; they will need a new room (Update affected classes). " : "") + "This cannot be undone.")) return;
@@ -6488,7 +7029,7 @@ function SchoolApp({
     if (!result || refuseLocked()) return;
     const newGenes = result.genes.slice();
     newGenes[index] = newGene;
-    const violations = E.countViolations(faculty, rooms, sections, timeSlots, newGenes);
+    const violations = DEP.conflicts(dataNow, newGenes);
     setResult({
       ...result,
       genes: newGenes,
@@ -6507,7 +7048,7 @@ function SchoolApp({
       roomId: -1,
       slotId: -1
     };
-    const violations = E.countViolations(faculty, rooms, sections, timeSlots, newGenes);
+    const violations = DEP.conflicts(dataNow, newGenes);
     setResult({
       ...result,
       genes: newGenes,
@@ -6517,7 +7058,7 @@ function SchoolApp({
     });
   }
 
-  // Approve / Reject the current schedule (Admin & Chair only; the buttons
+  // Approve / Reject the current schedule (Administrator only; the buttons
   // aren't shown to other roles). Also sends a notification. Approving locks it, so it asks first
   // when something is still open. Returns whether the decision was made.
   function handleApprovalDecision(status, comment) {
@@ -6545,7 +7086,7 @@ function SchoolApp({
     return true;
   }
 
-  // Unlock the approved schedule (Admin & Chair): it goes back to Pending Review, and everything works as before.
+  // Unlock the approved schedule (Administrator): it goes back to Pending Review, and everything works as before.
   function handleUnlock() {
     if (!locked || !SA.can(role, "approveSchedule")) return;
     if (!confirm("Unlock the approved schedule?\n\nIt goes back to Pending Review, and any class can be changed until it is approved again.")) return;
@@ -6646,7 +7187,12 @@ function SchoolApp({
   // and the update can then confirm each blocked-times request was respected.
   function flagForUpdate(nextFaculty, nextSections, trigger, nextRooms) {
     if (!result) return;
-    const violations = E.countViolations(nextFaculty, nextRooms || rooms, nextSections, timeSlots, result.genes);
+    const violations = DEP.conflicts({
+      ...dataNow,
+      faculty: nextFaculty,
+      rooms: nextRooms || rooms,
+      sections: nextSections
+    }, result.genes);
     const prev = result.needsRegeneration;
     const triggers = (prev && prev.triggers || []).concat([trigger]);
     setResult({
@@ -6805,26 +7351,45 @@ function SchoolApp({
   }
 
   // ---- Set up with your school's data (the card at the top of Class Schedules; see importer.js and section 4c) ----
-  function handleDownloadTemplate() {
-    return downloadWorkbook("SchedWiseAI-template.xlsx", SchedImport.templateRows()).then(() => logActivity("Export", "SchedWiseAI-template.xlsx (blank template)"));
+  // The template and the current data also have the Chairs sheet (the Department Chairs' accounts), for those who manage accounts.
+  async function handleDownloadTemplate() {
+    const departments = SA.can(role, "manageAccounts") ? (await api.get("/api/departments")).departments : undefined;
+    return downloadWorkbook("SchedWiseAI-template.xlsx", SchedImport.templateRows({
+      departments
+    })).then(() => logActivity("Export", "SchedWiseAI-template.xlsx (blank template)"));
   }
-  function handleDownloadCurrentData() {
+  async function handleDownloadCurrentData() {
     const name = "SchedWiseAI-data-" + new Date().toISOString().slice(0, 10) + ".xlsx";
+    let chairs;
+    if (SA.can(role, "manageAccounts")) {
+      const [{
+        accounts
+      }, {
+        departments
+      }] = await Promise.all([api.get("/api/accounts"), api.get("/api/departments")]);
+      chairs = accounts.filter(a => a.role === "chair" && DEP.findDepartment(departments, a.department)).map(a => ({
+        employeeNo: a.username,
+        name: a.name,
+        department: DEP.findDepartment(departments, a.department).name
+      }));
+    }
     return downloadWorkbook(name, SchedImport.currentDataRows({
       faculty,
       sections,
-      rooms
+      rooms,
+      chairs
     })).then(() => logActivity("Export", name + " (" + faculty.length + " faculty, " + sections.length + " subjects, " + rooms.length + " rooms)"));
   }
   // Replaces the data with a checked upload, all at once. Like Reset Demo Data it clears the
   // schedule, its saved versions and the requests; notifications and the activity log are kept,
   // but earlier notifications become staff-only (new teachers may reuse old teacher numbers).
-  // accounts ({ make, follow }, from "Replace your data?"): the accounts are made by the server in the same save.
+  // accounts ({ make, follow, chairs }, from "Replace your data?"): the accounts are made by the server in the same save.
   function handleApplySchoolData(data, fileName, accounts) {
     if (!SA.can(role, "uploadData") || refuseLocked()) return;
-    if (accounts && SA.can(role, "manageAccounts") && (accounts.make || accounts.follow.length)) wantAccounts({
+    if (accounts && SA.can(role, "manageAccounts") && (accounts.make || accounts.follow.length || accounts.chairs)) wantAccounts({
       make: accounts.make ? "all" : null,
-      follow: accounts.follow
+      follow: accounts.follow,
+      chairs: accounts.chairs
     });
     const d = normalizeData({
       faculty: data.faculty,
@@ -6856,7 +7421,7 @@ function SchoolApp({
       goToPage("schedules");
     } else {
       // IT staff upload from Settings; the academic staff schedule it
-      setToast("Your school's data is in: " + counts + ". An Administrator or Department Chair can now generate the schedule.");
+      setToast("Your school's data is in: " + counts + ". An Administrator can now generate the schedule.");
     }
   }
 
@@ -7056,8 +7621,8 @@ function SchoolApp({
   const myFaculty = role === "faculty" ? SA.linkedFaculty(me, faculty) : null;
   const currentUserName = me ? me.name : "";
   // The notifications this person may see (SA.canSeeNotification): a Faculty Member gets
-  // schedule news and their own requests; IT staff schedule news and data notices; the
-  // Administrator and Chair all of them. Read marks are per account.
+  // schedule news and their own requests; IT staff schedule news and data notices; the Administrator
+  // all of them, a Chair those the server gave them (their department's). Read marks are per account.
   const myFacultyId = myFaculty ? myFaculty.id : null;
   const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
   const myNotifications = notifications.filter(canSee).map(n => ({
@@ -7175,7 +7740,10 @@ function SchoolApp({
     className: "text-white text-[13px] font-medium leading-tight truncate"
   }, currentUserName), /*#__PURE__*/React.createElement("div", {
     className: "text-slate-400 text-[11px] leading-tight truncate"
-  }, roleLabel))))), /*#__PURE__*/React.createElement("div", {
+  }, roleLabel), chair && /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-400 text-[11px] leading-tight truncate",
+    title: chair.department.name
+  }, chair.department.name))))), /*#__PURE__*/React.createElement("div", {
     className: "flex-1 flex flex-col min-w-0"
   }, /*#__PURE__*/React.createElement("header", {
     className: "no-print bg-white border-b border-slate-100 px-4 sm:px-8 py-3.5 flex items-center gap-3 sm:gap-4"
@@ -7195,7 +7763,7 @@ function SchoolApp({
     myFacultyId: myFaculty ? myFaculty.id : null,
     onOpenFaculty: f => setFacultyProfileModal(f),
     onOpenSection: s => setSectionModal(s),
-    onOpenRoom: r => setRoomModal(r),
+    onOpenRoom: r => SA.can(role, "editRooms") ? setRoomModal(r) : goToPage("rooms"),
     onOpenMySchedule: () => {
       setScheduleTab("faculty");
       goToPage("schedules");
@@ -7238,14 +7806,13 @@ function SchoolApp({
     onGenerate: handleGenerate,
     canGenerate: canGenerate,
     lockedWhy: lockedWhy,
+    department: chair ? chair.department : null,
     leaveRequests: leaveRequests,
     notifications: myNotifications,
     scheduleHistory: scheduleHistory,
     activityLog: activityLog,
     myFaculty: myFaculty,
     averageUnits: averageUnits,
-    chairDept: chairDept,
-    setChairDept: setChairDept,
     onNavigate: goToPage,
     onOpenRequests: () => {
       setFacultyTab("requests");
@@ -7263,7 +7830,7 @@ function SchoolApp({
     result: result,
     role: role,
     leaveRequests: leaveRequests,
-    onImport: () => setCsvImportKind("faculty"),
+    onImport: SA.can(role, "uploadData") ? () => setCsvImportKind("faculty") : null,
     tab: facultyTab,
     setTab: setFacultyTab,
     onAdd: () => setFacultyModal("new"),
@@ -7282,24 +7849,28 @@ function SchoolApp({
     canEdit: SA.can(role, "editSchedule"),
     generating: generating,
     onGenerate: handleGenerate,
-    canGenerate: canGenerate,
+    canGenerate: mayGenerate,
     onUpdateSchedule: handleUpdateSchedule,
-    slotById: slotById
+    slotById: slotById,
+    department: chair ? chair.department : null
   }), onPage("workload") && /*#__PURE__*/React.createElement(WorkloadPage, {
     faculty: faculty,
     sections: sections,
     result: result,
     slotById: slotById,
-    roomById: roomById
+    roomById: roomById,
+    department: chair ? chair.department : null
   }), onPage("subjects") && /*#__PURE__*/React.createElement(SubjectsPage, {
     sections: sections,
-    onImport: () => setCsvImportKind("subjects"),
-    onAdd: () => setSectionModal("new"),
+    onImport: SA.can(role, "uploadData") ? () => setCsvImportKind("subjects") : null,
+    department: chair ? chair.department : null,
+    onAdd: chair && !chair.department.programs.length ? null : () => setSectionModal("new"),
     onEdit: s => setSectionModal(s),
     onDelete: handleDeleteSection,
     onClassCodes: SA.can(role, "editSchedule") ? () => setCodesOpen(true) : null
   }), onPage("rooms") && /*#__PURE__*/React.createElement(RoomsPage, {
     rooms: rooms,
+    canEdit: SA.can(role, "editRooms"),
     onImport: () => setCsvImportKind("rooms"),
     onAdd: () => setRoomModal("new"),
     onEdit: r => setRoomModal(r),
@@ -7318,8 +7889,8 @@ function SchoolApp({
     generating: generating,
     onGenerate: handleGenerate,
     canGenerate: canGenerate,
-    canUpload: SA.can(role, "uploadData"),
     onOpenSetup: () => setSchoolDataOpen(true),
+    department: chair ? chair.department : null,
     tab: scheduleTab,
     setTab: setScheduleTab,
     role: role,
@@ -7353,14 +7924,15 @@ function SchoolApp({
     onGenerate: handleGenerate,
     generating: generating,
     canGenerate: canGenerate,
-    canUpload: SA.can(role, "uploadData"),
-    onOpenSetup: openSchoolData
+    onOpenSetup: openSchoolData,
+    department: chair ? chair.department : null
   }), onPage("reports") && /*#__PURE__*/React.createElement(ReportsPage, {
     faculty: faculty,
     rooms: rooms,
     sections: sections,
     result: result,
-    slotById: slotById
+    slotById: slotById,
+    department: chair ? chair.department : null
   }), onPage("accounts") && /*#__PURE__*/React.createElement(AccountsPage, {
     me: me,
     faculty: faculty,
@@ -7370,7 +7942,10 @@ function SchoolApp({
     onNewAccounts: (list, renewed) => setNewAccounts({
       list,
       renewed
-    })
+    }),
+    onDataVersion: (from, to) => {
+      if (versionRef.current === from) versionRef.current = to;
+    }
   }), onPage("settings") && /*#__PURE__*/React.createElement(SettingsPage, {
     role: role,
     me: me,
@@ -7396,7 +7971,8 @@ function SchoolApp({
   }), facultyModal && /*#__PURE__*/React.createElement(FacultyModal, {
     initial: facultyModal === "new" ? null : facultyModal,
     allFaculty: faculty,
-    subjectAreas: subjectAreasOf(faculty, sections),
+    otherAreas: chair ? chair.sharedAreas : null,
+    subjectAreas: chair ? subjectAreasOf(faculty.filter(f => !f.shared), sections).filter(a => !chair.sharedAreas.includes(a)) : subjectAreasOf(faculty, sections),
     canMakeAccount: facultyModal === "new" && SA.can(role, "manageAccounts"),
     onSave: (f, makeAccount) => {
       if (makeAccount) wantAccounts({
@@ -7417,7 +7993,7 @@ function SchoolApp({
     initial: sectionModal === "new" ? null : sectionModal,
     allSections: sections,
     subjectAreas: subjectAreasOf(faculty, sections),
-    programs: choicesOf(sections.map(s => s.program).filter(Boolean), ["BSIT", "BSCS", "BSIS"]),
+    programs: chair ? chair.department.programs : choicesOf(sections.map(s => s.program).filter(Boolean), ["BSIT", "BSCS", "BSIS"]),
     onSave: s => handleSaveSection(s, sectionModal === "new"),
     onClose: () => setSectionModal(null)
   }), roomModal && /*#__PURE__*/React.createElement(RoomModal, {
@@ -7437,16 +8013,18 @@ function SchoolApp({
     rooms: rooms,
     sections: sections,
     timeSlots: timeSlots,
+    busy: dataNow.busy,
     onSave: handleEditAssignment,
     onDelete: handleDeleteAssignment,
     onClose: () => setAssignmentModal(null)
   }), leaveRequestModal && /*#__PURE__*/React.createElement(AvailabilityRequestModal, {
-    faculty: faculty,
+    faculty: chair ? faculty.filter(f => !f.shared) : faculty,
     lockedFacultyId: leaveRequestLockedTo,
     timeSlots: timeSlots,
     sections: sections,
     rooms: rooms,
     result: result,
+    busy: dataNow.busy,
     onSave: handleSubmitRequest,
     onClose: () => setLeaveRequestModal(false)
   }), givePrompt !== null && result && facultyById[givePrompt] && /*#__PURE__*/React.createElement(Modal, {
@@ -7472,6 +8050,8 @@ function SchoolApp({
       slotById,
       roomById
     },
+    locked: locked,
+    department: chair ? chair.department.name : null,
     onApply: applyUpdate,
     onClose: () => setChange(null)
   }), change && change.kind === "give" && facultyById[change.teacherId] && /*#__PURE__*/React.createElement(GiveClassesModal, {
@@ -7667,10 +8247,9 @@ function ApprovalBadge({
   }, s === "Approved" ? "Approved · locked" : s);
 }
 
-// The primary "Generate Schedule" button used in the hero of Admin, Chair, and IT overviews.
+// The primary "Generate Schedule" button used in the hero of the Administrator's overview.
 // Until the data is the school's workbook or a sample loaded on purpose (canGenerateFrom), it is
-// "Upload school data" for Administrators and IT (who have onOpenSetup) and a note for a Chair.
-// While the schedule is locked the button is off, and lockedWhy says why.
+// "Upload school data". While the schedule is locked the button is off, and lockedWhy says why.
 function GenerateButton({
   generating,
   onGenerate,
@@ -7679,14 +8258,12 @@ function GenerateButton({
   lockedWhy
 }) {
   if (!canGenerate) {
-    return onOpenSetup ? /*#__PURE__*/React.createElement("button", {
+    return /*#__PURE__*/React.createElement("button", {
       onClick: onOpenSetup,
       className: "bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2"
     }, /*#__PURE__*/React.createElement(IconUpload, {
       size: 15
-    }), "Upload school data") : /*#__PURE__*/React.createElement("span", {
-      className: "text-sm text-slate-200"
-    }, "Waiting for the school's workbook: an Administrator or IT staff member uploads it.");
+    }), "Upload school data");
   }
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     onClick: onGenerate,
@@ -7704,16 +8281,9 @@ function GenerateButton({
 
 // Shown instead of "Generate Schedule" on Class Schedules and Conflict Detection while there is
 // nothing to schedule yet but the sample a first visit starts with (see canGenerateFrom).
-// canUpload: Administrator or IT, who upload the workbook; a Chair is told who can.
 function NeedsWorkbookNote({
-  canUpload,
   onOpenSetup
 }) {
-  if (!canUpload) {
-    return /*#__PURE__*/React.createElement("p", {
-      className: "text-sm text-slate-600"
-    }, "An Administrator or IT staff member needs to upload the school's workbook first.");
-  }
   return /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col items-center gap-3"
   }, /*#__PURE__*/React.createElement("p", {
@@ -7929,8 +8499,9 @@ function AdminOverview(props) {
 }
 
 // ---------- DEPARTMENT CHAIR OVERVIEW ----------
-// Focus: "act quickly" — approve/reject the schedule and leave requests without leaving the page.
-// A department filter narrows workload, issues, and leave requests to one specialization.
+// Focus: their own department (props.department): its classes, requests and load. Everything here is counted from the copy of
+// the data the server gives them, which holds nothing else. The Administrator builds and approves the timetable.
+// A filter narrows workload, issues and requests to one subject area.
 function ChairOverview(props) {
   const {
     userName,
@@ -7938,59 +8509,77 @@ function ChairOverview(props) {
     sections,
     result,
     generating,
-    onGenerate,
-    canGenerate,
     leaveRequests,
-    chairDept,
-    setChairDept,
+    department,
     onNavigate,
-    onApprovalDecision,
     onUpdateRequestStatus
   } = props;
+  const [chairDept, setChairDept] = useState("All");
   const {
     allSpecs,
     deptStats,
     issues
   } = computeAllDepartments(faculty, sections, result);
 
-  // Apply the department filter ("All" shows everything).
+  // Apply the subject area filter ("All" shows everything).
   const inDept = spec => chairDept === "All" || spec === chairDept;
   const visibleDepts = deptStats.filter(d => inDept(d.spec));
   const visibleIssues = issues.filter(i => inDept(i.spec));
   const deptFacultyIds = new Set(faculty.filter(f => chairDept === "All" || f.specializations.includes(chairDept)).map(f => f.id));
   const pendingLeave = leaveRequests.filter(r => r.status === "Pending" && deptFacultyIds.has(r.facultyId));
-  const needsDecision = result && (result.approvalStatus || "Pending Review") === "Pending Review";
+  const own = faculty.filter(f => !f.shared).length,
+    shared = faculty.length - own;
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-6"
   }, /*#__PURE__*/React.createElement(OverviewHero, {
-    eyebrow: "Department Chair",
+    eyebrow: "Department Chair · " + department.name,
     title: "Welcome back, " + firstName(userName),
-    subtitle: "Review schedules and faculty requests for your department in one place."
-  }, /*#__PURE__*/React.createElement(GenerateButton, {
-    generating: generating,
-    onGenerate: onGenerate,
-    canGenerate: canGenerate,
-    lockedWhy: props.lockedWhy
-  }), /*#__PURE__*/React.createElement("label", {
+    subtitle: "Your department's schedule, teachers and requests in one place."
+  }, result && /*#__PURE__*/React.createElement("span", {
+    className: "text-sm text-slate-200 flex items-center gap-2"
+  }, "Current schedule: ", /*#__PURE__*/React.createElement(ApprovalBadge, {
+    status: result.approvalStatus
+  })), /*#__PURE__*/React.createElement("label", {
     className: "flex items-center gap-2 text-sm text-slate-200"
-  }, "Department:", /*#__PURE__*/React.createElement("select", {
+  }, "Subject area:", /*#__PURE__*/React.createElement("select", {
     value: chairDept,
     onChange: e => setChairDept(e.target.value),
     className: "bg-white/10 border border-white/20 text-white text-sm rounded-lg px-2 py-1.5 focus:outline-none"
   }, /*#__PURE__*/React.createElement("option", {
     value: "All",
     className: "text-slate-900"
-  }, "All departments"), allSpecs.map(sp => /*#__PURE__*/React.createElement("option", {
+  }, "All subject areas"), allSpecs.map(sp => /*#__PURE__*/React.createElement("option", {
     key: sp,
     value: sp,
     className: "text-slate-900"
-  }, sp))))), /*#__PURE__*/React.createElement("section", {
+  }, sp))))), sections.length === 0 && /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    className: "no-print bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 text-sm text-blue-900"
+  }, department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask an Administrator to add its programs on the Accounts page."), /*#__PURE__*/React.createElement("section", {
+    className: "grid grid-cols-2 md:grid-cols-4 gap-4"
+  }, /*#__PURE__*/React.createElement(StatCard, {
+    label: "Classes",
+    value: sections.length,
+    sub: department.programs.join(", ")
+  }), /*#__PURE__*/React.createElement(StatCard, {
+    label: "Teachers",
+    value: own,
+    sub: shared ? "and " + shared + " shared with other departments" : undefined
+  }), /*#__PURE__*/React.createElement(StatCard, {
+    label: "Pending Requests",
+    value: leaveRequests.filter(r => r.status === "Pending").length,
+    color: leaveRequests.some(r => r.status === "Pending") ? "#c2410c" : "#047857"
+  }), /*#__PURE__*/React.createElement(StatCard, {
+    label: "Conflicts",
+    value: result ? result.violations.total : "—",
+    color: result && result.violations.total ? "#c0392b" : "#047857"
+  })), /*#__PURE__*/React.createElement("section", {
     className: "grid grid-cols-1 lg:grid-cols-2 gap-5"
   }, /*#__PURE__*/React.createElement(Panel, {
-    title: "My Approvals Queue",
-    action: "Review in detail",
+    title: "Schedule",
+    action: "Open the schedule",
     onAction: () => onNavigate("schedules")
-  }, !result ? /*#__PURE__*/React.createElement(EmptyNote, null, "No schedule generated yet.") : /*#__PURE__*/React.createElement("div", {
+  }, !result ? /*#__PURE__*/React.createElement(EmptyNote, null, "No schedule yet. An Administrator generates it for the whole school.") : /*#__PURE__*/React.createElement("div", {
     className: "space-y-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center justify-between text-sm"
@@ -8010,21 +8599,9 @@ function ChairOverview(props) {
     onClick: props.onUpdateSchedule,
     disabled: generating,
     className: "shrink-0 font-semibold underline"
-  }, "Update")), needsDecision ? /*#__PURE__*/React.createElement("div", {
-    className: "flex gap-2 pt-1"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => onApprovalDecision("Approved", ""),
-    className: "flex-1 flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconThumbsUp, {
-    size: 15
-  }), " Approve"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => onApprovalDecision("Rejected", ""),
-    className: "flex-1 flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconThumbsDown, {
-    size: 15
-  }), " Reject")) : /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-400"
-  }, "No decision needed right now."))), /*#__PURE__*/React.createElement(Panel, {
+  }, "Update")), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-slate-500"
+  }, "An Administrator approves the timetable: it is the whole school's, and approving locks all of it."))), /*#__PURE__*/React.createElement(Panel, {
     title: "Faculty Leave Requests (" + pendingLeave.length + ")"
   }, pendingLeave.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No pending requests", chairDept !== "All" ? " in " + chairDept : "", ".") : /*#__PURE__*/React.createElement("ul", {
     className: "divide-y divide-slate-50"
@@ -8053,9 +8630,9 @@ function ChairOverview(props) {
       className: "text-xs font-medium text-rose-700 hover:underline"
     }, "Deny")));
   })))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Department Workload Snapshot",
-    action: "Full department view",
-    onAction: () => onNavigate("departments")
+    title: "Workload by Subject Area",
+    action: "Workload details",
+    onAction: () => onNavigate("workload")
   }, /*#__PURE__*/React.createElement("div", {
     className: "overflow-x-auto"
   }, /*#__PURE__*/React.createElement("table", {
@@ -8497,7 +9074,7 @@ function ITOverview(props) {
 // Dispatcher: picks the overview that matches the signed-in role.
 function DashboardPage(props) {
   if (props.role === "admin") return /*#__PURE__*/React.createElement(AdminOverview, props);
-  if (props.role === "chair") return /*#__PURE__*/React.createElement(ChairOverview, props);
+  if (props.role === "chair") return props.department ? /*#__PURE__*/React.createElement(ChairOverview, props) : /*#__PURE__*/React.createElement(EmptyNote, null, DEP.NO_DEPARTMENT);
   if (props.role === "faculty") return /*#__PURE__*/React.createElement(FacultyOverview, props);
   return /*#__PURE__*/React.createElement(ITOverview, props);
 }
@@ -8573,19 +9150,22 @@ const LOAD_RULES = {
   lightLoadShare: 0.5 // "Light load" = below half of the average units per teacher
 };
 
-// assignedUnits(f, sections, result): total units of the classes teacher f has in the schedule.
+// assignedUnits(f, sections, result): total units of the classes teacher f has in the schedule. A Department Chair has only
+// their own classes: for a shared teacher the units in other departments (unitsElsewhere) are added.
 function assignedUnits(facultyMember, sections, result) {
   if (!result) return 0;
-  return result.genes.reduce((sum, g, i) => g.facultyId === facultyMember.id && sections[i] ? sum + sections[i].units : sum, 0);
+  return result.genes.reduce((sum, g, i) => g.facultyId === facultyMember.id && sections[i] ? sum + sections[i].units : sum, facultyMember.unitsElsewhere || 0);
 }
 // averageUnits(faculty, sections, result): all assigned units ÷ number of teachers (E.averageUnits).
 // loadStatusFor asks for it once per teacher, so it is worked out once per schedule and
 // list (one pass over the classes) and remembered: recomputing it for each of 153 teachers
 // took about 0.4 s every time the Faculty page opened. The app replaces these lists with
 // new ones when anything changes, so a remembered value is never out of date.
+// A Department Chair does not have the whole school's classes: their schedule carries the school's average (SchoolApp).
 const averageCache = new WeakMap(); // result -> { faculty, sections, avg }
 function averageUnits(faculty, sections, result) {
   if (!result || !faculty || faculty.length === 0) return 0;
+  if (typeof result.averageUnits === "number") return result.averageUnits;
   const hit = averageCache.get(result);
   if (hit && hit.faculty === faculty && hit.sections === sections) return hit.avg;
   const avg = E.averageUnits(faculty, sections, result.genes);
@@ -8703,6 +9283,14 @@ function filterFaculty(faculty, statusById, f) {
   return shown.sort(f.sort === "loadHigh" ? (a, b) => load(b) - load(a) || byName(a, b) : f.sort === "loadLow" ? (a, b) => load(a) - load(b) || byName(a, b) : byName);
 }
 
+// SharedBadge: a teacher who also teaches for other departments (a Department Chair's list).
+function SharedBadge() {
+  return /*#__PURE__*/React.createElement("span", {
+    title: "Also teaches for other departments",
+    className: "ml-1.5 inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 align-middle"
+  }, "Shared");
+}
+
 // FacultySummary: four cards (teachers by employment, by teaching time, overloaded,
 // without classes) whose numbers and chips filter the Faculty List.
 function FacultySummary({
@@ -8765,7 +9353,9 @@ function FacultySummary({
     }),
     title: "Show everyone",
     className: "text-2xl font-bold text-slate-900 rounded-lg px-1 -mx-1 hover:bg-slate-50"
-  }, faculty.length), /*#__PURE__*/React.createElement("div", {
+  }, faculty.length), faculty.some(f => f.shared) && /*#__PURE__*/React.createElement("span", {
+    className: "ml-2 text-xs text-slate-400"
+  }, count(f => f.shared), " of them shared"), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap gap-1.5 mt-2"
   }, statuses.map(s => chip("employment", s, s, count(f => f.employmentStatus === s))))), /*#__PURE__*/React.createElement("div", {
     className: box
@@ -8816,7 +9406,8 @@ function FacultyPage({
   generating,
   onGenerate,
   canGenerate,
-  onUpdateSchedule
+  onUpdateSchedule,
+  department
 }) {
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   // Each teacher's load status, worked out once per change (the list, the filters and the cards all use it).
@@ -8842,7 +9433,11 @@ function FacultyPage({
     className: "text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-1.5 " + (tab === "requests" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
   }, "Leave & Availability", leaveRequests.filter(r => r.status === "Pending").length > 0 && /*#__PURE__*/React.createElement("span", {
     className: "text-[10px] font-semibold rounded-full w-5 h-5 flex items-center justify-center " + (tab === "requests" ? "bg-white/20 text-white" : "bg-rose-600 text-white")
-  }, leaveRequests.filter(r => r.status === "Pending").length))), tab === "list" && faculty.length > 0 && /*#__PURE__*/React.createElement(FacultySummary, {
+  }, leaveRequests.filter(r => r.status === "Pending").length))), tab === "list" && department && faculty.some(f => f.shared) && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-medium text-slate-900"
+  }, countOf(faculty.filter(f => !f.shared).length, "teacher"), " of ", department.name), ", and ", countOf(faculty.filter(f => f.shared).length, "teacher"), " ", /*#__PURE__*/React.createElement(SharedBadge, null), " who also ", faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach", " for other departments: you can give them classes, and only an Administrator changes them or decides their requests."), tab === "list" && faculty.length > 0 && /*#__PURE__*/React.createElement(FacultySummary, {
     faculty: faculty,
     statusById: statusById,
     hasSchedule: !!result,
@@ -8953,7 +9548,7 @@ function FacultyPage({
   }))), /*#__PURE__*/React.createElement("tbody", null, shown.length === 0 && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
     colSpan: 8,
     className: "px-6 py-10 text-center text-sm text-slate-400"
-  }, faculty.length === 0 ? "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules." : "No teacher matches these filters.", filtered && /*#__PURE__*/React.createElement("button", {
+  }, faculty.length === 0 ? department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules." : "No teacher matches these filters.", filtered && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setFilter({
       ...NO_FACULTY_FILTER,
@@ -8967,13 +9562,15 @@ function FacultyPage({
       className: "border-b border-slate-50 hover:bg-slate-50/50"
     }, /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 font-medium text-slate-900"
-    }, f.name), /*#__PURE__*/React.createElement("td", {
+    }, f.name, f.shared && /*#__PURE__*/React.createElement(SharedBadge, null)), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500 whitespace-nowrap"
     }, f.idNumber || "—"), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500"
     }, f.specializations.join(", ")), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500"
-    }, status.assigned, "/", f.maxUnits, " units"), /*#__PURE__*/React.createElement("td", {
+    }, status.assigned, "/", f.maxUnits, " units", f.unitsElsewhere > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "block text-[11px] text-slate-400"
+    }, f.unitsElsewhere, " for other departments")), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3"
     }, /*#__PURE__*/React.createElement("span", {
       title: status.reason,
@@ -9002,13 +9599,13 @@ function FacultyPage({
       className: "text-slate-400 hover:text-blue-600 p-1"
     }, /*#__PURE__*/React.createElement(IconCalendarPlus, {
       size: 15
-    })), /*#__PURE__*/React.createElement("button", {
+    })), !f.shared && /*#__PURE__*/React.createElement("button", {
       onClick: () => onEdit(f),
       title: "Edit",
       className: "text-slate-400 hover:text-blue-600 p-1"
     }, /*#__PURE__*/React.createElement(IconEdit, {
       size: 15
-    })), /*#__PURE__*/React.createElement("button", {
+    })), !f.shared && /*#__PURE__*/React.createElement("button", {
       onClick: () => onDelete(f.id),
       title: "Delete",
       className: "text-slate-400 hover:text-rose-700 p-1"
@@ -9022,7 +9619,8 @@ function FacultyPage({
     generating: generating,
     onGenerate: onGenerate,
     canGenerate: canGenerate,
-    onUpdate: onUpdateSchedule
+    onUpdate: onUpdateSchedule,
+    department: department
   }), tab === "requests" && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"
   }, /*#__PURE__*/React.createElement("div", {
@@ -9083,7 +9681,8 @@ function SubjectsPage({
   onAdd,
   onEdit,
   onDelete,
-  onClassCodes
+  onClassCodes,
+  department
 }) {
   const curriculumIssues = validateCurriculumSequence(sections);
   // Filters (only affect what's displayed, not what gets scheduled).
@@ -9159,7 +9758,9 @@ function SubjectsPage({
     className: "text-sm font-medium px-3 py-1.5 rounded-lg " + (yearFilter === val ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
   }, lbl, " ", /*#__PURE__*/React.createElement("span", {
     className: "opacity-60"
-  }, "(", val === "all" ? sections.length : sections.filter(s => String(s.yearLevel) === val).length, ")")))), /*#__PURE__*/React.createElement(TableShell, {
+  }, "(", val === "all" ? sections.length : sections.filter(s => String(s.yearLevel) === val).length, ")")))), department && !department.programs.length && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3"
+  }, department.name, " has no program yet. Ask an Administrator to add its programs on the Accounts page."), /*#__PURE__*/React.createElement(TableShell, {
     title: "Subjects / Sections (" + shown.length + ")",
     onAdd: onAdd,
     addLabel: "Add Subject",
@@ -9258,9 +9859,11 @@ function SubjectsPage({
   }))))))))));
 }
 
-// RoomsPage: laboratory room table with CSV import/export.
+// RoomsPage: laboratory room table with CSV import/export. canEdit: rooms are the whole school's, so a Department Chair only
+// reads them.
 function RoomsPage({
   rooms,
+  canEdit,
   onImport,
   onAdd,
   onEdit,
@@ -9268,13 +9871,13 @@ function RoomsPage({
 }) {
   return /*#__PURE__*/React.createElement(TableShell, {
     title: "Laboratory Rooms (" + rooms.length + ")",
-    onAdd: onAdd,
+    onAdd: canEdit ? onAdd : null,
     addLabel: "Add Room",
-    onImport: onImport,
+    onImport: canEdit ? onImport : null,
     onExport: () => downloadCSV("rooms.csv", ["Name", "Capacity"], rooms.map(r => [r.name, r.capacity]))
   }, /*#__PURE__*/React.createElement("p", {
     className: "px-6 pt-3 text-xs text-slate-500"
-  }, "Online classes don't need a room, so only laboratory rooms are listed here."), /*#__PURE__*/React.createElement("div", {
+  }, "Online classes don't need a room, so only laboratory rooms are listed here.", canEdit ? "" : " All departments share them: only an Administrator changes them."), /*#__PURE__*/React.createElement("div", {
     className: "overflow-x-auto"
   }, /*#__PURE__*/React.createElement("table", {
     className: "w-full text-sm"
@@ -9295,14 +9898,14 @@ function RoomsPage({
     className: "px-6 py-3 text-slate-500"
   }, r.capacity), /*#__PURE__*/React.createElement("td", {
     className: "px-6 py-3 text-right whitespace-nowrap"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, canEdit && /*#__PURE__*/React.createElement("button", {
     onClick: () => onEdit(r),
     title: "Edit",
     "aria-label": "Edit " + r.name,
     className: "text-slate-400 hover:text-blue-600 p-1"
   }, /*#__PURE__*/React.createElement(IconEdit, {
     size: 15
-  })), /*#__PURE__*/React.createElement("button", {
+  })), canEdit && /*#__PURE__*/React.createElement("button", {
     onClick: () => onDelete(r.id),
     title: "Delete",
     "aria-label": "Delete " + r.name,
@@ -9348,10 +9951,7 @@ function computeDepartmentStats(spec, faculty, sections, result) {
     conflicts = 0;
   const facultyStats = deptFaculty.map(f => {
     totalCapacity += f.maxUnits;
-    let assigned = 0;
-    if (result) result.genes.forEach((g, i) => {
-      if (g.facultyId === f.id) assigned += sections[i].units;
-    });
+    const assigned = assignedUnits(f, sections, result);
     totalAssigned += assigned;
     // Status comes from the shared loadStatusFor() so Departments matches every other page.
     const st = loadStatusFor(f, sections, result, faculty);
@@ -9613,12 +10213,14 @@ function DepartmentsPage({
 //     group's average load), and the status (hover it to see why).
 //   • Click a row to see the exact classes that make up that teacher's units.
 // ---------------------------------------------------------------------
+// department: a Department Chair's: the list is their department's, with the teachers they share.
 function WorkloadPage({
   faculty,
   sections,
   result,
   slotById,
-  roomById
+  roomById,
+  department
 }) {
   const [showRules, setShowRules] = useState(false);
   const [expanded, setExpanded] = useState({}); // { facultyId: true } for rows that are open
@@ -9758,7 +10360,7 @@ function WorkloadPage({
   }, /*#__PURE__*/React.createElement(StatCard, {
     label: "Units assigned / capacity",
     value: result ? totalAssigned + " / " + totalCapacity : "—",
-    sub: result && totalCapacity ? Math.round(totalAssigned / totalCapacity * 100) + "% of all teachers' maximum units" : undefined
+    sub: result && totalCapacity ? Math.round(totalAssigned / totalCapacity * 100) + "% of all teachers' maximum units" + (department && faculty.some(f => f.shared) ? ", shared teachers' other units included" : "") : undefined
   }), /*#__PURE__*/React.createElement(StatCard, {
     label: "Average load",
     value: avgPct != null ? avgPct + "%" : "—",
@@ -9811,9 +10413,11 @@ function WorkloadPage({
     }, /*#__PURE__*/React.createElement(IconChevronDown, {
       size: 14,
       className: "text-slate-400 shrink-0 transition-transform " + (open ? "rotate-180" : "")
-    }), f.name)), /*#__PURE__*/React.createElement("td", {
+    }), f.name, f.shared && /*#__PURE__*/React.createElement(SharedBadge, null))), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500"
-    }, st.assigned), /*#__PURE__*/React.createElement("td", {
+    }, st.assigned, f.unitsElsewhere > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "block text-[11px] text-slate-400"
+    }, f.unitsElsewhere, " for other departments")), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500"
     }, f.maxUnits), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3"
@@ -9904,6 +10508,7 @@ function WorkloadPage({
 // Faculty are only told that an update is coming.
 // The staff read the exact reason (it can name a teacher and the times they blocked); someone
 // who cannot edit the schedule (a Faculty Member) reads the neutral line of updateNoticeFor.
+// department: a Department Chair's, whose update moves only their own classes that need it.
 function RegenerationBanner({
   result,
   sections,
@@ -9912,7 +10517,8 @@ function RegenerationBanner({
   onGenerate,
   canGenerate,
   onUpdate,
-  myFacultyId
+  myFacultyId,
+  department
 }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
   // (for example a teacher or room was edited directly), so the fix is one click away; and, for
@@ -9938,7 +10544,9 @@ function RegenerationBanner({
     className: "font-semibold"
   }, flagged ? "Schedule needs an update" : onlyImpossible ? "Some subjects cannot be scheduled" : onlyWaiting ? countOf(waiting, "class", "classes") + " waiting to be placed" : "Conflicts found in this schedule"), /*#__PURE__*/React.createElement("div", null, flagged ? canEdit ? result.needsRegeneration.reason + (n > 1 ? " (+" + (n - 1) + " earlier change" + (n > 2 ? "s" : "") + ")" : "") : updateNoticeFor(result.needsRegeneration, myFacultyId) : onlyImpossible ? impossible + " subject(s) have no qualified teacher or no laboratory big enough. Conflict Detection lists them and what to change." : onlyWaiting ? "Subjects added after the schedule was made. Update affected classes places them." : result.violations.total + " rule violation(s) in this schedule. Update affected classes moves only the classes involved."), canEdit && locked && !onlyImpossible && /*#__PURE__*/React.createElement("div", {
     className: "mt-1 text-xs"
-  }, "The schedule is locked: no other class moves, and you see the changes before they are made."))), onlyImpossible ? null : canEdit ? /*#__PURE__*/React.createElement("div", {
+  }, "The schedule is locked: no other class moves, and you see the changes before they are made."), canEdit && !locked && department && !onlyImpossible && /*#__PURE__*/React.createElement("div", {
+    className: "mt-1 text-xs"
+  }, "Only the classes of ", department.name, " that need it move; no other class does."))), onlyImpossible ? null : canEdit ? /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col items-stretch sm:items-end gap-1.5 shrink-0"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: onUpdate,
@@ -10476,6 +11084,8 @@ function ClassCodesButton({
 //   • "By Faculty" / "My Schedule": one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role, nor while the schedule is locked).
 // For the Faculty role, the person shown is always myFacultyId.
+// department: a Department Chair's. Everything on this page is then their department's only; building and approving the
+// timetable, and the AI's figures, which are the whole school's, are the Administrator's.
 function SchedulesPage({
   result,
   sections,
@@ -10486,8 +11096,8 @@ function SchedulesPage({
   generating,
   onGenerate,
   canGenerate,
-  canUpload,
   onOpenSetup,
+  department,
   tab,
   setTab,
   role,
@@ -10509,7 +11119,8 @@ function SchedulesPage({
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
-  const canEdit = SA.can(role, "editSchedule");
+  const canEdit = SA.can(role, "editSchedule"),
+    canBuild = SA.can(role, "generateSchedule");
   const canApprove = SA.can(role, "approveSchedule");
   const locked = E.isLocked(result),
     canEditClass = canEdit && !locked; // an approved schedule is locked
@@ -10574,15 +11185,16 @@ function SchedulesPage({
       className: "mx-auto text-slate-300 mb-4"
     }), /*#__PURE__*/React.createElement("h3", {
       className: "font-semibold text-slate-900 mb-2"
-    }, "No schedule generated yet"), canEdit && !canGenerate ?
+    }, "No schedule generated yet"), department ? /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-slate-500"
+    }, "An Administrator generates the timetable for the whole school. The classes of ", department.name, " appear here then.") : canBuild && !canGenerate ?
     /*#__PURE__*/
     // Nothing to schedule yet but the sample a first visit starts with (see canGenerateFrom).
     React.createElement(NeedsWorkbookNote, {
-      canUpload: canUpload,
       onOpenSetup: onOpenSetup
     }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
       className: "text-sm text-slate-500 mb-5"
-    }, "Run the AI Optimization Engine to generate a conflict-free schedule from your current faculty, subjects, and rooms."), canEdit && /*#__PURE__*/React.createElement("button", {
+    }, "Run the AI Optimization Engine to generate a conflict-free schedule from your current faculty, subjects, and rooms."), canBuild && /*#__PURE__*/React.createElement("button", {
       onClick: onGenerate,
       disabled: generating,
       className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60"
@@ -10652,7 +11264,7 @@ function SchedulesPage({
   // The status line (with the buttons) is left off paper, so the details say what matters from it: whether the
   // schedule is approved and, for the people who see the whole timetable, what is still wrong with it.
   const mineName = facultyById[myFacultyId] ? " — " + facultyById[myFacultyId].name : "";
-  const printTitle = !seeWhole ? "Class schedule" + mineName : courseView.course === "all" ? "Class schedule — all courses" : (courseView.section === "all" ? courseView.course : courseView.section) + " — Class schedule";
+  const printTitle = !seeWhole ? "Class schedule" + mineName : courseView.course === "all" ? department ? department.name + " — Class schedule" : "Class schedule — all courses" : (courseView.section === "all" ? courseView.course : courseView.section) + " — Class schedule";
   const notScheduled = seeWhole ? result.genes.filter((g, i) => g.facultyId === -1 && inView(i)).length : 0;
   const printDetails = [seeWhole && courseView.course !== "all" && (courseView.section === "all" ? "All sections" : courseView.course), semesterText(viewShared("semester")), viewShared("schoolYear") && "School year " + viewShared("schoolYear"), result.approvalStatus || "Pending Review", seeWhole && !result.feasible && "⚠ " + countOf(result.violations.total, "conflict", "conflicts") + " remaining in the schedule", notScheduled > 0 && countOf(notScheduled, "class", "classes") + " not scheduled"].filter(Boolean).join(" · ");
   // The section timetables to print: every section of the chosen course, or the chosen section.
@@ -10670,9 +11282,10 @@ function SchedulesPage({
     canEdit: canEdit,
     generating: generating,
     onGenerate: onGenerate,
-    canGenerate: canGenerate,
+    canGenerate: canGenerate && canBuild,
     onUpdate: onUpdateSchedule,
-    myFacultyId: myFacultyId
+    myFacultyId: myFacultyId,
+    department: department
   }), /*#__PURE__*/React.createElement(UpdateSummary, {
     result: result,
     sections: sections,
@@ -10694,11 +11307,13 @@ function SchedulesPage({
     className: "text-sm font-medium px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600"
   }, unscheduledCount, " unscheduled (manually removed)"), waiting > 0 && /*#__PURE__*/React.createElement("span", {
     className: "text-sm font-medium px-3 py-1.5 rounded-lg bg-orange-50 text-orange-700"
-  }, waiting, " waiting to be placed"), /*#__PURE__*/React.createElement("span", {
+  }, waiting, " waiting to be placed"), department ? /*#__PURE__*/React.createElement("span", {
+    className: "text-sm text-slate-500"
+  }, department.name, " \xB7 ", countOf(sections.length, "class", "classes")) : /*#__PURE__*/React.createElement("span", {
     className: "text-sm text-slate-400"
   }, "Fitness score: ", result.fitness.toFixed(1), " \xB7 ", result.convergence.length, " generations")), /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-2"
-  }, canEdit && canGenerate && !locked && /*#__PURE__*/React.createElement("button", {
+  }, canBuild && canGenerate && !locked && /*#__PURE__*/React.createElement("button", {
     onClick: onGenerate,
     disabled: generating,
     title: "Builds a brand-new schedule from scratch; every class may move.",
@@ -10774,7 +11389,7 @@ function SchedulesPage({
     size: 15
   }), " Reject")), canApprove && (result.approvalStatus || "Pending Review") === "Pending Review" && /*#__PURE__*/React.createElement("p", {
     className: "mt-2 text-xs text-slate-500"
-  }, "Approving locks the schedule: after that, only the classes a change is really about can change, and you see them first.")), /*#__PURE__*/React.createElement("div", {
+  }, "Approving locks the schedule: after that, only the classes a change is really about can change, and you see them first.")), !department && /*#__PURE__*/React.createElement("div", {
     className: "no-print bg-white rounded-2xl px-5 py-4 shadow-sm border border-slate-100"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center justify-between gap-2 mb-2"
@@ -10912,12 +11527,14 @@ function SchedulesPage({
   }, facultyList.map(f => /*#__PURE__*/React.createElement("option", {
     key: f.id,
     value: f.id
-  }, f.name))), onGiveClasses && facultyById[activeFacultyId] && /*#__PURE__*/React.createElement("button", {
+  }, f.name, f.shared ? " (shared)" : ""))), onGiveClasses && facultyById[activeFacultyId] && /*#__PURE__*/React.createElement("button", {
     onClick: () => onGiveClasses(activeFacultyId),
     className: "no-print ml-2 inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg align-top"
   }, /*#__PURE__*/React.createElement(IconCalendarPlus, {
     size: 15
-  }), " Give classes\u2026"), /*#__PURE__*/React.createElement("div", {
+  }), " Give classes\u2026"), facultyById[activeFacultyId] && facultyById[activeFacultyId].shared && /*#__PURE__*/React.createElement("p", {
+    className: "mt-3 text-xs text-slate-500"
+  }, facultyById[activeFacultyId].name, " also teaches for other departments (", countOf(facultyById[activeFacultyId].unitsElsewhere, "unit"), "). Only the classes of ", department.name, " are shown."), /*#__PURE__*/React.createElement("div", {
     className: "mt-4 space-y-2"
   }, result.genes.map((g, i) => ({
     g,
@@ -11111,6 +11728,8 @@ function HistoryPage({
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row
 // per rule, with a plain-language description.
+// department: a Department Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
+// hold a teacher or a laboratory one of these needs.
 function ConflictsPage({
   result,
   sections,
@@ -11119,8 +11738,8 @@ function ConflictsPage({
   onGenerate,
   generating,
   canGenerate,
-  canUpload,
-  onOpenSetup
+  onOpenSetup,
+  department
 }) {
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
@@ -11130,19 +11749,20 @@ function ConflictsPage({
       className: "mx-auto text-slate-300 mb-4"
     }), /*#__PURE__*/React.createElement("h3", {
       className: "font-semibold text-slate-900 mb-2"
-    }, "No schedule to check yet"), canGenerate ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    }, "No schedule to check yet"), department ? /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-slate-500"
+    }, "An Administrator generates the timetable for the whole school first.") : canGenerate ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
       className: "text-sm text-slate-500 mb-5"
     }, "Generate a schedule first, then this page will show a full conflict breakdown."), /*#__PURE__*/React.createElement("button", {
       onClick: onGenerate,
       disabled: generating,
       className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm px-5 py-2.5 rounded-lg disabled:opacity-60"
     }, generating ? "Generating..." : "Generate Schedule")) : /*#__PURE__*/React.createElement(NeedsWorkbookNote, {
-      canUpload: canUpload,
       onOpenSetup: onOpenSetup
     }));
   }
   const v = result.violations;
-  const rows = [["Faculty double-booking", v.facultyConflicts, "A faculty member assigned to two classes at the same time"], ["Room double-booking", v.roomConflicts, "A room assigned to two classes at the same time"], ["Section double-booking", v.sectionConflicts || 0, "One section (the same students) given two classes at the same time"], ["Unqualified assignment", v.unqualified, "Faculty assigned to a subject outside their specialization"], ["Faculty unavailable", v.unavailable, "Faculty scheduled during a declared unavailable time slot, or outside their teaching time"], ["Room type mismatch", v.roomTypeMismatch, "A laboratory class without a lab room, or an online class given a room"], ["Fixed time not respected", v.fixedSlot || 0, "A subject with a fixed day/period is scheduled at a different time"], ["Room capacity exceeded", v.capacityViol, "Enrolled students exceed the assigned room's capacity"], ["Cannot be scheduled", v.unplaceable || 0, "No qualified teacher for the subject, or no laboratory big enough for the class, so no schedule can place it"]];
+  const rows = [["Faculty double-booking", v.facultyConflicts, "A faculty member assigned to two classes at the same time"], ["Room double-booking", v.roomConflicts, department ? "A room assigned to two classes at the same time, also to one of another department" : "A room assigned to two classes at the same time"], ["Section double-booking", v.sectionConflicts || 0, "One section (the same students) given two classes at the same time"], ["Unqualified assignment", v.unqualified, "Faculty assigned to a subject outside their specialization"], ["Faculty unavailable", v.unavailable, "Faculty scheduled during a declared unavailable time slot, or outside their teaching time" + (department ? ", or while they teach for another department" : "")], ["Room type mismatch", v.roomTypeMismatch, "A laboratory class without a lab room, or an online class given a room"], ["Fixed time not respected", v.fixedSlot || 0, "A subject with a fixed day/period is scheduled at a different time"], ["Room capacity exceeded", v.capacityViol, "Enrolled students exceed the assigned room's capacity"], ["Cannot be scheduled", v.unplaceable || 0, "No qualified teacher for the subject, or no laboratory big enough for the class, so no schedule can place it"]];
   // Which subjects cannot be placed, and why, so the user knows what to change.
   const impossible = (sections || []).map((s, i) => ({
     s,
@@ -11154,7 +11774,7 @@ function ConflictsPage({
     s
   }) => ({
     s,
-    why: E.qualifiedFaculty(faculty, s).length === 0 ? "No teacher has the " + s.requiredSpecialization + " specialization. Add one in Faculty, or change the subject's required specialization." : "No laboratory seats " + s.enrolledStudents + " students. Add a larger lab in Rooms, split the section, or make it an online class."
+    why: E.qualifiedFaculty(faculty, s).length === 0 ? "No teacher has the " + s.requiredSpecialization + " specialization. Add one in Faculty, or change the subject's required specialization." : "No laboratory seats " + s.enrolledStudents + " students. " + (department ? "Ask an Administrator for a larger lab" : "Add a larger lab in Rooms") + ", split the section, or make it an online class."
   }));
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-5"
@@ -11172,7 +11792,7 @@ function ConflictsPage({
     className: "font-semibold text-slate-900"
   }, result.feasible ? "No conflicts detected" : v.total + " conflicts detected"), /*#__PURE__*/React.createElement("div", {
     className: "text-sm text-slate-500"
-  }, "Checked across ", rows.length, " constraint categories after ", result.convergence.length, " generations of optimization.")))), impossible.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, department ? "Checked across " + rows.length + " constraint categories: " + countOf(sections.length, "class", "classes") + " of " + department.name + "." : "Checked across " + rows.length + " constraint categories after " + result.convergence.length + " generations of optimization.")))), impossible.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl p-5 shadow-sm border border-rose-100"
   }, /*#__PURE__*/React.createElement("h3", {
     className: "font-semibold text-slate-900 mb-1"
@@ -11180,7 +11800,7 @@ function ConflictsPage({
     className: "text-sm text-slate-500 mb-3"
   }, "Regenerating or updating cannot fix these. Change the data as suggested, then press ", /*#__PURE__*/React.createElement("span", {
     className: "font-medium"
-  }, "Update affected classes"), E.isLocked(result) ? "" : /*#__PURE__*/React.createElement(React.Fragment, null, " or ", /*#__PURE__*/React.createElement("span", {
+  }, "Update affected classes"), E.isLocked(result) || department ? "" : /*#__PURE__*/React.createElement(React.Fragment, null, " or ", /*#__PURE__*/React.createElement("span", {
     className: "font-medium"
   }, "Full Regenerate")), "."), /*#__PURE__*/React.createElement("ul", {
     className: "space-y-2"
@@ -11310,26 +11930,23 @@ function RoomHeatmap({
 // ReportsPage: the four reports named in the thesis (Faculty Teaching Load,
 // Room Utilization + heatmap, Department Summary, Conflict Report), each
 // exportable to CSV, plus "Print All Reports" for a PDF.
+// department: a Department Chair's: the reports are of their department only.
 function ReportsPage({
   faculty,
   rooms,
   sections,
   result,
-  slotById
+  slotById,
+  department
 }) {
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
       className: "bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center text-slate-400"
-    }, "Generate a schedule to see analytics and reports here.");
+    }, department ? "Reports appear here once an Administrator has generated the timetable." : "Generate a schedule to see analytics and reports here.");
   }
-  const unitsByFaculty = {};
-  faculty.forEach(f => unitsByFaculty[f.id] = 0);
-  result.genes.forEach((g, i) => {
-    if (g.facultyId !== -1) unitsByFaculty[g.facultyId] = (unitsByFaculty[g.facultyId] || 0) + sections[i].units;
-  });
   const workloadData = faculty.map(f => ({
     label: firstName(f.name),
-    value: unitsByFaculty[f.id] || 0
+    value: assignedUnits(f, sections, result)
   }));
   const roomUsage = {};
   rooms.forEach(r => roomUsage[r.id] = 0);
@@ -11348,7 +11965,9 @@ function ReportsPage({
   });
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-5"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, department && /*#__PURE__*/React.createElement("h2", {
+    className: "font-semibold text-slate-900"
+  }, "Reports of ", department.name), /*#__PURE__*/React.createElement("div", {
     className: "no-print flex justify-end"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => window.print(),
@@ -11357,7 +11976,7 @@ function ReportsPage({
     size: 15
   }), " Print All Reports / Save PDF")), /*#__PURE__*/React.createElement(ReportCard, {
     title: "Faculty Teaching Load Report",
-    subtitle: "Assigned teaching units per faculty member in the current schedule",
+    subtitle: "Assigned teaching units per faculty member in the current schedule" + (department && faculty.some(f => f.shared) ? " (a shared teacher's units for other departments included)" : ""),
     onExport: () => downloadCSV("faculty_teaching_load_report.csv", ["Faculty", "Academic Rank", "Employment Status", "Assigned Units", "Max Units", "Load %", "Status"], faculty.map(f => {
       const st = loadStatusFor(f, sections, result, faculty);
       return [f.name, f.academicRank || "", f.employmentStatus || "", st.assigned, f.maxUnits, st.pct + "%", st.label];
@@ -11367,7 +11986,7 @@ function ReportsPage({
     colorFn: () => "#1e3a8a"
   })), /*#__PURE__*/React.createElement(ReportCard, {
     title: "Room Utilization Report",
-    subtitle: "Sessions held per room (out of " + totalSlots + " weekly periods)",
+    subtitle: (department ? "Sessions of " + department.name + " per room" : "Sessions held per room") + " (out of " + totalSlots + " weekly periods)",
     onExport: () => downloadCSV("room_utilization_report.csv", ["Room", "Type", "Capacity", "Sessions", "Utilization %"], rooms.map(r => [r.name, r.type, r.capacity, roomUsage[r.id] || 0, Math.round((roomUsage[r.id] || 0) / totalSlots * 100) + "%"]))
   }, /*#__PURE__*/React.createElement(BarChart, {
     data: roomData,
@@ -11381,7 +12000,7 @@ function ReportsPage({
     result: result,
     slotById: slotById
   }))), /*#__PURE__*/React.createElement(ReportCard, {
-    title: "Department Summary",
+    title: department ? "Subject Area Summary" : "Department Summary",
     subtitle: "Teaching load, overloads, and conflicts per specialization area",
     onExport: () => downloadCSV("department_summary.csv", ["Specialization", "Faculty", "Sections", "Teaching Load", "Overloads", "Conflicts"], deptRows)
   }, /*#__PURE__*/React.createElement("div", {
@@ -11401,7 +12020,7 @@ function ReportsPage({
     className: "px-3 py-2 " + (i === 0 ? "font-medium text-slate-900" : "text-slate-500")
   }, c)))))))), /*#__PURE__*/React.createElement(ReportCard, {
     title: "Conflict Report",
-    subtitle: "Hard-constraint check across the current schedule",
+    subtitle: "Hard-constraint check across the current schedule" + (department ? " of " + department.name : ""),
     onExport: () => downloadCSV("conflict_report.csv", ["Constraint", "Count"], [["Faculty double-booking", result.violations.facultyConflicts], ["Room double-booking", result.violations.roomConflicts], ["Section double-booking", result.violations.sectionConflicts || 0], ["Unqualified assignment", result.violations.unqualified], ["Faculty unavailable", result.violations.unavailable], ["Room type mismatch", result.violations.roomTypeMismatch], ["Fixed time not respected", result.violations.fixedSlot || 0], ["Room capacity exceeded", result.violations.capacityViol], ["Cannot be scheduled (no qualified teacher or big-enough lab)", result.violations.unplaceable || 0], ["Faculty overload (units; a warning, not a conflict)", result.violations.overload], ["Unscheduled (manually removed)", result.violations.unscheduled || 0], ["Waiting to be placed (new subjects)", waitingCount(result, sections)]])
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-sm text-slate-600"
@@ -11610,6 +12229,7 @@ function SchoolDataCard({
 }) {
   const [plan, setPlan] = useState(null); // for "Replace your data?": null while the accounts are asked for, { error }, or the plan
   const [makeAccounts, setMakeAccounts] = useState(true);
+  const [makeChairs, setMakeChairs] = useState(true); // accounts for the Chairs sheet's Department Chairs
   const [backupForm, setBackupForm] = useState(false); // the backup password form, inside "Replace your data?"
   const [busy, setBusy] = useState(""); // what is happening now, e.g. "Reading the file…"
   const [fileName, setFileName] = useState("");
@@ -11651,9 +12271,15 @@ function SchoolDataCard({
         shown,
         dates
       } = await readWorkbookFile(file);
+      // What the Chairs sheet is checked against; without it the sheet is checked as far as it can be.
+      const now = canMakeAccounts ? await Promise.all([api.get("/api/departments"), api.get("/api/accounts")]).catch(() => null) : null;
       setCheck(SchedImport.parseWorkbook(sheets, {
         shown,
-        dates
+        dates,
+        ...(now ? {
+          departments: now[0].departments,
+          accounts: now[1].accounts
+        } : {})
       }));
     } catch (err) {
       setReadError(err.message);
@@ -11665,20 +12291,35 @@ function SchoolDataCard({
     setBackupForm(false);
     setPlan(null);
     setMakeAccounts(true);
+    setMakeChairs(true);
     setConfirming(true);
     if (!canMakeAccounts) return;
     try {
-      setPlan(SA.uploadAccountsPlan(faculty, check.data.faculty, (await api.get("/api/accounts")).accounts));
+      const [{
+        accounts
+      }, {
+        departments
+      }] = await Promise.all([api.get("/api/accounts"), api.get("/api/departments")]);
+      setPlan({
+        ...SA.uploadAccountsPlan(faculty, check.data.faculty, accounts),
+        chairs: DEP.chairPlan(check.chairs, accounts, departments, {
+          teachers: check.data.faculty
+        })
+      });
     } catch (e) {
       setPlan({
         error: e.message
       });
     }
   }
+  // A dean who also teaches gets the Chair's account, and no second one.
+  const isNewChair = t => makeChairs && plan.chairs.make.some(c => SA.canonicalName(c.name) === SA.canonicalName(t.name));
+  const need = plan && plan.need ? plan.need.filter(t => !isNewChair(t)) : [];
   function replace() {
     onApply(check.data, fileName, plan && !plan.error ? {
-      make: makeAccounts && plan.need.length > 0,
-      follow: plan.follow
+      make: makeAccounts && need.length > 0,
+      follow: plan.follow,
+      chairs: makeChairs && plan.chairs.make.length ? check.chairs : null
     } : null);
     setConfirming(false);
     setCheck(null);
@@ -11757,7 +12398,7 @@ function SchoolDataCard({
   }, "3. Check the result: ", fileName), /*#__PURE__*/React.createElement("div", {
     role: "status",
     className: "text-sm font-medium " + (check.ok ? "text-emerald-700" : "text-rose-700")
-  }, check.ok ? "✓ " : "✗ ", countOf(c.faculty, "teacher"), " \xB7 ", countOf(c.sections, "subject"), " \xB7 ", countOf(c.rooms, "room"), !check.ok && " — fix the errors in the file, save it, and choose it again."), /*#__PURE__*/React.createElement(UploadIssueList, {
+  }, check.ok ? "✓ " : "✗ ", countOf(c.faculty, "teacher"), " \xB7 ", countOf(c.sections, "subject"), " \xB7 ", countOf(c.rooms, "room"), c.chairs > 0 && " · " + countOf(c.chairs, "Department Chair"), !check.ok && " — fix the errors in the file, save it, and choose it again."), /*#__PURE__*/React.createElement(UploadIssueList, {
     title: "Errors",
     items: check.errors,
     tone: "error",
@@ -11793,8 +12434,11 @@ function SchoolDataCard({
     className: "text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2 mb-4"
   }, countOf(lost, "class has", "classes have"), " platform codes now that are not in this file. \u201CDownload current data\u201D has them, in the last two columns of its Subjects sheet."), canMakeAccounts && /*#__PURE__*/React.createElement(UploadAccounts, {
     plan: plan,
+    need: need,
     make: makeAccounts,
-    onMake: setMakeAccounts
+    onMake: setMakeAccounts,
+    makeChairs: makeChairs,
+    onMakeChairs: setMakeChairs
   }), message && /*#__PURE__*/React.createElement("div", {
     role: "status",
     className: "text-sm rounded-lg px-3 py-2 mb-3 " + (message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")
@@ -11831,11 +12475,15 @@ function SchoolDataCard({
   })))));
 }
 
-// UploadAccounts: what an upload means for the teachers' accounts, inside "Replace your data?".
+// UploadAccounts: what an upload means for the teachers' and the Department Chairs' accounts, inside "Replace your data?".
+// need: the teachers who would get one (not those who get a Chair's).
 function UploadAccounts({
   plan,
+  need,
   make,
-  onMake
+  onMake,
+  makeChairs,
+  onMakeChairs
 }) {
   const some = (list, n) => list.slice(0, n).join("; ") + (list.length > n ? "; and " + (list.length - n) + " more" : "");
   const box = "border border-slate-200 rounded-lg px-3 py-2.5 mb-4 text-xs text-slate-600 space-y-1";
@@ -11845,13 +12493,24 @@ function UploadAccounts({
   if (plan.error) return /*#__PURE__*/React.createElement("div", {
     className: box + " text-rose-700"
   }, "The accounts could not be checked (", plan.error, "), so none will be made now. The Accounts page can make them later.");
-  const n = plan.need.length,
+  const n = need.length,
     k = plan.linked.length,
     o = plan.otherRole.length,
-    g = plan.gone.length;
+    g = plan.gone.length,
+    c = plan.chairs;
+  const also = plan.need.length - n; // deans who also teach
   return /*#__PURE__*/React.createElement("div", {
     className: box
-  }, n > 0 ? /*#__PURE__*/React.createElement("label", {
+  }, c.make.length > 0 && /*#__PURE__*/React.createElement("label", {
+    className: "flex items-start gap-2 text-sm font-medium text-slate-800"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    className: "mt-0.5",
+    checked: makeChairs,
+    onChange: e => onMakeChairs(e.target.checked)
+  }), /*#__PURE__*/React.createElement("span", null, "Make a sign-in account for the ", countOf(c.make.length, "Department Chair"), " who ", c.make.length === 1 ? "has" : "have", " none")), c.kept.length > 0 && /*#__PURE__*/React.createElement("div", null, countOf(c.kept.length, "Department Chair"), " already ", c.kept.length === 1 ? "has an account and keeps it as it is." : "have an account and keep it as it is.", c.kept.some(x => x.differs) && /*#__PURE__*/React.createElement("span", {
+    className: "text-orange-800"
+  }, " The file names another department for ", some(c.kept.filter(x => x.differs).map(x => x.name), 4), ": change it on the Accounts page if that is meant.")), also > 0 && /*#__PURE__*/React.createElement("div", null, countOf(also, "teacher"), " in the file ", also === 1 ? "is" : "are", " a Department Chair too, and ", also === 1 ? "gets" : "get", " only the Chair's account."), n > 0 ? /*#__PURE__*/React.createElement("label", {
     className: "flex items-start gap-2 text-sm font-medium text-slate-800"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",

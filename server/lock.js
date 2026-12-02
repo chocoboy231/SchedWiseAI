@@ -5,14 +5,17 @@
    not change; this file makes the server refuse it too, for every role
    that saves. A save says what it carries in `lock`:
      { kind: "change", subjects: [ids] }   only the classes of these subjects change
+                                           (whoever edits the schedule; a Department
+                                           Chair only their own, see departments.js)
      { kind: "unlock" }                    the schedule goes back to Pending Review
+                                           (whoever approves it)
      { kind: "restore" }                   a backup replaces everything
    ===================================================================== */
 "use strict";
 const { E, SA } = require("./shared.js");
 
 const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
-const NOT_APPROVER = "Only an Administrator or a Department Chair can approve a schedule.";
+const NOT_APPROVER = "Only an Administrator can approve a schedule.";
 const NO_CLASS = { facultyId: -1, roomId: -1, slotId: -1 };          // a subject without a class yet
 
 const classesById = data => new Map(data.sections.map((s, i) => [s.id, data.result.genes[i] || NO_CLASS]));
@@ -30,14 +33,14 @@ function changedSubjects(before, after) {
 // before: the saved data (null when nothing is saved yet); after: the data this save brings.
 function checkLock(before, after, lock, role) {
   const kind = lock && typeof lock === "object" ? lock.kind : null;
-  const approver = SA.can(role, "approveSchedule");
+  const approver = SA.can(role, "approveSchedule"), editor = SA.can(role, "editSchedule");
   if (kind === "restore" && SA.can(role, "backup")) return null;
   if (!before || !E.isLocked(before.result)) return E.isLocked(after.result) && !approver ? NOT_APPROVER : null;
   if (kind === "unlock" && approver) return null;
   if (!E.isLocked(after.result)) return LOCKED;
   const changed = changedSubjects(before, after);
   if (!changed.length) return null;
-  const declared = new Set(kind === "change" && approver && Array.isArray(lock.subjects) ? lock.subjects : []);
+  const declared = new Set(kind === "change" && editor && Array.isArray(lock.subjects) ? lock.subjects : []);
   return changed.every(id => declared.has(id)) ? null : LOCKED;
 }
 

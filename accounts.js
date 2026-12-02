@@ -5,7 +5,8 @@
 
    Every person signs in with their own username and password. The account
    decides the role (Administrator, Department Chair, Faculty Member or IT
-   staff); a Faculty Member account is linked to one teacher by name.
+   staff); a Faculty Member account is linked to one teacher by name, and a
+   Department Chair's account has exactly one department (departments.js).
 
    WHERE ACCOUNTS ARE KEPT: by the server (server/db.js), apart from the
    school's data. Reset Demo Data, uploading a school's workbook and
@@ -34,8 +35,11 @@
   // ---------------------------------------------------------------------
   // Every page and button in the app asks this table (canSeePage, can) instead of
   // checking role names itself. Each role gets only what its work needs:
-  //   Academic Administrator  everything; the only role that manages Administrator accounts.
-  //   Department Chair        the academic work: schedules, requests, faculty, subjects, rooms.
+  //   Academic Administrator  everything; the only role that manages Administrator accounts, generates, approves and
+  //                           unlocks the schedule, changes rooms and the list of departments.
+  //   Department Chair        the academic work of their own department (scope; see departments.js): its classes, teachers
+  //                           and requests. The timetable is shared, and one approval locks all of it, so generating and
+  //                           approving stay with the Administrator.
   //   Faculty Member          their own classes, requests and details.
   //   IT Professional/Staff   running the system: accounts, the school's data file, backups
   //                           and testing tools; not the academic work or people's records.
@@ -44,13 +48,14 @@
   const PERMISSIONS = deepFreeze({
     admin: {
       pages: PAGES.slice(),
-      actions: ["editSchedule", "approveSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search",
-        "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "viewSecurityLog",
+      actions: ["editSchedule", "generateSchedule", "approveSchedule", "editRooms", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search",
+        "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "editDepartments", "viewSecurityLog",
         "editPrivacyNotice"],
     },
     chair: {
-      pages: ["dashboard", "faculty", "workload", "subjects", "schedules", "history", "rooms", "conflicts", "reports", "settings"],
-      actions: ["editSchedule", "approveSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search"],
+      scope: "department",                        // only their own department's data
+      pages: ["dashboard", "faculty", "workload", "subjects", "schedules", "rooms", "conflicts", "reports", "settings"],
+      actions: ["editSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search"],
     },
     faculty: {
       pages: ["dashboard", "schedules", "settings"],
@@ -66,6 +71,8 @@
   function permissionsOf(role) { return ROLE_KEYS.includes(role) ? PERMISSIONS[role] : null; }
   function canSeePage(role, page) { const p = permissionsOf(role); return !!p && p.pages.includes(page); }
   function can(role, action) { const p = permissionsOf(role); return !!p && p.actions.includes(action); }
+  // Whether a role sees and changes one department's data only.
+  function isScoped(role) { const p = permissionsOf(role); return !!p && p.scope === "department"; }
   const MANAGER_ROLES = ROLE_KEYS.filter(r => can(r, "manageAccounts"));   // may manage accounts
 
   const ITERATIONS = 100000;                      // PBKDF2 rounds for new passwords
@@ -346,15 +353,18 @@
   // ---------------------------------------------------------------------
   // Accounts
   // ---------------------------------------------------------------------
-  // makeAccount({ name, username, role, facultyName, password, mustChangePassword }, accounts)
-  //   -> Promise of { account } or { error }. facultyName is kept only for Faculty Member accounts.
+  // makeAccount({ name, username, role, facultyName, department, password, mustChangePassword }, accounts)
+  //   -> Promise of { account } or { error }. facultyName is kept only for Faculty Member accounts, department (an id, see
+  //   checkDepartment) only for Department Chairs, whose username is their employee number.
   async function makeAccount(input, accounts) {
     const nameErr = checkName(input.name);
     if (nameErr) return { error: nameErr };
     if (!ROLE_KEYS.includes(input.role)) return { error: "Choose a role." };
-    const username = normalizeUsername(input.username);
+    const chair = input.role === "chair";
+    const username = (chair && usernameFromId(input.username)) || normalizeUsername(input.username);
     const userErr = checkUsername(username, accounts);
     if (userErr) return { error: userErr };
+    const department = chair && typeof input.department === "string" && input.department ? input.department : null;
     const facultyName = input.role === "faculty" ? String(input.facultyName || "").trim() : null;
     if (input.role === "faculty" && !facultyName) return { error: "Choose the teacher this account belongs to." };
     const passErr = checkPassword(input.password, username);
@@ -362,7 +372,7 @@
     const salt = randomHex(16), now = new Date().toISOString();
     const hash = await hashPassword(input.password, salt, ITERATIONS);
     return { account: {
-      id: "acc-" + randomHex(8), username, name: String(input.name).trim().replace(/\s+/g, " "), role: input.role, facultyName,
+      id: "acc-" + randomHex(8), username, name: String(input.name).trim().replace(/\s+/g, " "), role: input.role, facultyName, department,
       salt, hash, iterations: ITERATIONS, mustChangePassword: !!input.mustChangePassword, disabled: false,
       createdAt: now, passwordChangedAt: now,
     } };
@@ -451,6 +461,18 @@
   function usernameFromId(idNumber) {
     const u = plainText(idNumber).trim().replace(/[\s/]+/g, "-").replace(/[^a-z0-9._-]/g, "");
     return USERNAME.test(u) ? u : "";
+  }
+  // An employee number is a Department Chair's username, as the ID number is a teacher's: it must give one, that nobody
+  // has. exceptId: the account being edited. Returns what to say, or null when it can be used.
+  function checkEmployeeNumber(number, accounts, exceptId) {
+    const u = usernameFromId(number);
+    if (!u || !/^[\p{L}\p{N}\s._\/-]+$/u.test(String(number))) return "Enter the employee number: 3 to 32 letters or numbers (also spaces and - . / _). It is also the username.";
+    const other = (accounts || []).find(a => a.id !== exceptId && a.username === u);
+    return other ? "The employee number “" + u + "” is already the username of " + other.name + "." : null;
+  }
+  // A Department Chair has exactly one department: the id of one in the list. Returns what to say, or null when it is one.
+  function checkDepartment(id, departments) {
+    return typeof id === "string" && (departments || []).some(d => d.id === id) ? null : "Choose the one department this Chair belongs to.";
   }
   function usernameFromName(name) {
     const [before, ...rest] = String(name == null ? "" : name).split(",");
@@ -653,6 +675,7 @@
       out.push({
         id: a.id, username: a.username, name: a.name, role: a.role,
         facultyName: a.role === "faculty" && typeof a.facultyName === "string" && a.facultyName.trim() ? a.facultyName : null,
+        department: a.role === "chair" && typeof a.department === "string" && a.department ? a.department : null,
         salt: a.salt, hash: a.hash, iterations: a.iterations,
         mustChangePassword: a.mustChangePassword === true, disabled: a.disabled === true,
         createdAt: typeof a.createdAt === "string" ? a.createdAt : null,
@@ -692,8 +715,8 @@
     canonicalName, normalizeUsername, checkName, checkUsername, checkPassword,
     makeAccount, verifyPassword, withNewPassword, findByUsername,
     activeAdmins, managerCount, checkChange, linkedFaculty, relinkAfterRename, normalizeAccounts,
-    usernameFromId, usernameFromName, teacherUsername, teacherAccountPlan, renamesByIdNumber, uploadAccountsPlan, newTempPassword,
-    PAGES, PERMISSIONS, canSeePage, can, canGiveRole, canManageAccount,
+    usernameFromId, checkEmployeeNumber, checkDepartment, usernameFromName, teacherUsername, teacherAccountPlan, renamesByIdNumber, uploadAccountsPlan, newTempPassword,
+    PAGES, PERMISSIONS, canSeePage, can, isScoped, canGiveRole, canManageAccount,
     canSeeNotification, isUnreadFor, markReadFor, forStaffOnly,
     loadAccounts, saveAccounts, loadSession, saveSession,
     sha1, hmacSha1, base32Encode, base32Decode, hotp, totpCode, checkTotp, newTotpSecret, otpauthUri,

@@ -5,8 +5,9 @@
    calls for every request. It does two things:
 
    1. Serves the app's own files, and nothing else: index.html, app.js,
-      app.jsx, loader.js, engine.js, importer.js, accounts.js, cipher.js,
-      datacheck.js, styles.css and the vendor/, tools/ and tests/ folders.
+      app.jsx, loader.js, engine.js, importer.js, accounts.js, departments.js,
+      cipher.js, datacheck.js, styles.css and the vendor/, tools/ and tests/
+      folders.
       Never data/ (the database), server/, .git/ or test-data/, and never a
       path with ".." in it.
    2. Answers the API under /api/ with JSON. The routes are added by the
@@ -28,7 +29,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const LIMITS = Object.freeze({ body: 64 * 1024, data: 20 * 1024 * 1024 });
-const TOP_FILES = new Set(["index.html", "app.js", "app.jsx", "loader.js", "engine.js", "importer.js", "accounts.js", "cipher.js", "datacheck.js", "styles.css"]);
+const TOP_FILES = new Set(["index.html", "app.js", "app.jsx", "loader.js", "engine.js", "importer.js", "accounts.js", "departments.js", "cipher.js", "datacheck.js", "styles.css"]);
 const OPEN_FOLDERS = ["vendor/", "tools/", "tests/"];
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".jsx": "text/javascript; charset=utf-8",

@@ -11,8 +11,8 @@
    ===================================================================== */
 (function () {
   const inNode = typeof module !== "undefined" && module.exports;
-  if (inNode) { global.window = global; require("../engine.js"); require("../importer.js"); }
-  const E = window.SchedEngine, I = window.SchedImport;
+  if (inNode) { global.window = global; require("../engine.js"); require("../accounts.js"); require("../departments.js"); require("../importer.js"); }
+  const E = window.SchedEngine, I = window.SchedImport, D = window.SchedDepartments;
 
   // ---------------- tiny test runner (same as tests/engine.test.js) ----------------
   const tests = [];
@@ -449,6 +449,88 @@
     const text = I.templateRows().Instructions.map(r => r.join(" ")).join("\n");
     assert(/upload it in SchedWiseAI on the Class Schedules page/.test(text), "the upload step names Class Schedules");
     assert(!/Settings/.test(text), "the template no longer sends people to Settings");
+  });
+
+  // ====================================================================
+  // THE CHAIRS SHEET (Department Chairs: deans and program heads)
+  // ====================================================================
+  const DEPTS = () => JSON.parse(JSON.stringify(D.DEFAULT_DEPARTMENTS));
+  const CHAIRS = () => DEPTS().map((d, k) => ["2026-C" + k, "Dean " + k, d.name]);
+  const withChairs = rows => book({ Faculty: F, Subjects: SUB, Rooms: R, Chairs: rows });
+  const errorsOf = r => r.errors.map(e => [e.sheet, e.row, e.column, e.message].join(" | "));
+
+  test("EVERY DEPARTMENT: the Chairs sheet names its chair, by employee number, name and department", () => {
+    const r = I.parseWorkbook(withChairs(CHAIRS()), OPT); assert(r.ok, errorsOf(r).join("; "));
+    eq(JSON.stringify(r.chairs), JSON.stringify(DEPTS().map((d, k) => ({ employeeNo: "2026-C" + k, name: "Dean " + k, department: d.name })))); eq(r.counts.chairs, 10);
+    eq(Object.keys(r.data).join(), "faculty,sections,rooms", "accounts are not part of the school's data"); eq(r.warnings.length + 0, I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT).warnings.length);
+    DEPTS().forEach((d, k) => {
+      // one only; capitals, spaces, the order of the columns and other columns do not matter; EXAMPLE and empty rows are skipped
+      const sheet = [["department", "Office", " NAME*", "employee no."], ["x", "", "y", "EXAMPLE 1"], [], ["  " + d.name.toUpperCase() + " ", "Room 1", " Dean  " + k, " 2026-C" + k + " "], [null, null, "  ", ""]];
+      const b = book({ Faculty: F, Subjects: SUB, Rooms: R }); b[" chairs "] = sheet; const q = I.parseWorkbook(b, OPT); assert(q.ok, errorsOf(q).join("; "));
+      eq(JSON.stringify(q.chairs), JSON.stringify([{ employeeNo: "2026-C" + k, name: "Dean " + k, department: d.name.toUpperCase() }])); eq(q.counts.chairs, 1);
+      assert(q.notes.some(n => n.sheet === "Chairs" && /1 example row skipped/.test(n.message)) && q.notes.some(n => n.sheet === "Chairs" && /'Office' is not used/.test(n.message)));
+      // alone, for the Accounts page: the sheet called Chairs, or the first one
+      for (const s of [{ Chairs: sheet }, { Instructions: [["x"]], chairs: sheet }, { Sheet1: sheet, Sheet2: [] }]) { const p = I.parseChairs(s, { departments: DEPTS() }); assert(p.ok, JSON.stringify(p.errors)); eq(JSON.stringify(p.make), JSON.stringify([{ name: "Dean " + k, employeeNo: "2026-C" + k, username: "2026-c" + k, department: d.id }])); eq(p.kept.length, 0); eq(JSON.stringify(p.rows.map(x => x.row)), "[4]"); }
+    });
+  });
+
+  test("an older workbook, without a Chairs sheet, imports as before; with an empty one as well", () => {
+    const r = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT); assert(r.ok); eq(JSON.stringify(r.counts), '{"faculty":2,"sections":2,"rooms":1}'); eq(JSON.stringify(r.chairs), "[]");
+    assert(!r.notes.concat(r.warnings).some(n => /chair/i.test(n.message) || n.sheet === "Chairs"), "nothing is said about it");
+    for (const sheet of [withChairs([]), Object.assign(book({ Faculty: F, Subjects: SUB, Rooms: R }), { Chairs: withChairs([]).Chairs.concat([["EXAMPLE 1", "x", "y"]]) })]) { const q = I.parseWorkbook(sheet, OPT); assert(q.ok, errorsOf(q).join("; ")); eq(q.chairs.length, 0); eq(q.counts.chairs, 0); }
+    const none = Object.assign(book({ Faculty: F, Subjects: SUB, Rooms: R }), { Chairs: [] }); assert(!I.parseWorkbook(none, OPT).ok, "a Chairs sheet without its columns is not one");
+    eq(errorsOf(I.parseWorkbook(none, OPT)).join(" / "), "Chairs | 1 | Employee No. | The required column 'Employee No.' is missing from row 1. / Chairs | 1 | Name | The required column 'Name' is missing from row 1. / Chairs | 1 | Department | The required column 'Department' is missing from row 1.");
+  });
+
+  test("EVERY DEPARTMENT: a bad row of the Chairs sheet gets exactly one clear error, and stops the upload", () => {
+    DEPTS().forEach((d, k) => {
+      const bad = [[["", "Dean", d.name], "The Employee No. is missing."], [["12", "Dean", d.name], "The Employee No. “12” cannot be a username: it needs 3 to 32 letters or numbers."], [["E@100", "Dean", d.name], "The Employee No. “E@100” can use only letters, numbers, spaces, dashes (-), dots (.), slashes (/) and underscores (_)."],
+        [["x".repeat(31), "Dean", d.name], "The Employee No. “" + "x".repeat(31) + "” can have at most 30 characters."], [["E-100", "", d.name], "The Name is missing."], [["E-100", "x".repeat(81), d.name], "The name can have at most 80 characters."],
+        [["E-100", "Dean", ""], "The Department is missing."], [["E-100", "Dean", d.name + "x"], "The Department “" + d.name + "x” is not in the list of departments."], [["E-100", "Dean", d.id === "it" ? "BSIT" : d.id + "?"], "The Department “" + (d.id === "it" ? "BSIT" : d.id + "?") + "” is not in the list of departments."],
+        [["2026-c" + k, "Dean", d.name], "The Employee No. “2026-c" + k + "” is also in another row."], [["", "", "x"], "The Employee No. is missing."], [["1", "", ""], "The Employee No. “1” cannot be a username: it needs 3 to 32 letters or numbers."]];
+      for (const [row, message] of bad) { const r = I.parseWorkbook(withChairs(CHAIRS().concat([row])), OPT); eq(errorsOf(r).join(" / "), "Chairs | 12 |  | " + message); assert(!r.ok && r.data === null && r.chairs.length === 0); }
+      const all = I.parseWorkbook(withChairs(CHAIRS().concat(bad.map(b => b[0]))), OPT); eq(all.errors.length, bad.length, "one for each"); eq(all.errors.map(e => e.row).join(), bad.map((b, i) => 12 + i).join());
+      const p = I.parseChairs({ Chairs: withChairs(CHAIRS().concat(bad.map(b => b[0]))).Chairs }, { departments: DEPTS() }); eq(p.ok, false); eq(p.errors.map(e => e.row + e.message).join(), all.errors.map(e => e.row + e.message).join()); eq(p.make.length + p.kept.length, 0, "all or nothing");
+      // the list of departments is the Administrator's
+      const list = DEPTS().filter(x => x.id !== d.id); eq(errorsOf(I.parseWorkbook(withChairs(CHAIRS()), Object.assign({ departments: list }, OPT))).join(" / "), "Chairs | " + (k + 2) + " |  | The Department “" + d.name + "” is not in the list of departments.");
+      // accounts that are there: a chair is kept, another role stops it; a teacher's number in the Faculty sheet
+      const accounts = [{ username: "2026-c" + k, name: "Somebody", role: "chair", department: d.id }], kept = I.parseChairs({ Chairs: withChairs(CHAIRS()).Chairs }, { departments: DEPTS(), accounts }); eq([kept.ok, kept.make.length, JSON.stringify(kept.kept)].join(), ["true", 9, JSON.stringify([{ row: k + 2, username: "2026-c" + k, name: "Dean " + k, differs: false }])].join());
+      accounts[0].role = "it"; eq(errorsOf(I.parseWorkbook(withChairs(CHAIRS()), Object.assign({ accounts }, OPT))).join(), "Chairs | " + (k + 2) + " |  | The Employee No. “2026-C" + k + "” is already the username of Somebody (IT Professional/Staff). Change that account's role on the Accounts page instead.");
+      const ids = bookWithIds(["2026-C" + k, "x-1"]); ids.Chairs = withChairs(CHAIRS()).Chairs; eq(errorsOf(I.parseWorkbook(ids, OPT)).join(), "Chairs | " + (k + 2) + " |  | The Employee No. “2026-C" + k + "” is the ID number of the teacher Maria Santos.");
+      ids.Chairs[k + 1][1] = "maria  santos"; assert(I.parseWorkbook(ids, OPT).ok, "a dean who also teaches");
+      eq(I.parseChairs({ Chairs: withChairs(CHAIRS()).Chairs }, { departments: DEPTS(), teachers: [{ name: "Ana", idNumber: "2026-C" + k }] }).errors.length, 1, "the Faculty list that is there");
+    });
+  });
+
+  test("an Employee No. keeps its zeros, and one that Excel changed is refused", () => {
+    const sheets = withChairs([[123, "Dean A", "Nursing"], [20230145, "Dean B", "Pharmacy"], [45000, "Dean C", "Nursing"]]), shown = { Chairs: sheets.Chairs.map(r => r.map(String)) }; shown.Chairs[1][0] = "00123";
+    const r = I.parseWorkbook(sheets, Object.assign({ shown }, OPT)); assert(r.ok, errorsOf(r).join("; ")); eq(r.chairs.map(c => c.employeeNo).join(), "00123,20230145,45000");
+    const d = I.parseWorkbook(sheets, Object.assign({ shown, dates: { Chairs: { "3:0": "3/15/23" } } }, OPT)); eq(errorsOf(d).join(), "Chairs | 4 |  | Excel changed this Employee No. into a date (3/15/23). Format the column as Text and type it again.");
+    const p = I.parseChairs(sheets, { departments: DEPTS(), shown, dates: { Chairs: { "3:0": "3/15/23" } } }); eq(p.errors.map(e => e.row + ": " + e.message).join(), "4: Excel changed this Employee No. into a date (3/15/23). Format the column as Text and type it again."); eq(p.make.length, 0);
+    const two = withChairs([["", "Dean", "Nursing"], [45000, "Dean", "Nursing"], ["E-9", "Dean", "x"]]), opts = { dates: { Chairs: { "2:0": "3/15/23" } } };
+    eq(I.parseWorkbook(two, Object.assign({}, opts, OPT)).errors.map(e => e.row).join(), "2,3,4", "in the order of the rows"); eq(I.parseChairs(two, opts).errors.map(e => e.row).join(), "2,3,4");
+    const b = Object.assign({}, sheets); b.Chairs = b.Chairs.concat([["=1+1", "Dean", "Nursing"]]); assert(!I.parseWorkbook(b, OPT).ok, "a formula's text is no number");
+  });
+
+  test("a file that is no list of chairs says so; too many rows are refused", () => {
+    for (const s of [{}, { Sheet1: [] }, { Faculty: [["Name *", "Max units *"]] }]) { const p = I.parseChairs(s, { departments: DEPTS() }); eq(p.ok, false); eq(p.errors.length, 1); eq(p.errors[0].message, "The first row needs the columns Employee No., Name and Department. Use Download template to get them."); }
+    const many = { Chairs: withChairs(Array.from({ length: 501 }, (_, k) => ["E-" + k, "Dean " + k, "Nursing"])).Chairs }; eq(I.parseChairs(many, { departments: DEPTS() }).errors.map(e => e.message).join(), "The Chairs sheet has 501 rows. At most 500 are allowed.");
+    const w = book({ Faculty: F, Subjects: SUB, Rooms: R }); w.Chairs = many.Chairs; eq(errorsOf(I.parseWorkbook(w, OPT)).join(), "Chairs |  |  | The Chairs sheet has 501 rows. At most 500 are allowed.");
+    eq(I.parseChairs({ Chairs: withChairs([]).Chairs }, { departments: DEPTS() }).errors.map(e => e.message).join(), "The list has no chairs (EXAMPLE rows are skipped).");
+  });
+
+  test("EVERY DEPARTMENT: the template has a Chairs sheet and its instructions name it; its examples are skipped; the chairs that are there can be written back", () => {
+    const t = I.templateRows({ departments: DEPTS() }), text = t.Instructions.map(r => r[0]).join("\n");
+    eq(t.Chairs[0].join("|"), "Employee No. *|Name *|Department *"); eq(t.Chairs.length, 3); assert(t.Chairs.slice(1).every(r => /^EXAMPLE/.test(r[0]) && DEPTS().some(d => d.name === r[2])));
+    DEPTS().forEach(d => assert(text.includes(d.name), d.name)); assert(/CHAIRS SHEET/.test(text) && /username/.test(text));
+    const own = DEPTS().slice(0, 2).map(d => Object.assign(d, { name: "Own " + d.name })), o = I.templateRows({ departments: own }); assert(o.Instructions.some(r => r[0].includes("Own Nursing")) && !o.Instructions.some(r => r[0].includes("Pharmacy")), "the Administrator's own list"); assert(o.Chairs.slice(1).every(r => /^Own /.test(r[2])));
+    const filled = Object.assign(book({ Faculty: F, Subjects: SUB, Rooms: R }), { Chairs: t.Chairs, Instructions: t.Instructions }), r = I.parseWorkbook(filled, OPT); assert(r.ok); eq(r.chairs.length, 0);
+    const only = I.chairsTemplateRows({ departments: DEPTS() }); eq(Object.keys(only).join(), "Chairs"); eq(JSON.stringify(only.Chairs), JSON.stringify(t.Chairs)); eq(I.parseChairs(only, { departments: DEPTS() }).errors.map(e => e.message).join(), "The list has no chairs (EXAMPLE rows are skipped).");
+    eq(I.textColumns("Chairs").join(), "Employee No. *", "kept as text by Excel"); eq(I.textColumns("Subjects"), I.TEXT_COLUMNS.Subjects); eq(I.textColumns("Rooms").length, 0); eq(Object.keys(t).join(), "Instructions,Faculty,Subjects,Rooms,Chairs"); eq(I.ALL_SHEETS.join(), "Faculty,Subjects,Rooms,Chairs");
+    // the accounts of the chairs, in the workbook of the current data
+    const chairs = DEPTS().map((d, k) => ({ employeeNo: "2026-c" + k, name: "Dean " + k, department: d.name })), cur = I.currentDataRows({ faculty: [], sections: [], rooms: [], chairs }); eq(JSON.stringify(cur.Chairs.slice(1)), JSON.stringify(chairs.map(c => [c.employeeNo, c.name, c.department])));
+    eq(JSON.stringify(I.parseChairs(cur, { departments: DEPTS() }).rows.map(x => [x.employeeNo, x.name, x.department])), JSON.stringify(cur.Chairs.slice(1)));
+    eq(Object.keys(I.currentDataRows({ faculty: [], sections: [], rooms: [] })).join(), "Faculty,Subjects,Rooms", "without accounts: as before");
   });
 
   // ---------------- run everything ----------------

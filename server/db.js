@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL, faculty_name TEXT,
   password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, password_iterations INTEGER NOT NULL,
   must_change_password INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT, password_changed_at TEXT, totp_secret TEXT, totp_last_step INTEGER, two_step_since TEXT);
+  created_at TEXT, password_changed_at TEXT, totp_secret TEXT, totp_last_step INTEGER, two_step_since TEXT, department TEXT);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   stage TEXT NOT NULL CHECK (stage IN ('code', 'signed-in')), created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
@@ -110,7 +110,8 @@ CREATE TABLE IF NOT EXISTS activity_log (
 // Columns that came after the first version of the database. A new database has them from SCHEMA; a file made
 // before gets them when it is opened (its rows have no value there), and keeps everything it holds.
 const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"], ["faculty", "id_number", "TEXT"],
-  ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"]];
+  ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"],
+  ["accounts", "department", "TEXT"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -294,6 +295,11 @@ function loadSchedules(db) {
 
 // The version of the school's data: 0 before the first save, then one more per save.
 const dataVersion = db => getSetting(db, "data.version", 0);
+// Everybody's copy is out of date from now on, although the data itself is the same (what a chair receives depends on the
+// list of departments): a save based on an older copy is refused, and the newest one is loaded.
+function outdateCopies(db) { if (dataVersion(db)) setSetting(db, "data.version", dataVersion(db) + 1); }
+// The program of every subject, in order: [{ program }].
+const subjectPrograms = db => db.prepare("SELECT program FROM subjects ORDER BY position").all().map(r => ({ program: r.program }));
 // The approval status of the saved schedule, or null when there is none.
 function scheduleStatus(db) {
   const row = db.prepare("SELECT approval_status FROM schedules WHERE role = 'current'").get();
@@ -366,22 +372,22 @@ function loadSchoolData(db, options) {
 // Accounts (in the same shape as accounts.js uses)
 // ---------------------------------------------------------------------
 const accountFromRow = r => (r ? {
-  id: r.id, username: r.username, name: r.name, role: r.role, facultyName: r.faculty_name,
+  id: r.id, username: r.username, name: r.name, role: r.role, facultyName: r.faculty_name, department: r.department,
   salt: r.password_salt, hash: r.password_hash, iterations: r.password_iterations,
   mustChangePassword: r.must_change_password === 1, disabled: r.disabled === 1,
   createdAt: r.created_at, passwordChangedAt: r.password_changed_at,
   totpSecret: r.totp_secret, totpLastStep: r.totp_last_step, twoStepSince: r.two_step_since,
 } : null);
 const accountValues = a => [a.username, a.name, a.role, a.facultyName ?? null, a.salt, a.hash, a.iterations, a.mustChangePassword ? 1 : 0,
-  a.disabled ? 1 : 0, a.createdAt ?? null, a.passwordChangedAt ?? null, a.totpSecret ?? null, a.totpLastStep ?? null, a.twoStepSince ?? null];
+  a.disabled ? 1 : 0, a.createdAt ?? null, a.passwordChangedAt ?? null, a.totpSecret ?? null, a.totpLastStep ?? null, a.twoStepSince ?? null, a.department ?? null];
 function insertAccount(db, a) {
   db.prepare(`INSERT INTO accounts (id, username, name, role, faculty_name, password_salt, password_hash, password_iterations, must_change_password,
-    disabled, created_at, password_changed_at, totp_secret, totp_last_step, two_step_since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    disabled, created_at, password_changed_at, totp_secret, totp_last_step, two_step_since, department) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(a.id, ...accountValues(a));
 }
 function updateAccount(db, a) {
   db.prepare(`UPDATE accounts SET username = ?, name = ?, role = ?, faculty_name = ?, password_salt = ?, password_hash = ?, password_iterations = ?,
-    must_change_password = ?, disabled = ?, created_at = ?, password_changed_at = ?, totp_secret = ?, totp_last_step = ?, two_step_since = ? WHERE id = ?`)
+    must_change_password = ?, disabled = ?, created_at = ?, password_changed_at = ?, totp_secret = ?, totp_last_step = ?, two_step_since = ?, department = ? WHERE id = ?`)
     .run(...accountValues(a), a.id);
 }
 const findAccountById = (db, id) => accountFromRow(db.prepare("SELECT * FROM accounts WHERE id = ?").get(id));
@@ -448,7 +454,7 @@ function markRead(db, accountId, ids) {
 const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(accountId).map(r => idValue(r.notification_id));
 
 module.exports = {
-  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, scheduleStatus, loadSchoolData,
+  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, scheduleStatus, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
   createSession, findSession, touchSession, updateSession, deleteSession, deleteSessionsOf,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,

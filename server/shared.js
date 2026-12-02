@@ -6,6 +6,7 @@
      engine.js     time slots, teaching times (window.SchedEngine)
      accounts.js   the permission table, password hashing, two-step codes,
                    the lockout rules, the account rules (window.SchedAccounts)
+     departments.js  what a Department Chair sees and may change (window.SchedDepartments)
      datacheck.js  the checks that data is complete and well formed (window.SchedData)
    They are plain scripts that put their functions on `window`; in Node,
    `window` is made the global object (as the automated tests do).
@@ -17,6 +18,7 @@ if (typeof globalThis.window === "undefined") globalThis.window = globalThis;
 const ROOT = path.join(__dirname, "..");
 require(path.join(ROOT, "engine.js"));
 require(path.join(ROOT, "accounts.js"));
+require(path.join(ROOT, "departments.js"));
 require(path.join(ROOT, "datacheck.js"));
 
-module.exports = { E: globalThis.SchedEngine, SA: globalThis.SchedAccounts, SD: globalThis.SchedData, ROOT };
+module.exports = { E: globalThis.SchedEngine, SA: globalThis.SchedAccounts, DEP: globalThis.SchedDepartments, SD: globalThis.SchedData, ROOT };

@@ -21,9 +21,10 @@ A step-by-step manual test plan for the whole system. It is written for responde
 13. [L. Devices, browsers and performance](#l-devices-browsers-and-performance)
 14. [M. Automated tests](#m-automated-tests)
 15. [N. Setting up with a school's data](#n-setting-up-with-a-schools-data)
-16. [End-to-end scenarios](#end-to-end-scenarios)
-17. [Quality characteristics (ISO/IEC 25010)](#quality-characteristics-isoiec-25010)
-18. [Results sheet and defect log](#results-sheet-and-defect-log)
+16. [O. Departments and their Chairs](#o-departments-and-their-chairs)
+17. [End-to-end scenarios](#end-to-end-scenarios)
+18. [Quality characteristics (ISO/IEC 25010)](#quality-characteristics-isoiec-25010)
+19. [Results sheet and defect log](#results-sheet-and-defect-log)
 
 ---
 
@@ -43,20 +44,20 @@ A step-by-step manual test plan for the whole system. It is written for responde
 - The sample data is random. **Names, subjects and conflict counts differ each time you load a sample**, so the steps say "any teacher" instead of a name.
 - To start a test from a known state: sign in as **Administrator**, open **Settings → Testing tools → Standard sample** and confirm. That gives 9 faculty, 18 subjects and 6 labs, with no schedule yet. Sign-in accounts are not part of the data: loading a sample keeps every account.
 - **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Demo Data. On the sample a new database starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
-- **An approved schedule is locked** (tests B13 to B19). When a test loads a sample, regenerates, edits a class or uploads a workbook, and the schedule is approved, press **Unlock…** on Class Schedules first (Administrator or Chair).
+- **An approved schedule is locked** (tests B13 to B19). When a test loads a sample, regenerates, edits a class or uploads a workbook, and the schedule is approved, press **Unlock…** on Class Schedules first (Administrator).
 
 **Roles**
 
 | Role (set by the account) | Pages in the sidebar |
 |---|---|
 | Academic Administrator | Overview, Faculty, Workload Management, Subjects, Class Schedules, Schedule History, Rooms, Departments, Conflict Detection, Reports, Accounts |
-| Department Chair | Same as Administrator, **without Departments and Accounts** |
+| Department Chair | Overview, Faculty, Workload Management, Subjects, Class Schedules, Rooms, Conflict Detection, Reports: of **their own department only** (section O) |
 | Faculty Member | Overview and Class Schedules only |
 | IT Professional / Staff | Overview and Accounts only (IT runs the system: accounts, the school's data file, backups and testing tools) |
 
 Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Administrator and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Administrator only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Administrator, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
 
-**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Administrator account (test A1). Then make one account for each other role (test A2): a Department Chair (`chair1`), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Administrator" (or another role) means "sign in with that role's test account".
+**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Administrator account (test A1). Then make one account for each other role (test A2): a Department Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Administrator" (or another role) means "sign in with that role's test account".
 
 **How to record results**
 
@@ -82,10 +83,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A2. One account per role**
-1. Open **Accounts** and press **Add account**. Make a *Department Chair* account `chair1`, an *IT Professional/Staff* account `it1` and a *Faculty Member* account `teacher1` with any teacher. For each, type a temporary password or press **Suggest**, and write it down.
+1. Open **Accounts** and press **Add account**. Make a *Department Chair* account (the employee number `chair1`, the department **Information Technology**), an *IT Professional/Staff* account `it1` and a *Faculty Member* account `teacher1` with any teacher. For each, type a temporary password or press **Suggest**, and write it down.
 2. Try to make a second account with the username `TEACHER1`, and another Faculty Member account for the same teacher.
 
-*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` shows its teacher. The yellow note "Only one account can manage accounts…" goes away once `it1` exists. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
+*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` shows its teacher and `chair1` its department (the employee number is the username). The yellow note "Only one account can manage accounts…" goes away once `it1` exists. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
 ☐ Pass ☐ Fail
 
 **A3. Signing in and choosing your own password**
@@ -99,7 +100,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A4. Sidebar pages per role**
 1. For each role, compare the sidebar with the table in section 1.
 
-*Expected:* Faculty Member sees only Overview and Class Schedules. Department Chair has no Departments and no Accounts. The Administrator sees all eleven pages, including Accounts. IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Administrator and IT.
+*Expected:* Faculty Member sees only Overview and Class Schedules. Department Chair has no Schedule History, Departments or Accounts. The Administrator sees all eleven pages, including Accounts. IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Administrator and IT.
 ☐ Pass ☐ Fail
 
 **A5. Faculty see only their own classes**
@@ -248,11 +249,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A23. Two people editing at once**
-1. Sign in as `chair1` in one browser (for example Chrome), and as `msantos` in another browser or a private window (Edge, or Chrome's *New Incognito window*), both at `http://localhost:8080`. In both, open **Rooms**.
-2. As `chair1`, edit one lab's capacity and save. Without reloading, as `msantos`, edit another lab's capacity and save.
+1. Sign in as `chair1` in one browser (for example Chrome), and as `msantos` in another browser or a private window (Edge, or Chrome's *New Incognito window*), both at `http://localhost:8080`. In both, open **Subjects**.
+2. As `chair1`, edit one subject's name and save. Without reloading, as `msantos`, edit another subject's name and save.
 3. As `msantos`, make the same change again.
 
-*Expected:* (2) `msantos` sees "Someone else saved changes first, so your last change was not saved. The newest data is shown now…", and the Rooms page now shows `chair1`'s change and not their own. Nothing is lost silently. (3) It saves: reload either browser and both changes are there.
+*Expected:* (2) `msantos` sees "Someone else saved changes first, so your last change was not saved. The newest data is shown now…", and the Subjects page now shows `chair1`'s change and not their own. Nothing is lost silently. (3) It saves: reload either browser and both changes are there.
 ☐ Pass ☐ Fail
 
 **A24. Locking the database with a password** *(on a new database: see section 1, "To start again from nothing")*
@@ -416,11 +417,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. Change a teacher's maximum units, add a room, and add an online subject for any section. Reload the page.
 6. Sign in as `chair1`, then as `it1`, and look for the same things.
 
-*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. The header says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Chair finds the same, and may unlock. IT finds the samples and the upload off in Settings, with "An Administrator or Department Chair can unlock it".
+*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. The header says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing. IT finds the samples and the upload off in Settings, with "An Administrator can unlock it".
 ☐ Pass ☐ Fail
 
 **B14. Unlock**
-1. As Administrator or Chair, press **Unlock…** on Class Schedules and **Cancel**; press it again and **OK**.
+1. As Administrator, press **Unlock…** on Class Schedules and **Cancel**; press it again and **OK**.
 2. Look at the bell (also as `teacher1`) and, as Administrator, at the security log (**Accounts**).
 3. Edit a class (D1), press **Update affected classes**, then **Approve** the schedule again.
 
@@ -706,7 +707,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. As Administrator, press **Class codes…** on **Class Schedules** (it is on **Subjects** too) and read the window. Press **Download list (.xlsx)** and open the file.
 2. In Excel change one code, type `00077` over another, empty a third cell, and save. Press **Choose filled list (.xlsx)…**, choose it, read the result and press **Cancel**. Choose it again and press **Apply**.
 3. Change a **Section** in a row with a code to `ZZ-9`, copy another row to the end of the list, save and choose the file. Then choose a photo renamed to `photo.xlsx`.
-4. Approve the schedule (Administrator or Chair) and do step 2 with other codes. Look at the bell (also as a teacher concerned) and the security log.
+4. Approve the schedule and do step 2 with other codes. Look at the bell (also as a teacher concerned) and the security log.
 5. Sign in as `chair1`, `it1` and `teacher1`.
 
 *Expected:* (1) The window says how many classes have both codes. The list has one row per class with its program, subject, section, teacher, day, time and codes. With **only classes without both codes** ticked (shown when there are any) it has only those. (2) It says how many codes are new, changed and as they were, and lists each change (class, platform, from → to). The emptied cell is not in it: an empty cell leaves the code as it is. Nothing changes until Apply; then exactly those codes, and `00077` keeps its zeros. (3) "Row …, Subject code: There is no class …", and "… is on row … already."; Apply cannot be pressed, and nothing changes. The photo "could not be read as an Excel workbook (.xlsx)". (4) The same, and it stays **Approved · locked**. Each teacher concerned has one notification about their own classes (everybody gets one notice instead when more than ten teachers are concerned), and the log has "Added or changed the codes of … class(es) (list …)". No code is in any of them. (5) The Chair has the window; IT staff and the teacher do not.
@@ -880,7 +881,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. Click the search box in the top bar and type part of a teacher's name. Use the arrow keys and press **Enter**.
 2. Search for a subject code, then a room name, and click a result. Then type nonsense such as `qqq`, and press **Esc**.
 
-*Expected:* Results appear as you type, grouped under Faculty, Subjects and Rooms. Enter opens the highlighted teacher's profile; a subject opens its edit form; a room opens its edit form. Nonsense shows "No matches for "qqq"." Esc clears the box and closes the list.
+*Expected:* Results appear as you type, grouped under Faculty, Subjects and Rooms. Enter opens the highlighted teacher's profile; a subject opens its edit form; a room opens its edit form (for a Chair, the Rooms page; a Chair finds only their own department's teachers and subjects). Nonsense shows "No matches for "qqq"." Esc clears the box and closes the list.
 ☐ Pass ☐ Fail
 
 **J7. Search (Faculty Member)**
@@ -1013,7 +1014,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `70 passed, 0 failed`, the importer tests with `37 passed, 0 failed`, the data checks with `11 passed, 0 failed`, the accounts tests with `37 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `105 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `70 passed, 0 failed`, the importer tests with `43 passed, 0 failed`, the data checks with `11 passed, 0 failed`, the accounts tests with `55 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `124 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1032,7 +1033,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. Open **Class Schedules**. In the card **Set up with your school's data** at the top, press **Upload school data**, then **Download blank template**. Open the file in Excel.
 2. Press **Hide**, then **Upload school data** again. Open **Settings**.
 
-*Expected:* (1) The card starts folded: only its title, "Currently loaded: sample data (standard sample)" and **Upload school data** show, above the timetable. **Upload school data** opens the steps. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has four sheets: **Instructions**, **Faculty**, **Subjects** and **Rooms**. Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) **Hide** folds the steps away and **Upload school data** opens them again. Settings has no upload card, only a line in *Testing tools* that links to it.
+*Expected:* (1) The card starts folded: only its title, "Currently loaded: sample data (standard sample)" and **Upload school data** show, above the timetable. **Upload school data** opens the steps. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has five sheets: **Instructions**, **Faculty**, **Subjects**, **Rooms** and **Chairs** (optional: the Department Chairs, section O). Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) **Hide** folds the steps away and **Upload school data** opens them again. Settings has no upload card, only a line in *Testing tools* that links to it.
 ☐ Pass ☐ Fail
 
 **N2. A workbook with mistakes is refused**
@@ -1072,7 +1073,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. On Class Schedules press **Upload school data**, then **Download current data**, and open the file.
 2. Change Ana Cruz's **Max units** from `18` to `15`. Save, choose the file in the card, and replace (N4).
 
-*Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same three sheets with the current teachers, subjects and room, in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz has 15 maximum units and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
+*Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same sheets with the current teachers, subjects and room (and the Department Chairs, with their employee numbers), in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz has 15 maximum units and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
 ☐ Pass ☐ Fail
 
 **N7. The forms use the school's subject areas**
@@ -1106,7 +1107,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 3. Make a Department Chair account (A2), sign in with it, and look at its Overview, Class Schedules and Conflict Detection.
 4. Sign in as the Administrator, load **Settings → Testing tools → Standard sample**, and open the Overview and Class Schedules. Reload the page.
 
-*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Chair has no Generate Schedule button: the Overview says it is waiting for the school's workbook, and Class Schedules and Conflict Detection say "An Administrator or IT staff member needs to upload the school's workbook first." (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
+*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Chair (department Information Technology) has no Generate Schedule button: the Overview says "No schedule yet. An Administrator generates it for the whole school.", and Class Schedules and Conflict Detection say so too. (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
 ☐ Pass ☐ Fail
 
 **N11. The ID number column**
@@ -1132,6 +1133,110 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 4. Upload a workbook from before these columns existed, and read "Replace your data?".
 
 *Expected:* (1) It says that they may be empty and how they can be entered later. (2) It uploads, with the zeros; the subject's form shows `00123`. (3) The two columns are there, with the codes. (4) It uploads as before, and the question says how many classes have platform codes now that are not in this file (it says nothing about the made-up codes of a sample).
+☐ Pass ☐ Fail
+
+---
+
+## O. Departments and their Chairs
+
+*Use a computer or a database you can fill freely: start from a fresh Standard sample, signed in as Administrator. The tests use one small school with two departments and one program that is in none, built in O2.*
+
+**O1. The departments and their programs**
+1. Open **Accounts** and press **Departments…**. Read the list.
+2. Type `BSN` beside **Pharmacy** and press **Save departments**. Empty **Pharmacy** again, empty the name of **Physical Therapy**, and press it again.
+3. Press **Cancel**. Sign in as `it1` and open **Accounts**.
+
+*Expected:* (1) Ten departments: Information Technology (BSIT, BSCS, BSIS), Nursing (BSN), Medical Technology, Business Administration (BSBA), Tourism Management, Hospitality Management (BSHM), Nutrition and Dietetics, Pharmacy, Physical Therapy and Radiologic Technology; those without a code say "no program yet". The department of `chair1` shows "1 Chair" instead of **Remove**. (2) "The program BSN is in two departments (Nursing and Pharmacy)." Then "Every department needs a name." Nothing is saved. (3) IT staff have **Chairs from Excel…** and **Add account** but no **Departments…**.
+☐ Pass ☐ Fail
+
+**O2. A workbook that names its Chairs**
+1. Download the blank template (N1) and fill it with this school, as in N3:
+   - **Faculty:** `Ben Lim` · Subject areas `Programming` · Max units `21`; `Nina Reyes` · `Nursing` · `21`; `Gina Santos` · `General Education` · `21`; `Ana Cruz` · `Accounting` · `18`.
+   - **Subjects** (all 3 units, year level 1, semester 1st): `IT101` · Program `BSIT` · Section `BSIT-1A` · `Programming` · `Laboratory` · 35 students; `IT102` · `BSIT` · `BSIT-1A` · `Programming` · `Online` · 35; `GE101` · `BSIT` · `BSIT-1A` · `General Education` · `Online` · 35; `NUR101` · `BSN` · `BSN-1A` · `Nursing` · `Laboratory` · 30; `NUR102` · `BSN` · `BSN-1A` · `Nursing` · `Online` · 30; `GE101` · `BSN` · `BSN-1A` · `General Education` · `Online` · 30; `ACC101` · `BSA` · `BSA-1A` · `Accounting` · `Online` · 40.
+   - **Rooms:** `Lab 101` · Capacity `40`.
+   - **Chairs:** `2001-15` · `Ines Tan` · `Information Technology`; `2003-08` · `Nora Diaz` · `Nursing`.
+2. Save it as `Two-Departments.xlsx`, choose it on **Class Schedules → Upload school data** and press **Replace my data with this file**. Read the window, press **Replace my data**, and save the list that opens.
+3. Open **Accounts** and look at the two Chairs. Press **Departments…**.
+4. Sign out. Sign in as `2003-08` with the temporary password of the list, and choose your own password.
+
+*Expected:* (2) "✓ 4 teachers · 7 subjects · 1 room · 2 Department Chairs". The window has two ticked boxes: "Make a sign-in account for the 2 Department Chairs who have none" and "Make a sign-in account for the 4 teachers who have none". The list says "6 accounts were made", with the department beside each Chair. (3) The username of each is the employee number, and the column *Teacher / Department* shows Information Technology and Nursing. Below the list of departments an orange line says that BSA (1 class) is in no department, so only the Administrator sees its classes. (4) The sidebar says "Department Chair" and "Nursing".
+☐ Pass ☐ Fail
+
+**O3. A workbook with bad rows, and one without Chairs**
+1. In a copy of `Two-Departments.xlsx`, add these rows to **Chairs** and choose the file: an empty Employee No. with `No Number` · `Nursing`; `2003-08` · `Twice` · `Nursing`; `X-1` · `Wrong` · `Nursng`; `X-2` with an empty name · `Nursing`; and an Employee No. typed as `2023-01` so that Excel makes a date of it.
+2. Delete the **Chairs** sheet, save and choose the file. Read "Replace your data?" and press **Cancel**.
+
+*Expected:* (1) ✗, and under **Errors → Chairs** exactly one line for each bad row, with the row number Excel shows: the Employee No. is missing; it is also in another row; the Department “Nursng” is not in the list of departments; the Name is missing; Excel changed this Employee No. into a date. The file cannot replace the data. (2) "✓ 4 teachers · 7 subjects · 1 room", and the window says nothing about Department Chairs: an older workbook works as before.
+☐ Pass ☐ Fail
+
+**O4. Chairs from Excel…**
+1. Open **Accounts** and press **Chairs from Excel…**, then **Download template (.xlsx)**. Fill one row, `2009-01` · `Paz Uy` · `Pharmacy`, and copy the row of Nora Diaz (`2003-08`) with the department `Pharmacy`. Choose the file and read the window.
+2. Press **Make 1 account** and save the list. Press **Chairs from Excel…** again and choose the same file.
+3. Choose `Two-Departments.xlsx` there. Look at the security log.
+
+*Expected:* (1) "1 new account · 1 already has one", Paz Uy with `2009-01` and Pharmacy, and an orange line that the list names another department than the account of Nora Diaz, which is kept as it is. (2) One account was made. The second time: "Everyone in the list already has an account." and nothing to make. (3) The workbook's Chairs sheet is read the same way. The log says who made which accounts, and has no password.
+☐ Pass ☐ Fail
+
+**O5. One Chair's account by hand**
+1. **Accounts → Add account**, Role *Department Chair*, name `Rita Uson`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
+2. With that Chair signed in elsewhere (a private window), press **Edit** on their row, choose another department and save. Do something in the private window.
+3. Press **Departments…** and look at that department.
+
+*Expected:* (1) Each is refused in plain words (3 to 32 letters or numbers; already the username of Nora Diaz; choose the one department), then the account is made: its username is the employee number. (2) The form says "After this change they must sign in again."; in the private window they have to sign in again, and then see the new department's data. (3) It shows "1 Chair" and cannot be removed.
+☐ Pass ☐ Fail
+
+**O6. A Chair sees only their own department** *(as Administrator press **Generate Schedule** first)*
+1. Sign in as `2003-08` (Nursing) and go through every page. Search for `IT101`, `Ben Lim` and `Gina`. Open the bell.
+2. Press **Export CSV** on Faculty, Subjects and Class Schedules, the **CSV** of each report, and **Class codes… → Download list (.xlsx)**, and look into the files.
+3. Sign in as `2001-15` (Information Technology) and do the same.
+4. Sign in as `2009-01` (Pharmacy, which has no program), then as Administrator.
+
+*Expected:* (1) The sidebar has Overview, Faculty, Workload Management, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Schedule History, Departments or Accounts. The Overview says "Department Chair · Nursing", Classes 3, Teachers 1 "and 1 shared with other departments". Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Administrator sees all 7 subjects and 4 teachers, and every page as before.
+☐ Pass ☐ Fail
+
+**O7. A Chair changes only what is theirs**
+1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Approve**, **Reject**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Demo Data**. Open **Rooms**.
+2. On **Faculty**, look at the buttons of Nina Reyes and of Gina Santos. Press **Edit** on Nina Reyes and look at the subject areas.
+3. On **Subjects** press **Add Subject** and look at **Program**; close it. Edit **NUR102**, change its name and save.
+4. On **Class Schedules** click the class of Gina Santos (GE101) and open **Time Slot**; then click NUR101 and open it there.
+5. Move GE101 to a free time and save. As Administrator, look at Class Schedules.
+
+*Expected:* (1) None of them is there. Rooms lists Lab 101 to read, and says that only an Administrator changes the rooms. (2) Nina Reyes has Edit and Delete; Gina Santos has neither, only the profile (without ID number), her schedule and **Give classes**. General Education is not offered for Nina Reyes, and the form says that only an Administrator can give a teacher an area that other departments need too. (3) Only BSN. The name is saved. (4) The time when Gina Santos teaches BSIT-1A cannot be chosen: "teaches for another department"; for NUR101 neither can the time when IT101 is in Lab 101: "laboratory used by another department". Neither says which class it is. (5) Saved: **Pending Review**, and exactly that class has moved; the classes of BSIT-1A and BSA-1A are where they were.
+☐ Pass ☐ Fail
+
+**O8. A Chair's update moves only their own classes**
+1. As `2003-08`, **Faculty → Leave & Availability → New Request**: open the list of teachers; choose Nina Reyes and block the time of NUR101. Approve the request and press **Update affected classes**.
+2. As Administrator, look at Class Schedules, **Schedule History**, the bell and the security log. Compare the classes with O7.
+3. As `2003-08`, add an online subject `NUR103` for BSN-1A with the subject area Nursing and a **Fixed Day & Period** when BSN-1A already has a class, and press **Update affected classes**. Delete NUR103 afterwards.
+
+*Expected:* (1) The list has Nina Reyes only: the requests of shared teachers are the Administrator's. After the update "What changed in this update" lists NUR101, and the schedule is conflict-free. (2) Only NUR101 has another time. One more version; the bell says "Schedule updated (Nursing): 1 class(es) moved, …"; the log says that `2003-08` updated the schedule, with the class. (3) A window says that the class cannot be placed without moving another one, why, and that an Administrator can; nothing has changed.
+☐ Pass ☐ Fail
+
+**O9. Requests go to whom they concern**
+1. As Administrator make or reset the accounts of Nina Reyes and Gina Santos (O2 made them). As each, send an availability request.
+2. Look at the bell and at **Faculty → Leave & Availability** as `2003-08`, as `2001-15` and as Administrator.
+
+*Expected:* `2003-08` sees the request of Nina Reyes and can approve or deny it, and nothing of Gina Santos's, who is shared. `2001-15` sees neither. The Administrator sees both and decides them.
+☐ Pass ☐ Fail
+
+**O10. An approved schedule and a Chair**
+1. As Administrator, approve the schedule. As `2003-08`, open **Overview** and **Class Schedules** and click a class.
+2. Add an online subject `NUR104` for BSN-1A with the subject area Nursing. Press **Update affected classes**, read the window and press **Apply**.
+3. As Administrator look at the approval panel, the bell and the security log.
+
+*Expected:* (1) **Approved · locked** with the Administrator's name; no Unlock; the class does not open. The Overview says that an Administrator approves the timetable. (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked** by the Administrator; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
+☐ Pass ☐ Fail
+
+**O11. The server keeps the departments apart** *(developer test: needs the browser's developer tools)*
+1. Sign in as `2003-08`, press **F12** and open the **Console**. Type each line and press Enter:
+   `fetch("/api/data").then(r => r.json()).then(d => d.data.sections.map(s => s.sectionName).join())`
+   `fetch("/api/data").then(r => r.json()).then(d => { d.data.rooms[0].capacity = 99; return fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: JSON.stringify({ data: d.data, baseVersion: d.version }) }); }).then(r => r.json()).then(console.log)`
+   `fetch("/api/data").then(r => r.json()).then(d => { d.data.sections[0].program = "BSIT"; return fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: JSON.stringify({ data: d.data, baseVersion: d.version }) }); }).then(r => r.json()).then(console.log)`
+   `fetch("/api/data").then(r => r.json()).then(d => { d.data.sections = []; d.data.result = null; return fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: JSON.stringify({ data: d.data, baseVersion: d.version }) }); }).then(r => r.json()).then(console.log)`
+   `fetch("/api/departments").then(r => r.status)`
+2. As Administrator, open **Accounts → Security log** and choose **Refused**. Look at Rooms and Subjects.
+
+*Expected:* (1) `BSN-1A` only, whatever the page shows. The second and third answers say why they are refused, with `outsideDepartment: true`; the fourth is refused too (an incomplete copy never deletes anything); the last is `403`. (2) One line for each of the second and third, with `2003-08`, the department and the reason. Nothing has changed: Lab 101 has its 40 seats and every subject is there.
 ☐ Pass ☐ Fail
 
 ---
@@ -1164,7 +1269,7 @@ Run these after the individual tests. Each should work from start to finish with
 *Expected:* No role can reach a page or button outside the table in section 1.
 ☐ Pass ☐ Fail
 
-**S5. After the schedule is approved (Administrator or Chair)**
+**S5. After the schedule is approved (Administrator)**
 1. Approve a generated schedule. Add a new teacher and give them classes (B17). Approve a leave and apply the update (B15). Delete a teacher who has classes and apply the update. Open Conflict Detection after each.
 
 *Expected:* After each step only the classes in the window have changed, there are no conflicts, the schedule is still **Approved · locked**, and Schedule History has one more version. The teachers concerned, and nobody else among the teachers, are told what changed for them.
@@ -1178,16 +1283,16 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 
 | Characteristic | What it asks | Tests that give evidence |
 |---|---|---|
-| **Functional suitability** | Does it do what it should, correctly and completely? | B (B13–B18: an approved schedule changes only where a change is about, and a new teacher's fair share), C, D, E, F, G, H, I, J, M, N, S1, S2, S5 |
+| **Functional suitability** | Does it do what it should, correctly and completely? | B (B13–B18: an approved schedule changes only where a change is about, and a new teacher's fair share), C, D, E, F, G, H, I, J, M, N, O (each department's Chair with their own department), S1, S2, S5 |
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
-| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15, B17 and F12 (a change is shown before it is made), B20 (codes for students on paper), E3, E6, F8, F9, F11 (a code copied with one click), G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
-| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), B13 and B14 (an approved schedule is safe from accidents), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications; F11: and only their own classes' codes); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15, B17, F12 and O10 (a change is shown before it is made), O3 (each bad row of the Chairs named), B20 (codes for students on paper), E3, E6, F8, F9, F11 (a code copied with one click), G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
+| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), O7, O8 and O11 (a Chair's save never changes or wipes another department's data), B13 and B14 (an approved schedule is safe from accidents), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), O1–O11 (a Department Chair receives and changes only their own department, enforced by the server, with each refusal in the security log), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications; F11: and only their own classes' codes); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
-**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. A server on the computer checks every request against the role, sends each role only what it may see, and alone writes the database, so the browser's developer tools can no longer read other people's data, clear the lockout or erase the log. The database file is locked with a password, and an approved schedule is locked on the server for every role. What remains: the server answers only that one computer; while it runs, the data is unlocked in its memory; an unlocked copy made for DB Browser is readable until it is deleted; and until a schedule is approved, the server checks who may replace the school's data, not which part of it. Describe it in your paper as server-enforced access control on one computer, not as protection against someone who controls the machine.
+**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. A server on the computer checks every request against the role, sends each role only what it may see, and alone writes the database, so the browser's developer tools can no longer read other people's data, clear the lockout or erase the log. The database file is locked with a password, and an approved schedule is locked on the server for every role. What remains: the server answers only that one computer; while it runs, the data is unlocked in its memory; an unlocked copy made for DB Browser is readable until it is deleted; and until a schedule is approved, the server checks who may replace the school's data, not which part of it (a Department Chair's save is checked part by part, always). Describe it in your paper as server-enforced access control on one computer, not as protection against someone who controls the machine.
 
 ---
 
@@ -1219,8 +1324,9 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 13 | | | |
+| O. Departments and their Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **142** | | | |
+| **Total** | **153** | | | |
 
 **Defect log**
 

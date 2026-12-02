@@ -5,17 +5,22 @@
      PUT  /api/data                  replace it, with the version it was based on
      POST /api/requests              file a leave or availability request
      POST /api/notifications/read    mark notifications read, for this account only
-   The Administrator, Chair and IT staff replace the whole data when they
-   save (they edit, upload, reset or restore it), so they receive all of it.
+   The Administrator and IT staff replace the whole data when they save
+   (they edit, upload, reset or restore it), so they receive all of it.
+   A Department Chair receives and sends only their department's copy
+   (departments.js): their changes are merged into the whole data here, and
+   a save that reaches outside the department is refused and logged.
    A Faculty Member receives their own part (forFaculty) and never sends the
    whole data: they file requests and read marks here, and the server fills
    in which teacher a request is for.
    ===================================================================== */
 "use strict";
-const { E, SA, SD } = require("./shared.js");
+const { E, SA, SD, DEP } = require("./shared.js");
 const DB = require("./db.js");
 const A = require("./auth.js");
 const TA = require("./teacher-accounts.js");
+const CA = require("./chair-accounts.js");
+const { departmentsOf } = require("./api-departments.js");
 const { checkLock, lockEvent } = require("./lock.js");
 
 const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];   // roles that replace the data
@@ -26,7 +31,14 @@ const SLOT_BY_ID = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
 const STALE = "Someone else saved changes after you loaded the data, so this change was not saved.";
 const NOT_LINKED = "Your account is not linked to a teacher in the Faculty list. Ask an Administrator or IT staff member to check your account on the Accounts page.";
 
-const canReplace = role => SAVE_ACTIONS.some(action => SA.can(role, action));
+const canReplace = role => SAVE_ACTIONS.some(action => SA.can(role, action));      // a chair too, for their own department's part
+
+// A Department Chair reached outside their department: one line in the security log, and nothing of it is done.
+function refuseOutside(db, ctx, account, what, why, HttpError) {
+  const department = DEP.findDepartment(departmentsOf(db), account.department);
+  A.logEvent(db, ctx.now, "Refused", account.username, what + " outside the department (" + (department ? department.name : "none") + "): " + why);
+  throw new HttpError(403, why, { outsideDepartment: true });
+}
 
 // The current schedule as a Faculty Member receives it. Every class stays (the timetable must line up
 // with the subjects), with other teachers by number only. The update notices keep only what is about
@@ -99,12 +111,18 @@ function freeId(start, list) {
 function register({ db, route, HttpError, LIMITS }) {
   route("GET", "/api/data", ctx => {
     const s = A.requireAccount(db, ctx, HttpError);
-    const { data, version } = DB.loadSchoolData(db, { readerId: s.account.id });
-    return { body: { data: data && !canReplace(s.account.role) ? forFaculty(data, s.account) : data, version } };
+    const { data, version } = DB.loadSchoolData(db, { readerId: s.account.id }), role = s.account.role;
+    if (SA.isScoped(role)) return { body: { data: DEP.forChair(data, departmentsOf(db), s.account.department), version } };   // without a department: an empty copy
+    return { body: { data: data && !canReplace(role) ? forFaculty(data, s.account) : data, version } };
   });
 
   // Replaces everything in one transaction. Refused when someone saved since this browser loaded the
   // data (409), or when the data is damaged (400, the same checks as restoring a backup).
+  // A Department Chair sends their copy: what they changed is merged into the whole data (DEP.mergeChair), and the checks
+  // below go by the result. Refused (403, and logged) when it reaches outside their department; out of date (409) when
+  // something of theirs is missing from it without being declared in
+  //   removed: { sections: [ids], faculty: [ids] }   classes and teachers they deleted.
+  // refresh in the answer: what they may see is another list now (their own change did that); load the copy again.
   //   audit: one security-log line, or a list of them (two quick decisions can share one save), for
   //          the actions this save carries; all are checked before anything is saved.
   //   renamed: [{ from, to }] teachers renamed on the Faculty page: the Faculty Member accounts linked
@@ -112,6 +130,8 @@ function register({ db, route, HttpError, LIMITS }) {
   //   followNames: the same for names an upload changes (and the person's own name, when it was the teacher's).
   //   makeAccounts: "all" or a list of names: an account for each of those teachers who has none. The answer
   //          then has newAccounts, the list to hand out (see teacher-accounts.js). Both need manageAccounts.
+  //   makeChairs: the rows of the workbook's Chairs sheet: an account for each Department Chair who has none (see
+  //          chair-accounts.js); in newAccounts too. One bad row and nothing is saved. Needs manageAccounts.
   //   lock: what a save does to an approved, and so locked, schedule (see lock.js); refused (403) when it
   //          changes more than it says, or when the role may not. What happens to the lock is always in the
   //          security log: the server writes the line itself when the save brings none.
@@ -121,36 +141,53 @@ function register({ db, route, HttpError, LIMITS }) {
     if (!canReplace(s.account.role)) throw new HttpError(403, "Your role cannot do that.");
     const lines = (Array.isArray(b.audit) ? b.audit.slice(0, AUDIT_MAX) : [b.audit]).map(a => A.checkAudit(s.account, a, HttpError)).filter(Boolean);
     if (b.renamed != null && !SA.can(s.account.role, "editSchedule")) throw new HttpError(403, "Your role cannot do that.");
-    if (b.makeAccounts != null || b.followNames != null) A.requirePermission(s.account, "manageAccounts", HttpError);
-    const asked = TA.teachersAsked(b.makeAccounts, HttpError);
+    if (b.makeAccounts != null || b.followNames != null || b.makeChairs != null) A.requirePermission(s.account, "manageAccounts", HttpError);
+    const asked = TA.teachersAsked(b.makeAccounts, HttpError), chairRows = CA.rowsAsked(b.makeChairs, HttpError);
     const current = DB.dataVersion(db);
     if (b.baseVersion !== current) throw new HttpError(409, STALE, { changed: true, version: current });
     const problem = SD.checkData(b.data, { where: "the data" });
     if (problem) throw new HttpError(400, problem);
-    if (E.isLocked(b.data.result) || E.isLocked({ approvalStatus: DB.scheduleStatus(db) })) {
-      const before = DB.loadSchoolData(db).data, refused = checkLock(before, b.data, b.lock, s.account.role);
+    const pairs = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []).filter(y => y && typeof y.from === "string" && typeof y.to === "string");
+    const departments = departmentsOf(db), chair = SA.isScoped(s.account.role);
+    let data = b.data, renamed = pairs(b.renamed, RENAMES_MAX), before = null;
+    if (chair) {
+      before = DB.loadSchoolData(db).data;
+      const merged = DEP.mergeChair(before, b.data, departments, s.account.department, { removed: b.removed, renamed });
+      if (merged.refused) refuseOutside(db, ctx, s.account, "A save", merged.refused, HttpError);
+      if (merged.stale) throw new HttpError(409, STALE, { changed: true, version: current });
+      const damaged = SD.checkData(merged.data, { where: "the data" });
+      if (damaged) throw new HttpError(400, damaged);
+      data = merged.data; renamed = merged.renamed;
+    }
+    if (E.isLocked(data.result) || E.isLocked({ approvalStatus: DB.scheduleStatus(db) })) {
+      before = before || DB.loadSchoolData(db).data;
+      const refused = checkLock(before, data, b.lock, s.account.role);
       if (refused) throw new HttpError(403, refused, { scheduleLocked: true });
-      const event = lockEvent(before, b.data, b.lock);
+      const event = lockEvent(before, data, b.lock);
       if (event && !lines.some(l => l.kind === "Schedule" || l.kind === "Backup")) lines.push({ kind: "Schedule", detail: event });
     }
-    const names = new Set(b.data.faculty.map(f => SA.canonicalName(f.name)));
-    const pairs = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []).filter(y => y && typeof y.from === "string" && typeof y.to === "string");
-    const renames = pairs(b.renamed, RENAMES_MAX).map(x => ({ from: x.from, to: x.to, options: {} }))
+    const names = new Set(data.faculty.map(f => SA.canonicalName(f.name)));
+    const renames = renamed.map(x => ({ from: x.from, to: x.to, options: {} }))
       .concat(pairs(b.followNames, FOLLOW_MAX).map(x => ({ from: x.from, to: x.to, options: { personToo: true } })));
     if (renames.some(x => !names.has(SA.canonicalName(x.to)))) throw new HttpError(400, "A renamed teacher must be in the Faculty list.");
     const relinked = accounts => renames.reduce((list, x) => SA.relinkAfterRename(list, x.from, x.to, x.options), accounts);
     // New accounts first need their passwords hashed, which takes a moment: then the version is checked again.
     const accountsNow = relinked(DB.listAccounts(db));
-    const teachers = TA.teachersToMake(asked, b.data.faculty, accountsNow);
-    const prepared = teachers.length ? await TA.prepare(teachers, accountsNow) : [];
-    if (prepared.length) {
+    const chairs = DEP.chairPlan(chairRows || [], accountsNow, departments, { teachers: data.faculty });
+    if (chairs.errors.length) throw new HttpError(400, "Chairs, row " + chairs.errors[0].row + ": " + chairs.errors[0].message
+      + (chairs.errors.length > 1 ? " (" + (chairs.errors.length - 1) + " more rows have an error.)" : ""));
+    // The chairs first: a dean who also teaches gets the Chair's account, and is not given a second one.
+    const preparedChairs = chairs.make.length ? await CA.prepare(chairs.make, departments) : [], withChairs = accountsNow.concat(preparedChairs.map(p => p.account));
+    const teachers = TA.teachersToMake(asked, data.faculty, withChairs);
+    const prepared = teachers.length ? await TA.prepare(teachers, withChairs) : [];
+    if (prepared.length || preparedChairs.length) {
       A.requireAccount(db, ctx, HttpError);
       if (DB.dataVersion(db) !== current) throw new HttpError(409, STALE, { changed: true, version: DB.dataVersion(db) });
     }
     let version;
     try {
       version = DB.transaction(db, () => {
-        const saved = DB.saveSchoolData(db, b.data);
+        const saved = DB.saveSchoolData(db, data);
         lines.forEach(line => A.logEvent(db, ctx.now, line.kind, s.account.username, line.detail));
         const accounts = DB.listAccounts(db);
         relinked(accounts).forEach((a, i) => {
@@ -158,16 +195,19 @@ function register({ db, route, HttpError, LIMITS }) {
           DB.updateAccount(db, a);
           A.logEvent(db, ctx.now, "Account", s.account.username, "Linked the account “" + a.username + "” to the renamed teacher “" + a.facultyName + "”");
         });
+        CA.insert(db, preparedChairs, HttpError);
         TA.insert(db, prepared, HttpError);
+        CA.logMade(db, ctx.now, s.account.username, preparedChairs);
         TA.logMade(db, ctx.now, s.account.username, prepared);
         return saved;
       });
     } catch (e) { if (e.badData) throw new HttpError(400, e.message); throw e; }
-    return { body: Object.assign({ version }, asked ? { newAccounts: TA.listOf(prepared) } : {}) };
+    const refresh = chair && !DEP.sameTeachers(DEP.forChair(data, departments, s.account.department), b.data);
+    return { body: Object.assign({ version }, refresh ? { refresh } : {}, asked || chairRows ? { newAccounts: CA.listOf(preparedChairs).concat(TA.listOf(prepared)) } : {}) };
   }, { limit: LIMITS.data });
 
-  // A Faculty Member files for their own teacher, whatever the browser says; the Administrator and the
-  // Chair (who decide requests) file for the teacher they choose. The checks are the request form's.
+  // A Faculty Member files for their own teacher, whatever the browser says; the Administrator (who decides requests) files
+  // for the teacher they choose, a Chair for one of their own department's teachers. The checks are the request form's.
   route("POST", "/api/requests", ctx => {
     const s = A.requireAccount(db, ctx, HttpError), b = ctx.body, role = s.account.role;
     if (role !== "faculty" && !SA.can(role, "decideRequests")) throw new HttpError(403, "Your role cannot do that.");
@@ -178,6 +218,10 @@ function register({ db, route, HttpError, LIMITS }) {
       if (!teacher) throw new HttpError(403, NOT_LINKED);
     } else {
       if (b.facultyId == null) throw new HttpError(400, "Choose a faculty member.");
+      if (SA.isScoped(role)) {
+        const scope = DEP.scopeOf(data, departmentsOf(db), s.account.department);
+        if (!scope || !scope.own.some(f => f.id === b.facultyId)) refuseOutside(db, ctx, s.account, "A request", scope ? DEP.NOT_OWN_TEACHER : DEP.NO_DEPARTMENT, HttpError);
+      }
       teacher = data && data.faculty.find(f => f.id === b.facultyId);
       if (!teacher) throw new HttpError(400, "That teacher is no longer in the Faculty list.");
     }
@@ -210,8 +254,9 @@ function register({ db, route, HttpError, LIMITS }) {
   route("POST", "/api/notifications/read", ctx => {
     const s = A.requireAccount(db, ctx, HttpError), b = ctx.body;
     const { data } = DB.loadSchoolData(db, { readerId: s.account.id });
-    const teacher = myTeacher(s.account, data);
-    const visible = (data ? data.notifications : []).filter(n => SA.canSeeNotification(n, s.account.role, teacher ? teacher.id : null)).map(n => n.id);
+    const teacher = myTeacher(s.account, data), role = s.account.role;
+    const seen = SA.isScoped(role) ? DEP.forChair(data, departmentsOf(db), s.account.department).notifications : data ? data.notifications : [];
+    const visible = seen.filter(n => SA.canSeeNotification(n, role, teacher ? teacher.id : null)).map(n => n.id);
     let ids;
     if (b.all === true) ids = visible;
     else if (Array.isArray(b.ids)) ids = b.ids.filter(id => visible.includes(id));

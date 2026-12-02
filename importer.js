@@ -10,13 +10,16 @@
    changes only those.
 
    THE WORKBOOK
-     Sheets "Faculty", "Subjects" and "Rooms" (plus "Instructions", which
-     is ignored). Row 1 of each sheet holds the column headers; columns
+     Sheets "Faculty", "Subjects" and "Rooms", and, if it has one, "Chairs":
+     the Department Chairs (employee number, name, department), whose
+     accounts can be made with the upload or, from a list of only them, on
+     the Accounts page ("Instructions" is ignored). Row 1 of each sheet holds the column headers; columns
      are found by header NAME, so their order does not matter. A "*" in a
      header marks a required column and is ignored when matching.
 
    Everything is exposed as window.SchedImport (see the bottom).
-   It needs engine.js (window.SchedEngine) to be loaded first.
+   It needs engine.js (window.SchedEngine) to be loaded first, and
+   departments.js (window.SchedDepartments) to read the chairs.
    ===================================================================== */
 (function () {
   const E = window.SchedEngine;
@@ -24,8 +27,10 @@
   // ---------------------------------------------------------------------
   // THE TEMPLATE'S SHEETS AND COLUMNS
   // ---------------------------------------------------------------------
-  const SHEETS = ["Faculty", "Subjects", "Rooms"];
+  const SHEETS = ["Faculty", "Subjects", "Rooms"];         // the school's data
+  const ALL_SHEETS = SHEETS.concat("Chairs"), OPTIONAL_SHEETS = ["Rooms", "Chairs"];
   const LIMITS = { maxFileBytes: 5 * 1024 * 1024, maxRows: 2000, maxText: 120 };
+  const MAX_ROWS = { Chairs: 500 };                        // the other sheets: LIMITS.maxRows
   const column = (header, key) => ({ key, header, required: header.endsWith("*") });
   const COLUMNS = {
     Faculty: [
@@ -41,6 +46,7 @@
       column("Fixed period", "fixedPeriod"), column("Prerequisite", "prerequisite"),
     ].concat(E.PLATFORMS.map(p => column(p.header, p.key))),
     Rooms: [column("Room name *", "name"), column("Capacity *", "capacity")],
+    Chairs: [column("Employee No. *", "employeeNo"), column("Name *", "name"), column("Department *", "department")],
   };
 
   // ---------------------------------------------------------------------
@@ -199,9 +205,12 @@
   //   options.shown: { "Faculty": rows } of the cells' texts as Excel shows them (an ID number
   //           stored as 123 may be shown as 00123); options.dates: { "Faculty": { "r:c": text } }
   //           for cells Excel holds as dates (row and column counted from 0). Both may be left out.
-  // Returns { ok, data, counts, errors, warnings, notes }. Each problem is
+  //   options.departments, options.accounts: what the Chairs sheet is checked against (default: the
+  //           departments a new database starts with, and no accounts).
+  // Returns { ok, data, chairs, counts, errors, warnings, notes }. Each problem is
   // { sheet, row, column, message }, with the row number Excel shows.
   // data is null whenever there is an error: an upload is all or nothing.
+  // chairs: [{ employeeNo, name, department }], whose accounts can be made; not part of the data.
   // ---------------------------------------------------------------------
   const isBlank = v => v == null || (typeof v === "string" && v.trim() === "");
   const cellText = v => (v == null ? "" : String(v).replace(/\s+/g, " ").trim());   // 101 -> "101"
@@ -209,15 +218,67 @@
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
   const EMPLOYMENT = dict({ fulltime: "Full-time", parttime: "Part-time", contractual: "Contractual" });
 
+  // readTable(sheet, rows, { shown, dates }, add): one sheet's rows by its columns, or null when it cannot be read (an error
+  // says why): [{ row, has(key), get(key), shown(key), date(key) }]. Blank and EXAMPLE rows are skipped.
+  // add("error" or "note", row, column, message).
+  function readTable(sheet, rows, { shown, dates }, add) {
+    const index = {};
+    (rows[0] || []).forEach((h, i) => {
+      if (isBlank(h)) return;
+      const col = COLUMNS[sheet].find(c => canonical(c.header) === canonical(h));
+      if (!col) add("note", 1, cellText(h), "The column '" + cellText(h) + "' is not used, so it was ignored.");
+      else if (index[col.key] === undefined) index[col.key] = i;
+    });
+    const dataRows = [], most = MAX_ROWS[sheet] || LIMITS.maxRows;
+    for (let i = 1; i < rows.length; i++) {
+      const cells = rows[i] || [];
+      if (!cells.every(isBlank)) dataRows.push({ row: i + 1, cells });
+    }
+    if (dataRows.length > most) {
+      add("error", null, null, "The " + sheet + " sheet has " + dataRows.length + " rows. At most " + most + " are allowed.");
+      return null;
+    }
+    const missing = COLUMNS[sheet].filter(c => c.required && index[c.key] === undefined);
+    missing.forEach(c => add("error", 1, label(c), "The required column '" + label(c) + "' is missing from row 1."));
+    if (missing.length) return null;
+    const idKey = COLUMNS[sheet][0].key;                       // Name, Subject code, Room name, Employee No.
+    const kept = dataRows.filter(d => !/^example/i.test(cellText(d.cells[index[idKey]])));
+    const examples = dataRows.length - kept.length;
+    if (examples) add("note", null, null, plural(examples, "example row", "example rows") + " skipped.");
+    return kept.map(d => ({ row: d.row, has: key => index[key] !== undefined,
+      get: key => (index[key] === undefined ? null : d.cells[index[key]]),
+      shown: key => (index[key] === undefined ? null : ((shown || [])[d.row - 1] || [])[index[key]]),
+      date: key => (index[key] === undefined ? undefined : (dates || {})[(d.row - 1) + ":" + index[key]]) }));
+  }
+  // A number such as an ID number as Excel shows it, when that is one (00123 keeps its zeros; 1.2E+14 and 20,230,145 are not).
+  function numberText(r, key) {
+    const shown = E.cleanIdNumber(r.shown(key));
+    return shown && !E.checkIdNumber(shown) ? shown : E.cleanIdNumber(r.get(key));
+  }
+  // readChairs(table, options, teachers, fail): the Chairs sheet's rows, and what they mean (SchedDepartments.chairPlan, which
+  // gives each bad row one error). fail(row, message).
+  function readChairs(table, options, teachers, fail) {
+    const D = window.SchedDepartments, rows = [], problems = [];
+    table.forEach(r => {
+      const date = r.date("employeeNo");
+      if (date !== undefined) { problems.push([r.row, "Excel changed this Employee No. into a date (" + date + "). Format the column as Text and type it again."]); return; }
+      rows.push({ row: r.row, employeeNo: numberText(r, "employeeNo"), name: cellText(r.get("name")), department: cellText(r.get("department")) });
+    });
+    const plan = D.chairPlan(rows, (options && options.accounts) || [], (options && options.departments) || D.DEFAULT_DEPARTMENTS, { teachers });
+    plan.errors.forEach(e => problems.push([rows[e.row - 1].row, e.message]));
+    problems.sort((a, b) => a[0] - b[0]).forEach(([row, message]) => fail(row, message));
+    return { rows, make: plan.make, kept: plan.kept.map(k => Object.assign(k, { row: rows[k.row - 1].row })) };
+  }
+
   function parseWorkbook(sheets, options) {
     const defaultSchoolYear = (options && options.schoolYear) || E.currentSchoolYear();
     const errors = [], warnings = [], notes = [];
     const add = (list, sheet, row, column, message) => list.push({ sheet, row, column, message });
 
-    // 1. Find the three sheets by name; others are ignored (Instructions silently).
+    // 1. Find the sheets by name; others are ignored (Instructions silently).
     const found = {};
     Object.keys(sheets || {}).forEach(name => {
-      const known = SHEETS.find(s => canonical(s) === canonical(name));
+      const known = ALL_SHEETS.find(s => canonical(s) === canonical(name));
       if (known) { if (!found[known]) found[known] = sheets[name] || []; }
       else if (canonical(name) !== "instructions") add(notes, null, null, null, "The sheet '" + name + "' is not used, so it was ignored.");
     });
@@ -225,37 +286,10 @@
 
     // 2. For each sheet: match the header row, check the size, skip blank and EXAMPLE rows.
     const tables = {};      // sheet -> [{ row, get(key) }], or null when the sheet cannot be read
-    SHEETS.forEach(sheet => {
-      const rows = found[sheet];
-      if (!rows) { tables[sheet] = sheet === "Rooms" ? [] : null; return; }
-      const index = {};
-      (rows[0] || []).forEach((h, i) => {
-        if (isBlank(h)) return;
-        const col = COLUMNS[sheet].find(c => canonical(c.header) === canonical(h));
-        if (!col) add(notes, sheet, 1, cellText(h), "The column '" + cellText(h) + "' is not used, so it was ignored.");
-        else if (index[col.key] === undefined) index[col.key] = i;
-      });
-      const dataRows = [];
-      for (let i = 1; i < rows.length; i++) {
-        const cells = rows[i] || [];
-        if (!cells.every(isBlank)) dataRows.push({ row: i + 1, cells });
-      }
-      if (dataRows.length > LIMITS.maxRows) {
-        add(errors, sheet, null, null, "The " + sheet + " sheet has " + dataRows.length + " rows. At most " + LIMITS.maxRows + " are allowed.");
-        tables[sheet] = null; return;
-      }
-      const missing = COLUMNS[sheet].filter(c => c.required && index[c.key] === undefined);
-      missing.forEach(c => add(errors, sheet, 1, label(c), "The required column '" + label(c) + "' is missing from row 1."));
-      if (missing.length) { tables[sheet] = null; return; }
-      const idKey = COLUMNS[sheet][0].key;                       // Name, Subject code, Room name
-      const kept = dataRows.filter(d => !/^example/i.test(cellText(d.cells[index[idKey]])));
-      const examples = dataRows.length - kept.length;
-      if (examples) add(notes, sheet, null, null, plural(examples, "example row", "example rows") + " skipped.");
-      const shown = (options && options.shown && options.shown[sheet]) || [], dates = (options && options.dates && options.dates[sheet]) || {};
-      tables[sheet] = kept.map(d => ({ row: d.row, has: key => index[key] !== undefined,
-        get: key => (index[key] === undefined ? null : d.cells[index[key]]),
-        shown: key => (index[key] === undefined ? null : (shown[d.row - 1] || [])[index[key]]),
-        date: key => (index[key] === undefined ? undefined : dates[(d.row - 1) + ":" + index[key]]) }));
+    ALL_SHEETS.forEach(sheet => {
+      const rows = found[sheet], of = list => (options && options[list] && options[list][sheet]) || null;
+      if (!rows) { tables[sheet] = OPTIONAL_SHEETS.includes(sheet) ? [] : null; return; }
+      tables[sheet] = readTable(sheet, rows, { shown: of("shown"), dates: of("dates") }, (kind, row, col, message) => add(kind === "error" ? errors : notes, sheet, row, col, message));
     });
     if (tables.Faculty && !tables.Faculty.length) add(errors, "Faculty", null, null, "The Faculty sheet has no teachers (EXAMPLE rows are skipped).");
     if (tables.Subjects && !tables.Subjects.length) add(errors, "Subjects", null, null, "The Subjects sheet has no subjects (EXAMPLE rows are skipped).");
@@ -297,13 +331,11 @@
     const defaults = { idNumber: 0, preferredDays: 0, teachingTime: 0, employment: 0, schoolYear: 0, category: 0, program: 0 };
 
     // 3. Faculty
-    // The ID number as Excel shows it, when that is one (00123 keeps its zeros; 1.2E+14 and 20,230,145 are not).
     const idRow = dict();
     function idNumber(r, x) {
       const date = r.date("idNumber");
       if (date !== undefined) { x.fail("idNumber", "Excel changed this ID number into a date (" + date + "). Format the column as Text and type it again."); return ""; }
-      const shown = E.cleanIdNumber(r.shown("idNumber"));
-      const id = shown && !E.checkIdNumber(shown) ? shown : E.cleanIdNumber(r.get("idNumber"));
+      const id = numberText(r, "idNumber");
       const problem = E.checkIdNumber(id), key = E.idNumberKey(id);
       if (problem) { x.fail("idNumber", problem); return ""; }
       if (!id) { if (r.has("idNumber")) defaults.idNumber++; return ""; }
@@ -428,6 +460,10 @@
       rooms.push({ id: rooms.length, name, type: "laboratory", capacity: x.number("capacity", 1, 300) });
     });
 
+    // 5b. Chairs (a sheet an older workbook does not have): the Department Chairs, whose accounts the upload can make
+    const chairs = readChairs(tables.Chairs || [], options, faculty, (row, message) => add(errors, "Chairs", row, null, message)).rows;
+    if (found.Chairs) counts.chairs = (tables.Chairs || []).length;
+
     // 6. One note per kind of default used, so nothing changes silently.
     if (defaults.idNumber) add(notes, "Faculty", null, null, plural(defaults.idNumber, "teacher has", "teachers have") + " no ID number.");
     if (defaults.preferredDays) add(notes, "Faculty", null, null, plural(defaults.preferredDays, "teacher has", "teachers have") + " no preferred days: all days used.");
@@ -439,7 +475,29 @@
 
     const ok = errors.length === 0;
     if (ok) addWarnings(faculty, sections, rooms, facultyRows, subjectRows, (sheet, row, column, message) => add(warnings, sheet, row, column, message));
-    return { ok, data: ok ? { faculty, sections, rooms } : null, counts, errors, warnings, notes };
+    return { ok, data: ok ? { faculty, sections, rooms } : null, chairs: ok ? chairs.map(({ employeeNo, name, department }) => ({ employeeNo, name, department })) : [],
+      counts, errors, warnings, notes };
+  }
+
+  // parseChairs(sheets, options): a list of only the Department Chairs (the Accounts page): the sheet "Chairs", or the first.
+  //   options: departments, accounts, teachers (the Faculty list), and shown and dates as for parseWorkbook, by the file's own
+  //   sheet names.
+  // Returns { ok, errors, notes, rows: [{ row, employeeNo, name, department }], make, kept } (SchedDepartments.chairPlan). With
+  // an error nobody is made: a list is all or nothing.
+  const chairsSheet = names => names.find(n => canonical(n) === "chairs") || names[0];
+  function parseChairs(sheets, options) {
+    const errors = [], notes = [], sheet = chairsSheet(Object.keys(sheets || {})), given = (sheet !== undefined && sheets[sheet]) || [];
+    const add = (kind, row, col, message) => (kind === "error" ? errors : notes).push({ sheet: "Chairs", row, column: col, message });
+    const of = list => (options && options[list] && options[list][sheet]) || null;
+    const headers = (given[0] || []).map(canonical);
+    let out = { rows: [], make: [], kept: [] };
+    if (!COLUMNS.Chairs.every(c => headers.includes(canonical(c.header)))) add("error", 1, null, "The first row needs the columns Employee No., Name and Department. Use Download template to get them.");
+    else {
+      const table = readTable("Chairs", given, { shown: of("shown"), dates: of("dates") }, add);
+      if (table && !table.length) add("error", null, null, "The list has no chairs (EXAMPLE rows are skipped).");
+      if (table) out = readChairs(table, options, (options && options.teachers) || [], (row, message) => add("error", row, null, message));
+    }
+    return Object.assign({ ok: !errors.length, errors, notes }, errors.length ? { rows: out.rows, make: [], kept: [] } : out);
   }
 
   // Warnings: things that will not stop the upload but will show up in the schedule.
@@ -498,13 +556,13 @@
   const headerRow = sheet => COLUMNS[sheet].map(c => c.header);
   const toRow = (sheet, values) => COLUMNS[sheet].map(c => (values[c.key] == null ? "" : values[c.key]));
 
-  function instructionRows() {
+  function instructionRows(departments) {
     const periods = SLOTS.filter(t => t.day === E.DAYS[0]).map(t => "   P" + t.period + "  " + t.time);
     const lines = [
       "SchedWiseAI school data template",
       "",
       "HOW TO USE IT",
-      "1. Fill in the Faculty, Subjects and Rooms sheets: one row per teacher, one row per subject per section, and one row per laboratory room.",
+      "1. Fill in the Faculty, Subjects and Rooms sheets: one row per teacher, one row per subject per section, and one row per laboratory room." + (departments ? " The Chairs sheet (one row per Department Chair) may be left empty." : ""),
       "2. Rows whose first cell starts with EXAMPLE are examples. They are skipped when you upload, so you may replace them or leave them.",
       "3. Keep row 1 (the column names) of each sheet. Columns marked * are required. You may reorder the columns; columns SchedWiseAI does not know are ignored.",
       "4. Save the file as an Excel Workbook (.xlsx) and upload it in SchedWiseAI on the Class Schedules page: press Upload school data under Set up with your school's data.",
@@ -551,15 +609,29 @@
       "Capacity *: the number of seats, a whole number from 1 to 300.",
       "Online classes need no room. If every class is online, leave this sheet with only row 1.",
       "",
+    ].concat(departments ? [
+      "CHAIRS SHEET (optional: one row per Department Chair, that is a dean or program head)",
+      "Employee No. *: the chair's employee number: letters, numbers, spaces and - . / _, at most 30 characters. Every chair needs a different one. It becomes the username of the chair's account, if accounts are made when you upload.",
+      "Name *: the chair's full name.",
+      "Department *: the one department whose classes, teachers and requests the chair sees and changes, spelled as here: " + departments.map(d => d.name).join("; ") + ". (The Administrator can change the list on the Accounts page.)",
+      "A chair who has an account already is kept as they are. If there are no chairs to add, leave this sheet with only row 1, or delete it.",
+      "",
+    ] : [], [
       "PERIODS (Monday to Saturday; there are no classes on Sunday)",
-    ].concat(periods, ["In this version of SchedWiseAI each subject section meets once a week, in one period."]);
+    ], periods, ["In this version of SchedWiseAI each subject section meets once a week, in one period."]);
     return lines.map(text => [text]);
   }
 
-  function templateRows() {
-    const year = E.currentSchoolYear().replace("–", "-");
+  // The Chairs sheet, with examples from the list of departments.
+  function chairsTemplateRows({ departments }) {
+    const example = (no, name, d) => toRow("Chairs", { employeeNo: "EXAMPLE " + no, name, department: d.name });
+    return { Chairs: [headerRow("Chairs"), example("2026-0101", "Dr. Ana Dela Cruz", departments[0]), example("2026-0102", "Dr. Jose Ramos", departments[1] || departments[0])] };
+  }
+  // options.departments: the list of departments; with it the template has the Chairs sheet as well.
+  function templateRows(options) {
+    const year = E.currentSchoolYear().replace("–", "-"), departments = (options && options.departments) || null;
     return {
-      Instructions: instructionRows(),
+      Instructions: instructionRows(departments),
       Faculty: [headerRow("Faculty"),
         toRow("Faculty", { name: "EXAMPLE Maria Santos", idNumber: "2026-0001", subjectAreas: "Programming; Databases", maxUnits: 21, employmentStatus: "Full-time", academicRank: "Instructor I", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
         toRow("Faculty", { name: "EXAMPLE Jose Reyes", idNumber: "2026-0002", subjectAreas: "Accounting", maxUnits: 12, employmentStatus: "Part-time", academicRank: "", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
@@ -567,10 +639,12 @@
         toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", units: 3, subjectArea: "Programming", classType: "Laboratory", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", orangeAppsCode: "10000001", classInCode: "200000001" }),
         toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", units: 3, subjectArea: "Accounting", classType: "Online", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
       Rooms: [headerRow("Rooms"), toRow("Rooms", { name: "EXAMPLE Lab 101", capacity: 40 }), toRow("Rooms", { name: "EXAMPLE Lab 102", capacity: 30 })],
+      ...(departments ? chairsTemplateRows({ departments }) : {}),
     };
   }
 
-  // The app's current data in the template's layout, so it can be edited in Excel and uploaded again.
+  // The app's current data in the template's layout, so it can be edited in Excel and uploaded again. data.chairs (the
+  // accounts of the Department Chairs, which are not part of the data) may be left out.
   function currentDataRows(data) {
     const allDays = days => E.DAYS.every(d => (days || []).includes(d));
     const fixed = id => SLOTS.find(t => t.id === id) || null;
@@ -591,6 +665,7 @@
         });
       })),
       Rooms: [headerRow("Rooms")].concat((data.rooms || []).map(r => toRow("Rooms", { name: r.name, capacity: r.capacity }))),
+      ...(data.chairs ? { Chairs: [headerRow("Chairs")].concat(data.chairs.map(c => toRow("Chairs", c))) } : {}),
     };
   }
 
@@ -606,6 +681,7 @@
   const CODE_COLUMNS = E.PLATFORMS.map(p => p.header);
   // The columns of a downloaded file that Excel must keep as text (so that a typed 00123 stays 00123).
   const TEXT_COLUMNS = { Subjects: CODE_COLUMNS, [CODES_SHEET]: CODE_COLUMNS };
+  const textColumns = sheet => TEXT_COLUMNS[sheet] || (sheet === "Chairs" ? [COLUMNS.Chairs[0].header] : []);
   // codesSheet(names): which of a file's sheets holds the list: the one called so, or the first.
   const codesSheet = names => names.find(n => canonical(n) === canonical(CODES_SHEET)) || names[0];
   const classKey = (subjectCode, sectionName) => canonical(subjectCode) + "|" + canonical(sectionName);
@@ -697,9 +773,9 @@
   // PUBLIC API
   // ---------------------------------------------------------------------
   window.SchedImport = {
-    SHEETS, LIMITS, COLUMNS,
+    SHEETS, ALL_SHEETS, LIMITS, COLUMNS,
     canonical, parseWholeNumber, parseDayList, parseSlotList, formatSlotList,
     parseTeachingTime, formatTeachingTime, parseYearLevel, parseSemester, parseSchoolYear,
-    parseWorkbook, templateRows, currentDataRows, CODES_SHEET, TEXT_COLUMNS, codesSheet, codesRows, parseCodes, codesLost,
+    parseWorkbook, templateRows, currentDataRows, chairsSheet, parseChairs, chairsTemplateRows, CODES_SHEET, TEXT_COLUMNS, textColumns, codesSheet, codesRows, parseCodes, codesLost,
   };
 })();

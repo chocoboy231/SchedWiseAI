@@ -35,7 +35,7 @@ const lockedText = waitMs => "Too many wrong attempts for this username. Try aga
 // What the browser may know about an account: never the password's hash or salt, never the two-step key.
 function publicAccount(a) {
   return a ? {
-    id: a.id, username: a.username, name: a.name, role: a.role, facultyName: a.facultyName || null,
+    id: a.id, username: a.username, name: a.name, role: a.role, facultyName: a.facultyName || null, department: a.department || null,
     mustChangePassword: !!a.mustChangePassword, disabled: !!a.disabled, twoStep: !!a.totpSecret, twoStepSince: a.twoStepSince || null,
     createdAt: a.createdAt || null, passwordChangedAt: a.passwordChangedAt || null,
   } : null;

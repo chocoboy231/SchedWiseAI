@@ -5,7 +5,7 @@
    the server's rules. Every test uses a temporary database (in memory or
    a file in the system's temp folder), never data/schedwiseai.db.
 
-   RUN WITH NODE (from the repository folder, Node 22.13 or newer):
+   RUN WITH NODE (from the repository folder, Node 24.16 or newer; 26 recommended):
        node tests/server.test.js
    These tests need Node.js (the server is Node.js); tests/run.html does
    not run them.
@@ -476,6 +476,67 @@ test("start-server.cmd says how to get Node.js when this computer does not have 
   });
   assert.equal(code, 1, out);
   assert.match(out, /needs Node\.js/); assert.match(out, /https:\/\/nodejs\.org/);
+});
+
+// An older Node.js: Node.js 22 has node:sqlite, but not the serialize and deserialize that the locked database needs
+// (server/store.js). A file run first with --require takes the two away from this Node.js, so it behaves as Node.js 22 would.
+function asNode22(dir) {
+  const fs = require("node:fs"), path = require("node:path"), file = path.join(dir, "as-node-22.js");
+  fs.writeFileSync(file, "const P = require('node:sqlite').DatabaseSync.prototype;\ndelete P.serialize;\ndelete P.deserialize;\n");
+  return file;
+}
+// exitOf(child, what): the exit code of a started program and everything it printed.
+async function exitOf(child, what) {
+  let out = "";
+  child.stdout.on("data", c => { out += c; }); child.stderr.on("data", c => { out += c; });
+  const code = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { child.kill(); reject(new Error(what + " did not stop: " + out)); }, 15000);
+    child.on("exit", c => { clearTimeout(timer); resolve(c); });
+  });
+  return { code, out };
+}
+
+test("NODE.JS VERSION: this Node.js can keep the locked database; one whose SQLite has no serialize and deserialize (Node.js 22), or no SQLite at all, cannot, and the message says what to install", () => {
+  const { nodeProblem, thisNodeProblem } = require("../server/node-check.js");
+  assert.equal(nodeProblem(require("node:sqlite"), process.version), null, "this Node.js has them");
+  assert.equal(thisNodeProblem(), null);
+  const half = function () {}; half.prototype.serialize = () => null;       // one of the two is not enough
+  for (const sqlite of [{ DatabaseSync: function () {} }, { DatabaseSync: half }, null]) {
+    const m = nodeProblem(sqlite, "v22.13.0");
+    assert.match(m, /needs a newer Node\.js/); assert.match(m, /This computer has Node\.js v22\.13\.0/);
+    assert.match(m, /24\.16 or newer; 26 recommended/); assert.match(m, /https:\/\/nodejs\.org/);
+  }
+});
+
+test("NODE.JS VERSION: server.js on a Node.js as old as 22 says which Node.js to install, before it asks for a password, and makes no database", async () => {
+  const { spawn } = require("node:child_process"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schedwise-node22-"));
+  try {
+    const child = spawn(process.execPath, ["--require", asNode22(dir), path.join(ROOT, "server", "server.js"), "--port", "0", "--db", path.join(dir, "t.db")], { stdio: ["pipe", "pipe", "pipe"] });
+    child.stdin.write("zz-db-pass-123\nzz-db-pass-123\n");     // were a password asked, it would be typed: it must not be asked
+    const { code, out } = await exitOf(child, "server.js");
+    assert.equal(code, 1, out);
+    assert.match(out, /needs a newer Node\.js/); assert.match(out, /24\.16 or newer; 26 recommended/); assert.ok(out.includes(process.version), out);
+    assert.doesNotMatch(out, /password/i, "no password was asked");
+    assert.ok(!fs.existsSync(path.join(dir, "t.db")), "no database file was made");
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Windows may still hold a file */ } }
+});
+
+test("NODE.JS VERSION: start-server.cmd on a Node.js as old as 22 stops before the server, saying which Node.js to install", async () => {
+  if (process.platform !== "win32") return;                // a Windows file; elsewhere the server is started with node
+  const { spawn } = require("node:child_process"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schedwise-node22-"));
+  const system = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+  try {
+    // --port 0 and --db: had the check let it through, the server still would not touch data\schedwiseai.db.
+    const child = spawn(path.join(system, "cmd.exe"), ["/d", "/c", "start-server.cmd", "--port", "0", "--db", path.join(dir, "t.db")],
+      { cwd: ROOT, env: { SystemRoot: process.env.SystemRoot, PATH: path.dirname(process.execPath) + ";" + system, NODE_OPTIONS: "--require " + asNode22(dir) }, stdio: ["ignore", "pipe", "pipe"] });
+    const { code, out } = await exitOf(child, "start-server.cmd");
+    assert.equal(code, 1, out);
+    assert.match(out, /needs a newer Node\.js/); assert.match(out, /24\.16 or newer; 26 recommended/); assert.match(out, /https:\/\/nodejs\.org/);
+    assert.doesNotMatch(out, /password/i, "the server was not started");
+    assert.ok(!fs.existsSync(path.join(dir, "t.db")), "no database file was made");
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* Windows may still hold a file */ } }
 });
 
 // ---------------- 3. Signing in and your own account (server/api-auth.js) ----------------

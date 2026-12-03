@@ -6,7 +6,10 @@
        node server/server.js --change-password [--db ...]
        node server/server.js --unlocked-copy [--db ...]    (a copy for DB Browser)
 
-   First it asks, in this window, for the database password: the
+   First it checks that this Node.js can keep the locked database
+   (server/node-check.js: 24.16 or newer); an older one is refused,
+   with which Node.js to install, before anything is asked.
+   Then it asks, in this window, for the database password: the
    database file is locked with it (server/start.js, server/store.js).
    The first time, or for a database that is not locked yet, it asks for
    a new password, typed twice. Then it listens on this computer only
@@ -16,6 +19,10 @@
    the last change before SchedWiseAI stops.
    ===================================================================== */
 "use strict";
+// Before anything else (the modules below load node:sqlite): an older Node.js is refused here.
+const nodeProblem = require("./node-check.js").thisNodeProblem();
+if (nodeProblem) { console.error(nodeProblem); process.exit(1); }
+
 const path = require("node:path");
 const { exec } = require("node:child_process");
 const { ROOT } = require("./shared.js");

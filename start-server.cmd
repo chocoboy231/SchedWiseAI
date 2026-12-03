@@ -23,13 +23,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem The database is built into Node.js 22.13 and newer.
-node -e "require('node:sqlite')" >nul 2>nul
+rem The locked database needs Node.js 24.16 or newer (26 recommended). On an
+rem older one, server\node-check.js says which Node.js to install, before any
+rem password is asked. (--no-warnings: no "experimental feature" line here.)
+node --no-warnings server\node-check.js
 if errorlevel 1 (
-  echo SchedWiseAI needs Node.js 22.13 or newer. This computer has Node.js:
-  node --version
-  echo Download the LTS version from https://nodejs.org and install it,
-  echo then double-click start-server.cmd again.
   echo.
   pause
   exit /b 1

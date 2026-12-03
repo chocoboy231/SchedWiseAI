@@ -33,7 +33,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 **What you need**
 
 - A modern browser (Chrome, Edge, Firefox or Safari). No internet connection is needed: the app's libraries and font are stored in the `vendor/` folder.
-- The SchedWiseAI server running on this computer: double-click **`start-server.cmd`** in the SchedWiseAI folder (test A21). It asks for the **database password** in its window (the first time, you choose one: test A24), needs [Node.js](https://nodejs.org) 22.13 or newer, and opens the app at `http://localhost:8080`. Write the database password on your results sheet, apart from the laptop. Opening `index.html` by double-clicking does not work.
+- The SchedWiseAI server running on this computer: double-click **`start-server.cmd`** in the SchedWiseAI folder (test A21). It asks for the **database password** in its window (the first time, you choose one: test A24), needs [Node.js](https://nodejs.org) 24.16 or newer (26 recommended), and opens the app at `http://localhost:8080`. Write the database password on your results sheet, apart from the laptop. Opening `index.html` by double-clicking does not work.
 - For section M: Node.js (the server needs it anyway).
 - For section N: Microsoft Excel or another spreadsheet program that saves `.xlsx` files. For N9, also Google Sheets and LibreOffice Calc if you have them.
 

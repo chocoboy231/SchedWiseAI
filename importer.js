@@ -10,8 +10,8 @@
    changes only those.
 
    THE WORKBOOK
-     Sheets "Faculty", "Subjects" and "Rooms", and, if it has one, "Chairs":
-     the Department Chairs (employee number, name, department), whose
+     Sheets "Faculty", "Subjects" and "Rooms", and, if it has one, "Deans and Program Heads" (called "Chairs" before
+     2026-12-03, a name still read): the Deans/Program Heads (employee number, name, department), whose
      accounts can be made with the upload or, from a list of only them, on
      the Accounts page ("Instructions" is ignored). Row 1 of each sheet holds the column headers; columns
      are found by header NAME, so their order does not matter. A "*" in a
@@ -29,6 +29,12 @@
   // ---------------------------------------------------------------------
   const SHEETS = ["Faculty", "Subjects", "Rooms"];         // the school's data
   const ALL_SHEETS = SHEETS.concat("Chairs"), OPTIONAL_SHEETS = ["Rooms", "Chairs"];
+  // The Deans/Program Heads' sheet is called so in the template; "Chairs", its name before, is read the same way. Inside,
+  // its key stays "Chairs". knownSheet(name): the template sheet a workbook's sheet is (that key), or undefined.
+  const DEANS_SHEET = "Deans and Program Heads";
+  const knownSheet = name => ([DEANS_SHEET, "Chairs"].some(n => canonical(n) === canonical(name)) ? "Chairs" : SHEETS.find(s => canonical(s) === canonical(name)));
+  // How errors and notes name it: as the file does, so that the person finds it.
+  const deansLabel = name => (canonical(name || "") === "chairs" ? "Chairs" : DEANS_SHEET);
   const LIMITS = { maxFileBytes: 5 * 1024 * 1024, maxRows: 2000, maxText: 120 };
   const MAX_ROWS = { Chairs: 500 };                        // the other sheets: LIMITS.maxRows
   const column = (header, key) => ({ key, header, required: header.endsWith("*") });
@@ -216,12 +222,12 @@
   const cellText = v => (v == null ? "" : String(v).replace(/\s+/g, " ").trim());   // 101 -> "101"
   const label = c => c.header.replace(/\s*\*\s*$/, "");                               // "Max units *" -> "Max units"
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
-  const EMPLOYMENT = dict({ fulltime: "Full-time", parttime: "Part-time", contractual: "Contractual" });
+  const EMPLOYMENT = dict({ fulltime: "Full-time", parttime: "Part-time" });   // Contractual, no longer used, is read as Part-time
 
   // readTable(sheet, rows, { shown, dates }, add): one sheet's rows by its columns, or null when it cannot be read (an error
   // says why): [{ row, has(key), get(key), shown(key), date(key) }]. Blank and EXAMPLE rows are skipped.
   // add("error" or "note", row, column, message).
-  function readTable(sheet, rows, { shown, dates }, add) {
+  function readTable(sheet, rows, { shown, dates }, add, name) {         // name: how messages call the sheet (default: sheet)
     const index = {};
     (rows[0] || []).forEach((h, i) => {
       if (isBlank(h)) return;
@@ -235,7 +241,7 @@
       if (!cells.every(isBlank)) dataRows.push({ row: i + 1, cells });
     }
     if (dataRows.length > most) {
-      add("error", null, null, "The " + sheet + " sheet has " + dataRows.length + " rows. At most " + most + " are allowed.");
+      add("error", null, null, "The " + (name || sheet) + " sheet has " + dataRows.length + " rows. At most " + most + " are allowed.");
       return null;
     }
     const missing = COLUMNS[sheet].filter(c => c.required && index[c.key] === undefined);
@@ -277,9 +283,10 @@
 
     // 1. Find the sheets by name; others are ignored (Instructions silently).
     const found = {};
+    let deans = DEANS_SHEET;
     Object.keys(sheets || {}).forEach(name => {
-      const known = ALL_SHEETS.find(s => canonical(s) === canonical(name));
-      if (known) { if (!found[known]) found[known] = sheets[name] || []; }
+      const known = knownSheet(name);
+      if (known) { if (!found[known]) { found[known] = sheets[name] || []; if (known === "Chairs") deans = deansLabel(name); } }
       else if (canonical(name) !== "instructions") add(notes, null, null, null, "The sheet '" + name + "' is not used, so it was ignored.");
     });
     ["Faculty", "Subjects"].forEach(s => { if (!found[s]) add(errors, s, null, null, "The workbook has no '" + s + "' sheet. Use the template from Settings."); });
@@ -289,7 +296,7 @@
     ALL_SHEETS.forEach(sheet => {
       const rows = found[sheet], of = list => (options && options[list] && options[list][sheet]) || null;
       if (!rows) { tables[sheet] = OPTIONAL_SHEETS.includes(sheet) ? [] : null; return; }
-      tables[sheet] = readTable(sheet, rows, { shown: of("shown"), dates: of("dates") }, (kind, row, col, message) => add(kind === "error" ? errors : notes, sheet, row, col, message));
+      tables[sheet] = readTable(sheet, rows, { shown: of("shown"), dates: of("dates") }, (kind, row, col, message) => add(kind === "error" ? errors : notes, sheet === "Chairs" ? deans : sheet, row, col, message), sheet === "Chairs" ? deans : sheet);
     });
     if (tables.Faculty && !tables.Faculty.length) add(errors, "Faculty", null, null, "The Faculty sheet has no teachers (EXAMPLE rows are skipped).");
     if (tables.Subjects && !tables.Subjects.length) add(errors, "Subjects", null, null, "The Subjects sheet has no subjects (EXAMPLE rows are skipped).");
@@ -328,7 +335,7 @@
       return areaSpelling[key];
     }
     const counts = { faculty: 0, sections: 0, rooms: 0 };
-    const defaults = { idNumber: 0, preferredDays: 0, teachingTime: 0, employment: 0, schoolYear: 0, category: 0, program: 0 };
+    const defaults = { idNumber: 0, preferredDays: 0, teachingTime: 0, employment: 0, contractual: 0, schoolYear: 0, category: 0, program: 0 };
 
     // 3. Faculty
     const idRow = dict();
@@ -367,9 +374,11 @@
       const maxUnits = x.number("maxUnits", 1, 40);
       let employmentStatus = "Full-time";
       const status = cellText(r.get("employmentStatus"));
+      const statusKey = canonical(status).replace(/[\s-]/g, "");
       if (!status) defaults.employment++;
-      else if (EMPLOYMENT[canonical(status).replace(/[\s-]/g, "")]) employmentStatus = EMPLOYMENT[canonical(status).replace(/[\s-]/g, "")];
-      else x.fail("employmentStatus", "Use Full-time, Part-time or Contractual.");
+      else if (statusKey === "contractual") { employmentStatus = "Part-time"; defaults.contractual++; }
+      else if (EMPLOYMENT[statusKey]) employmentStatus = EMPLOYMENT[statusKey];
+      else x.fail("employmentStatus", "Use Full-time or Part-time.");
       const academicRank = x.text("academicRank", false);
       const days = x.parsed("preferredDays", parseDayList, false);
       if (days === null || (days && !days.days.length)) defaults.preferredDays++;
@@ -461,7 +470,7 @@
     });
 
     // 5b. Chairs (a sheet an older workbook does not have): the Department Chairs, whose accounts the upload can make
-    const chairs = readChairs(tables.Chairs || [], options, faculty, (row, message) => add(errors, "Chairs", row, null, message)).rows;
+    const chairs = readChairs(tables.Chairs || [], options, faculty, (row, message) => add(errors, deans, row, null, message)).rows;
     if (found.Chairs) counts.chairs = (tables.Chairs || []).length;
 
     // 6. One note per kind of default used, so nothing changes silently.
@@ -469,6 +478,7 @@
     if (defaults.preferredDays) add(notes, "Faculty", null, null, plural(defaults.preferredDays, "teacher has", "teachers have") + " no preferred days: all days used.");
     if (defaults.teachingTime) add(notes, "Faculty", null, null, plural(defaults.teachingTime, "teacher has", "teachers have") + " no teaching time: they can be scheduled at any time of day.");
     if (defaults.employment) add(notes, "Faculty", null, null, plural(defaults.employment, "teacher has", "teachers have") + " no employment status: Full-time used.");
+    if (defaults.contractual) add(notes, "Faculty", null, null, plural(defaults.contractual, "teacher was", "teachers were") + " Contractual: Part-time used.");
     if (defaults.program) add(notes, "Subjects", null, null, plural(defaults.program, "subject has", "subjects have") + " no program: it was taken from the section name (BSIT-2A → BSIT).");
     if (defaults.schoolYear) add(notes, "Subjects", null, null, plural(defaults.schoolYear, "subject has", "subjects have") + " no school year: " + defaultSchoolYear + " used.");
     if (defaults.category) add(notes, "Subjects", null, null, plural(defaults.category, "subject has", "subjects have") + " no category: Major used.");
@@ -479,22 +489,23 @@
       counts, errors, warnings, notes };
   }
 
-  // parseChairs(sheets, options): a list of only the Department Chairs (the Accounts page): the sheet "Chairs", or the first.
+  // parseChairs(sheets, options): a list of only the Deans/Program Heads (the Accounts page): the sheet "Deans and Program
+  // Heads" (or "Chairs"), or the first.
   //   options: departments, accounts, teachers (the Faculty list), and shown and dates as for parseWorkbook, by the file's own
   //   sheet names.
   // Returns { ok, errors, notes, rows: [{ row, employeeNo, name, department }], make, kept } (SchedDepartments.chairPlan). With
   // an error nobody is made: a list is all or nothing.
-  const chairsSheet = names => names.find(n => canonical(n) === "chairs") || names[0];
+  const chairsSheet = names => names.find(n => knownSheet(n) === "Chairs") || names[0];
   function parseChairs(sheets, options) {
     const errors = [], notes = [], sheet = chairsSheet(Object.keys(sheets || {})), given = (sheet !== undefined && sheets[sheet]) || [];
-    const add = (kind, row, col, message) => (kind === "error" ? errors : notes).push({ sheet: "Chairs", row, column: col, message });
+    const add = (kind, row, col, message) => (kind === "error" ? errors : notes).push({ sheet: deansLabel(sheet), row, column: col, message });
     const of = list => (options && options[list] && options[list][sheet]) || null;
     const headers = (given[0] || []).map(canonical);
     let out = { rows: [], make: [], kept: [] };
     if (!COLUMNS.Chairs.every(c => headers.includes(canonical(c.header)))) add("error", 1, null, "The first row needs the columns Employee No., Name and Department. Use Download template to get them.");
     else {
-      const table = readTable("Chairs", given, { shown: of("shown"), dates: of("dates") }, add);
-      if (table && !table.length) add("error", null, null, "The list has no chairs (EXAMPLE rows are skipped).");
+      const table = readTable("Chairs", given, { shown: of("shown"), dates: of("dates") }, add, deansLabel(sheet));
+      if (table && !table.length) add("error", null, null, "The list has no Deans/Program Heads (EXAMPLE rows are skipped).");
       if (table) out = readChairs(table, options, (options && options.teachers) || [], (row, message) => add("error", row, null, message));
     }
     return Object.assign({ ok: !errors.length, errors, notes }, errors.length ? { rows: out.rows, make: [], kept: [] } : out);
@@ -562,7 +573,7 @@
       "SchedWiseAI school data template",
       "",
       "HOW TO USE IT",
-      "1. Fill in the Faculty, Subjects and Rooms sheets: one row per teacher, one row per subject per section, and one row per laboratory room." + (departments ? " The Chairs sheet (one row per Department Chair) may be left empty." : ""),
+      "1. Fill in the Faculty, Subjects and Rooms sheets: one row per teacher, one row per subject per section, and one row per laboratory room." + (departments ? " The Deans and Program Heads sheet (one row per Dean/Program Head) may be left empty." : ""),
       "2. Rows whose first cell starts with EXAMPLE are examples. They are skipped when you upload, so you may replace them or leave them.",
       "3. Keep row 1 (the column names) of each sheet. Columns marked * are required. You may reorder the columns; columns SchedWiseAI does not know are ignored.",
       "4. Save the file as an Excel Workbook (.xlsx) and upload it in SchedWiseAI on the Class Schedules page: press Upload school data under Set up with your school's data.",
@@ -575,7 +586,7 @@
         + " It becomes the username of the teacher's account, if accounts are made when you upload. If Excel changes your numbers (into dates, or without their first zeros), format the column as Text and type them again.",
       "Subject areas *: what the teacher can teach, separated by ; (for example: Programming; Databases). Spell each area exactly as in the Subjects sheet.",
       "Max units *: a whole number from 1 to 40.",
-      "Employment status: Full-time, Part-time or Contractual. If empty: Full-time.",
+      "Employment status: Full-time or Part-time. If empty: Full-time.",
       "Academic rank: any text, for example Instructor I. May be empty.",
       "Preferred days: days separated by ; (for example: Mon; Wed; Fri). If empty: no preference (all days).",
       "Not available: times the teacher cannot teach, separated by ; — a whole day (Sat), one period (Mon P1) or a range (Fri P4-P6). If empty: available all week.",
@@ -610,11 +621,11 @@
       "Online classes need no room. If every class is online, leave this sheet with only row 1.",
       "",
     ].concat(departments ? [
-      "CHAIRS SHEET (optional: one row per Department Chair, that is a dean or program head)",
-      "Employee No. *: the chair's employee number: letters, numbers, spaces and - . / _, at most 30 characters. Every chair needs a different one. It becomes the username of the chair's account, if accounts are made when you upload.",
-      "Name *: the chair's full name.",
-      "Department *: the one department whose classes, teachers and requests the chair sees and changes, spelled as here: " + departments.map(d => d.name).join("; ") + ". (The Administrator can change the list on the Accounts page.)",
-      "A chair who has an account already is kept as they are. If there are no chairs to add, leave this sheet with only row 1, or delete it.",
+      "DEANS AND PROGRAM HEADS SHEET (optional: one row per Dean/Program Head)",
+      "Employee No. *: the Dean/Program Head's employee number: letters, numbers, spaces and - . / _, at most 30 characters. Every one needs a different one. It becomes the username of their account, if accounts are made when you upload.",
+      "Name *: the Dean/Program Head's full name.",
+      "Department *: the one department whose classes, teachers and requests the Dean/Program Head sees and changes, spelled as here: " + departments.map(d => d.name).join("; ") + ". (The Super Admin can change the list on the Accounts page.)",
+      "A Dean/Program Head who has an account already keeps it. When this file replaces the data, the accounts of Deans/Program Heads who are not in this sheet can be deleted. With only row 1 here, or without this sheet, their accounts stay as they are.",
       "",
     ] : [], [
       "PERIODS (Monday to Saturday; there are no classes on Sunday)",
@@ -625,7 +636,7 @@
   // The Chairs sheet, with examples from the list of departments.
   function chairsTemplateRows({ departments }) {
     const example = (no, name, d) => toRow("Chairs", { employeeNo: "EXAMPLE " + no, name, department: d.name });
-    return { Chairs: [headerRow("Chairs"), example("2026-0101", "Dr. Ana Dela Cruz", departments[0]), example("2026-0102", "Dr. Jose Ramos", departments[1] || departments[0])] };
+    return { [DEANS_SHEET]: [headerRow("Chairs"), example("2026-0101", "Dr. Ana Dela Cruz", departments[0]), example("2026-0102", "Dr. Jose Ramos", departments[1] || departments[0])] };
   }
   // options.departments: the list of departments; with it the template has the Chairs sheet as well.
   function templateRows(options) {
@@ -665,7 +676,7 @@
         });
       })),
       Rooms: [headerRow("Rooms")].concat((data.rooms || []).map(r => toRow("Rooms", { name: r.name, capacity: r.capacity }))),
-      ...(data.chairs ? { Chairs: [headerRow("Chairs")].concat(data.chairs.map(c => toRow("Chairs", c))) } : {}),
+      ...(data.chairs ? { [DEANS_SHEET]: [headerRow("Chairs")].concat(data.chairs.map(c => toRow("Chairs", c))) } : {}),
     };
   }
 
@@ -681,7 +692,7 @@
   const CODE_COLUMNS = E.PLATFORMS.map(p => p.header);
   // The columns of a downloaded file that Excel must keep as text (so that a typed 00123 stays 00123).
   const TEXT_COLUMNS = { Subjects: CODE_COLUMNS, [CODES_SHEET]: CODE_COLUMNS };
-  const textColumns = sheet => TEXT_COLUMNS[sheet] || (sheet === "Chairs" ? [COLUMNS.Chairs[0].header] : []);
+  const textColumns = sheet => TEXT_COLUMNS[sheet] || (knownSheet(sheet) === "Chairs" ? [COLUMNS.Chairs[0].header] : []);
   // codesSheet(names): which of a file's sheets holds the list: the one called so, or the first.
   const codesSheet = names => names.find(n => canonical(n) === canonical(CODES_SHEET)) || names[0];
   const classKey = (subjectCode, sectionName) => canonical(subjectCode) + "|" + canonical(sectionName);
@@ -773,7 +784,7 @@
   // PUBLIC API
   // ---------------------------------------------------------------------
   window.SchedImport = {
-    SHEETS, ALL_SHEETS, LIMITS, COLUMNS,
+    SHEETS, ALL_SHEETS, DEANS_SHEET, knownSheet, LIMITS, COLUMNS,
     canonical, parseWholeNumber, parseDayList, parseSlotList, formatSlotList,
     parseTeachingTime, formatTeachingTime, parseYearLevel, parseSemester, parseSchoolYear,
     parseWorkbook, templateRows, currentDataRows, chairsSheet, parseChairs, chairsTemplateRows, CODES_SHEET, TEXT_COLUMNS, textColumns, codesSheet, codesRows, parseCodes, codesLost,

@@ -27,7 +27,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
-const { E, SA } = require("./shared.js");
+const { E, SA, SD } = require("./shared.js");
 
 const LOG_MAX = 500;
 
@@ -328,7 +328,7 @@ function loadSchoolData(db, options) {
     teachingTimes: (times.get(f.id) || []).map(r => r.time),
     unavailableSlotIds: slotsOf(f.id, "unavailable"),
     preferredSlotIds: slotsOf(f.id, "preferred"),
-  }, "employmentStatus", f.employment_status), "academicRank", f.academic_rank), "idNumber", f.id_number), f.extra));
+  }, "employmentStatus", SD.employmentStatusOf(f.employment_status)), "academicRank", f.academic_rank), "idNumber", f.id_number), f.extra));
   const rooms = db.prepare("SELECT * FROM rooms ORDER BY position").all()
     .map(r => withExtra({ id: r.id, name: r.name, type: r.type, capacity: r.capacity }, r.extra));
   const sections = db.prepare("SELECT * FROM subjects ORDER BY position").all().map(s => {

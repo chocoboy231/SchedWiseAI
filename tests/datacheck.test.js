@@ -125,6 +125,12 @@
     eq(D.checkData(damaged(d => { d.sections[0].fixedSlotId = 40; })), null, "6 days x 9 periods: slot 40 exists");
   });
 
+  test("Contractual becomes Part-time, everything else stays", () => {
+    eq(D.employmentStatusOf(" contractual "), "Part-time");
+    eq(D.employmentStatusOf("CONTRACTUAL"), "Part-time");
+    ["Full-time", "Part-time", "", null, undefined].forEach(x => eq(D.employmentStatusOf(x), x, JSON.stringify(x)));
+  });
+
   test("it does not change what it checks", () => {
     const d = damaged(x => { delete x.leaveRequests; x.faculty[0].preferredDays = undefined; });
     const before = JSON.stringify(d);

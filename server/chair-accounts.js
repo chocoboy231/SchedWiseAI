@@ -26,7 +26,7 @@ const randomInt = n => crypto.randomInt(n);
 // The rows that were sent: null (none), or a list.
 function rowsAsked(x, HttpError) {
   if (x == null) return null;
-  if (!Array.isArray(x) || x.length > ROWS_MAX) throw new HttpError(400, "Say which Department Chairs need an account (at most " + ROWS_MAX + ").");
+  if (!Array.isArray(x) || x.length > ROWS_MAX) throw new HttpError(400, "Say which Deans/Program Heads need an account (at most " + ROWS_MAX + ").");
   return x;
 }
 // prepare(make, departments) -> [{ chair, department (its name), account, password }]: the accounts with their hashes. Nothing is written.
@@ -47,8 +47,8 @@ function insert(db, prepared, HttpError) {
 }
 function logMade(db, now, who, prepared) {
   if (!prepared.length) return;
-  A.logEvent(db, now, "Account", who, prepared.length === 1 ? "Created the account “" + prepared[0].account.username + "” (Department Chair, " + prepared[0].department + ")"
-    : "Made " + prepared.length + " Department Chair accounts");
+  A.logEvent(db, now, "Account", who, prepared.length === 1 ? "Created the account “" + prepared[0].account.username + "” (" + SA.ROLE_LABELS.chair + ", " + prepared[0].department + ")"
+    : "Made " + prepared.length + " " + SA.ROLE_LABELS.chair + " accounts");
 }
 // What the person who asked gets to hand out, once.
 const listOf = prepared => prepared.map(p => ({ name: p.chair.name, idNumber: p.chair.employeeNo, username: p.account.username, password: p.password, department: p.department }));
@@ -61,7 +61,7 @@ function register({ db, route, HttpError }) {
   }
   route("POST", "/api/chair-accounts", async ctx => {
     const s = manager(ctx), rows = rowsAsked(ctx.body.rows, HttpError), departments = departmentsOf(db);
-    if (!rows || !rows.length) throw new HttpError(400, "Say which Department Chairs need an account.");
+    if (!rows || !rows.length) throw new HttpError(400, "Say which Deans/Program Heads need an account.");
     const { data } = DB.loadSchoolData(db);
     // The Faculty list's ID numbers are other people's; not those of the sample a first visit starts with.
     const teachers = data && (data.datasetKind === "school" || data.sampleChosen === true) ? data.faculty : [];

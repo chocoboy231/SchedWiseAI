@@ -802,7 +802,7 @@ test("an Administrator adds accounts with a temporary password; IT cannot add or
     await newAccount(admin, { role: "it" });
     const it = await firstSignIn(s, "zz-it");
     r = await it.post("/api/accounts", { name: "Zz Boss", username: "zz-boss", role: "admin", password: "zz-temp-pass-1" });
-    assert.equal(r.status, 403); assert.match(r.body.error, /Only an Administrator/);
+    assert.equal(r.status, 403); assert.match(r.body.error, /Only a Super Admin/);
     const adminId = DB.findAccountByUsername(s.db, "zz-admin").id;
     assert.equal((await it.put("/api/accounts/" + adminId, { name: "Zz Renamed", role: "admin" })).status, 403);
     assert.equal((await it.post("/api/accounts/" + adminId + "/password", { password: "zz-new-pass-9" })).status, 403);
@@ -1199,10 +1199,10 @@ test("a locked schedule: a class that is not part of a declared change is refuse
       for (const change of [g => { g.slotId = (g.slotId + 5) % 54; }, g => { g.facultyId += 1; }, g => { g.roomId = 1; }, g => { g.facultyId = -1; g.roomId = -1; g.slotId = -1; }]) {
         const x = copy(); change(x.result.genes[3]); await refused(role, await put(role, x));
       }
-      const gone = copy(); gone.result = null; gone.scheduleHistory = []; await (chair ? notTheirs : refused)(role + ": cleared", await put(role, gone), chair ? "Only an Administrator can clear the schedule." : LOCKED);
+      const gone = copy(); gone.result = null; gone.scheduleHistory = []; await (chair ? notTheirs : refused)(role + ": cleared", await put(role, gone), chair ? "Only a Super Admin can clear the schedule." : LOCKED);
       const swapped = copy(), other = richData(); swapped.faculty = other.faculty.slice(0, 5); swapped.result = null; const r = await put(role, swapped);
       if (chair) assert.equal(r.status, 409, "teachers of theirs are missing: an incomplete copy"); else await refused(role + ": replaced", r);
-      const opened = copy(); opened.result.approvalStatus = "Pending Review"; await (chair ? notTheirs : refused)(role + ": opened without unlocking", await put(role, opened), chair ? "Only an Administrator can unlock an approved schedule." : LOCKED);
+      const opened = copy(); opened.result.approvalStatus = "Pending Review"; await (chair ? notTheirs : refused)(role + ": opened without unlocking", await put(role, opened), chair ? "Only a Super Admin can unlock an approved schedule." : LOCKED);
       const reordered = copy(); reordered.sections.reverse(); await refused(role + ": other subjects for the same classes", await put(role, reordered));
     }
     assert.equal(JSON.stringify(copy()), was, "nothing was saved");
@@ -1224,7 +1224,7 @@ test("a locked schedule: a declared change by an Administrator or Chair changes 
       assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(copy().result.approvalStatus, "Approved");
       const opened = copy(), id3 = move(opened, 8); opened.result.approvalStatus = "Pending Review";
       const r2 = await put(role, opened, { lock: { kind: "change", subjects: [id3] } });
-      await (role === "chair" ? notTheirs : refused)(role + ": a declared change may not open it", r2, role === "chair" ? "Only an Administrator can unlock an approved schedule." : LOCKED);
+      await (role === "chair" ? notTheirs : refused)(role + ": a declared change may not open it", r2, role === "chair" ? "Only a Super Admin can unlock an approved schedule." : LOCKED);
     }
     const y = copy(), id = move(y, 5); await refused("IT staff", await put("it", y, { lock: { kind: "change", subjects: [id] } }));
   } finally { await s.close(); }
@@ -1245,12 +1245,12 @@ test("a locked schedule: unlocking and approving are for an Administrator, and u
     try {
       const x = copy(); x.result.approvalStatus = "Pending Review"; move(x, 2);
       await refused("IT staff", await put("it", x, { lock: { kind: "unlock" } }));
-      await notTheirs("Chair", await put("chair", x, { lock: { kind: "unlock" } }), "Only an Administrator can unlock an approved schedule.");
+      await notTheirs("Chair", await put("chair", x, { lock: { kind: "unlock" } }), "Only a Super Admin can unlock an approved schedule.");
       const r = await put(role, x, { lock: { kind: "unlock" } });
       assert.equal(r.status, 200, JSON.stringify(r.body));
       const y = copy(); move(y, 9); assert.equal((await put("it", y)).status, 200, "unlocked: as always");
-      const z = copy(); z.result.approvalStatus = "Approved"; await refused("IT staff approving", await put("it", z), "Only an Administrator can approve a schedule.");
-      await notTheirs("Chair approving", await put("chair", z), "Only an Administrator can approve or reject a schedule.");
+      const z = copy(); z.result.approvalStatus = "Approved"; await refused("IT staff approving", await put("it", z), "Only a Super Admin can approve a schedule.");
+      await notTheirs("Chair approving", await put("chair", z), "Only a Super Admin can approve or reject a schedule.");
       assert.equal((await put(role, z)).status, 200);
     } finally { await s.close(); }
   }
@@ -1324,7 +1324,7 @@ test("a schedule approved before this version is locked, and only approvers appr
     const admin = await setUp(s), d = richData(); d.result.approvalStatus = "Approved";
     await addAccount(s, "it"); const it = await signIn(s, "zz-it", PW.it);
     const r = await it.put("/api/data", { data: d, baseVersion: 0 });
-    assert.deepEqual([r.status, r.body.error], [403, "Only an Administrator can approve a schedule."]);
+    assert.deepEqual([r.status, r.body.error], [403, "Only a Super Admin can approve a schedule."]);
     assert.equal((await admin.put("/api/data", { data: d, baseVersion: 0 })).status, 200);
     const x = JSON.parse(JSON.stringify(d)); x.result.genes[0].slotId = (x.result.genes[0].slotId + 1) % 54;
     assert.equal((await admin.put("/api/data", { data: x, baseVersion: 1 })).status, 403);
@@ -1521,7 +1521,7 @@ test("an upload makes an account for every teacher who has none, in the same ste
     // no readable password anywhere, and the log says how many
     const dump = everything(s.db), list = JSON.stringify((await admin.get("/api/accounts")).body);
     made.forEach(m => { assert.ok(!dump.includes(m.password)); assert.ok(!list.includes(m.password)); });
-    const lines = logOf(s).filter(e => e.kind === "Account" && !/first Administrator/.test(e.detail));
+    const lines = logOf(s).filter(e => e.kind === "Account" && !/first Super Admin/.test(e.detail));
     assert.deepEqual(lines.map(e => [e.who, e.detail]), [["zz-admin", "Made " + made.length + " Faculty Member accounts for teachers in the Faculty list"]]);
     // a second upload: nobody new, nothing changed
     const before = DB.listAccounts(s.db);
@@ -1613,7 +1613,7 @@ test("making accounts needs manageAccounts: a Chair's save with it is refused wh
       const r = await chair.put("/api/data", Object.assign({ data: d, baseVersion: 1 }, extra));
       assert.deepEqual([r.status, r.body.error], [403, "Your role cannot do that."], JSON.stringify(extra));
     }
-    for (const c of [chair, fac]) for (const path of ["/api/teacher-accounts", "/api/teacher-accounts/passwords", "/api/teacher-accounts/turn-off-unlinked"]) assert.equal((await c.post(path)).status, 403, path);
+    for (const c of [chair, fac]) for (const path of ["/api/teacher-accounts", "/api/teacher-accounts/passwords", "/api/teacher-accounts/delete-unlinked"]) assert.equal((await c.post(path)).status, 403, path);
     assert.equal((await client(s.url).post("/api/teacher-accounts")).status, 401);
     assert.deepEqual([DB.dataVersion(s.db), usernames(s)], [1, was]);
   } finally { await s.close(); }
@@ -1677,23 +1677,110 @@ test("someone who chooses their own password while the new list is being made ke
   } finally { await s.close(); }
 });
 
-test("accounts that belong to nobody in the list are turned off together, never deleted, and only those", async () => {
+test("accounts that belong to nobody in the list are deleted together, and only those", async () => {
   const s = await startServer();
   try {
     const admin = await setUp(s), d = richData();
-    const none = await admin.post("/api/teacher-accounts/turn-off-unlinked");
-    assert.deepEqual([none.status, none.body.error], [409, "There is no Faculty list yet."], "no list yet: nobody is turned off");
+    const none = await admin.post("/api/teacher-accounts/delete-unlinked");
+    assert.deepEqual([none.status, none.body.error], [409, "There is no Faculty list yet."], "no list yet: nobody is deleted");
     await admin.put("/api/data", { data: d, baseVersion: 0 });
     await addAccount(s, "chair"); await addAccount(s, "faculty", { facultyName: d.faculty[0].name });
-    const left = await addAccount(s, "faculty", { suffix: "-left", facultyName: "Someone Who Left" }), left2 = await addAccount(s, "faculty", { suffix: "-left2", facultyName: "Another" });
+    await addAccount(s, "faculty", { suffix: "-left", facultyName: "Someone Who Left" }); await addAccount(s, "faculty", { suffix: "-left2", facultyName: "Another", fields: { disabled: true } });
     const c = await signIn(s, "zz-faculty-left", PW.faculty);
-    const r = await admin.post("/api/teacher-accounts/turn-off-unlinked");
-    assert.deepEqual([r.status, r.body.turnedOff], [200, 2]);
-    assert.deepEqual(DB.listAccounts(s.db).filter(a => a.disabled).map(a => a.id).sort(), [left.id, left2.id].sort());
+    const r = await admin.post("/api/teacher-accounts/delete-unlinked");
+    assert.deepEqual([r.status, r.body.deleted], [200, 2]);
+    assert.deepEqual(DB.listAccounts(s.db).map(a => a.username).sort(), ["zz-admin", "zz-chair", "zz-faculty"], "turned off or not; nobody else");
+    assert.deepEqual(r.body.accounts.map(a => a.username).sort(), ["zz-admin", "zz-chair", "zz-faculty"]);
     assert.equal((await c.get("/api/data")).status, 401, "signed out");
-    assert.ok(logOf(s).some(e => e.kind === "Account" && e.detail === "Turned off 2 accounts not linked to a teacher (zz-faculty-left, zz-faculty-left2)"));
-    assert.equal((await admin.post("/api/teacher-accounts/turn-off-unlinked")).body.turnedOff, 0);
+    assert.ok(logOf(s).some(e => e.kind === "Account" && e.detail === "Deleted 2 accounts not linked to a teacher (zz-faculty-left, zz-faculty-left2)"));
+    assert.equal((await admin.post("/api/teacher-accounts/delete-unlinked")).body.deleted, 0);
   } finally { await s.close(); }
+});
+
+// The accounts an upload deletes: what "Replace your data?" showed (SA.uploadAccountsPlan(...).old), sent as deleteAccounts.
+async function uploadSchool(s) {
+  const admin = await setUp(s), d = richData();
+  await admin.put("/api/data", { data: d, baseVersion: 0 });
+  await addAccount(s, "faculty", { facultyName: d.faculty[0].name });                                  // renamed in the file, same ID number
+  await addAccount(s, "faculty", { suffix: "-left", facultyName: d.faculty[1].name });                 // another person in the file
+  await addAccount(s, "faculty", { suffix: "-off", facultyName: "Long Gone", fields: { disabled: true } });
+  await addAccount(s, "it"); await addAccount(s, "chair", { fields: { department: "it" } });
+  const next = clone(d); next.faculty[0].name = d.faculty[0].name + " Cruz"; next.faculty[1].name = "Somebody New"; next.faculty[1].idNumber = "9999-0001";
+  const me = DB.findAccountByUsername(s.db, "zz-admin").id, version = () => DB.dataVersion(s.db);
+  const plan = deans => SA.uploadAccountsPlan(d.faculty, next.faculty, DB.listAccounts(s.db), deans, me);
+  return { admin, d, next, me, version, plan };
+}
+
+test("an upload deletes the old accounts it was shown, in the same step; everyone in the file keeps theirs", async () => {
+  const s = await startServer();
+  try {
+    const { admin, next, version, plan } = await uploadSchool(s);
+    const gone = await signIn(s, "zz-faculty-left", PW.faculty);
+    const p = plan([]);
+    assert.deepEqual(p.old.map(a => a.username).sort(), ["zz-faculty-left", "zz-faculty-off"], "the window's list");
+    const r = await admin.put("/api/data", { data: next, baseVersion: version(), followNames: p.follow, deleteAccounts: { ids: p.old.map(a => a.id), deans: [] } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(DB.listAccounts(s.db).map(a => a.username).sort(), ["zz-admin", "zz-chair", "zz-faculty", "zz-it"]);
+    assert.equal(DB.findAccountByUsername(s.db, "zz-faculty").facultyName, next.faculty[0].name, "the renamed teacher's account followed");
+    assert.equal((await gone.get("/api/data")).status, 401, "signed out at once");
+    assert.ok(logOf(s).some(e => e.kind === "Account" && e.who === "zz-admin" && e.detail === "Deleted the accounts of 2 people not in the new file (zz-faculty-left, zz-faculty-off)"));
+    // without deleteAccounts nothing goes; a sheet of Deans/Program Heads that lists others: theirs go too
+    assert.equal((await admin.put("/api/data", { data: next, baseVersion: version() })).status, 200);
+    assert.equal(DB.listAccounts(s.db).length, 4, "without deleteAccounts nothing is deleted");
+    const q = SA.uploadAccountsPlan(next.faculty, next.faculty, DB.listAccounts(s.db), ["9999-D1"], DB.findAccountByUsername(s.db, "zz-admin").id);
+    assert.deepEqual(q.old.map(a => a.username), ["zz-chair"]);
+    assert.equal((await admin.put("/api/data", { data: next, baseVersion: version(), deleteAccounts: { ids: q.old.map(a => a.id), deans: ["9999-D1"] } })).status, 200);
+    assert.deepEqual(DB.listAccounts(s.db).map(a => a.username).sort(), ["zz-admin", "zz-faculty", "zz-it"]);
+  } finally { await s.close(); }
+});
+
+test("if the accounts changed after the window opened, nothing is saved or deleted", async () => {
+  const s = await startServer();
+  try {
+    const { admin, next, version, plan } = await uploadSchool(s);
+    const p = plan([]), before = version();
+    await addAccount(s, "faculty", { suffix: "-late", facultyName: "Late Comer" });        // meanwhile, somebody adds an account
+    const r = await admin.put("/api/data", { data: next, baseVersion: before, followNames: p.follow, deleteAccounts: { ids: p.old.map(a => a.id), deans: [] } });
+    assert.deepEqual([r.status, r.body.error], [409, "Accounts were changed meanwhile, so nothing was saved. Try again."]);
+    assert.equal(version(), before, "the data was not saved");
+    assert.equal(DB.listAccounts(s.db).length, 7, "nobody was deleted");
+  } finally { await s.close(); }
+});
+
+test("an upload never deletes a Super Admin or IT account, nor the uploader's, and a Dean/Program Head cannot ask for it", async () => {
+  const s = await startServer();
+  try {
+    const { admin, next, version, me } = await uploadSchool(s);
+    const it = await signIn(s, "zz-it", PW.it), itId = DB.findAccountByUsername(s.db, "zz-it").id;
+    for (const ids of [[me], [itId]]) {
+      const r = await it.put("/api/data", { data: next, baseVersion: version(), deleteAccounts: { ids, deans: [] } });
+      assert.deepEqual([r.status, r.body.error], [400, "These accounts cannot be deleted by an upload."], JSON.stringify(ids));
+    }
+    for (const bad of ["x", { ids: "x", deans: [] }, { ids: [], deans: "x" }, { ids: [1], deans: [] }]) {
+      const r = await admin.put("/api/data", { data: next, baseVersion: version(), deleteAccounts: bad });
+      assert.deepEqual([r.status, r.body.error], [400, "Say which accounts the upload deletes."], JSON.stringify(bad));
+    }
+    const dean = await signIn(s, "zz-chair", PW.chair), copy = (await dean.get("/api/data")).body.data;
+    assert.equal((await dean.put("/api/data", { data: copy, baseVersion: version(), deleteAccounts: { ids: [], deans: [] } })).status, 403);
+    assert.equal(DB.listAccounts(s.db).length, 6, "nobody was deleted");
+  } finally { await s.close(); }
+});
+
+test("no message of the shared rules or the server names the old roles (Super Admin and Dean/Program Head since 2026-12-03)", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const root = path.join(__dirname, ".."), files = ["accounts.js", "departments.js", "importer.js", "datacheck.js"]
+    .concat(fs.readdirSync(path.join(root, "server")).filter(f => f.endsWith(".js")).map(f => "server/" + f));
+  // Comments and string literals in one pass, so a quote in a comment or a // in a string is not misread.
+  const re = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, found = [];
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(root, f), "utf8"); let m;
+    while ((m = re.exec(src))) {
+      const t = m[0]; if (!/^["'`]/.test(t)) continue;                   // comments may keep the old names
+      const text = t.slice(1, -1);                                         // "Chairs" alone: older workbooks' sheet and the internal key
+      if (text !== "Chairs" && (/Administrator|Chair/.test(text) || (/\s/.test(text) && /\b(chairs?|administrators?)\b/.test(text)))) found.push(f + ": " + text.slice(0, 80));
+    }
+  }
+  assert.deepEqual(found, []);
 });
 
 test("a school-sized dataset round-trips: 153 teachers, 624 subjects and 20 versions, in order", async () => {
@@ -1759,11 +1846,11 @@ test("EVERY DEPARTMENT: its chair's account has exactly that one, and the employ
       assert.equal(DB.findAccountByUsername(s.db, "2026-01" + k).department, d.id);
       const c = await firstSignIn(s, "2026-01" + k);
       assert.equal((await c.get("/api/session")).body.account.department, d.id);
-      assert.ok(logOf(s).some(e => e.kind === "Account" && e.detail === "Created the account “2026-01" + k + "” (Department Chair, " + d.name + ")"));
+      assert.ok(logOf(s).some(e => e.kind === "Account" && e.detail === "Created the account “2026-01" + k + "” (Dean/Program Head, " + d.name + ")"));
       // without exactly one that is in the list: none
       for (const bad of [undefined, null, "", "nothing", d.name, [d.id], [d.id, "it"], { id: d.id }, d.id + "," + d.id, "__proto__"]) {
         const r = await admin.post("/api/accounts", { name: "Zz X", username: "zz-x-" + k, role: "chair", department: bad, password: "zz-temp-pass-1" });
-        assert.deepEqual([r.status, r.body.error], [400, "Choose the one department this Chair belongs to."], JSON.stringify(bad));
+        assert.deepEqual([r.status, r.body.error], [400, "Choose the one department this Dean/Program Head belongs to."], String(JSON.stringify(bad)));
       }
       for (const [no, why] of [["", /Enter the employee number/], ["12", /Enter the employee number/], ["??", /Enter the employee number/], ["2026 01" + k, /“2026-01\d” is already the username of Zz chair/], ["ZZ-ADMIN", /already the username of Zz Admin/]]) {
         const r = await admin.post("/api/accounts", { name: "Zz X", username: no, role: "chair", department: d.id, password: "zz-temp-pass-1" });
@@ -1835,7 +1922,7 @@ test("the list of departments: the Administrator changes it, IT staff read it, n
     const twice = TEN(); twice[1].programs.push("bsit"); assert.deepEqual([(await put(twice)).status, (await put(twice)).body.error], [400, "The program BSIT is in two departments (Information Technology and Nursing)."]);
     for (const bad of [null, [], "x", [{ name: "" }], [{ id: "a b", name: "A", programs: [] }], [{ id: "it", name: "A" }], [{ id: "it", name: "A", programs: [5] }], TEN().concat([null])]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
     let r = await put(TEN().filter(x => x.id !== "it"));
-    assert.deepEqual([r.status, r.body.error], [400, "Information Technology cannot be removed: it has a Chair (zz-chair). Give that account another department first."]);
+    assert.deepEqual([r.status, r.body.error], [400, "Information Technology cannot be removed: it has a Dean/Program Head (zz-chair). Give that account another department first."]);
     assert.deepEqual([DB.dataVersion(s.db), DB.getSetting(s.db, "departments", null)], [version, null], "nothing saved");
     // a new one gets an id; a rename and new programs; one without a chair may go
     const list = TEN().filter(x => x.id !== "pt"); list[0].name = "  Computing  Studies"; list[7].programs = ["BSPharm ", "bspharm", ""]; list.push({ name: "Physical Education", programs: ["BPEd"] }, { name: "Nursing Science", programs: [] });
@@ -1878,7 +1965,7 @@ test("EVERY DEPARTMENT: the chairs' accounts are made several at a time; each si
       assert.equal((await c.get("/api/session")).body.account.department, d.id);
       assert.ok(!everything(s.db).includes(m.password), "no readable password is kept");
     }
-    assert.deepEqual([logOf(s).filter(e => /Made 10 Department Chair accounts/.test(e.detail)).map(e => [e.kind, e.who])], [[["Account", "zz-it"]]]);
+    assert.deepEqual([logOf(s).filter(e => /Made 10 Dean\/Program Head accounts/.test(e.detail)).map(e => [e.kind, e.who])], [[["Account", "zz-it"]]]);
     assert.ok(r.body.accounts.filter(a => a.role === "chair").length === 10, "with the new account list");
     // again: nobody twice, and whoever is there stays as they are
     const was = JSON.stringify(DB.listAccounts(s.db)), again = await admin.post("/api/chair-accounts", { rows: chairRows().map((x, k) => (k === 3 ? Object.assign(x, { department: "Pharmacy" }) : x)) });
@@ -1887,7 +1974,7 @@ test("EVERY DEPARTMENT: the chairs' accounts are made several at a time; each si
     // one more only
     const one = await admin.post("/api/chair-accounts", { rows: chairRows().concat([{ employeeNo: "2026/C99", name: "Zz Second Dean", department: " nursing " }]) });
     assert.deepEqual([one.status, one.body.newAccounts.map(m => m.username), one.body.kept.length, DB.findAccountByUsername(s.db, "2026-c99").department], [200, ["2026-c99"], 10, "nursing"], "a department may have two");
-    assert.equal(logOf(s)[0].detail, "Created the account “2026-c99” (Department Chair, Nursing)");
+    assert.equal(logOf(s)[0].detail, "Created the account “2026-c99” (Dean/Program Head, Nursing)");
   } finally { await s.close(); }
 });
 
@@ -1906,7 +1993,7 @@ test("chairs' accounts several at a time: one clear error per bad row, and one b
       [{ employeeNo: "E-103", name: "Zz D", department: "Nursng" }, "The Department “Nursng” is not in the list of departments."],
       [{ employeeNo: "2026/C0", name: "Zz E", department: "Nursing" }, "The Employee No. “2026/C0” is also in another row."],
       [{ employeeNo: "ZZ-FACULTY-ANA", name: "Ana Cruz", department: "Nursing" }, "The Employee No. “ZZ-FACULTY-ANA” is already the username of Zz faculty (Faculty Member). Change that account's role on the Accounts page instead."],
-      [{ employeeNo: "zz-admin", name: "Zz F", department: "Nursing" }, "The Employee No. “zz-admin” is already the username of Zz Admin (Academic Administrator). Change that account's role on the Accounts page instead."],
+      [{ employeeNo: "zz-admin", name: "Zz F", department: "Nursing" }, "The Employee No. “zz-admin” is already the username of Zz Admin (Super Admin). Change that account's role on the Accounts page instead."],
       [{ employeeNo: "", name: "", department: "" }, "The Employee No. is missing."],                                       // three things wrong: one error
       [{ employeeNo: 7, name: ["x"], department: {} }, "The row is damaged."], [null, "The row is damaged."], ["x", "The row is damaged."],
     ];
@@ -1918,7 +2005,7 @@ test("chairs' accounts several at a time: one clear error per bad row, and one b
     assert.deepEqual([all.status, all.body.error, all.body.errors], [400, "13 rows have an error, so no account was made.", bad.map((x, k) => ({ row: 11 + k, message: x[1] }))], "exactly one for each");
     assert.equal(was(), before); assert.ok(!logOf(s).some(e => /Department Chair/.test(e.detail)));
     for (const rows of [undefined, "x", {}, []]) assert.equal((await admin.post("/api/chair-accounts", { rows })).status, 400, typeof rows);
-    const many = await admin.post("/api/chair-accounts", { rows: Array.from({ length: 501 }, () => good[0]) }); assert.deepEqual([many.status, many.body.error, many.body.errors], [400, "Say which Department Chairs need an account (at most 500).", undefined]);
+    const many = await admin.post("/api/chair-accounts", { rows: Array.from({ length: 501 }, () => good[0]) }); assert.deepEqual([many.status, many.body.error, many.body.errors], [400, "Say which Deans/Program Heads need an account (at most 500).", undefined]);
     // not for a chair or a teacher, and not without signing in
     for (const c of [await signIn(s, "zz-chair", PW.chair), await signIn(s, "zz-faculty-ana", PW.faculty)]) assert.equal((await c.post("/api/chair-accounts", { rows: good })).status, 403);
     assert.equal((await client(s.url).post("/api/chair-accounts", { rows: good })).status, 401); assert.equal(was(), before);
@@ -1942,7 +2029,7 @@ test("EVERY DEPARTMENT: an upload makes the chairs of the workbook in the same s
     const admin = await setUp(s), d = richData(); await addAccount(s, "it"); await addAccount(s, "chair", { fields: { department: "it" } });
     const it = await signIn(s, "zz-it", PW.it), chair = await signIn(s, "zz-chair", PW.chair), was = usernames(s);
     let r = await admin.put("/api/data", { data: d, baseVersion: 0, makeChairs: chairRows().concat([{ employeeNo: "E-1", name: "Zz", department: "x" }]) });
-    assert.deepEqual([r.status, r.body.error], [400, "Chairs, row 11: The Department “x” is not in the list of departments."]);
+    assert.deepEqual([r.status, r.body.error], [400, "Deans and Program Heads, row 11: The Department “x” is not in the list of departments."]);
     assert.deepEqual([DB.dataVersion(s.db), usernames(s)], [0, was], "nothing was saved");
     r = await it.put("/api/data", { data: d, baseVersion: 0, makeChairs: chairRows(), makeAccounts: "all" });
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -1953,13 +2040,13 @@ test("EVERY DEPARTMENT: an upload makes the chairs of the workbook in the same s
     // an employee number that is a teacher's ID number: the teacher's account comes first, so the row is refused
     const taken = DB.listAccounts(s.db).length;
     r = await admin.put("/api/data", { data: d, baseVersion: 1, makeChairs: [{ employeeNo: d.faculty[3].idNumber, name: d.faculty[3].name, department: "Nursing" }] });
-    assert.equal(r.status, 400); assert.match(r.body.error, /^Chairs, row 1: The Employee No\. “2026-0004” is already the username of /);
+    assert.equal(r.status, 400); assert.match(r.body.error, /^Deans and Program Heads, row 1: The Employee No\. “2026-0004” is already the username of /);
     // a dean who also teaches, both in one upload: one account, the Chair's. The number of somebody else is refused.
     const s2 = await startServer();
     try {
       const a2 = await setUp(s2), dean = d.faculty[3];
       r = await a2.put("/api/data", { data: d, baseVersion: 0, makeAccounts: "all", makeChairs: [{ employeeNo: dean.idNumber, name: "Zz Dean", department: "Nursing" }] });
-      assert.deepEqual([r.status, r.body.error], [400, "Chairs, row 1: The Employee No. “2026-0004” is the ID number of the teacher " + dean.name + "."]); assert.deepEqual([DB.dataVersion(s2.db), usernames(s2)], [0, ["zz-admin"]]);
+      assert.deepEqual([r.status, r.body.error], [400, "Deans and Program Heads, row 1: The Employee No. “2026-0004” is the ID number of the teacher " + dean.name + "."]); assert.deepEqual([DB.dataVersion(s2.db), usernames(s2)], [0, ["zz-admin"]]);
       r = await a2.put("/api/data", { data: d, baseVersion: 0, makeAccounts: "all", makeChairs: [{ employeeNo: dean.idNumber, name: " " + dean.name.toUpperCase(), department: "Nursing" }] });
       assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.newAccounts.length, d.faculty.length);
       assert.deepEqual([DB.findAccountByUsername(s2.db, "2026-0004").role, DB.listAccounts(s2.db).filter(a => SA.canonicalName(a.name) === SA.canonicalName(dean.name)).length], ["chair", 1]);
@@ -1988,6 +2075,22 @@ async function schoolServer(change) {
 }
 // Whatever names another department's class, teacher, section, request or notice.
 const tokensOf = id => ["Own_" + id + "_", "C_" + id + "_", "G_" + id + "_", "N_" + id + "_", "Sec_" + id + "_", "Subject_" + id + "_", "\"Reason_" + id + "\"", "\"Notice_" + id + "\"", "\"Area_" + id + "\""];
+
+test("EVERY DEPARTMENT: a teacher stored as Contractual is read as Part-time, and every Dean/Program Head can still save", async () => {
+  const w = await schoolServer(school => school.data.faculty.forEach(f => { f.employmentStatus = "Contractual"; }));
+  try {
+    assert.ok(w.data.faculty.length > 0 && DB.loadSchoolData(w.s.db).data.faculty.every(f => f.employmentStatus === "Part-time"), "read as Part-time");
+    assert.ok((await w.admin.get("/api/data")).body.data.faculty.every(f => f.employmentStatus === "Part-time"), "the Super Admin's data");
+    for (const d of w.depts) {
+      const copy = await w.copyOf(d.id);
+      assert.ok(copy.faculty.some(f => f.shared), d.id + ": has shared teachers");
+      copy.faculty.forEach(f => { f.employmentStatus = SD.employmentStatusOf(f.employmentStatus); });   // as the browser does when it opens data
+      const r = await w.put(d.id, copy);
+      assert.equal(r.status, 200, d.id + ": " + JSON.stringify(r.body));
+    }
+    assert.deepEqual(w.refusals(), [], "nothing refused");
+  } finally { await w.s.close(); }
+});
 
 test("EVERY DEPARTMENT: GET /api/data gives its chair only that department, and the Administrator and IT staff everything", async () => {
   const w = await schoolServer();
@@ -2023,7 +2126,7 @@ test("a chair without a department, or with one that is not in the list, gets no
       assert.deepEqual([r.body.data.department, ["faculty", "rooms", "sections", "leaveRequests", "notifications", "scheduleHistory", "activityLog", "busy"].map(x => r.body.data[x].length), r.body.data.result], [null, [0, 0, 0, 0, 0, 0, 0, 0], null]);
       for (const data of [r.body.data, full, DEP.forChair(full, w.depts, "it")]) {
         const p = await c.put("/api/data", { data, baseVersion: w.version() });
-        assert.deepEqual([p.status, p.body.error], [403, "Your account has no department yet. Ask an Administrator to set it on the Accounts page."]);
+        assert.deepEqual([p.status, p.body.error], [403, "Your account has no department yet. Ask a Super Admin to set it on the Accounts page."]);
       }
       assert.equal((await c.post("/api/requests", { facultyId: full.faculty[4].id, type: "Leave Request", description: "x", slotIds: [1] })).status, 403);
       assert.equal((await c.post("/api/notifications/read", { all: true })).status, 200);
@@ -2106,7 +2209,7 @@ test("EVERY DEPARTMENT, every other one: its chair cannot reach it through the A
         }
         for (const extra of [{ removed: { sections: [c1.id] } }, { removed: { faculty: [t1.id] } }, { renamed: [{ from: t1.name, to: own.name }] }]) { const r = await w.put(d.id, clone(open), extra); n++; assert.equal(r.status, 403, JSON.stringify(extra)); }
         const q = await w.chairs[d.id].post("/api/requests", { facultyId: t1.id, type: "Leave Request", description: "Why", slotIds: [3], preferredSlotIds: [] }); n++;
-        assert.deepEqual([q.status, q.body.error], [403, "Only an Administrator can file or decide the requests of a teacher who is not only your department's."]);
+        assert.deepEqual([q.status, q.body.error], [403, "Only a Super Admin can file or decide the requests of a teacher who is not only your department's."]);
         assert.deepEqual([logOf(w.s)[0].kind, logOf(w.s)[0].who], ["Refused", "zz-chair-" + d.id]);
       }
     }
@@ -2136,7 +2239,7 @@ test("EVERY DEPARTMENT: the whole school's data, the rooms, the approval and a n
     }
     // generating: there is no schedule yet
     DB.saveSchoolData(w.s.db, Object.assign({}, full, { result: null, scheduleHistory: [] }));
-    for (const d of w.depts) { const x = await w.copyOf(d.id); x.result = DEP.forChair(full, w.depts, d.id).result; const r = await w.put(d.id, x); assert.deepEqual([r.status, r.body.error], [403, "Only an Administrator can generate a schedule."]); }
+    for (const d of w.depts) { const x = await w.copyOf(d.id); x.result = DEP.forChair(full, w.depts, d.id).result; const r = await w.put(d.id, x); assert.deepEqual([r.status, r.body.error], [403, "Only a Super Admin can generate a schedule."]); }
   } finally { await w.s.close(); }
 });
 
@@ -2165,7 +2268,7 @@ test("EVERY DEPARTMENT: on a locked schedule its chair changes their own classes
       x.result.genes[0] = Object.assign({}, g, { slotId: free }); Object.assign(x.result, { id: 5000 + x.sections[0].id, kind: "update", generatedAt: "2026-12-02T00:00:00.000Z" });
       let r = await w.put(d.id, x); assert.deepEqual([r.status, r.body.scheduleLocked], [403, true], "not declared");
       r = await w.put(d.id, x, { lock: { kind: "change", subjects: [x.sections[1].id] } }); assert.equal(r.status, 403, "another one declared");
-      const open = await w.copyOf(d.id); open.result.approvalStatus = "Pending Review"; r = await w.put(d.id, open, { lock: { kind: "unlock" } }); assert.deepEqual([r.status, r.body.error], [403, "Only an Administrator can unlock an approved schedule."]);
+      const open = await w.copyOf(d.id); open.result.approvalStatus = "Pending Review"; r = await w.put(d.id, open, { lock: { kind: "unlock" } }); assert.deepEqual([r.status, r.body.error], [403, "Only a Super Admin can unlock an approved schedule."]);
       r = await w.put(d.id, x, { lock: { kind: "change", subjects: [x.sections[0].id] } }); assert.equal(r.status, 200, JSON.stringify(r.body));
       const now = w.stored(); assert.deepEqual([now.result.approvalStatus, now.result.approvedBy, now.result.id, now.scheduleHistory[0].id], ["Approved", "The Administrator", x.result.id, x.result.id]); assert.equal(now.result.genes[now.sections.findIndex(y => y.id === x.sections[0].id)].slotId, free);
       assert.deepEqual([logOf(w.s)[0].kind, logOf(w.s)[0].detail, logOf(w.s)[0].who], ["Schedule", "Changed the locked schedule: 1 class", "zz-chair-" + d.id]);

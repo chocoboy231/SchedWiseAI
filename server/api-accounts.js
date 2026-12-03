@@ -24,7 +24,7 @@ const DB = require("./db.js");
 const A = require("./auth.js");
 const { departmentsOf } = require("./api-departments.js");
 
-const ROLE_LABELS = { admin: "Academic Administrator", chair: "Department Chair", faculty: "Faculty Member", it: "IT Professional/Staff" };
+const ROLE_LABELS = SA.ROLE_LABELS;                    // Super Admin, Dean/Program Head, Faculty Member, IT Professional/Staff
 
 function register({ db, route, HttpError }) {
   const list = () => DB.listAccounts(db).map(A.publicAccount);
@@ -67,7 +67,7 @@ function register({ db, route, HttpError }) {
 
   route("POST", "/api/accounts", async ctx => {
     const s = manager(ctx), b = ctx.body;
-    if (!SA.canGiveRole(s.account.role, b.role)) throw new HttpError(403, "Only an Administrator can make someone an Administrator.");
+    if (!SA.canGiveRole(s.account.role, b.role)) throw new HttpError(403, "Only a Super Admin can make someone a Super Admin.");
     const facultyName = b.role === "faculty" ? String(b.facultyName || "").trim() : "";
     if (b.role === "faculty") {
       if (!facultyName) throw new HttpError(400, "Choose the teacher this account belongs to.");

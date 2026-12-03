@@ -29,32 +29,37 @@
   "use strict";
 
   const ROLE_KEYS = ["admin", "chair", "faculty", "it"];
+  // What a person reads for each role. The stored names (admin, chair, ...) never change, so older databases and
+  // sessions keep working; since 2026-12-03 the Administrator is the Super Admin and the Chair the Dean/Program Head.
+  const ROLE_LABELS = Object.freeze({ admin: "Super Admin", chair: "Dean/Program Head", faculty: "Faculty Member", it: "IT Professional/Staff" });
+  const roleLabel = key => (Object.prototype.hasOwnProperty.call(ROLE_LABELS, key) ? ROLE_LABELS[key] : key);
 
   // ---------------------------------------------------------------------
   // What each role may see and do: THE permission table
   // ---------------------------------------------------------------------
   // Every page and button in the app asks this table (canSeePage, can) instead of
   // checking role names itself. Each role gets only what its work needs:
-  //   Academic Administrator  everything; the only role that manages Administrator accounts, generates, approves and
-  //                           unlocks the schedule, changes rooms and the list of departments.
-  //   Department Chair        the academic work of their own department (scope; see departments.js): its classes, teachers
+  //   Super Admin             everything; the only role that manages Super Admin accounts, generates, approves and
+  //                           unlocks the schedule, changes rooms and the list of departments, and sees the saved
+  //                           versions (the history window) and how the AI improved a schedule (GA Convergence).
+  //   Dean/Program Head       the academic work of their own department (scope; see departments.js): its classes, teachers
   //                           and requests. The timetable is shared, and one approval locks all of it, so generating and
-  //                           approving stay with the Administrator.
+  //                           approving stay with the Super Admin.
   //   Faculty Member          their own classes, requests and details.
   //   IT Professional/Staff   running the system: accounts, the school's data file, backups
   //                           and testing tools; not the academic work or people's records.
-  const PAGES = Object.freeze(["dashboard", "faculty", "workload", "subjects", "schedules", "history", "rooms",
+  const PAGES = Object.freeze(["dashboard", "faculty", "subjects", "schedules", "rooms",
     "departments", "conflicts", "reports", "accounts", "settings"]);
   const PERMISSIONS = deepFreeze({
     admin: {
       pages: PAGES.slice(),
       actions: ["editSchedule", "generateSchedule", "approveSchedule", "editRooms", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search",
         "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "editDepartments", "viewSecurityLog",
-        "editPrivacyNotice"],
+        "editPrivacyNotice", "viewHistory", "seeConvergence"],
     },
     chair: {
       scope: "department",                        // only their own department's data
-      pages: ["dashboard", "faculty", "workload", "subjects", "schedules", "rooms", "conflicts", "reports", "settings"],
+      pages: ["dashboard", "faculty", "subjects", "schedules", "rooms", "conflicts", "reports", "settings"],
       actions: ["editSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search"],
     },
     faculty: {
@@ -416,18 +421,18 @@
     if (!target) return "That account no longer exists.";
     const actor = accounts.find(a => a.id === actorId);
     const actorRole = actor ? actor.role : null;
-    const askOther = "Ask another " + (target.role === "admin" ? "Administrator." : "Administrator or IT staff member.");
+    const askOther = "Ask another " + (target.role === "admin" ? "Super Admin." : "Super Admin or IT staff member.");
     if (actorId === targetId) {
       if (change.kind === "delete") return "You cannot delete your own account. " + askOther;
       if (change.kind === "disable") return "You cannot turn off your own account.";
       if (change.kind === "role" && change.role !== target.role) return "You cannot change your own role. " + askOther;
     }
-    if (!can(actorRole, "manageAccounts")) return "Only an Administrator or IT staff member can change accounts.";
-    if (!canManageAccount(actorRole, target.role)) return "Only an Administrator can change an Administrator's account.";
-    if (change.kind === "role" && change.role === "admin" && !can(actorRole, "manageAdmins")) return "Only an Administrator can make someone an Administrator.";
+    if (!can(actorRole, "manageAccounts")) return "Only a Super Admin or IT staff member can change accounts.";
+    if (!canManageAccount(actorRole, target.role)) return "Only a Super Admin can change a Super Admin's account.";
+    if (change.kind === "role" && change.role === "admin" && !can(actorRole, "manageAdmins")) return "Only a Super Admin can make someone a Super Admin.";
     const removesAdmin = target.role === "admin" && !target.disabled &&
       (change.kind === "delete" || change.kind === "disable" || (change.kind === "role" && change.role !== "admin"));
-    if (removesAdmin && activeAdmins(accounts) <= 1) return "SchedWiseAI needs at least one active Administrator account. Add or turn on another Administrator first.";
+    if (removesAdmin && activeAdmins(accounts) <= 1) return "SchedWiseAI needs at least one active Super Admin account. Add or turn on another Super Admin first.";
     return null;
   }
 
@@ -472,7 +477,7 @@
   }
   // A Department Chair has exactly one department: the id of one in the list. Returns what to say, or null when it is one.
   function checkDepartment(id, departments) {
-    return typeof id === "string" && (departments || []).some(d => d.id === id) ? null : "Choose the one department this Chair belongs to.";
+    return typeof id === "string" && (departments || []).some(d => d.id === id) ? null : "Choose the one department this Dean/Program Head belongs to.";
   }
   function usernameFromName(name) {
     const [before, ...rest] = String(name == null ? "" : name).split(",");
@@ -538,12 +543,23 @@
   // uploadAccountsPlan(before, after, accounts): what an upload means for the accounts: teacherAccountPlan for the new
   // list (with the followed names), the names whose accounts follow or do not, and the accounts (turned on) that
   // belong to nobody in the new list.
-  function uploadAccountsPlan(before, after, accounts) {
+  // deans, meId (both may be left out): the employee numbers of the file's Deans and Program Heads sheet, and the person
+  // replacing the data; with them, old lists the accounts the upload deletes when its box is left ticked (oldAccounts).
+  function uploadAccountsPlan(before, after, accounts, deans, meId) {
     const { follow, differ } = renamesByIdNumber(before, after);
     const has = name => accounts.some(a => a.role === "faculty" && canonicalName(a.facultyName) === canonicalName(name));
     const relinked = follow.reduce((list, x) => relinkAfterRename(list, x.from, x.to, { personToo: true }), accounts);
     return Object.assign(teacherAccountPlan(after, relinked), { follow: follow.filter(x => has(x.from)), differ: differ.filter(x => has(x.from)),
-      gone: relinked.filter(a => a.role === "faculty" && !a.disabled && !linkedFaculty(a, after)) });
+      gone: relinked.filter(a => a.role === "faculty" && !a.disabled && !linkedFaculty(a, after)), old: oldAccounts(relinked, after, deans, meId) });
+  }
+  // oldAccounts(accounts, after, deanNumbers, meId): the accounts a new school workbook deletes ("Delete the accounts of ...
+  // who are not in this file", ticked): a Faculty Member's that belongs to no teacher of the new list (turned off or not)
+  // and, when the file lists some Deans/Program Heads, one of theirs whose employee number is not among them. Never a Super
+  // Admin's or IT's, never the person's own. accounts: after the renames the upload makes (uploadAccountsPlan relinks them).
+  function oldAccounts(accounts, after, deanNumbers, meId) {
+    const listed = new Set((deanNumbers || []).map(usernameFromId).filter(Boolean));
+    return (accounts || []).filter(a => a.id !== meId && ((a.role === "faculty" && !linkedFaculty(a, after))
+      || (a.role === "chair" && listed.size > 0 && !listed.has(a.username))));
   }
   // A temporary password: twelve letters and digits that are not easily confused, in groups of four (about 59
   // bits). randomInt(n) gives a whole number from 0 to n-1 (the server passes its secure one).
@@ -710,12 +726,12 @@
   }
 
   window.SchedAccounts = {
-    ROLE_KEYS, MANAGER_ROLES, ITERATIONS, ACCOUNTS_KEY,
+    ROLE_KEYS, ROLE_LABELS, roleLabel, MANAGER_ROLES, ITERATIONS, ACCOUNTS_KEY,
     sha256, pbkdf2Sha256, hashPassword, toHex, fromHex,
     canonicalName, normalizeUsername, checkName, checkUsername, checkPassword,
     makeAccount, verifyPassword, withNewPassword, findByUsername,
     activeAdmins, managerCount, checkChange, linkedFaculty, relinkAfterRename, normalizeAccounts,
-    usernameFromId, checkEmployeeNumber, checkDepartment, usernameFromName, teacherUsername, teacherAccountPlan, renamesByIdNumber, uploadAccountsPlan, newTempPassword,
+    usernameFromId, checkEmployeeNumber, checkDepartment, usernameFromName, teacherUsername, teacherAccountPlan, renamesByIdNumber, uploadAccountsPlan, oldAccounts, newTempPassword,
     PAGES, PERMISSIONS, canSeePage, can, isScoped, canGiveRole, canManageAccount,
     canSeeNotification, isUnreadFor, markReadFor, forStaffOnly,
     loadAccounts, saveAccounts, loadSession, saveSession,

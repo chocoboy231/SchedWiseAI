@@ -89,5 +89,12 @@
     return null;
   }
 
-  window.SchedData = { checkData };
+  // employmentStatusOf(value): a teacher's employment status as it is kept now. Contractual is no longer used
+  // (2026-12-03): it is Part-time, in any capitals. Anything else is returned as it is. The browser and the server
+  // both read saved data through it, so a Dean/Program Head's copy and the data it is compared with always agree.
+  function employmentStatusOf(value) {
+    return typeof value === "string" && value.trim().toLowerCase() === "contractual" ? "Part-time" : value;
+  }
+
+  window.SchedData = { checkData, employmentStatusOf };
 })();

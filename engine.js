@@ -80,7 +80,7 @@ const PLACEMENT_STEP = 120;                         // UPDATE mode only: score p
                                                     // preferred days 50, a room change 3, a time change 1), so the
                                                     // update's order is kept, but far below one broken rule.
 const SPECIALIZATIONS = ["Programming", "Networking", "Databases", "Web Development", "Mathematics", "General Education", "Systems Analysis", "AI/ML"];
-const EMPLOYMENT_STATUSES = ["Full-time", "Part-time", "Contractual"];
+const EMPLOYMENT_STATUSES = ["Full-time", "Part-time"];
 const ACADEMIC_RANKS = ["Instructor I", "Instructor II", "Instructor III", "Assistant Professor", "Associate Professor", "Professor"];
 
 // ---------------------------------------------------------------------
@@ -1277,7 +1277,7 @@ function generateExpandedData(seed) {
       maxUnits: partTime ? pick([9, 12]) : pick([18, 21, 24]),
       preferredDays: sample(DAYS, 3 + rint(3)),
       unavailableSlotIds: sample(timeSlots.map(t => t.id), 2 + rint(5)),
-      employmentStatus: partTime ? "Part-time" : pick(["Full-time", "Full-time", "Contractual"]),
+      employmentStatus: partTime ? "Part-time" : pick(["Full-time", "Full-time", "Part-time"]),
       academicRank: pick(ACADEMIC_RANKS),
     });
   }

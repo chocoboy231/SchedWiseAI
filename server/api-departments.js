@@ -58,7 +58,7 @@ function register({ db, route, HttpError }) {
     const after = DEP.cleanDepartments(list), accounts = DB.listAccounts(db);
     before.filter(d => !DEP.findDepartment(after, d.id)).forEach(d => {
       const chairs = accounts.filter(a => a.role === "chair" && a.department === d.id).map(a => a.username);
-      if (chairs.length) throw new HttpError(400, d.name + " cannot be removed: it has " + (chairs.length === 1 ? "a Chair" : chairs.length + " Chairs") + " (" + chairs.join(", ") + "). Give "
+      if (chairs.length) throw new HttpError(400, d.name + " cannot be removed: it has " + (chairs.length === 1 ? "a Dean/Program Head" : chairs.length + " Deans/Program Heads") + " (" + chairs.join(", ") + "). Give "
         + (chairs.length === 1 ? "that account" : "those accounts") + " another department first.");
     });
     const baseVersion = DB.dataVersion(db);

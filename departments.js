@@ -164,7 +164,7 @@
   //                                                        names another department than the account has
   //   errors  { row, message }                             what is wrong, the first thing only
   // teachers: the Faculty list; its ID numbers are those of other people, unless the name is the same (a dean who teaches).
-  const ROLE_NAMES = { admin: "Academic Administrator", it: "IT Professional/Staff", faculty: "Faculty Member" };
+  const ROLE_NAMES = SA.ROLE_LABELS;                    // Super Admin, Dean/Program Head, Faculty Member, IT Professional/Staff
   function chairPlan(rows, accounts, departments, options) {
     const plan = { make: [], kept: [], errors: [] }, accountOf = new Map(accounts.map(a => [a.username, a])), inList = new Set();
     const teacherOf = new Map(((options && options.teachers) || []).filter(t => E.idNumberKey(t.idNumber)).map(t => [E.idNumberKey(t.idNumber), t]));
@@ -297,9 +297,9 @@
   class Refused extends Error {}
   class Incomplete extends Error {}
   function refuse(why) { throw new Refused(why); }
-  const NO_DEPARTMENT = "Your account has no department yet. Ask an Administrator to set it on the Accounts page.";
-  const NO_DATA = "There is no school data yet. Ask an Administrator to upload it.";
-  const NOT_OWN_TEACHER = "Only an Administrator can file or decide the requests of a teacher who is not only your department's.";
+  const NO_DEPARTMENT = "Your account has no department yet. Ask a Super Admin to set it on the Accounts page.";
+  const NO_DATA = "There is no school data yet. Ask a Super Admin to upload it.";
+  const NOT_OWN_TEACHER = "Only a Super Admin can file or decide the requests of a teacher who is not only your department's.";
   const HISTORY_MAX = 20, NOTICES_MAX = 100, ACTIVITY_MAX = 30;     // as in the app: the newest are kept
 
   // mergeChair(stored, sent, departments, id, { removed, renamed }) -> one of
@@ -345,7 +345,7 @@
   // Rooms are everybody's: read-only for a chair. (The app shows an old "lecture" room as a laboratory.)
   function checkRooms(m) {
     const plain = list => list.map(r => [r.id, r.name, r.type === "lecture" ? "laboratory" : r.type, r.capacity]);
-    if (!same(plain(m.sent.rooms), plain(m.stored.rooms))) refuse("Only an Administrator can change the rooms.");
+    if (!same(plain(m.sent.rooms), plain(m.stored.rooms))) refuse("Only a Super Admin can change the rooms.");
   }
 
   const classKey = s => keyOf(s.subjectCode) + "|" + keyOf(s.sectionName);
@@ -355,7 +355,7 @@
       if (all.has(s.id) && !mine.has(s.id)) refuse("A class of another department cannot be changed.");
       if (!validId(s.id)) refuse("The number of the new class " + nameOfClass(s) + " cannot be used. Add it again.");
       if (departmentIn(map, s) !== m.id) refuse(nameOfClass(s) + ": " + (programs.length ? "its program must be one of your department's (" + programs.join(", ") + ")."
-        : "your department has no program yet. Ask an Administrator to add it on the Accounts page."));
+        : "your department has no program yet. Ask a Super Admin to add it on the Accounts page."));
     });
     m.removed.sections.forEach(x => { if (all.has(x) && !mine.has(x)) refuse("A class of another department cannot be removed."); });
     mine.forEach((s, x) => { if (!sentClass.has(x) && !m.removed.sections.has(x)) throw new Incomplete(); });
@@ -405,11 +405,11 @@
     sent.faculty.forEach(f => {
       const was = given.get(f.id), there = everyone.get(f.id);
       if (!there && (!validId(f.id) || mentioned.has(f.id))) refuse("The number of the new teacher " + tidy(f.name) + " cannot be used. Add them again.");
-      if (there && !m.isOwn(f.id) && !unchanged(f, there)) refuse(was ? was.name + " also teaches for other departments, so only an Administrator can change them."
+      if (there && !m.isOwn(f.id) && !unchanged(f, there)) refuse(was ? was.name + " also teaches for other departments, so only a Super Admin can change them."
         : "A teacher of another department cannot be changed.");
     });
     m.removed.faculty.forEach(x => {
-      if (given.has(x) && given.get(x).shared) refuse(given.get(x).name + " also teaches for other departments, so only an Administrator can remove them.");
+      if (given.has(x) && given.get(x).shared) refuse(given.get(x).name + " also teaches for other departments, so only a Super Admin can remove them.");
       if (everyone.has(x) && !given.has(x)) refuse("A teacher of another department cannot be removed.");
     });
     given.forEach((f, x) => { if (!sentTeacher.has(x) && !m.removed.faculty.has(x)) throw new Incomplete(); });
@@ -426,14 +426,14 @@
     out.faculty.forEach(f => {
       const was = m.given.get(f.id), departments = who.get(f.id);
       if (!was && m.everyone.has(f.id)) {                            // a teacher they do not see
-        if (departments.has(m.id)) refuse("Only teachers of other departments have the subject area “" + f.specializations.find(a => theirs.has(a)) + "”. Ask an Administrator.");
+        if (departments.has(m.id)) refuse("Only teachers of other departments have the subject area “" + f.specializations.find(a => theirs.has(a)) + "”. Ask a Super Admin.");
         return;
       }
       if (was && was.shared) return;
       const before = was ? m.everyone.get(f.id) : null, name = tidy(f.name);
       if (!before || !same(before.specializations, f.specializations)) {
         const area = f.specializations.find(a => others.has(a));
-        if (area !== undefined) refuse("Another department's classes need the subject area “" + area + "”, so only an Administrator can give it to " + name + ".");
+        if (area !== undefined) refuse("Another department's classes need the subject area “" + area + "”, so only a Super Admin can give it to " + name + ".");
         if (!departments.has(m.id)) refuse(name + " needs at least one subject area that your department's classes need.");
       }
       const another = (list, test) => list.some(o => o.id !== f.id && test(o)), called = o => keyOf(o.name) === keyOf(f.name);
@@ -448,7 +448,7 @@
   function renamedTeachers(m, out, said) {
     const notTheirs = new Set(m.stored.faculty.filter(f => !m.isOwn(f.id)).map(f => keyOf(f.name)));
     (Array.isArray(said) ? said : []).forEach(x => {
-      if (x && (notTheirs.has(keyOf(x.from)) || notTheirs.has(keyOf(x.to)))) refuse("Only an Administrator can rename a teacher of another department.");
+      if (x && (notTheirs.has(keyOf(x.from)) || notTheirs.has(keyOf(x.to)))) refuse("Only a Super Admin can rename a teacher of another department.");
     });
     return out.faculty.filter(f => m.isOwn(f.id) && keyOf(m.everyone.get(f.id).name) !== keyOf(f.name)).map(f => ({ from: m.everyone.get(f.id).name, to: f.name }));
   }
@@ -495,16 +495,16 @@
     const without = v => (v.genes.some((g, i) => cut.has(i)) ? Object.assign({}, v, { genes: v.genes.filter((g, i) => !cut.has(i)), updateSummary: null }) : v);
     const history = (stored.scheduleHistory || []).map(without);
     if (!r || !s) {
-      if (s) refuse("Only an Administrator can generate a schedule.");
-      if (r) refuse("Only an Administrator can clear the schedule.");
+      if (s) refuse("Only a Super Admin can generate a schedule.");
+      if (r) refuse("Only a Super Admin can clear the schedule.");
       return { result: r, scheduleHistory: history };
     }
     const locked = E.isLocked(r);
-    if (locked && s.approvalStatus !== "Approved") refuse("Only an Administrator can unlock an approved schedule.");
-    if (!locked && s.approvalStatus !== r.approvalStatus && s.approvalStatus !== "Pending Review") refuse("Only an Administrator can approve or reject a schedule.");
+    if (locked && s.approvalStatus !== "Approved") refuse("Only a Super Admin can unlock an approved schedule.");
+    if (!locked && s.approvalStatus !== r.approvalStatus && s.approvalStatus !== "Pending Review") refuse("Only a Super Admin can approve or reject a schedule.");
     const { genes, changes } = mergePlaces(m, out);
     const newVersion = s.id !== r.id;
-    if (newVersion && (!Number.isFinite(s.id) || history.some(h => h.id === s.id))) refuse("Only an Administrator can restore an older version.");
+    if (newVersion && (!Number.isFinite(s.id) || history.some(h => h.id === s.id))) refuse("Only a Super Admin can restore an older version.");
     const status = locked || (!changes.length && s.approvalStatus === r.approvalStatus) ? r.approvalStatus : "Pending Review";
     let result = without(r);
     if (newVersion) result = newVersionOf(m, result, changes, genes);

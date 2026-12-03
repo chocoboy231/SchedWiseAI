@@ -29,7 +29,7 @@ const NOTIFICATIONS_KEPT = 100;                       // as in the app: newest f
 const AUDIT_MAX = 20, RENAMES_MAX = 50, FOLLOW_MAX = 2000;   // log lines, renamed teachers and names an upload changes, in one save
 const SLOT_BY_ID = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
 const STALE = "Someone else saved changes after you loaded the data, so this change was not saved.";
-const NOT_LINKED = "Your account is not linked to a teacher in the Faculty list. Ask an Administrator or IT staff member to check your account on the Accounts page.";
+const NOT_LINKED = "Your account is not linked to a teacher in the Faculty list. Ask a Super Admin or IT staff member to check your account on the Accounts page.";
 
 const canReplace = role => SAVE_ACTIONS.some(action => SA.can(role, action));      // a chair too, for their own department's part
 
@@ -108,6 +108,18 @@ function freeId(start, list) {
   return id;
 }
 
+// deleteAccounts as sent: null (none), or { ids, deans }. Refused when it is not that, or when it names an account an upload
+// never deletes: a Super Admin's, IT staff's, or the person's own.
+const DELETE_MAX = 2500, ACCOUNTS_CHANGED = "Accounts were changed meanwhile, so nothing was saved. Try again.";
+function deletionAsked(x, me, accounts, HttpError) {
+  if (x == null) return null;
+  const strings = (list, max) => Array.isArray(list) && list.length <= max && list.every(v => typeof v === "string");
+  if (!x || typeof x !== "object" || !strings(x.ids, DELETE_MAX) || !strings(x.deans, DELETE_MAX)) throw new HttpError(400, "Say which accounts the upload deletes.");
+  const roleOf = new Map(accounts.map(a => [a.id, a.role]));
+  if (x.ids.some(id => id === me.id || roleOf.get(id) === "admin" || roleOf.get(id) === "it")) throw new HttpError(400, "These accounts cannot be deleted by an upload.");
+  return { ids: Array.from(new Set(x.ids)), deans: x.deans };
+}
+
 function register({ db, route, HttpError, LIMITS }) {
   route("GET", "/api/data", ctx => {
     const s = A.requireAccount(db, ctx, HttpError);
@@ -130,8 +142,13 @@ function register({ db, route, HttpError, LIMITS }) {
   //   followNames: the same for names an upload changes (and the person's own name, when it was the teacher's).
   //   makeAccounts: "all" or a list of names: an account for each of those teachers who has none. The answer
   //          then has newAccounts, the list to hand out (see teacher-accounts.js). Both need manageAccounts.
-  //   makeChairs: the rows of the workbook's Chairs sheet: an account for each Department Chair who has none (see
-  //          chair-accounts.js); in newAccounts too. One bad row and nothing is saved. Needs manageAccounts.
+  //   makeChairs: the rows of the workbook's Deans and Program Heads sheet: an account for each Dean/Program Head who has
+  //          none (see chair-accounts.js); in newAccounts too. One bad row and nothing is saved. Needs manageAccounts.
+  //   deleteAccounts: { ids, deans }: the accounts "Replace your data?" showed as not in the new file (SA.uploadAccountsPlan's
+  //          old) and the employee numbers of the file's Deans and Program Heads. The server works the list out again from the
+  //          accounts and the data being saved (SA.oldAccounts) and deletes them in the same step; when it is another list by
+  //          then, nothing is saved (409). Never a Super Admin's or IT's account, nor the person's own (400). Needs
+  //          manageAccounts. The answer then has deletedAccounts, their usernames.
   //   lock: what a save does to an approved, and so locked, schedule (see lock.js); refused (403) when it
   //          changes more than it says, or when the role may not. What happens to the lock is always in the
   //          security log: the server writes the line itself when the save brings none.
@@ -141,8 +158,8 @@ function register({ db, route, HttpError, LIMITS }) {
     if (!canReplace(s.account.role)) throw new HttpError(403, "Your role cannot do that.");
     const lines = (Array.isArray(b.audit) ? b.audit.slice(0, AUDIT_MAX) : [b.audit]).map(a => A.checkAudit(s.account, a, HttpError)).filter(Boolean);
     if (b.renamed != null && !SA.can(s.account.role, "editSchedule")) throw new HttpError(403, "Your role cannot do that.");
-    if (b.makeAccounts != null || b.followNames != null || b.makeChairs != null) A.requirePermission(s.account, "manageAccounts", HttpError);
-    const asked = TA.teachersAsked(b.makeAccounts, HttpError), chairRows = CA.rowsAsked(b.makeChairs, HttpError);
+    if (b.makeAccounts != null || b.followNames != null || b.makeChairs != null || b.deleteAccounts != null) A.requirePermission(s.account, "manageAccounts", HttpError);
+    const asked = TA.teachersAsked(b.makeAccounts, HttpError), chairRows = CA.rowsAsked(b.makeChairs, HttpError), deletion = deletionAsked(b.deleteAccounts, s.account, DB.listAccounts(db), HttpError);
     const current = DB.dataVersion(db);
     if (b.baseVersion !== current) throw new HttpError(409, STALE, { changed: true, version: current });
     const problem = SD.checkData(b.data, { where: "the data" });
@@ -174,7 +191,7 @@ function register({ db, route, HttpError, LIMITS }) {
     // New accounts first need their passwords hashed, which takes a moment: then the version is checked again.
     const accountsNow = relinked(DB.listAccounts(db));
     const chairs = DEP.chairPlan(chairRows || [], accountsNow, departments, { teachers: data.faculty });
-    if (chairs.errors.length) throw new HttpError(400, "Chairs, row " + chairs.errors[0].row + ": " + chairs.errors[0].message
+    if (chairs.errors.length) throw new HttpError(400, "Deans and Program Heads, row " + chairs.errors[0].row + ": " + chairs.errors[0].message
       + (chairs.errors.length > 1 ? " (" + (chairs.errors.length - 1) + " more rows have an error.)" : ""));
     // The chairs first: a dean who also teaches gets the Chair's account, and is not given a second one.
     const preparedChairs = chairs.make.length ? await CA.prepare(chairs.make, departments) : [], withChairs = accountsNow.concat(preparedChairs.map(p => p.account));
@@ -184,7 +201,7 @@ function register({ db, route, HttpError, LIMITS }) {
       A.requireAccount(db, ctx, HttpError);
       if (DB.dataVersion(db) !== current) throw new HttpError(409, STALE, { changed: true, version: DB.dataVersion(db) });
     }
-    let version;
+    let version, deleted = [];
     try {
       version = DB.transaction(db, () => {
         const saved = DB.saveSchoolData(db, data);
@@ -195,6 +212,14 @@ function register({ db, route, HttpError, LIMITS }) {
           DB.updateAccount(db, a);
           A.logEvent(db, ctx.now, "Account", s.account.username, "Linked the account “" + a.username + "” to the renamed teacher “" + a.facultyName + "”");
         });
+        if (deletion) {
+          const old = SA.oldAccounts(DB.listAccounts(db), data.faculty, deletion.deans, s.account.id).map(a => a.id);
+          if (old.length !== deletion.ids.length || old.some(id => !deletion.ids.includes(id))) throw new HttpError(409, ACCOUNTS_CHANGED);
+          deleted = DB.listAccounts(db).filter(a => old.includes(a.id)).map(a => a.username).sort();
+          old.forEach(id => DB.deleteAccount(db, id));                   // their sessions and read marks go with them
+          if (deleted.length) A.logEvent(db, ctx.now, "Account", s.account.username, "Deleted the " + (deleted.length === 1 ? "account of 1 person" : "accounts of " + deleted.length + " people")
+            + " not in the new file (" + deleted.slice(0, 20).join(", ") + (deleted.length > 20 ? ", and " + (deleted.length - 20) + " more" : "") + ")");
+        }
         CA.insert(db, preparedChairs, HttpError);
         TA.insert(db, prepared, HttpError);
         CA.logMade(db, ctx.now, s.account.username, preparedChairs);
@@ -203,7 +228,8 @@ function register({ db, route, HttpError, LIMITS }) {
       });
     } catch (e) { if (e.badData) throw new HttpError(400, e.message); throw e; }
     const refresh = chair && !DEP.sameTeachers(DEP.forChair(data, departments, s.account.department), b.data);
-    return { body: Object.assign({ version }, refresh ? { refresh } : {}, asked || chairRows ? { newAccounts: CA.listOf(preparedChairs).concat(TA.listOf(prepared)) } : {}) };
+    return { body: Object.assign({ version }, refresh ? { refresh } : {}, asked || chairRows ? { newAccounts: CA.listOf(preparedChairs).concat(TA.listOf(prepared)) } : {},
+      deletion ? { deletedAccounts: deleted } : {}) };
   }, { limit: LIMITS.data });
 
   // A Faculty Member files for their own teacher, whatever the browser says; the Administrator (who decides requests) files

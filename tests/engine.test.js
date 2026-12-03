@@ -321,6 +321,16 @@
   // ====================================================================
   // 3. SAMPLE DATA
   // ====================================================================
+  test("the employment statuses are Full-time and Part-time; the samples are otherwise the same as before", () => {
+    eq(JSON.stringify(E.EMPLOYMENT_STATUSES), JSON.stringify(["Full-time", "Part-time"]));
+    const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
+    const blank = d => JSON.stringify(d, (k, v) => (k === "employmentStatus" ? undefined : v));
+    const a = E.generateSyntheticData(9, 18, 6, 11), b = E.generateExpandedData(7);
+    [a, b].forEach(d => assert(d.faculty.every(f => E.EMPLOYMENT_STATUSES.includes(f.employmentStatus)), "only the two statuses"));
+    eq(fnv(blank(a)), "86fedcf0", "the standard sample is the same as before (taken on 2026-12-03), apart from the statuses");
+    eq(fnv(blank(b)), "e8e34a09", "the expanded sample is the same as before (taken on 2026-12-03), apart from the statuses");
+  });
+
   test("generateSyntheticData is repeatable for a seed and different for other seeds", () => {
     const a = JSON.stringify(E.generateSyntheticData(9, 18, 6, 11)), b = JSON.stringify(E.generateSyntheticData(9, 18, 6, 11));
     eq(a, b, "same seed must give the same data");
@@ -342,8 +352,9 @@
   test("the samples' teachers each have an ID number and their classes two codes, and nothing else in the samples changed", () => {
     const fnv = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x; };
     const plain = s => { const c = Object.assign({}, s, { schoolYear: "" }); E.PLATFORMS.forEach(p => { delete c[p.key]; }); return c; };
-    const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; return c; }), r: d.rooms, s: d.sections.map(plain) });
-    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 3438658774], [E.generateExpandedData(7), 722565174]]) {
+    // The employment status is left out: Contractual became Part-time on 2026-12-03 (the values are main's engine.js then).
+    const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; delete c.employmentStatus; return c; }), r: d.rooms, s: d.sections.map(plain) });
+    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 4281424967], [E.generateExpandedData(7), 2714774800]]) {
       eq(new Set(d.faculty.map(f => E.idNumberKey(f.idNumber))).size, d.faculty.length, "all different");
       d.faculty.forEach(f => { assert(f.idNumber, "no ID number"); eq(E.checkIdNumber(f.idNumber), null); });
       eq(fnv(rest(d)), before, "the rest of the sample");

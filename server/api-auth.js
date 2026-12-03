@@ -49,7 +49,7 @@ function register({ db, route, HttpError }) {
     DB.insertAccount(db, account);
     DB.setSetting(db, "privacy.acceptedBy", account.username);
     DB.setSetting(db, "privacy.acceptedAt", new Date(ctx.now).toISOString());
-    A.logEvent(db, ctx.now, "Account", account.username, "Created the first Administrator account “" + account.username + "”");
+    A.logEvent(db, ctx.now, "Account", account.username, "Created the first Super Admin account “" + account.username + "”");
     A.logEvent(db, ctx.now, "Privacy", account.username, "Read and accepted the privacy notice when setting up SchedWiseAI");
     return signedIn(account, ctx, "signed-in");
   });
@@ -72,7 +72,7 @@ function register({ db, route, HttpError }) {
     }
     if (account.disabled) {
       A.logEvent(db, ctx.now, "Failed sign-in", account.username, "The account is turned off");
-      throw new HttpError(403, "This account is turned off. Ask an Administrator or IT staff member.");
+      throw new HttpError(403, "This account is turned off. Ask a Super Admin or IT staff member.");
     }
     if (account.totpSecret) return signedIn(account, ctx, "code");
     A.clearFailures(db, account.username);

@@ -226,12 +226,38 @@
   // ====================================================================
   test("each role sees only the pages it needs", () => {
     const pages = role => A.PAGES.filter(p => A.canSeePage(role, p)).join(" ");
-    eq(pages("admin"), "dashboard faculty workload subjects schedules history rooms departments conflicts reports accounts settings");
-    eq(pages("chair"), "dashboard faculty workload subjects schedules rooms conflicts reports settings", "saved versions are whole-school");
+    eq(pages("admin"), "dashboard faculty subjects schedules rooms departments conflicts reports accounts settings", "no Workload or History page: the load bars are on Faculty, the history a window");
+    eq(pages("chair"), "dashboard faculty subjects schedules rooms conflicts reports settings");
     eq(pages("faculty"), "dashboard schedules settings");
     eq(pages("it"), "dashboard accounts settings");
     eq(pages(null), "", "nobody signed in sees no page");
     eq(A.canSeePage("admin", "no-such-page"), false, "an unknown page is never shown");
+  });
+
+  test("the history window and GA Convergence are the Super Admin's", () => {
+    const who = action => A.ROLE_KEYS.filter(r => A.can(r, action)).join(" ");
+    eq(who("viewHistory"), "admin", "the saved versions are whole-school");
+    eq(who("seeConvergence"), "admin", "not a Faculty Member's, nor a Dean/Program Head's");
+  });
+
+  test("the roles are called Super Admin and Dean/Program Head", () => {
+    eq(JSON.stringify(A.ROLE_KEYS.map(A.roleLabel)), JSON.stringify(["Super Admin", "Dean/Program Head", "Faculty Member", "IT Professional/Staff"]));
+    eq(A.ROLE_LABELS.admin, "Super Admin"); eq(A.ROLE_LABELS.chair, "Dean/Program Head");
+    eq(A.roleLabel("nobody"), "nobody", "an unknown role is shown as it is");
+  });
+
+  test("the account rules speak of Super Admins and Deans/Program Heads", async () => {
+    const [admin, it] = await base();
+    const chair = Object.assign({}, it, { id: "acc-chair", username: "chairz", role: "chair", department: "it" });
+    const off = Object.assign({}, admin, { id: "acc-off", username: "admin-off", disabled: true });
+    const list = [admin, it, chair, off];
+    eq(A.checkChange(list, admin.id, admin.id, { kind: "delete" }), "You cannot delete your own account. Ask another Super Admin.");
+    eq(A.checkChange(list, it.id, it.id, { kind: "delete" }), "You cannot delete your own account. Ask another Super Admin or IT staff member.");
+    eq(A.checkChange(list, chair.id, it.id, { kind: "password" }), "Only a Super Admin or IT staff member can change accounts.");
+    eq(A.checkChange(list, it.id, admin.id, { kind: "password" }), "Only a Super Admin can change a Super Admin's account.");
+    eq(A.checkChange(list, it.id, chair.id, { kind: "role", role: "admin" }), "Only a Super Admin can make someone a Super Admin.");
+    eq(A.checkChange(list, off.id, admin.id, { kind: "delete" }), "SchedWiseAI needs at least one active Super Admin account. Add or turn on another Super Admin first.");
+    eq(A.checkDepartment(undefined, [{ id: "it", name: "Information Technology", programs: [] }]), "Choose the one department this Dean/Program Head belongs to.");
   });
 
   test("each role may do only what it needs", () => {
@@ -456,6 +482,22 @@
     eq(JSON.stringify(p.differ), JSON.stringify([{ idNumber: "02", from: "Juan Cruz", to: "Dina Go" }]));
     eq(p.gone.map(a => a.username).join(), "a2,a4", "turned-off accounts are not mentioned");
     eq(accounts[0].facultyName, "Maria Reyes", "the list given is not changed");
+  });
+
+  test("an upload deletes the accounts of people not in the file, and only those", () => {
+    const before = [teacher(1, "Maria Reyes", "01"), teacher(2, "Juan Cruz", "02"), teacher(3, "Ben Uy", "03")];
+    const after = [teacher(0, "Maria Reyes-Cruz", "01"), teacher(1, "Juan Cruz", "02")];
+    const accounts = [acc("boss", "admin", "Boss"), acc("tech", "it", "Tech"), acc("a1", "faculty", "Maria Reyes", "Maria Reyes"), acc("a2", "faculty", "Juan Cruz", "Juan Cruz"),
+      acc("a3", "faculty", "Ben Uy", "Ben Uy"), acc("a4", "faculty", "Long Gone", "Long Gone", { disabled: true }), acc("a5", "faculty", "Never Linked"),
+      acc("2026-c1", "chair", "Dean One", null, { department: "it" }), acc("2026-c2", "chair", "Dean Two", null, { department: "nursing" }), acc("boss2", "admin", "Other Boss")];
+    const names = list => list.map(a => a.username).join();
+    eq(names(A.uploadAccountsPlan(before, after, accounts).old), "a3,a4,a5", "teachers not in the file, also turned off; the renamed one (same ID number) follows");
+    eq(names(A.uploadAccountsPlan(before, after, accounts, [" 2026/C1 "], "acc-boss").old), "a3,a4,a5,2026-c2", "a Dean/Program Head not on a sheet that lists some");
+    eq(names(A.oldAccounts(accounts, after, [], "acc-boss")), "a1,a3,a4,a5", "without the rename the old name is in the file no more");
+    eq(names(A.oldAccounts(accounts, after, ["2026-C1", "2026-c2"], "acc-boss")), "a1,a3,a4,a5", "every Dean/Program Head listed");
+    eq(names(A.oldAccounts(accounts, [], ["X-1"], "acc-a3")), "a1,a2,a4,a5,2026-c1,2026-c2", "never the person uploading");
+    eq(names(A.oldAccounts(accounts, [], ["X-1"], "acc-boss").filter(a => a.role === "admin" || a.role === "it")), "", "never a Super Admin or IT account");
+    eq(accounts.length, 10, "the list given is not changed");
   });
 
   test("relinking can also carry the person's own name, when it was the teacher's", () => {

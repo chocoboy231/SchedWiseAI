@@ -15,7 +15,7 @@
 const { E, SA } = require("./shared.js");
 
 const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
-const NOT_APPROVER = "Only an Administrator can approve a schedule.";
+const NOT_APPROVER = "Only a Super Admin can approve a schedule.";
 const NO_CLASS = { facultyId: -1, roomId: -1, slotId: -1 };          // a subject without a class yet
 
 const classesById = data => new Map(data.sections.map((s, i) => [s.id, data.result.genes[i] || NO_CLASS]));

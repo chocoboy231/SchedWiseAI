@@ -5,7 +5,7 @@
      POST /api/teacher-accounts                    an account for every teacher in the list without one
                                                    (or { names }: for those teachers)
      POST /api/teacher-accounts/passwords          new temporary passwords for those who have not chosen theirs
-     POST /api/teacher-accounts/turn-off-unlinked  turn off the accounts that belong to nobody in the list
+     POST /api/teacher-accounts/delete-unlinked    delete the accounts that belong to nobody in the list
    A save of the data can ask for accounts too (PUT /api/data in api-data.js,
    with makeAccounts): then the data and the accounts are one step.
 
@@ -118,15 +118,16 @@ function register({ db, route, HttpError }) {
     return answer({ newAccounts: listOf(changed) });
   });
 
-  route("POST", "/api/teacher-accounts/turn-off-unlinked", ctx => {
+  // Faculty Member accounts only (turned off or not): Super Admin, Dean/Program Head and IT accounts never belong to a teacher.
+  route("POST", "/api/teacher-accounts/delete-unlinked", ctx => {
     const s = manager(ctx), faculty = facultyList();
-    const off = DB.listAccounts(db).filter(a => a.role === "faculty" && !a.disabled && !SA.linkedFaculty(a, faculty));
+    const gone = DB.listAccounts(db).filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));
     DB.transaction(db, () => {
-      off.forEach(a => { DB.updateAccount(db, Object.assign({}, a, { disabled: true })); DB.deleteSessionsOf(db, a.id); });
-      const names = off.map(a => a.username).sort(), shown = names.slice(0, 20).join(", ") + (names.length > 20 ? ", and " + (names.length - 20) + " more" : "");
-      if (off.length) A.logEvent(db, ctx.now, "Account", s.account.username, "Turned off " + countOf(off.length, "account") + " not linked to a teacher (" + shown + ")");
+      gone.forEach(a => DB.deleteAccount(db, a.id));                 // their sessions and read marks go with them
+      const names = gone.map(a => a.username).sort(), shown = names.slice(0, 20).join(", ") + (names.length > 20 ? ", and " + (names.length - 20) + " more" : "");
+      if (gone.length) A.logEvent(db, ctx.now, "Account", s.account.username, "Deleted " + countOf(gone.length, "account") + " not linked to a teacher (" + shown + ")");
     });
-    return answer({ turnedOff: off.length });
+    return answer({ deleted: gone.length });
   });
 }
 

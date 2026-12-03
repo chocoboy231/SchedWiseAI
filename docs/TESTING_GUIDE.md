@@ -153,11 +153,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) No accounts, passwords, hashes or school data: Local Storage holds at most `schedwiseai_course_view_v1` (which course each account last looked at), and the only cookie is `sid`, with **HttpOnly** ticked. (2) `''` (empty): page scripts cannot read the session cookie. The accounts, with a salt and a hash instead of each password, are kept by the server.
 ☐ Pass ☐ Fail
 
-**A12. A faculty member's Overview: Today and My details**
+**A12. A faculty member's Overview: the next class, My week and My details**
 1. With a generated schedule, sign in as `teacher1` and look at the **Overview**.
 2. In **My details** press **Request an availability change**, then close the form.
 
-*Expected:* (1) A **Today** card names today's weekday and lists that day's classes in time order, each marked *Done*, *Now* or *Later* (or says "No classes today"), and a highlighted box shows the class in progress ("Now, until …") or the **Next class** with its day ("Today", "Tomorrow" or the weekday), time and room (or Online). On Sunday the card says there are no classes and the next class is on Monday. **My details** lists the teacher's subject areas, maximum units, employment, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) The availability request form opens for that teacher only, with times outside their teaching time greyed out.
+*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week** gives the number of classes, the units out of the teacher's maximum, the load and how many classes fall on preferred days. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum units, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) The availability request form opens for that teacher only, with times outside their teaching time greyed out.
 ☐ Pass ☐ Fail
 
 **A13. Each role sees only what its work needs** *(with a generated schedule, and a pending request from `teacher1`)*
@@ -697,11 +697,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **F11. A teacher reads the codes of their own classes** *(`teacher1` has classes)*
-1. Sign in as `teacher1`. Look at the **Overview** (the next class, and today's) and **Class Schedules → My Schedule**. Press **Copy** beside a code and paste it into a text box.
+1. Sign in as `teacher1`. Look at the **Overview** (the next class's card) and **Class Schedules → My Schedule**. Press **Copy** beside a code and paste it into a text box.
 2. Press **F12**, open the **Console** tab, paste this line and press Enter: `fetch("/api/data").then(r => r.json()).then(d => console.log(d.data.sections.filter(s => s.orangeAppsCode || s.classInCode).map(s => s.subjectCode + " " + s.sectionName)))`
 3. As Super Admin, open **Class Schedules → By Faculty** and choose the same teacher.
 
-*Expected:* (1) Each of their classes shows its OrangeApps and ClassIn code (a class without one shows nothing); Copy says "Copied" for a moment and the pasted text is exactly the code. (2) Only that teacher's own classes: the server sends no other class's codes. (3) The same codes.
+*Expected:* (1) The Overview's next class shows its OrangeApps and ClassIn code, and on My Schedule each of their classes does (a class without one shows nothing; the Overview keeps to the next class, so the other classes' codes are on My Schedule); Copy says "Copied" for a moment and the pasted text is exactly the code. (2) Only that teacher's own classes: the server sends no other class's codes. (3) The same codes.
 ☐ Pass ☐ Fail
 
 **F12. Many codes at once: Class codes…** *(a generated schedule; needs Excel)*
@@ -764,9 +764,9 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **H2. The statuses agree**
-1. Compare a few teachers' **Status** on Faculty with the Overview's *Faculty Load Snapshot* and the Faculty Teaching Load report. Press **See Faculty** on the Overview's panel.
+1. Compare a few teachers' **Status** on Faculty with the Overview's *Teaching load* box (a sentence, then the number of teachers in each status) and the Faculty Teaching Load report. Press **See Faculty** on that box.
 
-*Expected:* Every page gives each teacher the same status, and the bars agree with it. **See Faculty** opens the Faculty page.
+*Expected:* Every page gives each teacher the same status, the bars agree with it, and the Overview's numbers are the Faculty page's statuses counted. **See Faculty** opens the Faculty page.
 ☐ Pass ☐ Fail
 
 **H3. Departments**
@@ -853,7 +853,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. Generate three schedules (Full Regenerate twice), and update one (B3). On **Class Schedules** press **Schedule history (4)**.
 2. Sign in as a Dean/Program Head and as a Faculty Member, and open **Class Schedules**.
 
-*Expected:* (1) A window "Schedule history": a pie "How the saved versions were made" with Full generation 3 and Update 1, each with its number and share (only the kinds there are), and the saved versions, newest first, each with its type, date, conflicts, fitness and generations, and the Best and Current marks. Press **Restore** on an older one. (2) Neither has the button; nobody has a Schedule History page.
+*Expected:* (1) A window "Schedule history": a pie "How the saved versions were made" with Full generation 3 and Update 1, each with its number and share (only the kinds there are), and the saved versions, newest first, each with its type, date (as "Today, 2:15 PM"; pointing at it shows the full date and time), conflicts, fitness and generations, and the Best and Current marks. The list fits the window: every **Restore** is in view without scrolling sideways (on a computer screen). Press **Restore** on an older one. (2) Neither has the button; nobody has a Schedule History page.
 ☐ Pass ☐ Fail
 
 **J2. Restore a version**
@@ -1110,7 +1110,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 3. Make a Dean/Program Head account (A2), sign in with it, and look at its Overview, Class Schedules and Conflict Detection.
 4. Sign in as the Super Admin, load **Settings → Testing tools → Standard sample**, and open the Overview and Class Schedules. Reload the page.
 
-*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Dean/Program Head (department Information Technology) has no Generate Schedule button: the Overview says "No schedule yet. A Super Admin generates it for the whole school.", and Class Schedules and Conflict Detection say so too. (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
+*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Dean/Program Head (department Information Technology) has no Generate Schedule button: the Overview's *Schedule* box says "There is no schedule yet. A Super Admin generates it for the whole school.", and Class Schedules and Conflict Detection say so too. (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
 ☐ Pass ☐ Fail
 
 **N11. The ID number column**
@@ -1203,7 +1203,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 3. Sign in as `2001-15` (Information Technology) and do the same.
 4. Sign in as `2009-01` (Pharmacy, which has no program), then as Super Admin.
 
-*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** button. The Overview says "Dean/Program Head · Nursing", Classes 3, Teachers 1 "and 1 shared with other departments". Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
+*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** button. The Overview's heading says "Nursing ·" and the date, and *Waiting for your decision* ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
 ☐ Pass ☐ Fail
 
 **O7. A Dean/Program Head changes only what is theirs**

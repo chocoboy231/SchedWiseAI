@@ -132,7 +132,6 @@ const IconChart = (p) => <Icon {...p} d={<g><path d="M4 20V10M10 20V4M16 20v-7M2
 const IconBell = (p) => <Icon {...p} d={<path d="M6 8a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6zM10 20a2 2 0 0 0 4 0"/>} />;
 const IconSettings = (p) => <Icon {...p} d={<g><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9c.2.7.7 1.2 1.5 1.4h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g>} />;
 const IconSearch = (p) => <Icon {...p} d={<g><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></g>} />;
-const IconSparkles = (p) => <Icon {...p} d={<path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/>} />;
 const IconCheckCircle = (p) => <Icon {...p} d={<g><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.3 2.3L16 10"/></g>} />;
 const IconPlus = (p) => <Icon {...p} d={<path d="M12 5v14M5 12h14"/>} />;
 const IconEdit = (p) => <Icon {...p} d={<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>} />;
@@ -149,6 +148,9 @@ const IconDownload = (p) => <Icon {...p} d={<g><path d="M12 3v12"/><path d="M7 1
 const IconUpload = (p) => <Icon {...p} d={<g><path d="M12 21V9"/><path d="M7 14l5-5 5 5"/><path d="M4 3h16"/></g>} />;
 const IconPrinter = (p) => <Icon {...p} d={<g><rect x="6" y="9" width="12" height="7" rx="1"/><path d="M6 9V4h12v5"/><path d="M6 17v3h12v-3"/></g>} />;
 const IconCalendarPlus = (p) => <Icon {...p} d={<g><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M12 11v6M9 14h6"/></g>} />;
+const IconCalendarX = (p) => <Icon {...p} d={<g><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M10 14l4 4M14 14l-4 4"/></g>} />;
+const IconCheck = (p) => <Icon {...p} d={<path d="M5 12.5l4.5 4.5L19 7.5"/>} />;
+const IconInfo = (p) => <Icon {...p} d={<g><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></g>} />;
 const IconLock = (p) => <Icon {...p} d={<g><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>} />;
 const IconLogOut = (p) => <Icon {...p} d={<g><path d="M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></g>} />;
 const IconKey = (p) => <Icon {...p} d={<g><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></g>} />;
@@ -889,9 +891,9 @@ function Modal({ title, onClose, children, wide }) {
   return (
     <div className="fixed inset-0 !m-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
       {/* max-h + overflow-y-auto: long forms scroll inside the pop-up instead of running off small screens.
-          `wide` gives extra room for the weekly time picker. */}
+          `wide` gives extra room for the weekly time picker; wide="table" more, for a table of many columns (Schedule history). */}
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-        className={"bg-white rounded-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto focus:outline-none " + (wide ? "max-w-3xl" : "max-w-md")}
+        className={"bg-white rounded-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto focus:outline-none " + (wide === "table" ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-md")}
         onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 id={titleId} className="font-semibold text-lg text-slate-900">{title}</h3>
@@ -959,7 +961,8 @@ function CheckboxGroup({ options, selected, onToggle, columns = 2 }) {
 }
 
 // CopyButton: copies a text and says so for a moment. It may sit in a row that opens something when clicked.
-function CopyButton({ text, label }) {
+// className: its own look instead of the small grey one (the next class's codes on a teacher's Overview).
+function CopyButton({ text, label, className }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return undefined;
@@ -982,7 +985,7 @@ function CopyButton({ text, label }) {
   }
   return (
     <button type="button" onClick={copy} aria-label={"Copy " + label}
-      className="no-print ml-1.5 text-[11px] font-medium px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:border-amber-400 hover:bg-amber-50">{done ? "Copied" : "Copy"}</button>
+      className={className || "no-print ml-1.5 text-[12px] font-medium px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:border-amber-400 hover:bg-amber-50"}>{done ? "Copied" : "Copy"}</button>
   );
 }
 
@@ -1678,7 +1681,7 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, c
           <th className="p-1.5 text-slate-400 font-medium text-left w-24">Period</th>
           {E.CALENDAR_DAYS.map(d => (
             <th key={d} className="p-1.5 font-medium">
-              {d === "Sun" ? <span className="text-slate-300">Sun</span> : (
+              {d === "Sun" ? <span className="text-slate-400">Sun</span> : (
                 <button type="button" onClick={() => onToggleDay(d)} title={"Select / clear all of " + d}
                   className="text-slate-600 hover:text-blue-800 underline decoration-dotted">{d}</button>
               )}
@@ -1706,7 +1709,7 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, c
                   return (
                     <td key={d} className="p-0.5">
                       <button type="button" disabled={isBlocked} onClick={() => onToggle(t.id)}
-                        className={"w-full h-10 rounded border text-[10px] leading-tight font-medium " + look}
+                        className={"w-full h-10 rounded border text-[11px] leading-tight font-medium " + look}
                         aria-label={t.label + (isSel ? " " + selLabel : isPref ? " prefer instead" : "")}>
                         {isBlocked ? "Unavailable" : isSel ? selLabel : isPref ? "Prefer" : ""}
                         {cls && <div className={isSel || isPref ? "text-white" : "text-blue-800"}>{cls.join(", ")}</div>}
@@ -1719,7 +1722,7 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, c
           })}
         </tbody>
       </table>
-      <div className="flex flex-wrap gap-3 mt-2 text-[11px] text-slate-500">
+      <div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-500">
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-rose-600 inline-block" /> {selLabel}</span>
         {preferred.length > 0 && <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-700 inline-block" /> Prefer instead</span>}
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block" /> Already unavailable</span>
@@ -1850,7 +1853,7 @@ function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, section
               Prefer instead (the new times)
             </button>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">To move from Monday to Wednesday: mark Monday as <span className="font-semibold">Can't teach</span>, then Wednesday as <span className="font-semibold">Prefer instead</span>.</div>
+          <div className="text-xs text-slate-500 mt-1">To move from Monday to Wednesday: mark Monday as <span className="font-semibold">Can't teach</span>, then Wednesday as <span className="font-semibold">Prefer instead</span>.</div>
         </div>
       )}
       <Field label={type === "Leave Request" ? "Times you'll be away (click cells, or a day name for the whole day)" : "Click cells, or a day name for the whole day"}>
@@ -2558,7 +2561,7 @@ function NewAccountsModal({ list, renewed, onClose }) {
           <tbody>
             {list.map(a => (
               <tr key={a.username} className="border-b border-slate-50 last:border-0">
-                <td className="px-4 py-2 text-slate-900">{a.name}{a.department && <span className="block text-[11px] text-slate-500">Dean/Program Head · {a.department}</span>}</td><td className="px-3 py-2 text-slate-600 whitespace-nowrap">{a.idNumber}</td>
+                <td className="px-4 py-2 text-slate-900">{a.name}{a.department && <span className="block text-[12px] text-slate-500">Dean/Program Head · {a.department}</span>}</td><td className="px-3 py-2 text-slate-600 whitespace-nowrap">{a.idNumber}</td>
                 <td className="px-3 py-2 font-mono text-xs text-slate-700 whitespace-nowrap">{a.username}</td>
                 <td className="px-4 py-2 font-mono text-xs text-slate-700 whitespace-nowrap">{show ? a.password : "••••-••••-••••"}</td>
               </tr>
@@ -2933,14 +2936,14 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
                 const self = a.id === me.id, teacher = a.role === "faculty" ? SA.linkedFaculty(a, faculty) : null;
                 return (
                   <tr key={a.id} className="border-b border-slate-50 last:border-0">
-                    <td className="px-5 sm:px-6 py-3 text-slate-900 font-medium">{a.name}{self && <span className="ml-1.5 text-[11px] font-normal text-slate-400">(you)</span>}</td>
+                    <td className="px-5 sm:px-6 py-3 text-slate-900 font-medium">{a.name}{self && <span className="ml-1.5 text-[12px] font-normal text-slate-400">(you)</span>}</td>
                     <td className="px-3 py-3 font-mono text-xs text-slate-600">{a.username}</td>
                     <td className="px-3 py-3 text-slate-600">{roleLabelOf(a.role)}</td>
                     <td className="px-3 py-3">
                       {a.role === "chair" ? (departmentOf(a) ? <span className="text-slate-600">{departmentOf(a).name}</span> : <span className="text-rose-700">No department</span>)
-                        : a.role !== "faculty" ? <span className="text-slate-300">—</span>
-                        : teacher ? <span className="text-slate-600">{teacher.name}{teacher.idNumber && <span className="block text-[11px] text-slate-400">{teacher.idNumber}</span>}</span>
-                        : <span className="text-rose-700">Not linked{a.facultyName && <span className="block text-[11px] text-slate-400">was {a.facultyName}</span>}</span>}
+                        : a.role !== "faculty" ? <span className="text-slate-400">—</span>
+                        : teacher ? <span className="text-slate-600">{teacher.name}{teacher.idNumber && <span className="block text-[12px] text-slate-400">{teacher.idNumber}</span>}</span>
+                        : <span className="text-rose-700">Not linked{a.facultyName && <span className="block text-[12px] text-slate-400">was {a.facultyName}</span>}</span>}
                     </td>
                     <td className="px-3 py-3">
                       <span className={"inline-block text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")}>
@@ -3349,7 +3352,7 @@ function GlobalSearch({ role, faculty, sections, rooms, result, myFacultyId, onO
           {flat.length === 0 && <div className="px-4 py-3 text-sm text-slate-500">No matches for "{q.trim()}".</div>}
           {groups.map(g => (
             <div key={g.title} role="group" aria-label={g.title}>
-              <div className="px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{g.title}</div>
+              <div className="px-4 pt-2 pb-1 text-[12px] font-semibold uppercase tracking-wide text-slate-400">{g.title}</div>
               {g.items.map(item => { n++; const i = n; return (
                 <div key={item.key} id={listId + "-" + i} role="option" aria-selected={i === active}
                   onMouseDown={e => { e.preventDefault(); choose(item); }} onMouseEnter={() => setActive(i)}
@@ -4735,15 +4738,15 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
               </div>
               <div>
                 <div className="text-white font-semibold text-[15px] leading-tight">SchedWiseAI</div>
-                <div className="text-slate-400 text-[11px] leading-tight">World Citi Colleges</div>
+                <div className="text-[#A0ABC6] text-[12px] leading-tight">World Citi Colleges</div>
               </div>
             </div>
-            <button onClick={() => setSidebarOpen(false)} aria-label="Close menu" className="md:hidden text-slate-400 hover:text-white p-1">
+            <button onClick={() => setSidebarOpen(false)} aria-label="Close menu" className="md:hidden text-[#B4BDD3] hover:text-white p-1">
               <IconX size={18} />
             </button>
           </div>
 
-          <div className="px-5 pb-2 pt-2 text-[11px] tracking-wide text-slate-500 font-medium">Workspace</div>
+          <div className="px-5 pb-2 pt-2 text-[12px] tracking-wide text-[#8F9BBA] font-medium">Workspace</div>
           <nav className="px-3 space-y-0.5">
             {visibleNav.map(item => {
               const Icon2 = item.icon;
@@ -4752,7 +4755,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
               return (
                 <button key={item.key} onClick={() => goToPage(item.key)}
                   className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors " +
-                    (active ? "bg-white/10 text-white border-l-2 border-amber-400 pl-3" : "text-slate-400 hover:text-white hover:bg-white/5")}>
+                    (active ? "bg-white/10 text-white border-l-2 border-amber-400 pl-3" : "text-[#B4BDD3] hover:text-white hover:bg-white/5")}>
                   <Icon2 size={17} className={active ? "text-amber-400" : ""} />
                   <span className="flex-1 text-left">{item.label}</span>
                   {badge ? <span className="bg-rose-600 text-white text-[10px] font-semibold rounded-full w-5 h-5 flex items-center justify-center">{badge}</span> : null}
@@ -4761,17 +4764,17 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
             })}
           </nav>
 
-          <div className="px-5 pb-2 pt-6 text-[11px] tracking-wide text-slate-500 font-medium">Account</div>
+          <div className="px-5 pb-2 pt-6 text-[12px] tracking-wide text-[#8F9BBA] font-medium">Account</div>
           <nav className="px-3 space-y-0.5">
             {SA.can(role, "resetData") && (
-              <button onClick={() => resetDemoData()} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
+              <button onClick={() => resetDemoData()} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#B4BDD3] hover:text-white hover:bg-white/5">
                 <IconRefresh size={17} /><span>Reset Demo Data</span>
               </button>
             )}
-            <button onClick={() => goToPage("settings")} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
+            <button onClick={() => goToPage("settings")} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#B4BDD3] hover:text-white hover:bg-white/5">
               <IconSettings size={17} /><span>Settings</span>
             </button>
-            <button onClick={signOutAfterSaving} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5">
+            <button onClick={signOutAfterSaving} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#B4BDD3] hover:text-white hover:bg-white/5">
               <IconLogOut size={17} /><span>Sign Out</span>
             </button>
           </nav>
@@ -4784,9 +4787,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
               {initials(currentUserName)}
             </div>
             <div className="min-w-0">
-              <div className="text-white text-[13px] font-medium leading-tight truncate">{currentUserName}</div>
-              <div className="text-slate-400 text-[11px] leading-tight truncate">{roleLabel}</div>
-              {chair && <div className="text-slate-400 text-[11px] leading-tight truncate" title={chair.department.name}>{chair.department.name}</div>}
+              <div className="text-white text-[14px] font-semibold leading-tight truncate">{currentUserName}</div>
+              <div className="text-[#A0ABC6] text-[12px] leading-tight truncate">{roleLabel}</div>
+              {chair && <div className="text-[#A0ABC6] text-[12px] leading-tight truncate" title={chair.department.name}>{chair.department.name}</div>}
             </div>
           </div>
         </div>
@@ -4820,7 +4823,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           </div>
           <div className="text-right hidden lg:block shrink-0">
             <div className="text-slate-900 text-sm font-semibold leading-tight">This is a prototype</div>
-            <div className="text-slate-400 text-[12px] leading-tight">Data is kept on this computer</div>
+            <div className="text-slate-500 text-xs leading-tight">Data is kept on this computer</div>
           </div>
         </header>
 
@@ -5075,38 +5078,55 @@ function computeDataHealth(faculty, rooms, sections) {
 // (see SchoolDataCard).
 function SampleDataBanner({ onSetup, canGenerate }) {
   return (
-    <div role="note" className="no-print bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-blue-900">
+    <div role="note" className="no-print bg-[#EDF2FD] border border-[#CCD8F5] rounded-xl px-[18px] py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[15px] text-[#1B2A5C]">
       <span>You are looking at sample data.{canGenerate ? "" : " Upload your school's workbook to generate a schedule."}</span>
-      <button onClick={onSetup} className="font-semibold text-blue-800 hover:underline text-left">Set up with your school's data →</button>
+      <button onClick={onSetup} className="font-semibold text-[#2448C6] hover:underline text-left">Set up with your school's data →</button>
     </div>
   );
 }
 
-// The coloured banner at the top of every overview. `children` holds the action buttons.
-function OverviewHero({ eyebrow, title, subtitle, children }) {
+// The look of the Overviews' buttons and links: the yellow one is always the next step.
+const OV_MAIN_BTN = "inline-flex items-center gap-2 h-[46px] px-5 rounded-[10px] bg-amber-400 hover:bg-amber-300 text-[#0B1D4A] text-[15px] font-semibold disabled:opacity-60";
+const OV_BTN = "inline-flex items-center gap-2 h-[42px] px-[18px] rounded-[10px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-[15px] font-medium disabled:opacity-60";
+const OV_SMALL_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-sm font-medium disabled:opacity-60";
+const OV_LINK = "text-sm font-medium text-[#2448C6] hover:underline";
+const OV_YES_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#047857] bg-[#047857] hover:bg-[#065F46] text-white text-sm font-semibold disabled:opacity-60";
+const OV_NO_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-rose-50 text-[#BE123C] text-sm font-medium disabled:opacity-60";
+
+// The date under an Overview's greeting: "Thursday, December 3".
+const todayText = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+// OverviewHeading: the plain heading every Overview opens with: the greeting, a line under it (the date), and the
+// person's own buttons on the right (under it, full width, on a phone).
+function OverviewHeading({ title, sub, children }) {
   return (
-    <section className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#0b1d4a] via-[#13306e] to-[#1d4ed8] px-5 sm:px-10 py-7 sm:py-9">
-      <span className="inline-flex items-center gap-1.5 bg-white/10 text-white text-xs font-medium px-3 py-1.5 rounded-full mb-4">
-        <IconSparkles size={13} /> {eyebrow}
-      </span>
-      <h1 className="text-white font-bold text-2xl sm:text-3xl leading-tight mb-2">{title}</h1>
-      <p className="text-slate-300 text-sm sm:text-[15px] leading-relaxed mb-5 max-w-2xl">{subtitle}</p>
-      <div className="flex flex-wrap items-center gap-3">{children}</div>
+    <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3.5">
+      <div className="min-w-0">
+        <h1 className="text-[25px] sm:text-[30px] leading-tight font-bold tracking-tight text-[#0B1D4A]">{title}</h1>
+        {sub && <p className="text-base text-slate-500 mt-1">{sub}</p>}
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto [&>*]:w-full sm:[&>*]:w-auto [&>button]:justify-center">{children}</div>}
+    </div>
+  );
+}
+
+// A white box on an Overview: its title (with the number of things waiting in it, when there are any) and an
+// optional action, a link such as "See Faculty", which goes under the title when both do not fit.
+function Panel({ title, count, action, onAction, children }) {
+  return (
+    <section className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-[22px] pt-5 pb-[22px] min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-3.5">
+        <h3 className="text-[17px] leading-snug font-semibold text-[#0B1D4A]">{title}{count > 0 && <CountBadge n={count} />}</h3>
+        {action && <button onClick={onAction} className={OV_LINK + " shrink-0"}>{action}</button>}
+      </div>
+      {children}
     </section>
   );
 }
 
-// A white card with a title row and an optional action (usually a "View all" link).
-function Panel({ title, action, onAction, children }) {
-  return (
-    <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="font-semibold text-slate-900 text-sm">{title}</h3>
-        {action && <button onClick={onAction} className="text-xs font-medium text-blue-800 hover:underline">{action}</button>}
-      </div>
-      {children}
-    </div>
-  );
+// The orange number beside a box's title: how many things wait in it.
+function CountBadge({ n }) {
+  return <span className="inline-grid place-items-center min-w-[24px] h-6 px-[7px] ml-2 align-[2px] rounded-full bg-[#FDE7D3] text-[#9A3412] text-[13px] font-bold tabular-nums">{n}</span>;
 }
 
 // Grey placeholder text for empty lists.
@@ -5119,29 +5139,6 @@ function ApprovalBadge({ status }) {
   const s = status || "Pending Review";
   const cls = s === "Approved" ? "bg-emerald-50 text-emerald-700" : s === "Rejected" ? "bg-rose-50 text-rose-700" : "bg-orange-50 text-orange-700";
   return <span className={"text-xs font-semibold px-2.5 py-1 rounded-full " + cls}>{s === "Approved" ? "Approved · locked" : s}</span>;
-}
-
-// The primary "Generate Schedule" button used in the hero of the Super Admin's overview.
-// Until the data is the school's workbook or a sample loaded on purpose (canGenerateFrom), it is
-// "Upload school data". While the schedule is locked the button is off, and lockedWhy says why.
-function GenerateButton({ generating, onGenerate, canGenerate, onOpenSetup, lockedWhy }) {
-  if (!canGenerate) {
-    return (
-      <button onClick={onOpenSetup}
-        className="bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2">
-        <IconUpload size={15} />Upload school data
-      </button>
-    );
-  }
-  return (
-    <>
-      <button onClick={onGenerate} disabled={generating || !!lockedWhy}
-        className="bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors disabled:opacity-60 flex items-center gap-2">
-        <IconZap size={15} />{generating ? "Generating..." : "Generate Schedule"}
-      </button>
-      {lockedWhy && <span className="flex items-center gap-1.5 text-sm text-slate-200"><IconLock size={14} className="shrink-0" />{lockedWhy}</span>}
-    </>
-  );
 }
 
 // Shown instead of "Generate Schedule" on Class Schedules and Conflict Detection while there is
@@ -5159,49 +5156,252 @@ function NeedsWorkbookNote({ onOpenSetup }) {
   );
 }
 
-// Horizontal stacked bar showing how faculty are distributed across load statuses.
+// LoadSnapshotBar: how the teachers are spread over the load statuses: one bar, and a key with the counts.
+const LOAD_ORDER = [["Overloaded", "#E11D48"], ["Near capacity", "#F97316"], ["Balanced", "#10B981"],
+  ["Light load", "#60A5FA"], ["Underloaded", "#94A3B8"], ["No assignment yet", "#CBD5E1"]];
 function LoadSnapshotBar({ buckets, total }) {
-  const order = [
-    ["Overloaded", "#e11d48"], ["Near capacity", "#f97316"], ["Balanced", "#10b981"],
-    ["Light load", "#60a5fa"], ["Underloaded", "#94a3b8"], ["No assignment yet", "#cbd5e1"],
-  ];
   return (
     <div>
-      <div className="flex h-3 w-full rounded-full overflow-hidden bg-slate-100">
-        {order.map(([label, color]) => buckets[label] > 0 && (
+      <div className="flex h-3 w-full rounded-md overflow-hidden bg-[#EEF1F6]">
+        {LOAD_ORDER.map(([label, color]) => buckets[label] > 0 && (
           <div key={label} style={{ width: (buckets[label] / Math.max(1, total)) * 100 + "%", background: color }} title={label + ": " + buckets[label]} />
         ))}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1.5 mt-3">
-        {order.map(([label, color]) => (
-          <div key={label} className="flex items-center gap-2 text-xs text-slate-600">
-            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: color }} />
-            {label}: <span className="font-semibold text-slate-900">{buckets[label] || 0}</span>
-          </div>
-        ))}
-      </div>
+      <ul className="grid grid-cols-2 gap-x-[18px] gap-y-2 mt-3.5 text-sm">
+        {LOAD_ORDER.map(([label, color]) => {
+          const n = buckets[label] || 0;
+          return (
+            <li key={label} className={"flex items-center gap-2 min-w-0 " + (n ? "text-[#1A2340]" : "text-slate-500")}>
+              <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: color }} />
+              <span className="min-w-0">{label}</span>
+              <b className={"ml-auto tabular-nums " + (n ? "font-semibold text-[#0B1D4A]" : "font-medium")}>{n}</b>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
 
-// Compact list of issue strings with a coloured dot per severity.
-function IssueList({ issues, max = 5 }) {
-  if (issues.length === 0) return <EmptyNote>No issues detected.</EmptyNote>;
+// ---------- SUPER ADMIN OVERVIEW ----------
+// Focus: this term's schedule (where it stands, and the one next step), then what waits for the Super Admin.
+
+// The four steps of a term's schedule. E.scheduleStage says which one is now; the yellow button is that step.
+const TERM_STEPS = ["School data", "Generate", "Review and approve", "Keep it up to date"];
+
+// ScheduleCard: "This term's schedule": the four steps (done, now or later, with when each was done), what the
+// schedule's state means, in sentences, and the buttons for the next step. Until the data is the school's workbook
+// or a sample loaded on purpose (canGenerateFrom), generating is "Upload school data" instead.
+function ScheduleCard({ result, canGenerate, generating, lockedWhy, datasetKind, counts, pendingVersions, onGenerate, onOpenSetup, onNavigate, onUpdateSchedule }) {
+  const now = new Date();
+  const { stage, step } = E.scheduleStage({ canGenerate, result });
+  const lower = d => (d === "Today" || d === "Yesterday" ? d.toLowerCase() : d);
+  const caption = k => k === step ? "Now" : k > step ? ""
+    : k === 1 ? (datasetKind === "school" ? "Your workbook" : "Sample data")
+    : k === 2 ? (result && result.generatedAt ? E.shortWhen(result.generatedAt, now) : "")
+    : k === 3 ? "Approved" + (result && result.approvedAt ? " " + lower(E.dayText(result.approvedAt, now)) : "")
+    : "";
+  const conflicts = result ? result.violations.total : 0;
+  const upload = main => <button onClick={onOpenSetup} className={main ? OV_MAIN_BTN : OV_BTN}><IconUpload size={16} />Upload school data</button>;
+  const generate = (label, main) => !canGenerate ? upload(main) : (
+    <button onClick={onGenerate} disabled={generating || !!lockedWhy} className={main ? OV_MAIN_BTN : OV_BTN}>
+      {main ? <IconZap size={16} /> : <IconRefresh size={16} />}{generating ? "Generating..." : label}
+    </button>
+  );
+  const openSchedules = (label, main) => (
+    <button onClick={() => onNavigate("schedules")} className={main ? OV_MAIN_BTN : OV_BTN}><IconCalendar size={16} />{label}</button>
+  );
+  let title, text, actions, aside = "";
+  if (stage === "upload") {
+    title = "Start with your school's data";
+    text = ["Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms."];
+    actions = upload(true);
+    aside = "Just trying it out? Load a sample in Settings → Testing tools.";
+  } else if (stage === "generate") {
+    title = "Make the schedule";
+    text = [countOf(counts.faculty, "teacher") + ", " + countOf(counts.sections, "class", "classes") + " and " + countOf(counts.rooms, "room") +
+      " are ready. The AI gives every class a teacher, a time and a room, without clashes."];
+    actions = generate("Generate Schedule", true);
+  } else if (stage === "review") {
+    title = "Ready for your review";
+    text = [countOf(counts.sections, "class", "classes") + " for " + countOf(counts.faculty, "teacher") + " in " + countOf(counts.rooms, "room") + ", " +
+      (conflicts ? "with " + countOf(conflicts, "conflict") + " left to fix." : "with no conflicts."),
+      "Look it over on Class Schedules, then approve it there. Approving locks the schedule: after that, a change moves only the classes it affects."]
+      .concat(pendingVersions > 1 ? [pendingVersions + " saved versions are waiting for review. Schedule history on Class Schedules shows them all."] : []);
+    actions = <>{openSchedules("Review the schedule", true)}{generate("Generate again", false)}</>;
+  } else if (stage === "rejected") {
+    title = "The schedule was rejected";
+    text = ["Change what needs changing, then generate a new one. The rejected schedule stays in the schedule history on Class Schedules."];
+    actions = <>{generate("Generate again", true)}{openSchedules("Open Class Schedules", false)}</>;
+  } else if (stage === "approved") {
+    title = "Approved and locked";
+    text = ["Teachers see this schedule as final. When something changes, such as an approved leave or a new teacher, only the classes it affects move."]
+      .concat(conflicts ? ["It still has " + countOf(conflicts, "conflict") + "."] : []);
+    actions = openSchedules("Open Class Schedules", false);
+    aside = "To make a new schedule, unlock it on Class Schedules first.";
+  } else {
+    const nr = result.needsRegeneration;
+    const reasons = (nr.triggers || []).map(t => t && t.reason).filter(Boolean);
+    const list = reasons.length ? reasons : [nr.reason];
+    title = "A change waits for an update";
+    text = list.slice(0, 3).concat(list.length > 3 ? ["And " + countOf(list.length - 3, "other change") + "."] : [])
+      .concat(["Update affected classes moves only the classes involved; every other class stays where it is."]);
+    actions = (
+      <button onClick={onUpdateSchedule} disabled={generating} className={OV_MAIN_BTN}>
+        <IconRefresh size={16} />{generating ? "Updating..." : "Update affected classes"}
+      </button>
+    );
+  }
   return (
-    <ul className="space-y-1.5">
+    <section aria-label="This term's schedule" className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-7 pt-5 sm:pt-[22px] pb-6">
+      <div className="text-[15px] font-semibold text-slate-500">This term's schedule</div>
+      <ol className="ov-path">
+        {TERM_STEPS.map((name, i) => {
+          const k = i + 1, state = k < step ? "done" : k === step ? "now" : "later", when = caption(k);
+          return (
+            <li key={name} className={state}>
+              <span className="dot">{state === "done" ? <IconCheck size={16} /> : k}</span>
+              <span className="name">{name}</span>
+              {when && <span className="when">{when}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      <h2 className="text-2xl leading-tight font-bold text-[#0B1D4A]">{title}</h2>
+      {text.map((p, i) => <p key={i} className="text-base leading-relaxed text-[#1A2340] mt-2 max-w-[70ch] break-words">{p}</p>)}
+      {result && result.approvalComment && <p className="text-sm text-slate-500 mt-2 break-words">Comment: “{result.approvalComment}”</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-5">
+        {actions}
+        {aside && <span className="text-sm text-slate-500">{aside}</span>}
+      </div>
+    </section>
+  );
+}
+
+// The lines of "Waiting for you" (the Super Admin) and "Waiting for your decision" (a Dean/Program Head): an icon,
+// a sentence, and the line's buttons, which go under the sentence on a phone.
+const TODO_LI = "flex flex-wrap sm:flex-nowrap items-start gap-x-3.5 gap-y-2.5 py-3.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0";
+const TODO_LINE = "block text-sm leading-normal text-slate-500 break-words";
+function TodoIcon({ ok, children }) {
+  return <span className={"w-[38px] h-[38px] rounded-[10px] grid place-items-center shrink-0 " + (ok ? "bg-[#E7F6EE] text-[#047857]" : "bg-[#FFF1E2] text-[#C2410C]")}>{children}</span>;
+}
+function TodoText({ title, children }) {
+  return (
+    <div className="flex-1 min-w-0 basis-[calc(100%-52px)] sm:basis-0">
+      <b className="block text-base font-semibold leading-snug text-[#0B1D4A] break-words">{title}</b>
+      {children}
+    </div>
+  );
+}
+function TodoButtons({ children }) {
+  return <div className="flex flex-wrap items-center gap-2 shrink-0 ml-[52px] sm:ml-0 sm:self-center">{children}</div>;
+}
+
+// RequestTodo: a pending request said as a sentence ("Ana Mendoza asks for leave"), with its subject, its times and
+// the teacher's reason; children: its buttons.
+function RequestTodo({ request, faculty, slotById, children }) {
+  const fac = faculty.find(f => f.id === request.facultyId);
+  const subject = E.requestSubject(request);
+  return (
+    <li className={TODO_LI}>
+      <TodoIcon><IconCalendarX size={19} /></TodoIcon>
+      <TodoText title={(fac ? fac.name : "A teacher") + " " + E.requestAsk(request.type)}>
+        {subject && <span className={TODO_LINE}>Subject: {subject}</span>}
+        <span className={TODO_LINE}>{requestTimesText(request, slotById)}</span>
+        {request.description && <span className={TODO_LINE}>“{request.description}”</span>}
+      </TodoText>
+      <TodoButtons>{children}</TodoButtons>
+    </li>
+  );
+}
+
+// IssueLines: the problems found, each with a dot (red: high, orange: medium), the first few, then how many more.
+function IssueLines({ issues, max = 3 }) {
+  return (
+    <ul className="mt-1 space-y-1">
       {issues.slice(0, max).map((iss, i) => (
-        <li key={i} className="text-sm text-slate-700 flex items-start gap-2">
-          <span className={"mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 " + (iss.severity === "high" ? "bg-rose-500" : "bg-orange-500")} />
-          {iss.text}
+        <li key={i} className="flex items-start gap-2 text-sm leading-normal text-slate-600 break-words">
+          <span className={"mt-[7px] w-1.5 h-1.5 rounded-full shrink-0 " + (iss.severity === "high" ? "bg-rose-500" : "bg-orange-500")} />
+          <span className="min-w-0">{iss.text}</span>
         </li>
       ))}
-      {issues.length > max && <li className="text-xs text-slate-400">+ {issues.length - max} more</li>}
+      {issues.length > max && <li className="text-sm text-slate-500">And {issues.length - max} more.</li>}
     </ul>
   );
 }
 
-// ---------- ADMIN OVERVIEW ----------
-// Focus: "what needs my decision, and is anything broken institution-wide?"
+// WaitingForYou: the requests that wait for the Super Admin's decision (up to 4, then how many more), and the problems
+// found across the school, or a sentence that says what was checked and found right.
+function WaitingForYou({ pending, faculty, slotById, issues, hasSchedule, onOpenRequests, onNavigate }) {
+  const MAX = 4;
+  return (
+    <Panel title="Waiting for you" count={pending.length + issues.length}>
+      <ul>
+        {pending.length === 0 && (
+          <li className={TODO_LI}>
+            <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>
+            <TodoText title="No requests waiting"><span className={TODO_LINE}>Teachers' leave and availability requests appear here.</span></TodoText>
+          </li>
+        )}
+        {pending.slice(0, MAX).map(r => (
+          <RequestTodo key={r.id} request={r} faculty={faculty} slotById={slotById}>
+            <button onClick={onOpenRequests} className={OV_SMALL_BTN}>Open requests</button>
+          </RequestTodo>
+        ))}
+        {pending.length > MAX && (
+          <li className={TODO_LI + " text-sm text-slate-500"}>
+            <span>And {countOf(pending.length - MAX, "more request")}.</span>
+            <button onClick={onOpenRequests} className={OV_LINK}>Open requests</button>
+          </li>
+        )}
+        <li className={TODO_LI}>
+          {issues.length ? <TodoIcon><IconAlert size={19} /></TodoIcon> : <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>}
+          <TodoText title={issues.length ? countOf(issues.length, "problem") + " found" : "No problems found"}>
+            {issues.length ? <IssueLines issues={issues} />
+              : <span className={TODO_LINE}>{hasSchedule
+                  ? "No teacher is overloaded, no class has a conflict, every subject area has a qualified teacher, and prerequisites come in order."
+                  : "Every subject area has a qualified teacher, and prerequisites come in order."}</span>}
+          </TodoText>
+          <TodoButtons><button onClick={() => onNavigate("departments")} className={OV_LINK}>Open departments</button></TodoButtons>
+        </li>
+      </ul>
+    </Panel>
+  );
+}
+
+// TeachingLoadPanel: the teachers' load in one sentence (E.loadSentence), then the bar with its key.
+function TeachingLoadPanel({ buckets, total, hasSchedule, onNavigate }) {
+  return (
+    <Panel title="Teaching load" action="See Faculty" onAction={() => onNavigate("faculty")}>
+      {!hasSchedule ? <p className="text-base text-[#1A2340]">Generate a schedule to see each teacher's load.</p> : (
+        <>
+          <p className="text-base text-[#1A2340] mb-3">{E.loadSentence(buckets, total)}</p>
+          <LoadSnapshotBar buckets={buckets} total={total} />
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// RecentNotificationsPanel: the newest notifications (unread ones in dark ink), each with when it came.
+function RecentNotificationsPanel({ notifications }) {
+  const now = new Date();
+  return (
+    <Panel title="Recent notifications">
+      {notifications.length === 0 ? <EmptyNote>No notifications yet.</EmptyNote> : (
+        <ul>
+          {notifications.slice(0, 4).map(n => (
+            <li key={n.id} className="flex justify-between items-baseline gap-4 py-[11px] border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0 text-[15px]">
+              <span className={"min-w-0 break-words " + (n.unread ? "text-[#0B1D4A] font-semibold" : "text-[#1A2340]")}>{n.message}</span>
+              <time dateTime={n.timestamp} className="text-[13px] text-slate-500 whitespace-nowrap tabular-nums">{E.shortWhen(n.timestamp, now)}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
 function AdminOverview(props) {
   const { userName, faculty, rooms, sections, result, generating, onGenerate, canGenerate, leaveRequests, notifications, scheduleHistory, onNavigate, onOpenRequests, datasetKind, onOpenSetup } = props;
   const { issues } = computeAllDepartments(faculty, sections, result);
@@ -5213,88 +5413,40 @@ function AdminOverview(props) {
   const pendingVersions = scheduleHistory.filter(h => (h.approvalStatus || "Pending Review") === "Pending Review").length;
 
   return (
-    <div className="space-y-6">
-      <OverviewHero eyebrow="Super Admin" title={"Welcome back, " + firstName(userName)}
-        subtitle="Here's what needs your attention across the institution today.">
-        <GenerateButton generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onOpenSetup={onOpenSetup} lockedWhy={props.lockedWhy} />
-        {result && <span className="text-sm text-slate-200 flex items-center gap-2">Current schedule: <ApprovalBadge status={result.approvalStatus} /></span>}
-      </OverviewHero>
+    <div className="space-y-5">
+      <OverviewHeading title={"Welcome back, " + firstName(userName)} sub={todayText()} />
       {datasetKind !== "school" && <SampleDataBanner onSetup={onOpenSetup} canGenerate={canGenerate} />}
-
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Pending Approvals" value={pendingVersions} sub="schedule versions awaiting review" color={pendingVersions ? "#c2410c" : "#047857"} />
-        <StatCard label="Pending Leave Requests" value={pendingLeave.length} color={pendingLeave.length ? "#c2410c" : "#047857"} />
-        <StatCard label="Open Issues" value={allIssues.length} color={allIssues.length ? "#c0392b" : "#047857"} />
-        <StatCard label="Faculty / Sections / Rooms" value={faculty.length + " / " + sections.length + " / " + rooms.length} />
-      </section>
-
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Panel title="Schedule Approval" action="Review schedule" onAction={() => onNavigate("schedules")}>
-          {result ? (
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center justify-between"><span className="text-slate-500">Status</span><ApprovalBadge status={result.approvalStatus} /></div>
-              <div className="flex items-center justify-between"><span className="text-slate-500">Conflicts</span>
-                <span className={"font-semibold " + (result.violations.total ? "text-rose-700" : "text-emerald-700")}>{result.violations.total}</span></div>
-              <div className="flex items-center justify-between"><span className="text-slate-500">Generated</span>
-                <span className="text-slate-700">{result.generatedAt ? new Date(result.generatedAt).toLocaleString() : "—"}</span></div>
-              {result.approvalComment && <div className="text-xs text-slate-500 italic">“{result.approvalComment}”</div>}
-              {result.needsRegeneration && (
-                <div className="text-xs text-orange-700 bg-orange-50 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2">
-                  <span>Needs update: {result.needsRegeneration.reason}</span>
-                  <button onClick={props.onUpdateSchedule} className="shrink-0 font-semibold underline">Update</button>
-                </div>
-              )}
-            </div>
-          ) : <EmptyNote>No schedule generated yet.</EmptyNote>}
-        </Panel>
-
-        <Panel title="Pending Leave & Availability Requests" action="Open requests" onAction={onOpenRequests}>
-          {pendingLeave.length === 0 ? <EmptyNote>No pending requests.</EmptyNote> : (
-            <ul className="divide-y divide-slate-50">
-              {pendingLeave.slice(0, 4).map(r => {
-                const fac = faculty.find(f => f.id === r.facultyId);
-                return (
-                  <li key={r.id} className="py-2 text-sm">
-                    <div className="font-medium text-slate-900">{fac ? fac.name : "Unknown"} — {r.type}</div>
-                    <RequestSubject request={r} />
-                    <div className="text-xs text-slate-600">{requestTimesText(r, props.slotById)}</div>
-                    <div className="text-xs text-slate-500 truncate">{r.description}</div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Panel>
-
-        <Panel title="Issues Requiring Attention" action="Open departments" onAction={() => onNavigate("departments")}>
-          <IssueList issues={allIssues} />
-        </Panel>
-
-        <Panel title="Faculty Load Snapshot" action="See Faculty" onAction={() => onNavigate("faculty")}>
-          {result ? <LoadSnapshotBar buckets={buckets} total={faculty.length} /> : <EmptyNote>Generate a schedule to see workload distribution.</EmptyNote>}
-        </Panel>
-      </section>
-
-      <Panel title="Recent Notifications">
-        {notifications.length === 0 ? <EmptyNote>No notifications yet.</EmptyNote> : (
-          <ul className="divide-y divide-slate-50">
-            {notifications.slice(0, 4).map(n => (
-              <li key={n.id} className="py-2 flex items-start justify-between gap-3 text-sm">
-                <span className={n.unread ? "text-slate-900 font-medium" : "text-slate-500"}>{n.message}</span>
-                <span className="text-xs text-slate-400 shrink-0">{new Date(n.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      <ScheduleCard result={result} canGenerate={canGenerate} generating={generating} lockedWhy={props.lockedWhy} datasetKind={datasetKind}
+        counts={{ faculty: faculty.length, sections: sections.length, rooms: rooms.length }} pendingVersions={pendingVersions}
+        onGenerate={onGenerate} onOpenSetup={onOpenSetup} onNavigate={onNavigate} onUpdateSchedule={props.onUpdateSchedule} />
+      <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start">
+        <WaitingForYou pending={pendingLeave} faculty={faculty} slotById={props.slotById} issues={allIssues} hasSchedule={!!result}
+          onOpenRequests={onOpenRequests} onNavigate={onNavigate} />
+        <TeachingLoadPanel buckets={buckets} total={faculty.length} hasSchedule={!!result} onNavigate={onNavigate} />
+      </div>
+      <RecentNotificationsPanel notifications={notifications} />
     </div>
   );
 }
 
-// ---------- DEPARTMENT CHAIR OVERVIEW ----------
-// Focus: their own department (props.department): its classes, requests and load. Everything here is counted from the copy of
-// the data the server gives them, which holds nothing else. The Super Admin builds and approves the timetable.
-// A filter narrows workload, issues and requests to one subject area.
+// OverviewNote: an Overview with nothing to show yet: the greeting, and a sentence that says why and who can change it.
+function OverviewNote({ userName, children }) {
+  return (
+    <div className="space-y-5">
+      <OverviewHeading title={"Welcome back, " + firstName(userName || "")} sub={todayText()} />
+      <div role="note" className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-[22px] py-5">
+        <p className="text-base text-[#1A2340] max-w-[70ch]">{children}</p>
+      </div>
+    </div>
+  );
+}
+
+// ---------- DEAN/PROGRAM HEAD OVERVIEW ----------
+// Focus: the requests that wait for their decision (with Approve and Deny), then their own department (props.department):
+// its schedule, its load by subject area and its problems. Everything here is counted from the copy of the data the
+// server gives them, which holds nothing else. The Super Admin builds and approves the timetable.
+// A filter narrows the requests, the workload and the problems to one subject area.
+const someOf = (n, word, plural) => (n ? countOf(n, word, plural) : "no " + (plural || word + "s"));
 function ChairOverview(props) {
   const { userName, faculty, sections, result, generating, leaveRequests, department, onNavigate, onUpdateRequestStatus } = props;
   const [chairDept, setChairDept] = useState("All");
@@ -5305,116 +5457,127 @@ function ChairOverview(props) {
   const visibleDepts = deptStats.filter(d => inDept(d.spec));
   const visibleIssues = issues.filter(i => inDept(i.spec));
   const deptFacultyIds = new Set(faculty.filter(f => chairDept === "All" || f.specializations.includes(chairDept)).map(f => f.id));
-  const pendingLeave = leaveRequests.filter(r => r.status === "Pending" && deptFacultyIds.has(r.facultyId));
+  const allPending = leaveRequests.filter(r => r.status === "Pending");
+  const pendingLeave = allPending.filter(r => deptFacultyIds.has(r.facultyId));
+  const hidden = allPending.length - pendingLeave.length;          // waiting too, from teachers outside the chosen subject area
   const own = faculty.filter(f => !f.shared).length, shared = faculty.length - own;
+  const conflicts = result ? result.violations.total : 0;
+  const where = chairDept === "All" ? "" : " in " + chairDept;
+  // The department in two sentences: its classes (with its programs) and its teachers, then its schedule's conflicts.
+  const deptSentence = department.name + " has " + someOf(sections.length, "class", "classes")
+    + (department.programs.length ? " (" + E.andList(department.programs) + ")" : "") + " and " + someOf(own, "teacher")
+    + (shared ? ", plus " + shared + " shared with other departments" : "") + ". "
+    + (!result ? "There is no schedule yet." : "The schedule has " + someOf(conflicts, "conflict") + ".");
 
   return (
-    <div className="space-y-6">
-      <OverviewHero eyebrow={"Dean/Program Head · " + department.name} title={"Welcome back, " + firstName(userName)}
-        subtitle="Your department's schedule, teachers and requests in one place.">
-        {result && <span className="text-sm text-slate-200 flex items-center gap-2">Current schedule: <ApprovalBadge status={result.approvalStatus} /></span>}
-        <label className="flex items-center gap-2 text-sm text-slate-200">
-          Subject area:
+    <div className="space-y-5">
+      <OverviewHeading title={"Welcome back, " + firstName(userName)} sub={<>{department.name} · <span className="whitespace-nowrap">{todayText()}</span></>}>
+        <label className="flex items-center gap-2.5 text-sm text-slate-600">
+          <span className="shrink-0">Subject area</span>
           <select value={chairDept} onChange={e => setChairDept(e.target.value)}
-            className="bg-white/10 border border-white/20 text-white text-sm rounded-lg px-2 py-1.5 focus:outline-none">
-            <option value="All" className="text-slate-900">All subject areas</option>
-            {allSpecs.map(sp => <option key={sp} value={sp} className="text-slate-900">{sp}</option>)}
+            className="h-[42px] min-w-0 flex-1 sm:flex-none rounded-[10px] border border-[#D5DCE7] bg-white px-3 text-[15px] text-[#1A2340] focus:outline-none focus:ring-2 focus:ring-amber-400">
+            <option value="All">All subject areas</option>
+            {allSpecs.map(sp => <option key={sp} value={sp}>{sp}</option>)}
           </select>
         </label>
-      </OverviewHero>
+      </OverviewHeading>
       {sections.length === 0 && (
-        <div role="note" className="no-print bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 text-sm text-blue-900">
+        <div role="note" className="no-print bg-[#EDF2FD] border border-[#CCD8F5] rounded-xl px-[18px] py-3 text-[15px] text-[#1B2A5C]">
           {department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask a Super Admin to add its programs on the Accounts page."}
         </div>
       )}
 
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Classes" value={sections.length} sub={department.programs.join(", ")} />
-        <StatCard label="Teachers" value={own} sub={shared ? "and " + shared + " shared with other departments" : undefined} />
-        <StatCard label="Pending Requests" value={leaveRequests.filter(r => r.status === "Pending").length} color={leaveRequests.some(r => r.status === "Pending") ? "#c2410c" : "#047857"} />
-        <StatCard label="Conflicts" value={result ? result.violations.total : "—"} color={result && result.violations.total ? "#c0392b" : "#047857"} />
-      </section>
+      <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start">
+        {/* The requests of the chosen subject area's teachers, each with Approve and Deny. */}
+        <Panel title="Waiting for your decision" count={pendingLeave.length}>
+          <ul>
+            {pendingLeave.length === 0 && (
+              <li className={TODO_LI}>
+                <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>
+                <TodoText title={"No requests waiting" + where}><span className={TODO_LINE}>Teachers' leave and availability requests appear here for you to approve or deny.</span></TodoText>
+              </li>
+            )}
+            {pendingLeave.map(r => (
+              <RequestTodo key={r.id} request={r} faculty={faculty} slotById={props.slotById}>
+                <button onClick={() => onUpdateRequestStatus(r.id, "Approved")} className={OV_YES_BTN}>Approve</button>
+                <button onClick={() => onUpdateRequestStatus(r.id, "Denied")} className={OV_NO_BTN}>Deny</button>
+              </RequestTodo>
+            ))}
+            {hidden > 0 && (
+              <li className={TODO_LI + " text-sm text-slate-500"}>
+                <span>And {countOf(hidden, "more request")} in other subject areas.</span>
+                <button onClick={() => setChairDept("All")} className={OV_LINK}>Show all</button>
+              </li>
+            )}
+          </ul>
+          <p className="text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]">{deptSentence}</p>
+        </Panel>
 
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Panel title="Schedule" action="Open the schedule" onAction={() => onNavigate("schedules")}>
-          {!result ? <EmptyNote>No schedule yet. A Super Admin generates it for the whole school.</EmptyNote> : (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-500">Current schedule</span><ApprovalBadge status={result.approvalStatus} />
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-500">Conflicts</span>
-                <span className={"font-semibold " + (result.violations.total ? "text-rose-700" : "text-emerald-700")}>{result.violations.total}</span>
+          {!result ? <p className="text-base text-[#1A2340]">There is no schedule yet. A Super Admin generates it for the whole school.</p> : (
+            <>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <ApprovalBadge status={result.approvalStatus} />
+                <span className={"text-sm font-semibold " + (conflicts ? "text-rose-700" : "text-emerald-700")}>{conflicts ? countOf(conflicts, "conflict") : "No conflicts"}</span>
               </div>
               {result.needsRegeneration && (
-                <div className="text-xs text-orange-700 bg-orange-50 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2">
-                  <span>Needs update: {result.needsRegeneration.reason}</span>
-                  <button onClick={props.onUpdateSchedule} disabled={generating} className="shrink-0 font-semibold underline">Update</button>
+                <div className="mt-3.5 rounded-xl bg-[#FFF4E8] border border-[#FCDDBA] px-4 py-3">
+                  <p className="text-sm text-[#9A3412] break-words">Needs an update: {result.needsRegeneration.reason}</p>
+                  <button onClick={props.onUpdateSchedule} disabled={generating} className={OV_SMALL_BTN + " mt-2.5"}>
+                    <IconRefresh size={15} />{generating ? "Updating..." : "Update affected classes"}
+                  </button>
                 </div>
               )}
-              <div className="text-xs text-slate-500">A Super Admin approves the timetable: it is the whole school's, and approving locks all of it.</div>
-            </div>
+              <p className="text-sm text-slate-500 mt-3.5">A Super Admin approves the timetable: it is the whole school's, and approving locks all of it.</p>
+            </>
           )}
         </Panel>
+      </div>
 
-        {/* Leave requests with inline Approve / Deny, filtered to the chosen subject area. */}
-        <Panel title={"Faculty Leave Requests (" + pendingLeave.length + ")"}>
-          {pendingLeave.length === 0 ? <EmptyNote>No pending requests{chairDept !== "All" ? " in " + chairDept : ""}.</EmptyNote> : (
-            <ul className="divide-y divide-slate-50">
-              {pendingLeave.map(r => {
-                const fac = faculty.find(f => f.id === r.facultyId);
-                return (
-                  <li key={r.id} className="py-2.5 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-900">{fac ? fac.name : "Unknown"} — {r.type}</div>
-                      <RequestSubject request={r} />
-                      <div className="text-xs text-slate-600">{requestTimesText(r, props.slotById)}</div>
-                      <div className="text-xs text-slate-500 truncate">{r.description}</div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button onClick={() => onUpdateRequestStatus(r.id, "Approved")} className="text-xs font-medium text-emerald-700 hover:underline">Approve</button>
-                      <button onClick={() => onUpdateRequestStatus(r.id, "Denied")} className="text-xs font-medium text-rose-700 hover:underline">Deny</button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Panel>
-      </section>
-
-      {/* Condensed table by subject area: only the numbers a chair scans for (no charts). */}
+      {/* Condensed table by subject area: only the numbers a Dean/Program Head scans for (no charts). */}
       <Panel title="Workload by Subject Area" action="See Faculty" onAction={() => onNavigate("faculty")}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-              <th className="py-2 pr-3 font-medium">Specialization</th><th className="py-2 pr-3 font-medium">Faculty</th>
-              <th className="py-2 pr-3 font-medium">Load</th><th className="py-2 pr-3 font-medium">Overloads</th><th className="py-2 font-medium">Conflicts</th>
-            </tr></thead>
-            <tbody>
-              {visibleDepts.map(({ spec, stats }) => (
-                <tr key={spec} className="border-b border-slate-50">
-                  <td className="py-2 pr-3 font-medium text-slate-900">{spec}</td>
-                  <td className="py-2 pr-3 text-slate-500">{stats.deptFaculty.length}</td>
-                  <td className="py-2 pr-3 text-slate-500">{result ? stats.loadPct + "%" : "—"}</td>
-                  <td className={"py-2 pr-3 " + (stats.overloads ? "text-rose-700 font-semibold" : "text-slate-400")}>{stats.overloads}</td>
-                  <td className={"py-2 " + (stats.conflicts ? "text-rose-700 font-semibold" : "text-slate-400")}>{stats.conflicts}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {visibleDepts.length === 0 ? <p className="text-base text-[#1A2340]">There are no subject areas yet.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[13px] text-slate-500 border-b border-[#D5DCE7]">
+                <th className="py-2 pr-3 font-medium">Specialization</th><th className="py-2 pr-3 font-medium">Faculty</th>
+                <th className="py-2 pr-3 font-medium">Load</th><th className="py-2 pr-3 font-medium">Overloads</th><th className="py-2 font-medium">Conflicts</th>
+              </tr></thead>
+              <tbody>
+                {visibleDepts.map(({ spec, stats }) => (
+                  <tr key={spec} className="border-b border-[#EFF2F7] last:border-b-0">
+                    <td className="py-2.5 pr-3 font-semibold text-[#0B1D4A]">{spec}</td>
+                    <td className="py-2.5 pr-3 text-[#1A2340] tabular-nums">{stats.deptFaculty.length}</td>
+                    <td className="py-2.5 pr-3 text-[#1A2340] tabular-nums">{result ? stats.loadPct + "%" : "—"}</td>
+                    <td className={"py-2.5 pr-3 tabular-nums " + (stats.overloads ? "text-rose-700 font-semibold" : "text-slate-500")}>{stats.overloads}</td>
+                    <td className={"py-2.5 tabular-nums " + (stats.conflicts ? "text-rose-700 font-semibold" : "text-slate-500")}>{stats.conflicts}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Panel>
 
-      <Panel title="Issues Requiring Attention">
-        <IssueList issues={visibleIssues} />
+      <Panel title="Problems to fix" count={visibleIssues.length}>
+        {visibleIssues.length ? <IssueLines issues={visibleIssues} max={5} /> : (
+          <ul>
+            <li className={TODO_LI}>
+              <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>
+              <TodoText title={"No problems found" + where}>
+                <span className={TODO_LINE}>{result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher."
+                  : "Every subject area has a qualified teacher."}</span>
+              </TodoText>
+            </li>
+          </ul>
+        )}
       </Panel>
     </div>
   );
 }
 
 // ---------- FACULTY OVERVIEW ----------
-// Focus: "what am I teaching, how heavy is my load, and did my requests go through?"
+// Focus: "what is my next class, what does my week look like, and did my requests go through?"
 // Faculty never generate schedules, so there is no Generate button here.
 // todayAndNext(classes, now): a teacher's classes today and their next class, read from the
 // weekly timetable (classes = [{ g, sec, slot }]). The week repeats, so after Saturday the
@@ -5442,87 +5605,12 @@ function todayAndNext(classes, now) {
 }
 const DAY_NAMES = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday" };
 
-// TodayPanel: "Now" / "Next class" and today's classes for the signed-in teacher. It keeps its
-// own clock and refreshes every minute, so "now" and "done" stay right while the page is open.
-function TodayPanel({ myClasses, roomById, hasSchedule }) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60 * 1000); return () => clearInterval(t); }, []);
-  const { day, today, next } = todayAndNext(myClasses, now);
-  const room = c => (c.g.roomId === E.ONLINE_ROOM_ID ? "Online" : (roomById[c.g.roomId] || {}).name || "Room");
-  const when = c => (c.state === "now" ? "Now, until " + E.clockLabel(c.slot.end)
-    : (c.daysAhead === 0 ? "Today" : c.daysAhead === 1 ? "Tomorrow" : DAY_NAMES[c.slot.day]) + ", " + c.slot.time);
-  return (
-    <Panel title={"Today" + (day ? ", " + DAY_NAMES[day] : ", Sunday")}>
-      {!hasSchedule ? <EmptyNote>No schedule has been generated yet.</EmptyNote>
-        : myClasses.length === 0 ? <EmptyNote>You have no classes in the current schedule.</EmptyNote> : (
-        <div className="space-y-3">
-          {next && (
-            <div className={"rounded-xl border px-4 py-3 " + (next.state === "now" ? "bg-emerald-50 border-emerald-100" : "bg-amber-50 border-amber-100")}>
-              <div className={"text-xs font-semibold uppercase tracking-wide " + (next.state === "now" ? "text-emerald-700" : "text-amber-800")}>
-                {next.state === "now" ? "Class in progress" : "Next class"}
-              </div>
-              <div className="text-sm font-semibold text-slate-900 mt-0.5">{next.sec.subjectCode} · {next.sec.sectionName} — {next.sec.subjectName}</div>
-              <div className="text-xs text-slate-600 mt-0.5">{when(next)} · {room(next)}</div>
-              <ClassCodes section={next.sec} />
-            </div>
-          )}
-          {today.length === 0 ? (
-            <div className="text-sm text-slate-500">{day ? "No classes today." : "No classes on Sunday."}</div>
-          ) : (
-            <ul className="space-y-1.5">
-              {today.map((c, i) => (
-                <li key={i} className={"flex items-center justify-between gap-3 border border-slate-100 rounded-lg px-3 py-2 " + (c.state === "done" ? "opacity-60" : "")}>
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-900 truncate">{c.sec.subjectCode} · {c.sec.sectionName}</div>
-                    <div className="text-xs text-slate-500">{c.slot.time} · {room(c)}</div>
-                    <ClassCodes section={c.sec} />
-                  </div>
-                  <span className={"shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full " + (c.state === "now" ? "bg-emerald-100 text-emerald-800"
-                    : c.state === "done" ? "bg-slate-100 text-slate-500" : "bg-blue-50 text-blue-800")}>
-                    {c.state === "now" ? "Now" : c.state === "done" ? "Done" : "Later"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="text-[11px] text-slate-400">From the weekly timetable, which repeats every week.</div>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only), with
-// the way to ask for an availability change. Other details are changed by a chair or administrator.
-function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
-  const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
-  const rows = [
-    ["ID number", myFaculty.idNumber || "—"],
-    ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"],
-    ["Maximum units", myFaculty.maxUnits],
-    ["Employment", [myFaculty.employmentStatus, myFaculty.academicRank].filter(Boolean).join(" · ") || "—"],
-    ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")],
-    ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)],
-    ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None"],
-  ].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById)]] : []);
-  return (
-    <Panel title="My details">
-      <dl className="space-y-2">
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-[11px] font-medium text-slate-400">{label}</dt>
-            <dd className="text-sm text-slate-800">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <button type="button" onClick={() => onNewRequest(myFaculty.id)}
-        className="mt-4 w-full flex items-center justify-center gap-1.5 border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-800 text-sm font-medium px-3 py-2 rounded-lg">
-        <IconPlus size={14} /> Request an availability change
-      </button>
-      <p className="text-[11px] text-slate-400 mt-2">To change your subject areas, maximum units or teaching time, ask your Dean/Program Head or a Super Admin.</p>
-    </Panel>
-  );
-}
+// The colours of the notice under a teacher's greeting (orange: the schedule may still change, green: final, red:
+// rejected) and of a request's status.
+const NOTICE_CLS = { wait: "bg-[#FFF4E8] border-[#FCDDBA] text-[#9A3412]", final: "bg-[#E9F7EF] border-[#BFE6CF] text-[#065F46]",
+  rejected: "bg-[#FFF1F2] border-[#FECDD3] text-[#9F1239]" };
+const REQUEST_STATUS_CLS = { Approved: "bg-[#E3F5EA] text-[#065F46]", Denied: "bg-[#FFE4E6] text-[#9F1239]", Ended: "bg-[#E8EBF1] text-[#4A5470]",
+  Pending: "bg-[#FFF1E2] text-[#9A3412]" };
 
 // updateNoticeFor(needsRegeneration, facultyId): what a teacher's Overview says while the schedule
 // waits for "Update affected classes". Their own approved request is named (it is only flagged
@@ -5536,214 +5624,303 @@ function updateNoticeFor(needsRegeneration, facultyId) {
     : "The schedule is being updated after recent changes. Only the affected classes will be moved.";
 }
 
-function FacultyOverview(props) {
-  const { myFaculty, sections, result, slotById, leaveRequests, onNavigate, onNewRequest } = props;
-  if (!myFaculty) return <EmptyNote>Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin or IT staff member to check your account on the Accounts page.</EmptyNote>;
-
-  const status = loadStatusFor(myFaculty, sections, result, props.faculty, props.averageUnits);
-
-  // Collect this faculty member's scheduled classes (skipping manually removed ones).
-  const myClasses = result
-    ? result.genes.map((g, i) => ({ g, sec: sections[i], slot: slotById[g.slotId] }))
-        .filter(x => x.g.facultyId === myFaculty.id && x.slot)
-    : [];
-
-  // Group classes by weekday, in Mon→Fri order, sorted by period within each day.
-  const byDay = {};
-  E.DAYS.forEach(d => { byDay[d] = []; });
-  myClasses.forEach(c => byDay[c.slot.day].push(c));
-  E.DAYS.forEach(d => byDay[d].sort((a, b) => a.slot.period - b.slot.period));
-
-  // Preference match: share of my classes that land on one of my preferred days.
-  const prefHits = myClasses.filter(c => myFaculty.preferredDays.includes(c.slot.day)).length;
-  const prefPct = myClasses.length ? Math.round((prefHits / myClasses.length) * 100) : 0;
-
-  const myRequests = leaveRequests.filter(r => r.facultyId === myFaculty.id);
-  const approval = result ? (result.approvalStatus || "Pending Review") : null;
-
+// ScheduleNotice: under a teacher's greeting, whether their schedule is final or may still change.
+function ScheduleNotice({ result, facultyId }) {
+  const approval = result.approvalStatus || "Pending Review";
+  const kind = result.needsRegeneration ? "wait" : approval === "Approved" ? "final" : approval === "Rejected" ? "rejected" : "wait";
+  const text = result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, facultyId)
+    : approval === "Approved" ? "Your schedule has been approved and is final."
+    : approval === "Rejected" ? "The current schedule was rejected and is being revised."
+    : "The current schedule is still pending review and may change.";
   return (
-    <div className="space-y-6">
-      <OverviewHero eyebrow="Faculty Member" title={"Welcome back, " + firstName(myFaculty.name)}
-        subtitle={myFaculty.academicRank ? myFaculty.academicRank + " · " + (myFaculty.employmentStatus || "") : "Your teaching schedule and requests at a glance."}>
-        <button onClick={() => onNavigate("schedules")}
-          className="bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2">
-          <IconCalendar size={15} /> View My Full Schedule
-        </button>
-        <button onClick={() => onNewRequest(myFaculty.id)}
-          className="border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2">
-          <IconPlus size={15} /> Request Availability Change / Leave
-        </button>
-      </OverviewHero>
+    <div role="note" className={"flex items-start gap-2.5 px-4 py-3 rounded-xl border text-[15px] " + NOTICE_CLS[kind]}>
+      <IconInfo size={18} className="shrink-0 mt-0.5" />
+      <span className="min-w-0">{text}</span>
+    </div>
+  );
+}
 
-      {/* Tell faculty whether their schedule is final or may still change. */}
-      {approval && (
-        <div className={"rounded-2xl p-4 border text-sm " + (approval === "Approved" ? "bg-emerald-50 border-emerald-100 text-emerald-800"
-          : approval === "Rejected" ? "bg-rose-50 border-rose-100 text-rose-800" : "bg-orange-50 border-orange-100 text-orange-800")}>
-          {result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, myFaculty.id)
-            : approval === "Approved" ? "Your schedule has been approved and is final."
-            : approval === "Rejected" ? "The current schedule was rejected and is being revised."
-            : "The current schedule is still pending review and may change."}
+// NextClassCard: the class going on now, or the next one, as the Weekly Grid's card made larger: when (now, today,
+// tomorrow or the weekday), the class, its subject, its room, and its codes on OrangeApps and ClassIn with Copy buttons.
+function NextClassCard({ next, roomById }) {
+  const when = next.state === "now" ? "Now, until " + E.clockLabel(next.slot.end)
+    : (next.daysAhead === 0 ? "Today" : next.daysAhead === 1 ? "Tomorrow" : DAY_NAMES[next.slot.day]) + ", " + String(next.slot.time).replace("-", "–");
+  const codes = E.codesOf(next.sec);
+  return (
+    <div className={"next-class " + (E.isOnline(next.sec) ? "online" : "lab")}>
+      <div className="nc-when">{when}</div>
+      <div className="nc-code"><span className="whitespace-nowrap">{next.sec.subjectCode}</span> · <span className="whitespace-nowrap">{next.sec.sectionName}</span></div>
+      <div className="nc-subject">{next.sec.subjectName}</div>
+      <div className="nc-room"><IconDoor size={18} />{roomLabel(next.g.roomId, roomById)}</div>
+      {codes.length > 0 && (
+        <div className="nc-codes">
+          {codes.map(c => (
+            <span key={c.key} data-code={c.label}>{c.label}<b data-value="">{c.code}</b>
+              <CopyButton text={c.code} label={"the " + c.label + " code of " + nameOfClass(next.sec)} className="no-print nc-copy" /></span>
+          ))}
         </div>
       )}
+    </div>
+  );
+}
 
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="My Current Load" value={status.assigned + " / " + myFaculty.maxUnits} sub="units" />
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
-          <div className="text-slate-400 text-xs font-medium mb-2">Load Status</div>
-          <span className={"text-sm font-semibold px-2.5 py-1 rounded-full " + status.color}>{status.label}</span>
-        </div>
-        <StatCard label="Classes This Week" value={myClasses.length} />
-        <StatCard label="Preference Match" value={myClasses.length ? prefPct + "%" : "—"}
-          sub={myClasses.length ? prefHits + " of " + myClasses.length + " on preferred days" : "no classes yet"} />
-      </section>
+// WeekSummary: "This week" in words: the classes, the units of the maximum, the load, and how many of the classes fall
+// on the teacher's preferred days; then the way to the full schedule.
+function WeekSummary({ classes, prefHits, status, maxUnits, onNavigate }) {
+  const item = (label, value) => (
+    <div className="min-w-0">
+      <dt className="text-sm text-slate-500">{label}</dt>
+      <dd className="mt-0.5 text-lg font-semibold text-[#0B1D4A] tabular-nums">{value}</dd>
+    </div>
+  );
+  return (
+    <Panel title="This week">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5 mb-[18px]">
+        {item("Classes", classes)}
+        {item("Units", status.assigned + " of " + maxUnits)}
+        {item("Load", <span title={status.reason} className={"inline-block px-2.5 py-px rounded-full text-[15px] font-semibold " + status.color}>{status.label}</span>)}
+        {item("On your preferred days", classes ? prefHits + " of " + classes : "No classes")}
+      </dl>
+      <button onClick={() => onNavigate("schedules")} className={OV_MAIN_BTN + " w-full justify-center"}><IconCalendar size={16} />View My Full Schedule</button>
+    </Panel>
+  );
+}
 
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
-          <TodayPanel myClasses={myClasses} roomById={Object.fromEntries((props.rooms || []).map(r => [r.id, r]))} hasSchedule={!!result} />
-        </div>
-        <MyDetailsPanel myFaculty={myFaculty} slotById={slotById} onNewRequest={onNewRequest} />
-      </section>
-
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
-          <Panel title="My Schedule This Week">
-            {myClasses.length === 0 ? <EmptyNote>{result ? "You have no classes in the current schedule." : "No schedule has been generated yet."}</EmptyNote> : (
-              <div className="space-y-3">
-                {E.DAYS.filter(d => byDay[d].length > 0).map(d => (
-                  <div key={d}>
-                    <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5 flex items-center gap-2">
-                      {d}
-                      {myFaculty.preferredDays.includes(d) && <span className="normal-case tracking-normal text-[10px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded-full">preferred</span>}
-                    </div>
-                    <div className="space-y-1.5">
-                      {byDay[d].map((c, i) => (
-                        <div key={i} className="flex items-center justify-between border border-slate-100 rounded-lg px-3 py-2">
-                          <div>
-                            <div className="text-sm font-medium text-slate-900">{c.sec.subjectCode} — {c.sec.subjectName}</div>
-                            <div className="text-xs text-slate-400">{c.sec.sectionName}</div>
-                          </div>
-                          <div className="text-xs text-slate-500 text-right">{c.slot.time}</div>
-                        </div>
-                      ))}
-                    </div>
+// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Grid's cards. Today is marked, and today's classes are
+// tagged Done (greyed, still readable), Now and Next. On a phone the other days without classes fold into one sentence.
+const WEEK_TAGS = { done: "Done", now: "Now", next: "Next" };
+function MyWeek({ myClasses, roomById, now, hasSchedule, onNavigate }) {
+  const { day: today, next } = todayAndNext(myClasses, now);
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const dayClasses = d => myClasses.filter(c => c.slot.day === d).sort((a, b) => a.slot.start - b.slot.start);
+  const folded = E.DAYS.filter(d => d !== today && dayClasses(d).length === 0);
+  const tagOf = c => c.slot.day !== today ? "" : minutes >= c.slot.end ? "done" : minutes >= c.slot.start ? "now"
+    : next && next.daysAhead === 0 && next.g === c.g ? "next" : "";
+  const NOTE = "text-[13px] text-slate-500 mt-3 mx-0.5";
+  return (
+    <Panel title="My week" action="Open Class Schedules" onAction={() => onNavigate("schedules")}>
+      {!hasSchedule ? <p className="text-base text-[#1A2340]">No schedule has been generated yet.</p>
+        : myClasses.length === 0 ? <p className="text-base text-[#1A2340]">You have no classes in the current schedule.</p> : (
+        <>
+          <div className="my-week grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-6 gap-2 sm:gap-2.5">
+            {E.DAYS.map(d => {
+              const list = dayClasses(d), isToday = d === today;
+              return (
+                <div key={d} className={"min-w-0 rounded-xl p-2.5 sm:min-h-[132px] " + (isToday ? "bg-[#FFFBEB] ring-1 ring-inset ring-[#F7E3A3]" : "bg-[#F6F8FB]")
+                  + (list.length || isToday ? "" : " hidden sm:block")}>
+                  <div className="flex items-center justify-between gap-1.5 mx-0.5 mb-2.5 text-[15px] font-semibold text-[#0B1D4A]">
+                    {d}{isToday && <span className="text-xs font-semibold text-[#845400] bg-[#FDECB5] px-2 py-px rounded-full">Today</span>}
                   </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </div>
-
-        <Panel title="My Requests" action="+ New" onAction={() => onNewRequest(myFaculty.id)}>
-          {myRequests.length === 0 ? <EmptyNote>You haven't submitted any requests.</EmptyNote> : (
-            <ul className="divide-y divide-slate-50">
-              {myRequests.map(r => {
-                const cls = r.status === "Approved" ? "text-emerald-700 bg-emerald-50" : r.status === "Denied" ? "text-rose-700 bg-rose-50"
-                  : r.status === "Ended" ? "text-slate-600 bg-slate-100" : "text-orange-700 bg-orange-50";
-                return (
-                  <li key={r.id} className="py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-slate-900">{r.type}</span>
-                      <span className={"text-xs font-medium px-2 py-0.5 rounded-full " + cls}>{r.status}</span>
+                  {list.length === 0 ? <div className="text-[13px] text-slate-400 mx-0.5">No classes</div> : (
+                    <div className="space-y-2">
+                      {list.map((c, i) => {
+                        const tag = tagOf(c);
+                        return (
+                          <div key={i} className={classCardCls(c.sec) + (tag === "done" ? " done" : "")}>
+                            <div className="cc-time"><ClassTime time={c.slot.time} />{tag && <span className={"wk-tag " + tag}>{WEEK_TAGS[tag]}</span>}</div>
+                            <div className="cc-code"><span className="whitespace-nowrap">{c.sec.subjectCode}</span> · <span className="whitespace-nowrap">{c.sec.sectionName}</span></div>
+                            <div className="cc-room">{roomLabel(c.g.roomId, roomById)}</div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <RequestSubject request={r} />
-                    <div className="text-xs text-slate-600 mt-0.5">{requestTimesText(r, slotById)}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">{r.description}</div>
-                  </li>
-                );
-              })}
-            </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {folded.length > 0 && <p className={NOTE + " sm:hidden"}>No classes on {E.andList(folded.map(d => DAY_NAMES[d]))}.</p>}
+          {!today && <p className={NOTE}>Today is Sunday, so there are no classes today.</p>}
+          <p className={NOTE}>From the weekly timetable, which repeats every week.</p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// MyRequestsPanel: every request the teacher has sent, with its status, its subject, its times and the reason given.
+function MyRequestsPanel({ requests, slotById, onNewRequest }) {
+  return (
+    <Panel title="My requests" action="+ New request" onAction={onNewRequest}>
+      {requests.length === 0 ? <p className="text-base text-[#1A2340]">You haven't submitted any requests.</p> : (
+        <ul>
+          {requests.map(r => {
+            const subject = E.requestSubject(r);
+            return (
+              <li key={r.id} className="py-3 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0">
+                <div className="flex items-center justify-between gap-2.5">
+                  <b className="min-w-0 text-base font-semibold text-[#0B1D4A]">{r.type}</b>
+                  <span className={"shrink-0 text-[13px] font-semibold px-2.5 py-px rounded-full " + (REQUEST_STATUS_CLS[r.status] || REQUEST_STATUS_CLS.Pending)}>{r.status}</span>
+                </div>
+                {subject && <span className={TODO_LINE}>Subject: {subject}</span>}
+                <span className={TODO_LINE}>{requestTimesText(r, slotById)}</span>
+                {r.description && <span className={TODO_LINE}>“{r.description}”</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only), with the way to ask for an
+// availability change. Other details are changed by a Dean/Program Head or a Super Admin.
+function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
+  const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
+  const rows = [
+    ["ID number", myFaculty.idNumber || "—"],
+    ["Employment", [myFaculty.employmentStatus, myFaculty.academicRank].filter(Boolean).join(", ") || "—"],
+    ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"],
+    ["Maximum units", myFaculty.maxUnits],
+    ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")],
+    ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)],
+    ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true],
+  ].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById), true]] : []);
+  return (
+    <Panel title="My details" action="Request an availability change" onAction={onNewRequest}>
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
+        {rows.map(([label, value, wide]) => (
+          <div key={label} className={"min-w-0" + (wide ? " sm:col-span-2" : "")}>
+            <dt className="text-[13px] text-slate-500">{label}</dt>
+            <dd className="mt-px text-[15px] text-[#1A2340] break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[13px] text-slate-500 mt-3.5">To change your subject areas, maximum units or teaching time, ask your Dean/Program Head or a Super Admin.</p>
+    </Panel>
+  );
+}
+
+function FacultyOverview(props) {
+  const { myFaculty, sections, result, slotById, leaveRequests, onNavigate, onNewRequest } = props;
+  // The Overview keeps its own clock and refreshes every minute, so the next class, Now and Done stay right while the
+  // page is open.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60 * 1000); return () => clearInterval(t); }, []);
+  if (!myFaculty) return <OverviewNote userName={props.userName}>Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin or IT staff member to check your account on the Accounts page.</OverviewNote>;
+
+  const status = loadStatusFor(myFaculty, sections, result, props.faculty, props.averageUnits);
+  const roomById = Object.fromEntries((props.rooms || []).map(r => [r.id, r]));
+  // This teacher's scheduled classes (skipping manually removed ones).
+  const myClasses = result
+    ? result.genes.map((g, i) => ({ g, sec: sections[i], slot: slotById[g.slotId] })).filter(x => x.g.facultyId === myFaculty.id && x.slot)
+    : [];
+  const { next } = todayAndNext(myClasses, now);
+  // How many of the classes fall on one of the teacher's preferred days.
+  const prefHits = myClasses.filter(c => myFaculty.preferredDays.includes(c.slot.day)).length;
+  const myRequests = leaveRequests.filter(r => r.facultyId === myFaculty.id);
+  const newRequest = () => onNewRequest(myFaculty.id);
+
+  return (
+    <div className="space-y-5">
+      <OverviewHeading title={"Welcome back, " + firstName(myFaculty.name)} sub={todayText()}>
+        <button onClick={newRequest} className={OV_BTN}><IconPlus size={16} />Request Availability Change / Leave</button>
+      </OverviewHeading>
+      {result && <ScheduleNotice result={result} facultyId={myFaculty.id} />}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
+        <section className="min-w-0">
+          <h2 className="text-[17px] leading-snug font-semibold text-[#0B1D4A] mb-2.5">{next && next.state === "now" ? "Class in progress" : "Next class"}</h2>
+          {next ? <NextClassCard next={next} roomById={roomById} /> : (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-[22px] py-5 text-base text-[#1A2340]">
+              {!result ? "No schedule has been generated yet. Your classes appear here once a Super Admin generates it." : "You have no classes in the current schedule."}
+            </div>
           )}
-        </Panel>
-      </section>
+        </section>
+        <WeekSummary classes={myClasses.length} prefHits={prefHits} status={status} maxUnits={myFaculty.maxUnits} onNavigate={onNavigate} />
+      </div>
+      <MyWeek myClasses={myClasses} roomById={roomById} now={now} hasSchedule={!!result} onNavigate={onNavigate} />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <MyRequestsPanel requests={myRequests} slotById={slotById} onNewRequest={newRequest} />
+        <MyDetailsPanel myFaculty={myFaculty} slotById={slotById} onNewRequest={newRequest} />
+      </div>
     </div>
   );
 }
 
 // ---------- IT PROFESSIONAL / STAFF OVERVIEW ----------
-// Focus: technical health — how the AI engine is performing, whether the data is clean,
-// how rooms are being used, and what data operations (imports/exports) happened recently.
+// Focus: whether the school's data can be scheduled (Data health, said in a sentence), then the AI engine's last run and
+// the recent imports, exports, uploads and backups. IT staff run the system (the permission table): the school's data,
+// accounts and backups. Building, approving and reading the timetable is the academic staff's work.
+const msText = ms => Math.round(ms).toLocaleString("en-US") + " ms";
 function ITOverview(props) {
   const { userName, faculty, rooms, sections, result, canGenerate, scheduleHistory, activityLog, onNavigate, datasetKind, onOpenSetup } = props;
   const health = computeDataHealth(faculty, rooms, sections);
-
-  // Average engine run time across every saved version that recorded a timing.
+  const records = countOf(faculty.length, "teacher") + ", " + countOf(sections.length, "class", "classes") + " and " + countOf(rooms.length, "room");
+  // The last run's time, and the average over every saved version that recorded one.
   const timed = scheduleHistory.filter(h => typeof h.elapsedMs === "number");
-  const avgMs = timed.length ? Math.round(timed.reduce((s, h) => s + h.elapsedMs, 0) / timed.length) : null;
-
-  // Rows for the "Last Engine Run" table: [label, value].
+  const avgMs = timed.length ? timed.reduce((s, h) => s + h.elapsedMs, 0) / timed.length : null;
+  const runSentence = !result ? "" : typeof result.elapsedMs !== "number" ? "The last run's time was not recorded."
+    : "The last run took " + msText(result.elapsedMs) + (timed.length > 1 ? ", and " + msText(avgMs) + " on average over " + countOf(timed.length, "run") : "") + ".";
+  // The rest of the last run: [label, value].
   const engineRows = result ? [
-    ["Run time", typeof result.elapsedMs === "number" ? result.elapsedMs + " ms" : "not recorded"],
-    ["Generations run", result.convergence.length + (result.settings ? " of " + result.settings.generations + " max" : "")],
+    ["Generations run", result.convergence.length + (result.settings ? " of " + result.settings.generations + " at most" : "")],
     ["Population size", result.settings ? result.settings.popSize : "—"],
     ["Final fitness", result.fitness.toFixed(1)],
     ["Hard-constraint violations", result.violations.total],
+    ["Saved versions", scheduleHistory.length],
   ] : [];
+  const now = new Date();
 
   return (
-    <div className="space-y-6">
-      {/* IT staff run the system (permission table): the school's data, accounts and backups.
-          Building, approving and reading the timetable is the academic staff's work. */}
-      <OverviewHero eyebrow="IT Professional / Staff" title={"Welcome back, " + firstName(userName)}
-        subtitle="System health, AI engine performance, and data operations.">
-        <button onClick={onOpenSetup}
-          className="bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2">
-          <IconUpload size={15} /> School data
-        </button>
-        <button onClick={() => onNavigate("accounts")}
-          className="border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2">
-          <IconKey size={15} /> Accounts
-        </button>
-      </OverviewHero>
+    <div className="space-y-5">
+      <OverviewHeading title={"Welcome back, " + firstName(userName)} sub={todayText()}>
+        <button onClick={onOpenSetup} className={OV_MAIN_BTN}><IconUpload size={16} />School data</button>
+        <button onClick={() => onNavigate("accounts")} className={OV_BTN}><IconKey size={16} />Accounts</button>
+      </OverviewHeading>
       {datasetKind !== "school" && <SampleDataBanner onSetup={onOpenSetup} canGenerate={canGenerate} />}
 
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Last Run Time" value={result && typeof result.elapsedMs === "number" ? result.elapsedMs + " ms" : "—"}
-          sub={avgMs != null ? "avg " + avgMs + " ms over " + timed.length + " run(s)" : undefined} />
-        <StatCard label="Saved Versions" value={scheduleHistory.length} />
-        <StatCard label="Data Health Issues" value={health.length} color={health.length ? "#c0392b" : "#047857"} />
-        <StatCard label="Records" value={faculty.length + sections.length + rooms.length} sub={faculty.length + " faculty · " + sections.length + " sections · " + rooms.length + " rooms"} />
-      </section>
+      <Panel title="Data health" count={health.length}>
+        <ul>
+          <li className={TODO_LI}>
+            {health.length ? <TodoIcon><IconAlert size={19} /></TodoIcon> : <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>}
+            <TodoText title={health.length ? countOf(health.length, "problem") + " to fix before scheduling" : "All records are valid for scheduling"}>
+              {health.length ? (
+                <>
+                  <span className={TODO_LINE + " mb-2"}>Checked {records}.</span>
+                  <IssueLines issues={health.map(t => ({ severity: "high", text: t }))} max={6} />
+                  <span className={TODO_LINE + " mt-2"}>Fix them in the school's workbook, then upload it again with School data.</span>
+                </>
+              ) : <span className={TODO_LINE}>Checked {records}.</span>}
+            </TodoText>
+          </li>
+        </ul>
+      </Panel>
 
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Panel title="Last AI Engine Run">
-          {!result ? <EmptyNote>The engine hasn't been run yet.</EmptyNote> : (
-            <table className="w-full text-sm">
-              <tbody>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <Panel title="Last AI engine run">
+          {!result ? <p className="text-base text-[#1A2340]">The engine has not been run yet.</p> : (
+            <>
+              <p className="text-base text-[#1A2340] mb-2">{runSentence}</p>
+              <dl>
                 {engineRows.map(([k, v]) => (
-                  <tr key={k} className="border-b border-slate-50">
-                    <td className="py-1.5 text-slate-500">{k}</td>
-                    <td className="py-1.5 text-right font-medium text-slate-900">{v}</td>
-                  </tr>
+                  <div key={k} className="flex items-baseline justify-between gap-4 py-2 border-t border-[#E3E8F0] text-sm">
+                    <dt className="text-slate-500">{k}</dt>
+                    <dd className="font-semibold text-[#0B1D4A] tabular-nums text-right">{v}</dd>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </dl>
+            </>
           )}
         </Panel>
 
-        <Panel title="Data Health">
-          {health.length === 0
-            ? <div className="flex items-center gap-2 text-sm text-emerald-700"><IconCheckCircle size={16} /> All records are valid for scheduling.</div>
-            : <IssueList issues={health.map(t => ({ severity: "high", text: t }))} max={6} />}
+        <Panel title="Recent activity">
+          {activityLog.length === 0 ? <p className="text-base text-[#1A2340]">No imports, exports, uploads or backups yet. Account changes are in the security log (Accounts page).</p> : (
+            <ul>
+              {activityLog.slice(0, 8).map(a => (
+                <li key={a.id} className="flex items-start gap-3 py-2.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0">
+                  <span className="mt-[3px] shrink-0">
+                    {a.kind === "Account" ? <IconKey size={16} className="text-slate-600" />
+                      : a.kind === "Import" || a.kind === "Upload" ? <IconUpload size={16} className="text-blue-600" /> : <IconDownload size={16} className="text-amber-700" />}
+                  </span>
+                  <span className="flex-1 min-w-0 text-[15px] text-[#1A2340] break-words"><b className="font-semibold text-[#0B1D4A]">{a.kind}</b> {a.detail}</span>
+                  <time dateTime={a.timestamp} className="text-[13px] text-slate-500 whitespace-nowrap tabular-nums">{E.shortWhen(a.timestamp, now)}</time>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
-      </section>
-
-      <Panel title="Recent Activity">
-        {activityLog.length === 0 ? <EmptyNote>No imports, exports, uploads or backups yet. Account changes are in the security log (Accounts page).</EmptyNote> : (
-          <ul className="divide-y divide-slate-50">
-            {activityLog.slice(0, 8).map(a => (
-              <li key={a.id} className="py-2 flex items-center justify-between gap-3 text-sm">
-                <span className="flex items-center gap-2">
-                  {a.kind === "Account" ? <IconKey size={14} className="text-slate-600" />
-                    : a.kind === "Import" || a.kind === "Upload" ? <IconUpload size={14} className="text-blue-600" /> : <IconDownload size={14} className="text-amber-600" />}
-                  <span className="font-medium text-slate-900">{a.kind}</span>
-                  <span className="text-slate-500">{a.detail}</span>
-                </span>
-                <span className="text-xs text-slate-400 shrink-0">{new Date(a.timestamp).toLocaleString()}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      </div>
     </div>
   );
 }
@@ -5751,7 +5928,7 @@ function ITOverview(props) {
 // Dispatcher: picks the overview that matches the signed-in role.
 function DashboardPage(props) {
   if (props.role === "admin") return <AdminOverview {...props} />;
-  if (props.role === "chair") return props.department ? <ChairOverview {...props} /> : <EmptyNote>{DEP.NO_DEPARTMENT}</EmptyNote>;
+  if (props.role === "chair") return props.department ? <ChairOverview {...props} /> : <OverviewNote userName={props.userName}>{DEP.NO_DEPARTMENT}</OverviewNote>;
   if (props.role === "faculty") return <FacultyOverview {...props} />;
   return <ITOverview {...props} />;
 }
@@ -5917,7 +6094,7 @@ function filterFaculty(faculty, statusById, f) {
 
 // SharedBadge: a teacher who also teaches for other departments (a Dean/Program Head's list).
 function SharedBadge() {
-  return <span title="Also teaches for other departments" className="ml-1.5 inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 align-middle">Shared</span>;
+  return <span title="Also teaches for other departments" className="ml-1.5 inline-block text-[12px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 align-middle">Shared</span>;
 }
 
 // FacultySummary: four cards (teachers by employment, by teaching time, overloaded,
@@ -6079,7 +6256,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
                       <td className="px-6 py-3 font-medium text-slate-900">{f.name}{f.shared && <SharedBadge />}</td>
                       <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{f.idNumber || "—"}</td>
                       <td className="px-6 py-3 text-slate-500">{f.specializations.join(", ")}</td>
-                      <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} units{f.unitsElsewhere > 0 && <span className="block text-[11px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} maxUnits={f.maxUnits} /></td>
+                      <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} units{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} maxUnits={f.maxUnits} /></td>
                       <td className="px-6 py-3"><span title={status.reason} className={"text-xs font-medium px-2 py-1 rounded-full " + status.color}>{status.label}</span></td>
                       <td className="px-6 py-3 text-slate-500">{f.preferredDays.join(", ")}</td>
                       <td className="px-6 py-3 text-slate-500">{teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"}</td>
@@ -6820,20 +6997,34 @@ function SectionTimetablesPrint({ course, timetables, timeSlots, codes }) {
   );
 }
 
-// GridClassLines: the lines of one class on the Weekly Grid, on screen and on paper: its time (with "Moved" or
+// classCardCls: the class names of a class card (styles.css): a soft tint and a coloured edge on the left
+// (yellow: laboratory, blue: online), and an orange outline when the last update moved the class.
+const classCardCls = (section, moved) => "class-card " + (E.isOnline(section) ? "online" : "lab") + (moved ? " moved" : "");
+
+// ClassTime: a class's time with an en dash, which breaks only after the dash ("11:30 AM–" / "1:00 PM").
+function ClassTime({ time }) {
+  return (
+    <span>{String(time || "").split("-").map((part, k) => (
+      <React.Fragment key={k}>{k > 0 && <><span className="whitespace-nowrap">–</span><wbr /></>}<span className="whitespace-nowrap">{part}</span></React.Fragment>
+    ))}</span>
+  );
+}
+
+// GridClassLines: the lines of one class card on the Weekly Grid, on screen and on paper: its time (with "Moved" or
 // "New teacher" beside it, or under it when the card is too narrow), the class, the teacher and the room.
+// The subject code and the section never break inside ("BSCS-" / "4A"): on screen the day's column grows instead.
 function GridClassLines({ cell, moved, roomById }) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-x-1 text-[10px] font-medium text-slate-500">
-        <span className="whitespace-nowrap">{cell.time}</span>
-        {moved && <span className="font-semibold text-orange-700 uppercase">{moved}</span>}
+      <div className="cc-time">
+        <ClassTime time={cell.time} />
+        {moved && <span className="cc-moved">{moved}</span>}
       </div>
-      <div className="font-semibold text-slate-900">{cell.section.subjectCode} · {cell.section.sectionName}
-        {cell.section.fixedSlotId != null && <span title="Fixed day/period" className="ml-1 text-[10px] text-slate-500">📌</span>}
+      <div className="cc-code"><span className="whitespace-nowrap">{cell.section.subjectCode}</span> · <span className="whitespace-nowrap">{cell.section.sectionName}</span>
+        {cell.section.fixedSlotId != null && <span title="Fixed day/period" className="cc-pin">📌</span>}
       </div>
-      <div className="text-slate-500">{cell.faculty ? cell.faculty.name : "—"}</div>
-      <div className="text-slate-400">{roomLabel(cell.roomId, roomById)}</div>
+      <div className="cc-who">{cell.faculty ? cell.faculty.name : "—"}</div>
+      <div className="cc-room">{roomLabel(cell.roomId, roomById)}</div>
     </>
   );
 }
@@ -6843,7 +7034,7 @@ function GridClassLines({ cell, moved, roomById }) {
 // keeps the line from crossing the text.
 function GridTimeLabel({ label, strong }) {
   return (
-    <span className={"absolute left-1 top-0 -translate-y-1/2 px-1 bg-white leading-4 whitespace-nowrap " + (strong ? "text-slate-600 font-medium" : "text-slate-400")}>{label}</span>
+    <span className={"absolute left-1 top-0 -translate-y-1/2 px-1 bg-white leading-4 whitespace-nowrap tabular-nums " + (strong ? "text-[13px] font-semibold text-[#0B1D4A]" : "text-[12px] text-slate-400")}>{label}</span>
   );
 }
 
@@ -6866,7 +7057,7 @@ function WeeklyGridPrint({ grid, timeSlots, roomById, movedSet, movedLabel }) {
             {E.DAYS.map(d => (
               <td key={d}>
                 {((grid[d] || {})[p] || []).map(cell => (
-                  <div key={cell.index} className={"print-card " + (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200")}>
+                  <div key={cell.index} className={"print-card " + classCardCls(cell.section, movedSet.has(cell.index))}>
                     <GridClassLines cell={cell} moved={movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                   </div>
                 ))}
@@ -7005,12 +7196,12 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   const rowsPerPeriod = rows.length / E.PERIODS;
   const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
   // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
-  const lineCls = first => " border-x border-t border-slate-100" + (first ? " border-t-slate-300" : "");
+  const lineCls = first => " border-x border-t border-x-[#E3E8F0] " + (first ? "border-t-[#C9D2E0]" : "border-t-[#EFF2F7]");
   // The thin rows above the first line and below the last one, where half of 7:00 AM and 8:30 PM is written.
   const edgeRow = (height, bottom) => (
     <tr aria-hidden={bottom ? undefined : true}>
-      <td className={"relative p-0 " + height + (bottom ? lineCls(true) : " border-x border-slate-100")}>{bottom && <GridTimeLabel label={dayEnd} strong />}</td>
-      {E.CALENDAR_DAYS.map(d => <td key={d} className={"p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-slate-100")} />)}
+      <td className={"relative p-0 " + height + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")}>{bottom && <GridTimeLabel label={dayEnd} strong />}</td>
+      {E.CALENDAR_DAYS.map(d => <td key={d} className={"p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")} />)}
     </tr>
   );
   const unscheduledCount = result.violations.unscheduled || 0, waiting = waitingCount(result, sections);
@@ -7169,9 +7360,9 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Grid</button>
           <button onClick={()=>setTab("faculty")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="faculty"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>{role === "faculty" ? "My Schedule" : "By Faculty"}</button>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-400">
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-blue-50 border border-blue-100 inline-block" />Online</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-50 border border-amber-200 inline-block" />Laboratory</span>
+        <div className="flex items-center gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5"><span className="class-swatch online" />Online</span>
+          <span className="flex items-center gap-1.5"><span className="class-swatch lab" />Laboratory</span>
           {canEdit && <span>· {locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it"}</span>}
         </div>
       </div>
@@ -7201,8 +7392,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           <table className="grid-table w-full text-xs border-collapse">
             <thead><tr>
               {/* Its labels are drawn on the lines, so they give the column no width of their own: min-w keeps it. */}
-              <th className="p-2 border border-slate-100 bg-slate-50 w-24 min-w-[96px]">Time</th>
-              {E.CALENDAR_DAYS.map(d => <th key={d} className={"p-2 border border-slate-100 " + (d === "Sun" ? "grid-sun bg-slate-100 text-slate-400" : "bg-slate-50")}>{d}</th>)}
+              <th className="px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] w-24 min-w-[96px] text-xs font-medium text-slate-500">Time</th>
+              {E.CALENDAR_DAYS.map(d => <th key={d} className={"px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")}>{d}</th>)}
             </tr></thead>
             <tbody>
               {edgeRow("h-2.5", false)}
@@ -7210,7 +7401,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                 <tr key={row.minutes}>
                   <td className={"relative h-8 px-2 pt-2.5 pb-0 align-top whitespace-nowrap" + lineCls(row.first)}>
                     <GridTimeLabel label={row.label} strong={row.first} />
-                    {row.first && <span className="text-[10px] leading-none text-slate-400">P{row.period}</span>}
+                    {row.first && <span className="block text-[11px] leading-[13px] font-medium text-slate-400">P{row.period}</span>}
                   </td>
                   {E.CALENDAR_DAYS.map(d => {
                     // Sunday: one tall greyed cell spanning the whole day (no classes on Sunday).
@@ -7222,19 +7413,18 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                       ) : null;
                     }
                     const cells = grid[d][row.period] || [];
-                    if (cells.length === 0) return <td key={d} className={"grid-day min-w-[140px]" + lineCls(row.first)} />;   // a free half hour
+                    if (cells.length === 0) return <td key={d} className={"grid-day min-w-[120px]" + lineCls(row.first)} />;   // a free half hour
                     if (!row.first) return null;   // covered by the block that starts on the period's first row
                     return (
                       // h-px lets the inner list use h-full, so each class card stretches over the
                       // whole block, from its start line to its end line (no padding above or below,
                       // only a pixel). Cards of the same period sit side by side.
-                      <td key={d} rowSpan={rowsPerPeriod} className={"grid-day h-px px-1.5 py-px align-top min-w-[140px]" + lineCls(true)}>
-                        <div className="grid-period h-full flex gap-1.5">
+                      <td key={d} rowSpan={rowsPerPeriod} className={"grid-day h-px px-1 py-px align-top min-w-[120px]" + lineCls(true)}>
+                        <div className="grid-period h-full flex gap-1">
                           {cells.map(cell => (
                             <div key={cell.index}
                               onClick={() => canEditClass && onEditAssignment(cell.index, result.genes[cell.index])}
-                              className={(E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200") +
-                                " grid-class flex-1 min-w-[120px] border rounded-lg p-2 " + (movedSet.has(cell.index) ? "ring-2 ring-orange-400 " : "") +
+                              className={classCardCls(cell.section, movedSet.has(cell.index)) + " grid-class flex-1 min-w-min " +
                                 (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")}>
                               <GridClassLines cell={cell} moved={movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                             </div>
@@ -7348,8 +7538,9 @@ const historyKind = h => (gaveClasses(h) ? "Gave classes" : h.kind === "update" 
 function HistoryWindow({ history, currentId, onRestore, lockedWhy, onClose }) {
   const count = kind => history.filter(h => historyKind(h) === kind).length;
   const best = history.length ? history.reduce((a, b) => (b.fitness > a.fitness ? b : a)) : null;
+  const now = new Date();
   return (
-    <Modal title="Schedule history" onClose={onClose} wide>
+    <Modal title="Schedule history" onClose={onClose} wide="table">
       {history.length === 0 ? (
         <div className="text-center py-8">
           <IconHistory size={40} className="mx-auto text-slate-300 mb-4" />
@@ -7372,10 +7563,10 @@ function HistoryWindow({ history, currentId, onRestore, lockedWhy, onClose }) {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-              <th className="px-6 py-3 font-medium">Version</th><th className="px-6 py-3 font-medium">Type</th><th className="px-6 py-3 font-medium">Generated</th>
-              <th className="px-6 py-3 font-medium">Conflicts</th><th className="px-6 py-3 font-medium">Fitness</th>
-              <th className="px-6 py-3 font-medium">Generations</th>
-              <th className="px-6 py-3 font-medium"></th>
+              <th className="pl-6 pr-3 py-3 font-medium">Version</th><th className="px-3 py-3 font-medium">Type</th><th className="px-3 py-3 font-medium">Generated</th>
+              <th className="px-3 py-3 font-medium">Conflicts</th><th className="px-3 py-3 font-medium">Fitness</th>
+              <th className="px-3 py-3 font-medium">Generations</th>
+              <th className="pl-3 pr-6 py-3 font-medium"></th>
             </tr></thead>
             <tbody>
               {history.map((h, idx) => {
@@ -7383,21 +7574,21 @@ function HistoryWindow({ history, currentId, onRestore, lockedWhy, onClose }) {
                 const isCurrent = h.id === currentId;
                 return (
                   <tr key={h.id} className={"border-b border-slate-50 " + (isCurrent ? "bg-amber-50/70" : "hover:bg-slate-50/50")}>
-                    <td className="px-6 py-3 font-medium text-slate-900">
+                    <td className="pl-6 pr-3 py-3 font-medium text-slate-900 whitespace-nowrap">
                       v{versionNum}
-                      {best && h.id === best.id && <span className="ml-2 text-[10px] font-semibold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-full">Best</span>}
-                      {isCurrent && <span className="ml-2 text-[10px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full">Current</span>}
+                      {best && h.id === best.id && <span className="ml-2 text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-full">Best</span>}
+                      {isCurrent && <span className="ml-2 text-[11px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full">Current</span>}
                     </td>
-                    <td className="px-6 py-3 text-slate-500 whitespace-nowrap">
+                    <td className="px-3 py-3 text-slate-500 whitespace-nowrap">
                       {gaveClasses(h) ? "Gave classes (" + h.updateSummary.moved + ")" : h.kind === "update" ? "Update (" + (h.updateSummary ? h.updateSummary.moved : 0) + " moved)" : "Full"}
                     </td>
-                    <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{new Date(h.generatedAt).toLocaleString()}</td>
-                    <td className="px-6 py-3">
+                    <td className="px-3 py-3 text-slate-500 whitespace-nowrap"><time dateTime={h.generatedAt} title={new Date(h.generatedAt).toLocaleString()}>{E.shortWhen(h.generatedAt, now)}</time></td>
+                    <td className="px-3 py-3">
                       <span className={"text-xs font-semibold px-2 py-1 rounded-full " + (h.violations.total > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")}>{h.violations.total}</span>
                     </td>
-                    <td className="px-6 py-3 text-slate-500">{h.fitness.toFixed(1)}</td>
-                    <td className="px-6 py-3 text-slate-500">{h.convergence.length}</td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="px-3 py-3 text-slate-500 tabular-nums">{h.fitness.toFixed(1)}</td>
+                    <td className="px-3 py-3 text-slate-500 tabular-nums">{h.convergence.length}</td>
+                    <td className="pl-3 pr-6 py-3 text-right">
                       {!isCurrent && (
                         <button onClick={() => onRestore(h)} disabled={!!lockedWhy} title={lockedWhy || undefined}
                           className="text-xs font-medium text-blue-800 hover:underline disabled:text-slate-400 disabled:no-underline disabled:cursor-not-allowed">Restore</button>
@@ -7603,7 +7794,7 @@ function RoomHeatmap({ rooms, result, slotById }) {
           ))}
         </tbody>
       </table>
-      <div className="flex items-center gap-2 mt-3 text-[11px] text-slate-400">
+      <div className="flex items-center gap-2 mt-3 text-xs text-slate-500">
         <span>Periods used per day (max {max}):</span>
         {[0, 1, 3, 4, 6].map(n => <span key={n} className="w-5 h-3 rounded inline-block" style={{ background: shade(n) }} />)}
         <span>low → high</span>

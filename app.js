@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-02T18:42:19.600Z with Babel 7.23.5. source-hash: 3c5c465307991 */
+   Built 2026-12-03T12:04:40.116Z with Babel 7.23.5. source-hash: 1104a9f9011944 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -271,11 +271,6 @@ const IconSearch = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
     d: "M21 21l-4.3-4.3"
   }))
 }));
-const IconSparkles = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
-  d: /*#__PURE__*/React.createElement("path", {
-    d: "M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"
-  })
-}));
 const IconCheckCircle = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
   d: /*#__PURE__*/React.createElement("g", null, /*#__PURE__*/React.createElement("circle", {
     cx: "12",
@@ -390,6 +385,31 @@ const IconCalendarPlus = p => /*#__PURE__*/React.createElement(Icon, _extends({}
     rx: "2"
   }), /*#__PURE__*/React.createElement("path", {
     d: "M16 3v4M8 3v4M12 11v6M9 14h6"
+  }))
+}));
+const IconCalendarX = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
+  d: /*#__PURE__*/React.createElement("g", null, /*#__PURE__*/React.createElement("rect", {
+    x: "3",
+    y: "5",
+    width: "18",
+    height: "16",
+    rx: "2"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M16 3v4M8 3v4M3 10h18M10 14l4 4M14 14l-4 4"
+  }))
+}));
+const IconCheck = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
+  d: /*#__PURE__*/React.createElement("path", {
+    d: "M5 12.5l4.5 4.5L19 7.5"
+  })
+}));
+const IconInfo = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
+  d: /*#__PURE__*/React.createElement("g", null, /*#__PURE__*/React.createElement("circle", {
+    cx: "12",
+    cy: "12",
+    r: "9"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M12 11v5M12 8h.01"
   }))
 }));
 const IconLock = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
@@ -1554,7 +1574,7 @@ function Modal({
     "aria-modal": "true",
     "aria-labelledby": titleId,
     tabIndex: -1,
-    className: "bg-white rounded-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto focus:outline-none " + (wide ? "max-w-3xl" : "max-w-md"),
+    className: "bg-white rounded-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto focus:outline-none " + (wide === "table" ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-md"),
     onClick: e => e.stopPropagation()
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center justify-between mb-4"
@@ -1650,9 +1670,11 @@ function CheckboxGroup({
 }
 
 // CopyButton: copies a text and says so for a moment. It may sit in a row that opens something when clicked.
+// className: its own look instead of the small grey one (the next class's codes on a teacher's Overview).
 function CopyButton({
   text,
-  label
+  label,
+  className
 }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
@@ -1685,7 +1707,7 @@ function CopyButton({
     type: "button",
     onClick: copy,
     "aria-label": "Copy " + label,
-    className: "no-print ml-1.5 text-[11px] font-medium px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:border-amber-400 hover:bg-amber-50"
+    className: className || "no-print ml-1.5 text-[12px] font-medium px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:border-amber-400 hover:bg-amber-50"
   }, done ? "Copied" : "Copy");
 }
 
@@ -2769,7 +2791,7 @@ function SlotPicker({
     key: d,
     className: "p-1.5 font-medium"
   }, d === "Sun" ? /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-300"
+    className: "text-slate-400"
   }, "Sun") : /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onToggleDay(d),
@@ -2808,14 +2830,14 @@ function SlotPicker({
         type: "button",
         disabled: isBlocked,
         onClick: () => onToggle(t.id),
-        className: "w-full h-10 rounded border text-[10px] leading-tight font-medium " + look,
+        className: "w-full h-10 rounded border text-[11px] leading-tight font-medium " + look,
         "aria-label": t.label + (isSel ? " " + selLabel : isPref ? " prefer instead" : "")
       }, isBlocked ? "Unavailable" : isSel ? selLabel : isPref ? "Prefer" : "", cls && /*#__PURE__*/React.createElement("div", {
         className: isSel || isPref ? "text-white" : "text-blue-800"
       }, cls.join(", "))));
     }));
   }))), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap gap-3 mt-2 text-[11px] text-slate-500"
+    className: "flex flex-wrap gap-3 mt-2 text-xs text-slate-500"
   }, /*#__PURE__*/React.createElement("span", {
     className: "flex items-center gap-1"
   }, /*#__PURE__*/React.createElement("span", {
@@ -3008,7 +3030,7 @@ function AvailabilityRequestModal({
     "aria-pressed": mode === "prefer",
     className: "text-xs font-semibold px-3 py-1.5 rounded-lg border " + (mode === "prefer" ? "bg-emerald-700 border-emerald-700 text-white" : "bg-white border-slate-200 text-slate-700")
   }, "Prefer instead (the new times)")), /*#__PURE__*/React.createElement("div", {
-    className: "text-[11px] text-slate-500 mt-1"
+    className: "text-xs text-slate-500 mt-1"
   }, "To move from Monday to Wednesday: mark Monday as ", /*#__PURE__*/React.createElement("span", {
     className: "font-semibold"
   }, "Can't teach"), ", then Wednesday as ", /*#__PURE__*/React.createElement("span", {
@@ -4100,7 +4122,7 @@ function NewAccountsModal({
   }, /*#__PURE__*/React.createElement("td", {
     className: "px-4 py-2 text-slate-900"
   }, a.name, a.department && /*#__PURE__*/React.createElement("span", {
-    className: "block text-[11px] text-slate-500"
+    className: "block text-[12px] text-slate-500"
   }, "Dean/Program Head \xB7 ", a.department)), /*#__PURE__*/React.createElement("td", {
     className: "px-3 py-2 text-slate-600 whitespace-nowrap"
   }, a.idNumber), /*#__PURE__*/React.createElement("td", {
@@ -4760,7 +4782,7 @@ function AccountsPage({
     }, /*#__PURE__*/React.createElement("td", {
       className: "px-5 sm:px-6 py-3 text-slate-900 font-medium"
     }, a.name, self && /*#__PURE__*/React.createElement("span", {
-      className: "ml-1.5 text-[11px] font-normal text-slate-400"
+      className: "ml-1.5 text-[12px] font-normal text-slate-400"
     }, "(you)")), /*#__PURE__*/React.createElement("td", {
       className: "px-3 py-3 font-mono text-xs text-slate-600"
     }, a.username), /*#__PURE__*/React.createElement("td", {
@@ -4772,15 +4794,15 @@ function AccountsPage({
     }, departmentOf(a).name) : /*#__PURE__*/React.createElement("span", {
       className: "text-rose-700"
     }, "No department") : a.role !== "faculty" ? /*#__PURE__*/React.createElement("span", {
-      className: "text-slate-300"
+      className: "text-slate-400"
     }, "\u2014") : teacher ? /*#__PURE__*/React.createElement("span", {
       className: "text-slate-600"
     }, teacher.name, teacher.idNumber && /*#__PURE__*/React.createElement("span", {
-      className: "block text-[11px] text-slate-400"
+      className: "block text-[12px] text-slate-400"
     }, teacher.idNumber)) : /*#__PURE__*/React.createElement("span", {
       className: "text-rose-700"
     }, "Not linked", a.facultyName && /*#__PURE__*/React.createElement("span", {
-      className: "block text-[11px] text-slate-400"
+      className: "block text-[12px] text-slate-400"
     }, "was ", a.facultyName))), /*#__PURE__*/React.createElement("td", {
       className: "px-3 py-3"
     }, /*#__PURE__*/React.createElement("span", {
@@ -5481,7 +5503,7 @@ function GlobalSearch({
     role: "group",
     "aria-label": g.title
   }, /*#__PURE__*/React.createElement("div", {
-    className: "px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400"
+    className: "px-4 pt-2 pb-1 text-[12px] font-semibold uppercase tracking-wide text-slate-400"
   }, g.title), g.items.map(item => {
     n++;
     const i = n;
@@ -7676,15 +7698,15 @@ function SchoolApp({
   })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "text-white font-semibold text-[15px] leading-tight"
   }, "SchedWiseAI"), /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-[11px] leading-tight"
+    className: "text-[#A0ABC6] text-[12px] leading-tight"
   }, "World Citi Colleges"))), /*#__PURE__*/React.createElement("button", {
     onClick: () => setSidebarOpen(false),
     "aria-label": "Close menu",
-    className: "md:hidden text-slate-400 hover:text-white p-1"
+    className: "md:hidden text-[#B4BDD3] hover:text-white p-1"
   }, /*#__PURE__*/React.createElement(IconX, {
     size: 18
   }))), /*#__PURE__*/React.createElement("div", {
-    className: "px-5 pb-2 pt-2 text-[11px] tracking-wide text-slate-500 font-medium"
+    className: "px-5 pb-2 pt-2 text-[12px] tracking-wide text-[#8F9BBA] font-medium"
   }, "Workspace"), /*#__PURE__*/React.createElement("nav", {
     className: "px-3 space-y-0.5"
   }, visibleNav.map(item => {
@@ -7694,7 +7716,7 @@ function SchoolApp({
     return /*#__PURE__*/React.createElement("button", {
       key: item.key,
       onClick: () => goToPage(item.key),
-      className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors " + (active ? "bg-white/10 text-white border-l-2 border-amber-400 pl-3" : "text-slate-400 hover:text-white hover:bg-white/5")
+      className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors " + (active ? "bg-white/10 text-white border-l-2 border-amber-400 pl-3" : "text-[#B4BDD3] hover:text-white hover:bg-white/5")
     }, /*#__PURE__*/React.createElement(Icon2, {
       size: 17,
       className: active ? "text-amber-400" : ""
@@ -7704,22 +7726,22 @@ function SchoolApp({
       className: "bg-rose-600 text-white text-[10px] font-semibold rounded-full w-5 h-5 flex items-center justify-center"
     }, badge) : null);
   })), /*#__PURE__*/React.createElement("div", {
-    className: "px-5 pb-2 pt-6 text-[11px] tracking-wide text-slate-500 font-medium"
+    className: "px-5 pb-2 pt-6 text-[12px] tracking-wide text-[#8F9BBA] font-medium"
   }, "Account"), /*#__PURE__*/React.createElement("nav", {
     className: "px-3 space-y-0.5"
   }, SA.can(role, "resetData") && /*#__PURE__*/React.createElement("button", {
     onClick: () => resetDemoData(),
-    className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5"
+    className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#B4BDD3] hover:text-white hover:bg-white/5"
   }, /*#__PURE__*/React.createElement(IconRefresh, {
     size: 17
   }), /*#__PURE__*/React.createElement("span", null, "Reset Demo Data")), /*#__PURE__*/React.createElement("button", {
     onClick: () => goToPage("settings"),
-    className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5"
+    className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#B4BDD3] hover:text-white hover:bg-white/5"
   }, /*#__PURE__*/React.createElement(IconSettings, {
     size: 17
   }), /*#__PURE__*/React.createElement("span", null, "Settings")), /*#__PURE__*/React.createElement("button", {
     onClick: signOutAfterSaving,
-    className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5"
+    className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#B4BDD3] hover:text-white hover:bg-white/5"
   }, /*#__PURE__*/React.createElement(IconLogOut, {
     size: 17
   }), /*#__PURE__*/React.createElement("span", null, "Sign Out")))), /*#__PURE__*/React.createElement("div", {
@@ -7731,11 +7753,11 @@ function SchoolApp({
   }, initials(currentUserName)), /*#__PURE__*/React.createElement("div", {
     className: "min-w-0"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "text-white text-[13px] font-medium leading-tight truncate"
+    className: "text-white text-[14px] font-semibold leading-tight truncate"
   }, currentUserName), /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-[11px] leading-tight truncate"
+    className: "text-[#A0ABC6] text-[12px] leading-tight truncate"
   }, roleLabel), chair && /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-[11px] leading-tight truncate",
+    className: "text-[#A0ABC6] text-[12px] leading-tight truncate",
     title: chair.department.name
   }, chair.department.name))))), /*#__PURE__*/React.createElement("div", {
     className: "flex-1 flex flex-col min-w-0"
@@ -7785,7 +7807,7 @@ function SchoolApp({
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-slate-900 text-sm font-semibold leading-tight"
   }, "This is a prototype"), /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-[12px] leading-tight"
+    className: "text-slate-500 text-xs leading-tight"
   }, "Data is kept on this computer"))), /*#__PURE__*/React.createElement("main", {
     className: "flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6"
   }, onPage("dashboard") && /*#__PURE__*/React.createElement(DashboardPage, {
@@ -8164,52 +8186,78 @@ function SampleDataBanner({
 }) {
   return /*#__PURE__*/React.createElement("div", {
     role: "note",
-    className: "no-print bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-blue-900"
+    className: "no-print bg-[#EDF2FD] border border-[#CCD8F5] rounded-xl px-[18px] py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[15px] text-[#1B2A5C]"
   }, /*#__PURE__*/React.createElement("span", null, "You are looking at sample data.", canGenerate ? "" : " Upload your school's workbook to generate a schedule."), /*#__PURE__*/React.createElement("button", {
     onClick: onSetup,
-    className: "font-semibold text-blue-800 hover:underline text-left"
+    className: "font-semibold text-[#2448C6] hover:underline text-left"
   }, "Set up with your school's data \u2192"));
 }
 
-// The coloured banner at the top of every overview. `children` holds the action buttons.
-function OverviewHero({
-  eyebrow,
+// The look of the Overviews' buttons and links: the yellow one is always the next step.
+const OV_MAIN_BTN = "inline-flex items-center gap-2 h-[46px] px-5 rounded-[10px] bg-amber-400 hover:bg-amber-300 text-[#0B1D4A] text-[15px] font-semibold disabled:opacity-60";
+const OV_BTN = "inline-flex items-center gap-2 h-[42px] px-[18px] rounded-[10px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-[15px] font-medium disabled:opacity-60";
+const OV_SMALL_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-sm font-medium disabled:opacity-60";
+const OV_LINK = "text-sm font-medium text-[#2448C6] hover:underline";
+const OV_YES_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#047857] bg-[#047857] hover:bg-[#065F46] text-white text-sm font-semibold disabled:opacity-60";
+const OV_NO_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-rose-50 text-[#BE123C] text-sm font-medium disabled:opacity-60";
+
+// The date under an Overview's greeting: "Thursday, December 3".
+const todayText = () => new Date().toLocaleDateString("en-US", {
+  weekday: "long",
+  month: "long",
+  day: "numeric"
+});
+
+// OverviewHeading: the plain heading every Overview opens with: the greeting, a line under it (the date), and the
+// person's own buttons on the right (under it, full width, on a phone).
+function OverviewHeading({
   title,
-  subtitle,
+  sub,
   children
 }) {
-  return /*#__PURE__*/React.createElement("section", {
-    className: "rounded-3xl overflow-hidden bg-gradient-to-br from-[#0b1d4a] via-[#13306e] to-[#1d4ed8] px-5 sm:px-10 py-7 sm:py-9"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "inline-flex items-center gap-1.5 bg-white/10 text-white text-xs font-medium px-3 py-1.5 rounded-full mb-4"
-  }, /*#__PURE__*/React.createElement(IconSparkles, {
-    size: 13
-  }), " ", eyebrow), /*#__PURE__*/React.createElement("h1", {
-    className: "text-white font-bold text-2xl sm:text-3xl leading-tight mb-2"
-  }, title), /*#__PURE__*/React.createElement("p", {
-    className: "text-slate-300 text-sm sm:text-[15px] leading-relaxed mb-5 max-w-2xl"
-  }, subtitle), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-3"
+  return /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-end justify-between gap-x-5 gap-y-3.5"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "min-w-0"
+  }, /*#__PURE__*/React.createElement("h1", {
+    className: "text-[25px] sm:text-[30px] leading-tight font-bold tracking-tight text-[#0B1D4A]"
+  }, title), sub && /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-slate-500 mt-1"
+  }, sub)), children && /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-3 w-full sm:w-auto [&>*]:w-full sm:[&>*]:w-auto [&>button]:justify-center"
   }, children));
 }
 
-// A white card with a title row and an optional action (usually a "View all" link).
+// A white box on an Overview: its title (with the number of things waiting in it, when there are any) and an
+// optional action, a link such as "See Faculty", which goes under the title when both do not fit.
 function Panel({
   title,
+  count,
   action,
   onAction,
   children
 }) {
-  return /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl p-5 shadow-sm border border-slate-100"
+  return /*#__PURE__*/React.createElement("section", {
+    className: "bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-[22px] pt-5 pb-[22px] min-w-0"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between mb-3"
+    className: "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-3.5"
   }, /*#__PURE__*/React.createElement("h3", {
-    className: "font-semibold text-slate-900 text-sm"
-  }, title), action && /*#__PURE__*/React.createElement("button", {
+    className: "text-[17px] leading-snug font-semibold text-[#0B1D4A]"
+  }, title, count > 0 && /*#__PURE__*/React.createElement(CountBadge, {
+    n: count
+  })), action && /*#__PURE__*/React.createElement("button", {
     onClick: onAction,
-    className: "text-xs font-medium text-blue-800 hover:underline"
+    className: OV_LINK + " shrink-0"
   }, action)), children);
+}
+
+// The orange number beside a box's title: how many things wait in it.
+function CountBadge({
+  n
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    className: "inline-grid place-items-center min-w-[24px] h-6 px-[7px] ml-2 align-[2px] rounded-full bg-[#FDE7D3] text-[#9A3412] text-[13px] font-bold tabular-nums"
+  }, n);
 }
 
 // Grey placeholder text for empty lists.
@@ -8232,38 +8280,6 @@ function ApprovalBadge({
   }, s === "Approved" ? "Approved · locked" : s);
 }
 
-// The primary "Generate Schedule" button used in the hero of the Super Admin's overview.
-// Until the data is the school's workbook or a sample loaded on purpose (canGenerateFrom), it is
-// "Upload school data". While the schedule is locked the button is off, and lockedWhy says why.
-function GenerateButton({
-  generating,
-  onGenerate,
-  canGenerate,
-  onOpenSetup,
-  lockedWhy
-}) {
-  if (!canGenerate) {
-    return /*#__PURE__*/React.createElement("button", {
-      onClick: onOpenSetup,
-      className: "bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2"
-    }, /*#__PURE__*/React.createElement(IconUpload, {
-      size: 15
-    }), "Upload school data");
-  }
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
-    onClick: onGenerate,
-    disabled: generating || !!lockedWhy,
-    className: "bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors disabled:opacity-60 flex items-center gap-2"
-  }, /*#__PURE__*/React.createElement(IconZap, {
-    size: 15
-  }), generating ? "Generating..." : "Generate Schedule"), lockedWhy && /*#__PURE__*/React.createElement("span", {
-    className: "flex items-center gap-1.5 text-sm text-slate-200"
-  }, /*#__PURE__*/React.createElement(IconLock, {
-    size: 14,
-    className: "shrink-0"
-  }), lockedWhy));
-}
-
 // Shown instead of "Generate Schedule" on Class Schedules and Conflict Detection while there is
 // nothing to schedule yet but the sample a first visit starts with (see canGenerateFrom).
 function NeedsWorkbookNote({
@@ -8283,56 +8299,342 @@ function NeedsWorkbookNote({
   }, "Just trying it out? Load a sample in Settings \u2192 Testing tools."));
 }
 
-// Horizontal stacked bar showing how faculty are distributed across load statuses.
+// LoadSnapshotBar: how the teachers are spread over the load statuses: one bar, and a key with the counts.
+const LOAD_ORDER = [["Overloaded", "#E11D48"], ["Near capacity", "#F97316"], ["Balanced", "#10B981"], ["Light load", "#60A5FA"], ["Underloaded", "#94A3B8"], ["No assignment yet", "#CBD5E1"]];
 function LoadSnapshotBar({
   buckets,
   total
 }) {
-  const order = [["Overloaded", "#e11d48"], ["Near capacity", "#f97316"], ["Balanced", "#10b981"], ["Light load", "#60a5fa"], ["Underloaded", "#94a3b8"], ["No assignment yet", "#cbd5e1"]];
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    className: "flex h-3 w-full rounded-full overflow-hidden bg-slate-100"
-  }, order.map(([label, color]) => buckets[label] > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "flex h-3 w-full rounded-md overflow-hidden bg-[#EEF1F6]"
+  }, LOAD_ORDER.map(([label, color]) => buckets[label] > 0 && /*#__PURE__*/React.createElement("div", {
     key: label,
     style: {
       width: buckets[label] / Math.max(1, total) * 100 + "%",
       background: color
     },
     title: label + ": " + buckets[label]
-  }))), /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1.5 mt-3"
-  }, order.map(([label, color]) => /*#__PURE__*/React.createElement("div", {
-    key: label,
-    className: "flex items-center gap-2 text-xs text-slate-600"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "w-2.5 h-2.5 rounded-sm shrink-0",
-    style: {
-      background: color
-    }
-  }), label, ": ", /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold text-slate-900"
-  }, buckets[label] || 0)))));
+  }))), /*#__PURE__*/React.createElement("ul", {
+    className: "grid grid-cols-2 gap-x-[18px] gap-y-2 mt-3.5 text-sm"
+  }, LOAD_ORDER.map(([label, color]) => {
+    const n = buckets[label] || 0;
+    return /*#__PURE__*/React.createElement("li", {
+      key: label,
+      className: "flex items-center gap-2 min-w-0 " + (n ? "text-[#1A2340]" : "text-slate-500")
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "w-2.5 h-2.5 rounded-[3px] shrink-0",
+      style: {
+        background: color
+      }
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "min-w-0"
+    }, label), /*#__PURE__*/React.createElement("b", {
+      className: "ml-auto tabular-nums " + (n ? "font-semibold text-[#0B1D4A]" : "font-medium")
+    }, n));
+  })));
 }
 
-// Compact list of issue strings with a coloured dot per severity.
-function IssueList({
-  issues,
-  max = 5
+// ---------- SUPER ADMIN OVERVIEW ----------
+// Focus: this term's schedule (where it stands, and the one next step), then what waits for the Super Admin.
+
+// The four steps of a term's schedule. E.scheduleStage says which one is now; the yellow button is that step.
+const TERM_STEPS = ["School data", "Generate", "Review and approve", "Keep it up to date"];
+
+// ScheduleCard: "This term's schedule": the four steps (done, now or later, with when each was done), what the
+// schedule's state means, in sentences, and the buttons for the next step. Until the data is the school's workbook
+// or a sample loaded on purpose (canGenerateFrom), generating is "Upload school data" instead.
+function ScheduleCard({
+  result,
+  canGenerate,
+  generating,
+  lockedWhy,
+  datasetKind,
+  counts,
+  pendingVersions,
+  onGenerate,
+  onOpenSetup,
+  onNavigate,
+  onUpdateSchedule
 }) {
-  if (issues.length === 0) return /*#__PURE__*/React.createElement(EmptyNote, null, "No issues detected.");
+  const now = new Date();
+  const {
+    stage,
+    step
+  } = E.scheduleStage({
+    canGenerate,
+    result
+  });
+  const lower = d => d === "Today" || d === "Yesterday" ? d.toLowerCase() : d;
+  const caption = k => k === step ? "Now" : k > step ? "" : k === 1 ? datasetKind === "school" ? "Your workbook" : "Sample data" : k === 2 ? result && result.generatedAt ? E.shortWhen(result.generatedAt, now) : "" : k === 3 ? "Approved" + (result && result.approvedAt ? " " + lower(E.dayText(result.approvedAt, now)) : "") : "";
+  const conflicts = result ? result.violations.total : 0;
+  const upload = main => /*#__PURE__*/React.createElement("button", {
+    onClick: onOpenSetup,
+    className: main ? OV_MAIN_BTN : OV_BTN
+  }, /*#__PURE__*/React.createElement(IconUpload, {
+    size: 16
+  }), "Upload school data");
+  const generate = (label, main) => !canGenerate ? upload(main) : /*#__PURE__*/React.createElement("button", {
+    onClick: onGenerate,
+    disabled: generating || !!lockedWhy,
+    className: main ? OV_MAIN_BTN : OV_BTN
+  }, main ? /*#__PURE__*/React.createElement(IconZap, {
+    size: 16
+  }) : /*#__PURE__*/React.createElement(IconRefresh, {
+    size: 16
+  }), generating ? "Generating..." : label);
+  const openSchedules = (label, main) => /*#__PURE__*/React.createElement("button", {
+    onClick: () => onNavigate("schedules"),
+    className: main ? OV_MAIN_BTN : OV_BTN
+  }, /*#__PURE__*/React.createElement(IconCalendar, {
+    size: 16
+  }), label);
+  let title,
+    text,
+    actions,
+    aside = "";
+  if (stage === "upload") {
+    title = "Start with your school's data";
+    text = ["Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms."];
+    actions = upload(true);
+    aside = "Just trying it out? Load a sample in Settings → Testing tools.";
+  } else if (stage === "generate") {
+    title = "Make the schedule";
+    text = [countOf(counts.faculty, "teacher") + ", " + countOf(counts.sections, "class", "classes") + " and " + countOf(counts.rooms, "room") + " are ready. The AI gives every class a teacher, a time and a room, without clashes."];
+    actions = generate("Generate Schedule", true);
+  } else if (stage === "review") {
+    title = "Ready for your review";
+    text = [countOf(counts.sections, "class", "classes") + " for " + countOf(counts.faculty, "teacher") + " in " + countOf(counts.rooms, "room") + ", " + (conflicts ? "with " + countOf(conflicts, "conflict") + " left to fix." : "with no conflicts."), "Look it over on Class Schedules, then approve it there. Approving locks the schedule: after that, a change moves only the classes it affects."].concat(pendingVersions > 1 ? [pendingVersions + " saved versions are waiting for review. Schedule history on Class Schedules shows them all."] : []);
+    actions = /*#__PURE__*/React.createElement(React.Fragment, null, openSchedules("Review the schedule", true), generate("Generate again", false));
+  } else if (stage === "rejected") {
+    title = "The schedule was rejected";
+    text = ["Change what needs changing, then generate a new one. The rejected schedule stays in the schedule history on Class Schedules."];
+    actions = /*#__PURE__*/React.createElement(React.Fragment, null, generate("Generate again", true), openSchedules("Open Class Schedules", false));
+  } else if (stage === "approved") {
+    title = "Approved and locked";
+    text = ["Teachers see this schedule as final. When something changes, such as an approved leave or a new teacher, only the classes it affects move."].concat(conflicts ? ["It still has " + countOf(conflicts, "conflict") + "."] : []);
+    actions = openSchedules("Open Class Schedules", false);
+    aside = "To make a new schedule, unlock it on Class Schedules first.";
+  } else {
+    const nr = result.needsRegeneration;
+    const reasons = (nr.triggers || []).map(t => t && t.reason).filter(Boolean);
+    const list = reasons.length ? reasons : [nr.reason];
+    title = "A change waits for an update";
+    text = list.slice(0, 3).concat(list.length > 3 ? ["And " + countOf(list.length - 3, "other change") + "."] : []).concat(["Update affected classes moves only the classes involved; every other class stays where it is."]);
+    actions = /*#__PURE__*/React.createElement("button", {
+      onClick: onUpdateSchedule,
+      disabled: generating,
+      className: OV_MAIN_BTN
+    }, /*#__PURE__*/React.createElement(IconRefresh, {
+      size: 16
+    }), generating ? "Updating..." : "Update affected classes");
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-label": "This term's schedule",
+    className: "bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-7 pt-5 sm:pt-[22px] pb-6"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[15px] font-semibold text-slate-500"
+  }, "This term's schedule"), /*#__PURE__*/React.createElement("ol", {
+    className: "ov-path"
+  }, TERM_STEPS.map((name, i) => {
+    const k = i + 1,
+      state = k < step ? "done" : k === step ? "now" : "later",
+      when = caption(k);
+    return /*#__PURE__*/React.createElement("li", {
+      key: name,
+      className: state
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dot"
+    }, state === "done" ? /*#__PURE__*/React.createElement(IconCheck, {
+      size: 16
+    }) : k), /*#__PURE__*/React.createElement("span", {
+      className: "name"
+    }, name), when && /*#__PURE__*/React.createElement("span", {
+      className: "when"
+    }, when));
+  })), /*#__PURE__*/React.createElement("h2", {
+    className: "text-2xl leading-tight font-bold text-[#0B1D4A]"
+  }, title), text.map((p, i) => /*#__PURE__*/React.createElement("p", {
+    key: i,
+    className: "text-base leading-relaxed text-[#1A2340] mt-2 max-w-[70ch] break-words"
+  }, p)), result && result.approvalComment && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500 mt-2 break-words"
+  }, "Comment: \u201C", result.approvalComment, "\u201D"), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-x-4 gap-y-3 mt-5"
+  }, actions, aside && /*#__PURE__*/React.createElement("span", {
+    className: "text-sm text-slate-500"
+  }, aside)));
+}
+
+// The lines of "Waiting for you" (the Super Admin) and "Waiting for your decision" (a Dean/Program Head): an icon,
+// a sentence, and the line's buttons, which go under the sentence on a phone.
+const TODO_LI = "flex flex-wrap sm:flex-nowrap items-start gap-x-3.5 gap-y-2.5 py-3.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0";
+const TODO_LINE = "block text-sm leading-normal text-slate-500 break-words";
+function TodoIcon({
+  ok,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    className: "w-[38px] h-[38px] rounded-[10px] grid place-items-center shrink-0 " + (ok ? "bg-[#E7F6EE] text-[#047857]" : "bg-[#FFF1E2] text-[#C2410C]")
+  }, children);
+}
+function TodoText({
+  title,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "flex-1 min-w-0 basis-[calc(100%-52px)] sm:basis-0"
+  }, /*#__PURE__*/React.createElement("b", {
+    className: "block text-base font-semibold leading-snug text-[#0B1D4A] break-words"
+  }, title), children);
+}
+function TodoButtons({
+  children
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-2 shrink-0 ml-[52px] sm:ml-0 sm:self-center"
+  }, children);
+}
+
+// RequestTodo: a pending request said as a sentence ("Ana Mendoza asks for leave"), with its subject, its times and
+// the teacher's reason; children: its buttons.
+function RequestTodo({
+  request,
+  faculty,
+  slotById,
+  children
+}) {
+  const fac = faculty.find(f => f.id === request.facultyId);
+  const subject = E.requestSubject(request);
+  return /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI
+  }, /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconCalendarX, {
+    size: 19
+  })), /*#__PURE__*/React.createElement(TodoText, {
+    title: (fac ? fac.name : "A teacher") + " " + E.requestAsk(request.type)
+  }, subject && /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, "Subject: ", subject), /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, requestTimesText(request, slotById)), request.description && /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, "\u201C", request.description, "\u201D")), /*#__PURE__*/React.createElement(TodoButtons, null, children));
+}
+
+// IssueLines: the problems found, each with a dot (red: high, orange: medium), the first few, then how many more.
+function IssueLines({
+  issues,
+  max = 3
+}) {
   return /*#__PURE__*/React.createElement("ul", {
-    className: "space-y-1.5"
+    className: "mt-1 space-y-1"
   }, issues.slice(0, max).map((iss, i) => /*#__PURE__*/React.createElement("li", {
     key: i,
-    className: "text-sm text-slate-700 flex items-start gap-2"
+    className: "flex items-start gap-2 text-sm leading-normal text-slate-600 break-words"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 " + (iss.severity === "high" ? "bg-rose-500" : "bg-orange-500")
-  }), iss.text)), issues.length > max && /*#__PURE__*/React.createElement("li", {
-    className: "text-xs text-slate-400"
-  }, "+ ", issues.length - max, " more"));
+    className: "mt-[7px] w-1.5 h-1.5 rounded-full shrink-0 " + (iss.severity === "high" ? "bg-rose-500" : "bg-orange-500")
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "min-w-0"
+  }, iss.text))), issues.length > max && /*#__PURE__*/React.createElement("li", {
+    className: "text-sm text-slate-500"
+  }, "And ", issues.length - max, " more."));
 }
 
-// ---------- ADMIN OVERVIEW ----------
-// Focus: "what needs my decision, and is anything broken institution-wide?"
+// WaitingForYou: the requests that wait for the Super Admin's decision (up to 4, then how many more), and the problems
+// found across the school, or a sentence that says what was checked and found right.
+function WaitingForYou({
+  pending,
+  faculty,
+  slotById,
+  issues,
+  hasSchedule,
+  onOpenRequests,
+  onNavigate
+}) {
+  const MAX = 4;
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "Waiting for you",
+    count: pending.length + issues.length
+  }, /*#__PURE__*/React.createElement("ul", null, pending.length === 0 && /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI
+  }, /*#__PURE__*/React.createElement(TodoIcon, {
+    ok: true
+  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
+    size: 19
+  })), /*#__PURE__*/React.createElement(TodoText, {
+    title: "No requests waiting"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, "Teachers' leave and availability requests appear here."))), pending.slice(0, MAX).map(r => /*#__PURE__*/React.createElement(RequestTodo, {
+    key: r.id,
+    request: r,
+    faculty: faculty,
+    slotById: slotById
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: onOpenRequests,
+    className: OV_SMALL_BTN
+  }, "Open requests"))), pending.length > MAX && /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI + " text-sm text-slate-500"
+  }, /*#__PURE__*/React.createElement("span", null, "And ", countOf(pending.length - MAX, "more request"), "."), /*#__PURE__*/React.createElement("button", {
+    onClick: onOpenRequests,
+    className: OV_LINK
+  }, "Open requests")), /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI
+  }, issues.length ? /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconAlert, {
+    size: 19
+  })) : /*#__PURE__*/React.createElement(TodoIcon, {
+    ok: true
+  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
+    size: 19
+  })), /*#__PURE__*/React.createElement(TodoText, {
+    title: issues.length ? countOf(issues.length, "problem") + " found" : "No problems found"
+  }, issues.length ? /*#__PURE__*/React.createElement(IssueLines, {
+    issues: issues
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, hasSchedule ? "No teacher is overloaded, no class has a conflict, every subject area has a qualified teacher, and prerequisites come in order." : "Every subject area has a qualified teacher, and prerequisites come in order.")), /*#__PURE__*/React.createElement(TodoButtons, null, /*#__PURE__*/React.createElement("button", {
+    onClick: () => onNavigate("departments"),
+    className: OV_LINK
+  }, "Open departments")))));
+}
+
+// TeachingLoadPanel: the teachers' load in one sentence (E.loadSentence), then the bar with its key.
+function TeachingLoadPanel({
+  buckets,
+  total,
+  hasSchedule,
+  onNavigate
+}) {
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "Teaching load",
+    action: "See Faculty",
+    onAction: () => onNavigate("faculty")
+  }, !hasSchedule ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "Generate a schedule to see each teacher's load.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340] mb-3"
+  }, E.loadSentence(buckets, total)), /*#__PURE__*/React.createElement(LoadSnapshotBar, {
+    buckets: buckets,
+    total: total
+  })));
+}
+
+// RecentNotificationsPanel: the newest notifications (unread ones in dark ink), each with when it came.
+function RecentNotificationsPanel({
+  notifications
+}) {
+  const now = new Date();
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "Recent notifications"
+  }, notifications.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No notifications yet.") : /*#__PURE__*/React.createElement("ul", null, notifications.slice(0, 4).map(n => /*#__PURE__*/React.createElement("li", {
+    key: n.id,
+    className: "flex justify-between items-baseline gap-4 py-[11px] border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0 text-[15px]"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "min-w-0 break-words " + (n.unread ? "text-[#0B1D4A] font-semibold" : "text-[#1A2340]")
+  }, n.message), /*#__PURE__*/React.createElement("time", {
+    dateTime: n.timestamp,
+    className: "text-[13px] text-slate-500 whitespace-nowrap tabular-nums"
+  }, E.shortWhen(n.timestamp, now))))));
+}
 function AdminOverview(props) {
   const {
     userName,
@@ -8364,129 +8666,73 @@ function AdminOverview(props) {
   // Every saved version still waiting for a decision (the current one included).
   const pendingVersions = scheduleHistory.filter(h => (h.approvalStatus || "Pending Review") === "Pending Review").length;
   return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-6"
-  }, /*#__PURE__*/React.createElement(OverviewHero, {
-    eyebrow: "Super Admin",
+    className: "space-y-5"
+  }, /*#__PURE__*/React.createElement(OverviewHeading, {
     title: "Welcome back, " + firstName(userName),
-    subtitle: "Here's what needs your attention across the institution today."
-  }, /*#__PURE__*/React.createElement(GenerateButton, {
-    generating: generating,
-    onGenerate: onGenerate,
-    canGenerate: canGenerate,
-    onOpenSetup: onOpenSetup,
-    lockedWhy: props.lockedWhy
-  }), result && /*#__PURE__*/React.createElement("span", {
-    className: "text-sm text-slate-200 flex items-center gap-2"
-  }, "Current schedule: ", /*#__PURE__*/React.createElement(ApprovalBadge, {
-    status: result.approvalStatus
-  }))), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
+    sub: todayText()
+  }), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
     onSetup: onOpenSetup,
     canGenerate: canGenerate
-  }), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-2 md:grid-cols-4 gap-4"
-  }, /*#__PURE__*/React.createElement(StatCard, {
-    label: "Pending Approvals",
-    value: pendingVersions,
-    sub: "schedule versions awaiting review",
-    color: pendingVersions ? "#c2410c" : "#047857"
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Pending Leave Requests",
-    value: pendingLeave.length,
-    color: pendingLeave.length ? "#c2410c" : "#047857"
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Open Issues",
-    value: allIssues.length,
-    color: allIssues.length ? "#c0392b" : "#047857"
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Faculty / Sections / Rooms",
-    value: faculty.length + " / " + sections.length + " / " + rooms.length
-  })), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-1 lg:grid-cols-2 gap-5"
-  }, /*#__PURE__*/React.createElement(Panel, {
-    title: "Schedule Approval",
-    action: "Review schedule",
-    onAction: () => onNavigate("schedules")
-  }, result ? /*#__PURE__*/React.createElement("div", {
-    className: "space-y-2 text-sm"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-500"
-  }, "Status"), /*#__PURE__*/React.createElement(ApprovalBadge, {
-    status: result.approvalStatus
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-500"
-  }, "Conflicts"), /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold " + (result.violations.total ? "text-rose-700" : "text-emerald-700")
-  }, result.violations.total)), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-500"
-  }, "Generated"), /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-700"
-  }, result.generatedAt ? new Date(result.generatedAt).toLocaleString() : "—")), result.approvalComment && /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-500 italic"
-  }, "\u201C", result.approvalComment, "\u201D"), result.needsRegeneration && /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-orange-700 bg-orange-50 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2"
-  }, /*#__PURE__*/React.createElement("span", null, "Needs update: ", result.needsRegeneration.reason), /*#__PURE__*/React.createElement("button", {
-    onClick: props.onUpdateSchedule,
-    className: "shrink-0 font-semibold underline"
-  }, "Update"))) : /*#__PURE__*/React.createElement(EmptyNote, null, "No schedule generated yet.")), /*#__PURE__*/React.createElement(Panel, {
-    title: "Pending Leave & Availability Requests",
-    action: "Open requests",
-    onAction: onOpenRequests
-  }, pendingLeave.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No pending requests.") : /*#__PURE__*/React.createElement("ul", {
-    className: "divide-y divide-slate-50"
-  }, pendingLeave.slice(0, 4).map(r => {
-    const fac = faculty.find(f => f.id === r.facultyId);
-    return /*#__PURE__*/React.createElement("li", {
-      key: r.id,
-      className: "py-2 text-sm"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "font-medium text-slate-900"
-    }, fac ? fac.name : "Unknown", " \u2014 ", r.type), /*#__PURE__*/React.createElement(RequestSubject, {
-      request: r
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-600"
-    }, requestTimesText(r, props.slotById)), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-500 truncate"
-    }, r.description));
-  }))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Issues Requiring Attention",
-    action: "Open departments",
-    onAction: () => onNavigate("departments")
-  }, /*#__PURE__*/React.createElement(IssueList, {
-    issues: allIssues
-  })), /*#__PURE__*/React.createElement(Panel, {
-    title: "Faculty Load Snapshot",
-    action: "See Faculty",
-    onAction: () => onNavigate("faculty")
-  }, result ? /*#__PURE__*/React.createElement(LoadSnapshotBar, {
+  }), /*#__PURE__*/React.createElement(ScheduleCard, {
+    result: result,
+    canGenerate: canGenerate,
+    generating: generating,
+    lockedWhy: props.lockedWhy,
+    datasetKind: datasetKind,
+    counts: {
+      faculty: faculty.length,
+      sections: sections.length,
+      rooms: rooms.length
+    },
+    pendingVersions: pendingVersions,
+    onGenerate: onGenerate,
+    onOpenSetup: onOpenSetup,
+    onNavigate: onNavigate,
+    onUpdateSchedule: props.onUpdateSchedule
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start"
+  }, /*#__PURE__*/React.createElement(WaitingForYou, {
+    pending: pendingLeave,
+    faculty: faculty,
+    slotById: props.slotById,
+    issues: allIssues,
+    hasSchedule: !!result,
+    onOpenRequests: onOpenRequests,
+    onNavigate: onNavigate
+  }), /*#__PURE__*/React.createElement(TeachingLoadPanel, {
     buckets: buckets,
-    total: faculty.length
-  }) : /*#__PURE__*/React.createElement(EmptyNote, null, "Generate a schedule to see workload distribution."))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Recent Notifications"
-  }, notifications.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No notifications yet.") : /*#__PURE__*/React.createElement("ul", {
-    className: "divide-y divide-slate-50"
-  }, notifications.slice(0, 4).map(n => /*#__PURE__*/React.createElement("li", {
-    key: n.id,
-    className: "py-2 flex items-start justify-between gap-3 text-sm"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: n.unread ? "text-slate-900 font-medium" : "text-slate-500"
-  }, n.message), /*#__PURE__*/React.createElement("span", {
-    className: "text-xs text-slate-400 shrink-0"
-  }, new Date(n.timestamp).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit"
-  })))))));
+    total: faculty.length,
+    hasSchedule: !!result,
+    onNavigate: onNavigate
+  })), /*#__PURE__*/React.createElement(RecentNotificationsPanel, {
+    notifications: notifications
+  }));
 }
 
-// ---------- DEPARTMENT CHAIR OVERVIEW ----------
-// Focus: their own department (props.department): its classes, requests and load. Everything here is counted from the copy of
-// the data the server gives them, which holds nothing else. The Super Admin builds and approves the timetable.
-// A filter narrows workload, issues and requests to one subject area.
+// OverviewNote: an Overview with nothing to show yet: the greeting, and a sentence that says why and who can change it.
+function OverviewNote({
+  userName,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "space-y-5"
+  }, /*#__PURE__*/React.createElement(OverviewHeading, {
+    title: "Welcome back, " + firstName(userName || ""),
+    sub: todayText()
+  }), /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    className: "bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-[22px] py-5"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340] max-w-[70ch]"
+  }, children)));
+}
+
+// ---------- DEAN/PROGRAM HEAD OVERVIEW ----------
+// Focus: the requests that wait for their decision (with Approve and Deny), then their own department (props.department):
+// its schedule, its load by subject area and its problems. Everything here is counted from the copy of the data the
+// server gives them, which holds nothing else. The Super Admin builds and approves the timetable.
+// A filter narrows the requests, the workload and the problems to one subject area.
+const someOf = (n, word, plural) => n ? countOf(n, word, plural) : "no " + (plural || word + "s");
 function ChairOverview(props) {
   const {
     userName,
@@ -8511,119 +8757,107 @@ function ChairOverview(props) {
   const visibleDepts = deptStats.filter(d => inDept(d.spec));
   const visibleIssues = issues.filter(i => inDept(i.spec));
   const deptFacultyIds = new Set(faculty.filter(f => chairDept === "All" || f.specializations.includes(chairDept)).map(f => f.id));
-  const pendingLeave = leaveRequests.filter(r => r.status === "Pending" && deptFacultyIds.has(r.facultyId));
+  const allPending = leaveRequests.filter(r => r.status === "Pending");
+  const pendingLeave = allPending.filter(r => deptFacultyIds.has(r.facultyId));
+  const hidden = allPending.length - pendingLeave.length; // waiting too, from teachers outside the chosen subject area
   const own = faculty.filter(f => !f.shared).length,
     shared = faculty.length - own;
+  const conflicts = result ? result.violations.total : 0;
+  const where = chairDept === "All" ? "" : " in " + chairDept;
+  // The department in two sentences: its classes (with its programs) and its teachers, then its schedule's conflicts.
+  const deptSentence = department.name + " has " + someOf(sections.length, "class", "classes") + (department.programs.length ? " (" + E.andList(department.programs) + ")" : "") + " and " + someOf(own, "teacher") + (shared ? ", plus " + shared + " shared with other departments" : "") + ". " + (!result ? "There is no schedule yet." : "The schedule has " + someOf(conflicts, "conflict") + ".");
   return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-6"
-  }, /*#__PURE__*/React.createElement(OverviewHero, {
-    eyebrow: "Dean/Program Head · " + department.name,
+    className: "space-y-5"
+  }, /*#__PURE__*/React.createElement(OverviewHeading, {
     title: "Welcome back, " + firstName(userName),
-    subtitle: "Your department's schedule, teachers and requests in one place."
-  }, result && /*#__PURE__*/React.createElement("span", {
-    className: "text-sm text-slate-200 flex items-center gap-2"
-  }, "Current schedule: ", /*#__PURE__*/React.createElement(ApprovalBadge, {
-    status: result.approvalStatus
-  })), /*#__PURE__*/React.createElement("label", {
-    className: "flex items-center gap-2 text-sm text-slate-200"
-  }, "Subject area:", /*#__PURE__*/React.createElement("select", {
+    sub: /*#__PURE__*/React.createElement(React.Fragment, null, department.name, " \xB7 ", /*#__PURE__*/React.createElement("span", {
+      className: "whitespace-nowrap"
+    }, todayText()))
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2.5 text-sm text-slate-600"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "shrink-0"
+  }, "Subject area"), /*#__PURE__*/React.createElement("select", {
     value: chairDept,
     onChange: e => setChairDept(e.target.value),
-    className: "bg-white/10 border border-white/20 text-white text-sm rounded-lg px-2 py-1.5 focus:outline-none"
+    className: "h-[42px] min-w-0 flex-1 sm:flex-none rounded-[10px] border border-[#D5DCE7] bg-white px-3 text-[15px] text-[#1A2340] focus:outline-none focus:ring-2 focus:ring-amber-400"
   }, /*#__PURE__*/React.createElement("option", {
-    value: "All",
-    className: "text-slate-900"
+    value: "All"
   }, "All subject areas"), allSpecs.map(sp => /*#__PURE__*/React.createElement("option", {
     key: sp,
-    value: sp,
-    className: "text-slate-900"
+    value: sp
   }, sp))))), sections.length === 0 && /*#__PURE__*/React.createElement("div", {
     role: "note",
-    className: "no-print bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 text-sm text-blue-900"
-  }, department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask a Super Admin to add its programs on the Accounts page."), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-2 md:grid-cols-4 gap-4"
-  }, /*#__PURE__*/React.createElement(StatCard, {
-    label: "Classes",
-    value: sections.length,
-    sub: department.programs.join(", ")
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Teachers",
-    value: own,
-    sub: shared ? "and " + shared + " shared with other departments" : undefined
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Pending Requests",
-    value: leaveRequests.filter(r => r.status === "Pending").length,
-    color: leaveRequests.some(r => r.status === "Pending") ? "#c2410c" : "#047857"
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Conflicts",
-    value: result ? result.violations.total : "—",
-    color: result && result.violations.total ? "#c0392b" : "#047857"
-  })), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-1 lg:grid-cols-2 gap-5"
+    className: "no-print bg-[#EDF2FD] border border-[#CCD8F5] rounded-xl px-[18px] py-3 text-[15px] text-[#1B2A5C]"
+  }, department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask a Super Admin to add its programs on the Accounts page."), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start"
   }, /*#__PURE__*/React.createElement(Panel, {
+    title: "Waiting for your decision",
+    count: pendingLeave.length
+  }, /*#__PURE__*/React.createElement("ul", null, pendingLeave.length === 0 && /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI
+  }, /*#__PURE__*/React.createElement(TodoIcon, {
+    ok: true
+  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
+    size: 19
+  })), /*#__PURE__*/React.createElement(TodoText, {
+    title: "No requests waiting" + where
+  }, /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, "Teachers' leave and availability requests appear here for you to approve or deny."))), pendingLeave.map(r => /*#__PURE__*/React.createElement(RequestTodo, {
+    key: r.id,
+    request: r,
+    faculty: faculty,
+    slotById: props.slotById
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => onUpdateRequestStatus(r.id, "Approved"),
+    className: OV_YES_BTN
+  }, "Approve"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => onUpdateRequestStatus(r.id, "Denied"),
+    className: OV_NO_BTN
+  }, "Deny"))), hidden > 0 && /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI + " text-sm text-slate-500"
+  }, /*#__PURE__*/React.createElement("span", null, "And ", countOf(hidden, "more request"), " in other subject areas."), /*#__PURE__*/React.createElement("button", {
+    onClick: () => setChairDept("All"),
+    className: OV_LINK
+  }, "Show all"))), /*#__PURE__*/React.createElement("p", {
+    className: "text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]"
+  }, deptSentence)), /*#__PURE__*/React.createElement(Panel, {
     title: "Schedule",
     action: "Open the schedule",
     onAction: () => onNavigate("schedules")
-  }, !result ? /*#__PURE__*/React.createElement(EmptyNote, null, "No schedule yet. A Super Admin generates it for the whole school.") : /*#__PURE__*/React.createElement("div", {
-    className: "space-y-3"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between text-sm"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-500"
-  }, "Current schedule"), /*#__PURE__*/React.createElement(ApprovalBadge, {
+  }, !result ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "There is no schedule yet. A Super Admin generates it for the whole school.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-x-3 gap-y-2"
+  }, /*#__PURE__*/React.createElement(ApprovalBadge, {
     status: result.approvalStatus
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between text-sm"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-500"
-  }, "Conflicts"), /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold " + (result.violations.total ? "text-rose-700" : "text-emerald-700")
-  }, result.violations.total)), result.needsRegeneration && /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-orange-700 bg-orange-50 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2"
-  }, /*#__PURE__*/React.createElement("span", null, "Needs update: ", result.needsRegeneration.reason), /*#__PURE__*/React.createElement("button", {
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "text-sm font-semibold " + (conflicts ? "text-rose-700" : "text-emerald-700")
+  }, conflicts ? countOf(conflicts, "conflict") : "No conflicts")), result.needsRegeneration && /*#__PURE__*/React.createElement("div", {
+    className: "mt-3.5 rounded-xl bg-[#FFF4E8] border border-[#FCDDBA] px-4 py-3"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-[#9A3412] break-words"
+  }, "Needs an update: ", result.needsRegeneration.reason), /*#__PURE__*/React.createElement("button", {
     onClick: props.onUpdateSchedule,
     disabled: generating,
-    className: "shrink-0 font-semibold underline"
-  }, "Update")), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-500"
-  }, "A Super Admin approves the timetable: it is the whole school's, and approving locks all of it."))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Faculty Leave Requests (" + pendingLeave.length + ")"
-  }, pendingLeave.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No pending requests", chairDept !== "All" ? " in " + chairDept : "", ".") : /*#__PURE__*/React.createElement("ul", {
-    className: "divide-y divide-slate-50"
-  }, pendingLeave.map(r => {
-    const fac = faculty.find(f => f.id === r.facultyId);
-    return /*#__PURE__*/React.createElement("li", {
-      key: r.id,
-      className: "py-2.5 flex items-start justify-between gap-3"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "min-w-0"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-sm font-medium text-slate-900"
-    }, fac ? fac.name : "Unknown", " \u2014 ", r.type), /*#__PURE__*/React.createElement(RequestSubject, {
-      request: r
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-600"
-    }, requestTimesText(r, props.slotById)), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-500 truncate"
-    }, r.description)), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-2 shrink-0"
-    }, /*#__PURE__*/React.createElement("button", {
-      onClick: () => onUpdateRequestStatus(r.id, "Approved"),
-      className: "text-xs font-medium text-emerald-700 hover:underline"
-    }, "Approve"), /*#__PURE__*/React.createElement("button", {
-      onClick: () => onUpdateRequestStatus(r.id, "Denied"),
-      className: "text-xs font-medium text-rose-700 hover:underline"
-    }, "Deny")));
-  })))), /*#__PURE__*/React.createElement(Panel, {
+    className: OV_SMALL_BTN + " mt-2.5"
+  }, /*#__PURE__*/React.createElement(IconRefresh, {
+    size: 15
+  }), generating ? "Updating..." : "Update affected classes")), /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500 mt-3.5"
+  }, "A Super Admin approves the timetable: it is the whole school's, and approving locks all of it.")))), /*#__PURE__*/React.createElement(Panel, {
     title: "Workload by Subject Area",
     action: "See Faculty",
     onAction: () => onNavigate("faculty")
-  }, /*#__PURE__*/React.createElement("div", {
+  }, visibleDepts.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "There are no subject areas yet.") : /*#__PURE__*/React.createElement("div", {
     className: "overflow-x-auto"
   }, /*#__PURE__*/React.createElement("table", {
     className: "w-full text-sm"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
-    className: "text-left text-slate-400 text-xs border-b border-slate-100"
+    className: "text-left text-[13px] text-slate-500 border-b border-[#D5DCE7]"
   }, /*#__PURE__*/React.createElement("th", {
     className: "py-2 pr-3 font-medium"
   }, "Specialization"), /*#__PURE__*/React.createElement("th", {
@@ -8639,26 +8873,38 @@ function ChairOverview(props) {
     stats
   }) => /*#__PURE__*/React.createElement("tr", {
     key: spec,
-    className: "border-b border-slate-50"
+    className: "border-b border-[#EFF2F7] last:border-b-0"
   }, /*#__PURE__*/React.createElement("td", {
-    className: "py-2 pr-3 font-medium text-slate-900"
+    className: "py-2.5 pr-3 font-semibold text-[#0B1D4A]"
   }, spec), /*#__PURE__*/React.createElement("td", {
-    className: "py-2 pr-3 text-slate-500"
+    className: "py-2.5 pr-3 text-[#1A2340] tabular-nums"
   }, stats.deptFaculty.length), /*#__PURE__*/React.createElement("td", {
-    className: "py-2 pr-3 text-slate-500"
+    className: "py-2.5 pr-3 text-[#1A2340] tabular-nums"
   }, result ? stats.loadPct + "%" : "—"), /*#__PURE__*/React.createElement("td", {
-    className: "py-2 pr-3 " + (stats.overloads ? "text-rose-700 font-semibold" : "text-slate-400")
+    className: "py-2.5 pr-3 tabular-nums " + (stats.overloads ? "text-rose-700 font-semibold" : "text-slate-500")
   }, stats.overloads), /*#__PURE__*/React.createElement("td", {
-    className: "py-2 " + (stats.conflicts ? "text-rose-700 font-semibold" : "text-slate-400")
+    className: "py-2.5 tabular-nums " + (stats.conflicts ? "text-rose-700 font-semibold" : "text-slate-500")
   }, stats.conflicts))))))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Issues Requiring Attention"
-  }, /*#__PURE__*/React.createElement(IssueList, {
-    issues: visibleIssues
-  })));
+    title: "Problems to fix",
+    count: visibleIssues.length
+  }, visibleIssues.length ? /*#__PURE__*/React.createElement(IssueLines, {
+    issues: visibleIssues,
+    max: 5
+  }) : /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI
+  }, /*#__PURE__*/React.createElement(TodoIcon, {
+    ok: true
+  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
+    size: 19
+  })), /*#__PURE__*/React.createElement(TodoText, {
+    title: "No problems found" + where
+  }, /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher." : "Every subject area has a qualified teacher."))))));
 }
 
 // ---------- FACULTY OVERVIEW ----------
-// Focus: "what am I teaching, how heavy is my load, and did my requests go through?"
+// Focus: "what is my next class, what does my week look like, and did my requests go through?"
 // Faculty never generate schedules, so there is no Generate button here.
 // todayAndNext(classes, now): a teacher's classes today and their next class, read from the
 // weekly timetable (classes = [{ g, sec, slot }]). The week repeats, so after Saturday the
@@ -8715,90 +8961,19 @@ const DAY_NAMES = {
   Sat: "Saturday"
 };
 
-// TodayPanel: "Now" / "Next class" and today's classes for the signed-in teacher. It keeps its
-// own clock and refreshes every minute, so "now" and "done" stay right while the page is open.
-function TodayPanel({
-  myClasses,
-  roomById,
-  hasSchedule
-}) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60 * 1000);
-    return () => clearInterval(t);
-  }, []);
-  const {
-    day,
-    today,
-    next
-  } = todayAndNext(myClasses, now);
-  const room = c => c.g.roomId === E.ONLINE_ROOM_ID ? "Online" : (roomById[c.g.roomId] || {}).name || "Room";
-  const when = c => c.state === "now" ? "Now, until " + E.clockLabel(c.slot.end) : (c.daysAhead === 0 ? "Today" : c.daysAhead === 1 ? "Tomorrow" : DAY_NAMES[c.slot.day]) + ", " + c.slot.time;
-  return /*#__PURE__*/React.createElement(Panel, {
-    title: "Today" + (day ? ", " + DAY_NAMES[day] : ", Sunday")
-  }, !hasSchedule ? /*#__PURE__*/React.createElement(EmptyNote, null, "No schedule has been generated yet.") : myClasses.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "You have no classes in the current schedule.") : /*#__PURE__*/React.createElement("div", {
-    className: "space-y-3"
-  }, next && /*#__PURE__*/React.createElement("div", {
-    className: "rounded-xl border px-4 py-3 " + (next.state === "now" ? "bg-emerald-50 border-emerald-100" : "bg-amber-50 border-amber-100")
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-xs font-semibold uppercase tracking-wide " + (next.state === "now" ? "text-emerald-700" : "text-amber-800")
-  }, next.state === "now" ? "Class in progress" : "Next class"), /*#__PURE__*/React.createElement("div", {
-    className: "text-sm font-semibold text-slate-900 mt-0.5"
-  }, next.sec.subjectCode, " \xB7 ", next.sec.sectionName, " \u2014 ", next.sec.subjectName), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-600 mt-0.5"
-  }, when(next), " \xB7 ", room(next)), /*#__PURE__*/React.createElement(ClassCodes, {
-    section: next.sec
-  })), today.length === 0 ? /*#__PURE__*/React.createElement("div", {
-    className: "text-sm text-slate-500"
-  }, day ? "No classes today." : "No classes on Sunday.") : /*#__PURE__*/React.createElement("ul", {
-    className: "space-y-1.5"
-  }, today.map((c, i) => /*#__PURE__*/React.createElement("li", {
-    key: i,
-    className: "flex items-center justify-between gap-3 border border-slate-100 rounded-lg px-3 py-2 " + (c.state === "done" ? "opacity-60" : "")
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "min-w-0"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-sm font-medium text-slate-900 truncate"
-  }, c.sec.subjectCode, " \xB7 ", c.sec.sectionName), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-500"
-  }, c.slot.time, " \xB7 ", room(c)), /*#__PURE__*/React.createElement(ClassCodes, {
-    section: c.sec
-  })), /*#__PURE__*/React.createElement("span", {
-    className: "shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full " + (c.state === "now" ? "bg-emerald-100 text-emerald-800" : c.state === "done" ? "bg-slate-100 text-slate-500" : "bg-blue-50 text-blue-800")
-  }, c.state === "now" ? "Now" : c.state === "done" ? "Done" : "Later")))), /*#__PURE__*/React.createElement("div", {
-    className: "text-[11px] text-slate-400"
-  }, "From the weekly timetable, which repeats every week.")));
-}
-
-// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only), with
-// the way to ask for an availability change. Other details are changed by a chair or administrator.
-function MyDetailsPanel({
-  myFaculty,
-  slotById,
-  onNewRequest
-}) {
-  const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
-  const rows = [["ID number", myFaculty.idNumber || "—"], ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"], ["Maximum units", myFaculty.maxUnits], ["Employment", [myFaculty.employmentStatus, myFaculty.academicRank].filter(Boolean).join(" · ") || "—"], ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")], ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)], ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None"]].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById)]] : []);
-  return /*#__PURE__*/React.createElement(Panel, {
-    title: "My details"
-  }, /*#__PURE__*/React.createElement("dl", {
-    className: "space-y-2"
-  }, rows.map(([label, value]) => /*#__PURE__*/React.createElement("div", {
-    key: label
-  }, /*#__PURE__*/React.createElement("dt", {
-    className: "text-[11px] font-medium text-slate-400"
-  }, label), /*#__PURE__*/React.createElement("dd", {
-    className: "text-sm text-slate-800"
-  }, value)))), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => onNewRequest(myFaculty.id),
-    className: "mt-4 w-full flex items-center justify-center gap-1.5 border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-800 text-sm font-medium px-3 py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconPlus, {
-    size: 14
-  }), " Request an availability change"), /*#__PURE__*/React.createElement("p", {
-    className: "text-[11px] text-slate-400 mt-2"
-  }, "To change your subject areas, maximum units or teaching time, ask your Dean/Program Head or a Super Admin."));
-}
+// The colours of the notice under a teacher's greeting (orange: the schedule may still change, green: final, red:
+// rejected) and of a request's status.
+const NOTICE_CLS = {
+  wait: "bg-[#FFF4E8] border-[#FCDDBA] text-[#9A3412]",
+  final: "bg-[#E9F7EF] border-[#BFE6CF] text-[#065F46]",
+  rejected: "bg-[#FFF1F2] border-[#FECDD3] text-[#9F1239]"
+};
+const REQUEST_STATUS_CLS = {
+  Approved: "bg-[#E3F5EA] text-[#065F46]",
+  Denied: "bg-[#FFE4E6] text-[#9F1239]",
+  Ended: "bg-[#E8EBF1] text-[#4A5470]",
+  Pending: "bg-[#FFF1E2] text-[#9A3412]"
+};
 
 // updateNoticeFor(needsRegeneration, facultyId): what a teacher's Overview says while the schedule
 // waits for "Update affected classes". Their own approved request is named (it is only flagged
@@ -8808,6 +8983,231 @@ function updateNoticeFor(needsRegeneration, facultyId) {
   const triggers = needsRegeneration && needsRegeneration.triggers || [];
   const mine = facultyId != null && triggers.some(t => t && t.kind === "blocked" && t.facultyId === facultyId);
   return mine ? "Your approved request affects some of your classes. Only those classes will be moved in the next update." : "The schedule is being updated after recent changes. Only the affected classes will be moved.";
+}
+
+// ScheduleNotice: under a teacher's greeting, whether their schedule is final or may still change.
+function ScheduleNotice({
+  result,
+  facultyId
+}) {
+  const approval = result.approvalStatus || "Pending Review";
+  const kind = result.needsRegeneration ? "wait" : approval === "Approved" ? "final" : approval === "Rejected" ? "rejected" : "wait";
+  const text = result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, facultyId) : approval === "Approved" ? "Your schedule has been approved and is final." : approval === "Rejected" ? "The current schedule was rejected and is being revised." : "The current schedule is still pending review and may change.";
+  return /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    className: "flex items-start gap-2.5 px-4 py-3 rounded-xl border text-[15px] " + NOTICE_CLS[kind]
+  }, /*#__PURE__*/React.createElement(IconInfo, {
+    size: 18,
+    className: "shrink-0 mt-0.5"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "min-w-0"
+  }, text));
+}
+
+// NextClassCard: the class going on now, or the next one, as the Weekly Grid's card made larger: when (now, today,
+// tomorrow or the weekday), the class, its subject, its room, and its codes on OrangeApps and ClassIn with Copy buttons.
+function NextClassCard({
+  next,
+  roomById
+}) {
+  const when = next.state === "now" ? "Now, until " + E.clockLabel(next.slot.end) : (next.daysAhead === 0 ? "Today" : next.daysAhead === 1 ? "Tomorrow" : DAY_NAMES[next.slot.day]) + ", " + String(next.slot.time).replace("-", "–");
+  const codes = E.codesOf(next.sec);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "next-class " + (E.isOnline(next.sec) ? "online" : "lab")
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "nc-when"
+  }, when), /*#__PURE__*/React.createElement("div", {
+    className: "nc-code"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "whitespace-nowrap"
+  }, next.sec.subjectCode), " \xB7 ", /*#__PURE__*/React.createElement("span", {
+    className: "whitespace-nowrap"
+  }, next.sec.sectionName)), /*#__PURE__*/React.createElement("div", {
+    className: "nc-subject"
+  }, next.sec.subjectName), /*#__PURE__*/React.createElement("div", {
+    className: "nc-room"
+  }, /*#__PURE__*/React.createElement(IconDoor, {
+    size: 18
+  }), roomLabel(next.g.roomId, roomById)), codes.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "nc-codes"
+  }, codes.map(c => /*#__PURE__*/React.createElement("span", {
+    key: c.key,
+    "data-code": c.label
+  }, c.label, /*#__PURE__*/React.createElement("b", {
+    "data-value": ""
+  }, c.code), /*#__PURE__*/React.createElement(CopyButton, {
+    text: c.code,
+    label: "the " + c.label + " code of " + nameOfClass(next.sec),
+    className: "no-print nc-copy"
+  })))));
+}
+
+// WeekSummary: "This week" in words: the classes, the units of the maximum, the load, and how many of the classes fall
+// on the teacher's preferred days; then the way to the full schedule.
+function WeekSummary({
+  classes,
+  prefHits,
+  status,
+  maxUnits,
+  onNavigate
+}) {
+  const item = (label, value) => /*#__PURE__*/React.createElement("div", {
+    className: "min-w-0"
+  }, /*#__PURE__*/React.createElement("dt", {
+    className: "text-sm text-slate-500"
+  }, label), /*#__PURE__*/React.createElement("dd", {
+    className: "mt-0.5 text-lg font-semibold text-[#0B1D4A] tabular-nums"
+  }, value));
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "This week"
+  }, /*#__PURE__*/React.createElement("dl", {
+    className: "grid grid-cols-2 gap-x-4 gap-y-3.5 mb-[18px]"
+  }, item("Classes", classes), item("Units", status.assigned + " of " + maxUnits), item("Load", /*#__PURE__*/React.createElement("span", {
+    title: status.reason,
+    className: "inline-block px-2.5 py-px rounded-full text-[15px] font-semibold " + status.color
+  }, status.label)), item("On your preferred days", classes ? prefHits + " of " + classes : "No classes")), /*#__PURE__*/React.createElement("button", {
+    onClick: () => onNavigate("schedules"),
+    className: OV_MAIN_BTN + " w-full justify-center"
+  }, /*#__PURE__*/React.createElement(IconCalendar, {
+    size: 16
+  }), "View My Full Schedule"));
+}
+
+// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Grid's cards. Today is marked, and today's classes are
+// tagged Done (greyed, still readable), Now and Next. On a phone the other days without classes fold into one sentence.
+const WEEK_TAGS = {
+  done: "Done",
+  now: "Now",
+  next: "Next"
+};
+function MyWeek({
+  myClasses,
+  roomById,
+  now,
+  hasSchedule,
+  onNavigate
+}) {
+  const {
+    day: today,
+    next
+  } = todayAndNext(myClasses, now);
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const dayClasses = d => myClasses.filter(c => c.slot.day === d).sort((a, b) => a.slot.start - b.slot.start);
+  const folded = E.DAYS.filter(d => d !== today && dayClasses(d).length === 0);
+  const tagOf = c => c.slot.day !== today ? "" : minutes >= c.slot.end ? "done" : minutes >= c.slot.start ? "now" : next && next.daysAhead === 0 && next.g === c.g ? "next" : "";
+  const NOTE = "text-[13px] text-slate-500 mt-3 mx-0.5";
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "My week",
+    action: "Open Class Schedules",
+    onAction: () => onNavigate("schedules")
+  }, !hasSchedule ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "No schedule has been generated yet.") : myClasses.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "You have no classes in the current schedule.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "my-week grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-6 gap-2 sm:gap-2.5"
+  }, E.DAYS.map(d => {
+    const list = dayClasses(d),
+      isToday = d === today;
+    return /*#__PURE__*/React.createElement("div", {
+      key: d,
+      className: "min-w-0 rounded-xl p-2.5 sm:min-h-[132px] " + (isToday ? "bg-[#FFFBEB] ring-1 ring-inset ring-[#F7E3A3]" : "bg-[#F6F8FB]") + (list.length || isToday ? "" : " hidden sm:block")
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center justify-between gap-1.5 mx-0.5 mb-2.5 text-[15px] font-semibold text-[#0B1D4A]"
+    }, d, isToday && /*#__PURE__*/React.createElement("span", {
+      className: "text-xs font-semibold text-[#845400] bg-[#FDECB5] px-2 py-px rounded-full"
+    }, "Today")), list.length === 0 ? /*#__PURE__*/React.createElement("div", {
+      className: "text-[13px] text-slate-400 mx-0.5"
+    }, "No classes") : /*#__PURE__*/React.createElement("div", {
+      className: "space-y-2"
+    }, list.map((c, i) => {
+      const tag = tagOf(c);
+      return /*#__PURE__*/React.createElement("div", {
+        key: i,
+        className: classCardCls(c.sec) + (tag === "done" ? " done" : "")
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "cc-time"
+      }, /*#__PURE__*/React.createElement(ClassTime, {
+        time: c.slot.time
+      }), tag && /*#__PURE__*/React.createElement("span", {
+        className: "wk-tag " + tag
+      }, WEEK_TAGS[tag])), /*#__PURE__*/React.createElement("div", {
+        className: "cc-code"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "whitespace-nowrap"
+      }, c.sec.subjectCode), " \xB7 ", /*#__PURE__*/React.createElement("span", {
+        className: "whitespace-nowrap"
+      }, c.sec.sectionName)), /*#__PURE__*/React.createElement("div", {
+        className: "cc-room"
+      }, roomLabel(c.g.roomId, roomById)));
+    })));
+  })), folded.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: NOTE + " sm:hidden"
+  }, "No classes on ", E.andList(folded.map(d => DAY_NAMES[d])), "."), !today && /*#__PURE__*/React.createElement("p", {
+    className: NOTE
+  }, "Today is Sunday, so there are no classes today."), /*#__PURE__*/React.createElement("p", {
+    className: NOTE
+  }, "From the weekly timetable, which repeats every week.")));
+}
+
+// MyRequestsPanel: every request the teacher has sent, with its status, its subject, its times and the reason given.
+function MyRequestsPanel({
+  requests,
+  slotById,
+  onNewRequest
+}) {
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "My requests",
+    action: "+ New request",
+    onAction: onNewRequest
+  }, requests.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "You haven't submitted any requests.") : /*#__PURE__*/React.createElement("ul", null, requests.map(r => {
+    const subject = E.requestSubject(r);
+    return /*#__PURE__*/React.createElement("li", {
+      key: r.id,
+      className: "py-3 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center justify-between gap-2.5"
+    }, /*#__PURE__*/React.createElement("b", {
+      className: "min-w-0 text-base font-semibold text-[#0B1D4A]"
+    }, r.type), /*#__PURE__*/React.createElement("span", {
+      className: "shrink-0 text-[13px] font-semibold px-2.5 py-px rounded-full " + (REQUEST_STATUS_CLS[r.status] || REQUEST_STATUS_CLS.Pending)
+    }, r.status)), subject && /*#__PURE__*/React.createElement("span", {
+      className: TODO_LINE
+    }, "Subject: ", subject), /*#__PURE__*/React.createElement("span", {
+      className: TODO_LINE
+    }, requestTimesText(r, slotById)), r.description && /*#__PURE__*/React.createElement("span", {
+      className: TODO_LINE
+    }, "\u201C", r.description, "\u201D"));
+  })));
+}
+
+// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only), with the way to ask for an
+// availability change. Other details are changed by a Dean/Program Head or a Super Admin.
+function MyDetailsPanel({
+  myFaculty,
+  slotById,
+  onNewRequest
+}) {
+  const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
+  const rows = [["ID number", myFaculty.idNumber || "—"], ["Employment", [myFaculty.employmentStatus, myFaculty.academicRank].filter(Boolean).join(", ") || "—"], ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"], ["Maximum units", myFaculty.maxUnits], ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")], ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)], ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true]].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById), true]] : []);
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "My details",
+    action: "Request an availability change",
+    onAction: onNewRequest
+  }, /*#__PURE__*/React.createElement("dl", {
+    className: "grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3"
+  }, rows.map(([label, value, wide]) => /*#__PURE__*/React.createElement("div", {
+    key: label,
+    className: "min-w-0" + (wide ? " sm:col-span-2" : "")
+  }, /*#__PURE__*/React.createElement("dt", {
+    className: "text-[13px] text-slate-500"
+  }, label), /*#__PURE__*/React.createElement("dd", {
+    className: "mt-px text-[15px] text-[#1A2340] break-words"
+  }, value)))), /*#__PURE__*/React.createElement("p", {
+    className: "text-[13px] text-slate-500 mt-3.5"
+  }, "To change your subject areas, maximum units or teaching time, ask your Dean/Program Head or a Super Admin."));
 }
 function FacultyOverview(props) {
   const {
@@ -8819,133 +9219,85 @@ function FacultyOverview(props) {
     onNavigate,
     onNewRequest
   } = props;
-  if (!myFaculty) return /*#__PURE__*/React.createElement(EmptyNote, null, "Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin or IT staff member to check your account on the Accounts page.");
+  // The Overview keeps its own clock and refreshes every minute, so the next class, Now and Done stay right while the
+  // page is open.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!myFaculty) return /*#__PURE__*/React.createElement(OverviewNote, {
+    userName: props.userName
+  }, "Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin or IT staff member to check your account on the Accounts page.");
   const status = loadStatusFor(myFaculty, sections, result, props.faculty, props.averageUnits);
-
-  // Collect this faculty member's scheduled classes (skipping manually removed ones).
+  const roomById = Object.fromEntries((props.rooms || []).map(r => [r.id, r]));
+  // This teacher's scheduled classes (skipping manually removed ones).
   const myClasses = result ? result.genes.map((g, i) => ({
     g,
     sec: sections[i],
     slot: slotById[g.slotId]
   })).filter(x => x.g.facultyId === myFaculty.id && x.slot) : [];
-
-  // Group classes by weekday, in Mon→Fri order, sorted by period within each day.
-  const byDay = {};
-  E.DAYS.forEach(d => {
-    byDay[d] = [];
-  });
-  myClasses.forEach(c => byDay[c.slot.day].push(c));
-  E.DAYS.forEach(d => byDay[d].sort((a, b) => a.slot.period - b.slot.period));
-
-  // Preference match: share of my classes that land on one of my preferred days.
+  const {
+    next
+  } = todayAndNext(myClasses, now);
+  // How many of the classes fall on one of the teacher's preferred days.
   const prefHits = myClasses.filter(c => myFaculty.preferredDays.includes(c.slot.day)).length;
-  const prefPct = myClasses.length ? Math.round(prefHits / myClasses.length * 100) : 0;
   const myRequests = leaveRequests.filter(r => r.facultyId === myFaculty.id);
-  const approval = result ? result.approvalStatus || "Pending Review" : null;
+  const newRequest = () => onNewRequest(myFaculty.id);
   return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-6"
-  }, /*#__PURE__*/React.createElement(OverviewHero, {
-    eyebrow: "Faculty Member",
+    className: "space-y-5"
+  }, /*#__PURE__*/React.createElement(OverviewHeading, {
     title: "Welcome back, " + firstName(myFaculty.name),
-    subtitle: myFaculty.academicRank ? myFaculty.academicRank + " · " + (myFaculty.employmentStatus || "") : "Your teaching schedule and requests at a glance."
+    sub: todayText()
   }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => onNavigate("schedules"),
-    className: "bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2"
-  }, /*#__PURE__*/React.createElement(IconCalendar, {
-    size: 15
-  }), " View My Full Schedule"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => onNewRequest(myFaculty.id),
-    className: "border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2"
+    onClick: newRequest,
+    className: OV_BTN
   }, /*#__PURE__*/React.createElement(IconPlus, {
-    size: 15
-  }), " Request Availability Change / Leave")), approval && /*#__PURE__*/React.createElement("div", {
-    className: "rounded-2xl p-4 border text-sm " + (approval === "Approved" ? "bg-emerald-50 border-emerald-100 text-emerald-800" : approval === "Rejected" ? "bg-rose-50 border-rose-100 text-rose-800" : "bg-orange-50 border-orange-100 text-orange-800")
-  }, result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, myFaculty.id) : approval === "Approved" ? "Your schedule has been approved and is final." : approval === "Rejected" ? "The current schedule was rejected and is being revised." : "The current schedule is still pending review and may change."), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-2 md:grid-cols-4 gap-4"
-  }, /*#__PURE__*/React.createElement(StatCard, {
-    label: "My Current Load",
-    value: status.assigned + " / " + myFaculty.maxUnits,
-    sub: "units"
+    size: 16
+  }), "Request Availability Change / Leave")), result && /*#__PURE__*/React.createElement(ScheduleNotice, {
+    result: result,
+    facultyId: myFaculty.id
   }), /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl p-5 shadow-sm border border-slate-100"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-xs font-medium mb-2"
-  }, "Load Status"), /*#__PURE__*/React.createElement("span", {
-    className: "text-sm font-semibold px-2.5 py-1 rounded-full " + status.color
-  }, status.label)), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Classes This Week",
-    value: myClasses.length
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Preference Match",
-    value: myClasses.length ? prefPct + "%" : "—",
-    sub: myClasses.length ? prefHits + " of " + myClasses.length + " on preferred days" : "no classes yet"
-  })), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-1 lg:grid-cols-3 gap-5"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "lg:col-span-2"
-  }, /*#__PURE__*/React.createElement(TodayPanel, {
+    className: "grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 items-start"
+  }, /*#__PURE__*/React.createElement("section", {
+    className: "min-w-0"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "text-[17px] leading-snug font-semibold text-[#0B1D4A] mb-2.5"
+  }, next && next.state === "now" ? "Class in progress" : "Next class"), next ? /*#__PURE__*/React.createElement(NextClassCard, {
+    next: next,
+    roomById: roomById
+  }) : /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-[22px] py-5 text-base text-[#1A2340]"
+  }, !result ? "No schedule has been generated yet. Your classes appear here once a Super Admin generates it." : "You have no classes in the current schedule.")), /*#__PURE__*/React.createElement(WeekSummary, {
+    classes: myClasses.length,
+    prefHits: prefHits,
+    status: status,
+    maxUnits: myFaculty.maxUnits,
+    onNavigate: onNavigate
+  })), /*#__PURE__*/React.createElement(MyWeek, {
     myClasses: myClasses,
-    roomById: Object.fromEntries((props.rooms || []).map(r => [r.id, r])),
-    hasSchedule: !!result
-  })), /*#__PURE__*/React.createElement(MyDetailsPanel, {
+    roomById: roomById,
+    now: now,
+    hasSchedule: !!result,
+    onNavigate: onNavigate
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 lg:grid-cols-2 gap-5 items-start"
+  }, /*#__PURE__*/React.createElement(MyRequestsPanel, {
+    requests: myRequests,
+    slotById: slotById,
+    onNewRequest: newRequest
+  }), /*#__PURE__*/React.createElement(MyDetailsPanel, {
     myFaculty: myFaculty,
     slotById: slotById,
-    onNewRequest: onNewRequest
-  })), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-1 lg:grid-cols-3 gap-5"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "lg:col-span-2"
-  }, /*#__PURE__*/React.createElement(Panel, {
-    title: "My Schedule This Week"
-  }, myClasses.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, result ? "You have no classes in the current schedule." : "No schedule has been generated yet.") : /*#__PURE__*/React.createElement("div", {
-    className: "space-y-3"
-  }, E.DAYS.filter(d => byDay[d].length > 0).map(d => /*#__PURE__*/React.createElement("div", {
-    key: d
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5 flex items-center gap-2"
-  }, d, myFaculty.preferredDays.includes(d) && /*#__PURE__*/React.createElement("span", {
-    className: "normal-case tracking-normal text-[10px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded-full"
-  }, "preferred")), /*#__PURE__*/React.createElement("div", {
-    className: "space-y-1.5"
-  }, byDay[d].map((c, i) => /*#__PURE__*/React.createElement("div", {
-    key: i,
-    className: "flex items-center justify-between border border-slate-100 rounded-lg px-3 py-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    className: "text-sm font-medium text-slate-900"
-  }, c.sec.subjectCode, " \u2014 ", c.sec.subjectName), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-400"
-  }, c.sec.sectionName)), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-500 text-right"
-  }, c.slot.time))))))))), /*#__PURE__*/React.createElement(Panel, {
-    title: "My Requests",
-    action: "+ New",
-    onAction: () => onNewRequest(myFaculty.id)
-  }, myRequests.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "You haven't submitted any requests.") : /*#__PURE__*/React.createElement("ul", {
-    className: "divide-y divide-slate-50"
-  }, myRequests.map(r => {
-    const cls = r.status === "Approved" ? "text-emerald-700 bg-emerald-50" : r.status === "Denied" ? "text-rose-700 bg-rose-50" : r.status === "Ended" ? "text-slate-600 bg-slate-100" : "text-orange-700 bg-orange-50";
-    return /*#__PURE__*/React.createElement("li", {
-      key: r.id,
-      className: "py-2.5"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center justify-between gap-2"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "text-sm font-medium text-slate-900"
-    }, r.type), /*#__PURE__*/React.createElement("span", {
-      className: "text-xs font-medium px-2 py-0.5 rounded-full " + cls
-    }, r.status)), /*#__PURE__*/React.createElement(RequestSubject, {
-      request: r
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-600 mt-0.5"
-    }, requestTimesText(r, slotById)), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-500 mt-0.5"
-    }, r.description));
-  })))));
+    onNewRequest: newRequest
+  })));
 }
 
 // ---------- IT PROFESSIONAL / STAFF OVERVIEW ----------
-// Focus: technical health — how the AI engine is performing, whether the data is clean,
-// how rooms are being used, and what data operations (imports/exports) happened recently.
+// Focus: whether the school's data can be scheduled (Data health, said in a sentence), then the AI engine's last run and
+// the recent imports, exports, uploads and backups. IT staff run the system (the permission table): the school's data,
+// accounts and backups. Building, approving and reading the timetable is the academic staff's work.
+const msText = ms => Math.round(ms).toLocaleString("en-US") + " ms";
 function ITOverview(props) {
   const {
     userName,
@@ -8961,105 +9313,106 @@ function ITOverview(props) {
     onOpenSetup
   } = props;
   const health = computeDataHealth(faculty, rooms, sections);
-
-  // Average engine run time across every saved version that recorded a timing.
+  const records = countOf(faculty.length, "teacher") + ", " + countOf(sections.length, "class", "classes") + " and " + countOf(rooms.length, "room");
+  // The last run's time, and the average over every saved version that recorded one.
   const timed = scheduleHistory.filter(h => typeof h.elapsedMs === "number");
-  const avgMs = timed.length ? Math.round(timed.reduce((s, h) => s + h.elapsedMs, 0) / timed.length) : null;
-
-  // Rows for the "Last Engine Run" table: [label, value].
-  const engineRows = result ? [["Run time", typeof result.elapsedMs === "number" ? result.elapsedMs + " ms" : "not recorded"], ["Generations run", result.convergence.length + (result.settings ? " of " + result.settings.generations + " max" : "")], ["Population size", result.settings ? result.settings.popSize : "—"], ["Final fitness", result.fitness.toFixed(1)], ["Hard-constraint violations", result.violations.total]] : [];
+  const avgMs = timed.length ? timed.reduce((s, h) => s + h.elapsedMs, 0) / timed.length : null;
+  const runSentence = !result ? "" : typeof result.elapsedMs !== "number" ? "The last run's time was not recorded." : "The last run took " + msText(result.elapsedMs) + (timed.length > 1 ? ", and " + msText(avgMs) + " on average over " + countOf(timed.length, "run") : "") + ".";
+  // The rest of the last run: [label, value].
+  const engineRows = result ? [["Generations run", result.convergence.length + (result.settings ? " of " + result.settings.generations + " at most" : "")], ["Population size", result.settings ? result.settings.popSize : "—"], ["Final fitness", result.fitness.toFixed(1)], ["Hard-constraint violations", result.violations.total], ["Saved versions", scheduleHistory.length]] : [];
+  const now = new Date();
   return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-6"
-  }, /*#__PURE__*/React.createElement(OverviewHero, {
-    eyebrow: "IT Professional / Staff",
+    className: "space-y-5"
+  }, /*#__PURE__*/React.createElement(OverviewHeading, {
     title: "Welcome back, " + firstName(userName),
-    subtitle: "System health, AI engine performance, and data operations."
+    sub: todayText()
   }, /*#__PURE__*/React.createElement("button", {
     onClick: onOpenSetup,
-    className: "bg-amber-400 text-[#0b1d4a] font-semibold text-sm px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors flex items-center gap-2"
+    className: OV_MAIN_BTN
   }, /*#__PURE__*/React.createElement(IconUpload, {
-    size: 15
-  }), " School data"), /*#__PURE__*/React.createElement("button", {
+    size: 16
+  }), "School data"), /*#__PURE__*/React.createElement("button", {
     onClick: () => onNavigate("accounts"),
-    className: "border border-white/30 text-white font-medium text-sm px-5 py-2.5 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2"
+    className: OV_BTN
   }, /*#__PURE__*/React.createElement(IconKey, {
-    size: 15
-  }), " Accounts")), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
+    size: 16
+  }), "Accounts")), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
     onSetup: onOpenSetup,
     canGenerate: canGenerate
-  }), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-2 md:grid-cols-4 gap-4"
-  }, /*#__PURE__*/React.createElement(StatCard, {
-    label: "Last Run Time",
-    value: result && typeof result.elapsedMs === "number" ? result.elapsedMs + " ms" : "—",
-    sub: avgMs != null ? "avg " + avgMs + " ms over " + timed.length + " run(s)" : undefined
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Saved Versions",
-    value: scheduleHistory.length
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Data Health Issues",
-    value: health.length,
-    color: health.length ? "#c0392b" : "#047857"
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Records",
-    value: faculty.length + sections.length + rooms.length,
-    sub: faculty.length + " faculty · " + sections.length + " sections · " + rooms.length + " rooms"
-  })), /*#__PURE__*/React.createElement("section", {
-    className: "grid grid-cols-1 lg:grid-cols-2 gap-5"
-  }, /*#__PURE__*/React.createElement(Panel, {
-    title: "Last AI Engine Run"
-  }, !result ? /*#__PURE__*/React.createElement(EmptyNote, null, "The engine hasn't been run yet.") : /*#__PURE__*/React.createElement("table", {
-    className: "w-full text-sm"
-  }, /*#__PURE__*/React.createElement("tbody", null, engineRows.map(([k, v]) => /*#__PURE__*/React.createElement("tr", {
-    key: k,
-    className: "border-b border-slate-50"
-  }, /*#__PURE__*/React.createElement("td", {
-    className: "py-1.5 text-slate-500"
-  }, k), /*#__PURE__*/React.createElement("td", {
-    className: "py-1.5 text-right font-medium text-slate-900"
-  }, v)))))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Data Health"
-  }, health.length === 0 ? /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-2 text-sm text-emerald-700"
+  }), /*#__PURE__*/React.createElement(Panel, {
+    title: "Data health",
+    count: health.length
+  }, /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", {
+    className: TODO_LI
+  }, health.length ? /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconAlert, {
+    size: 19
+  })) : /*#__PURE__*/React.createElement(TodoIcon, {
+    ok: true
   }, /*#__PURE__*/React.createElement(IconCheckCircle, {
-    size: 16
-  }), " All records are valid for scheduling.") : /*#__PURE__*/React.createElement(IssueList, {
+    size: 19
+  })), /*#__PURE__*/React.createElement(TodoText, {
+    title: health.length ? countOf(health.length, "problem") + " to fix before scheduling" : "All records are valid for scheduling"
+  }, health.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE + " mb-2"
+  }, "Checked ", records, "."), /*#__PURE__*/React.createElement(IssueLines, {
     issues: health.map(t => ({
       severity: "high",
       text: t
     })),
     max: 6
-  }))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Recent Activity"
-  }, activityLog.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No imports, exports, uploads or backups yet. Account changes are in the security log (Accounts page).") : /*#__PURE__*/React.createElement("ul", {
-    className: "divide-y divide-slate-50"
-  }, activityLog.slice(0, 8).map(a => /*#__PURE__*/React.createElement("li", {
+  }), /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE + " mt-2"
+  }, "Fix them in the school's workbook, then upload it again with School data.")) : /*#__PURE__*/React.createElement("span", {
+    className: TODO_LINE
+  }, "Checked ", records, "."))))), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 lg:grid-cols-2 gap-5 items-start"
+  }, /*#__PURE__*/React.createElement(Panel, {
+    title: "Last AI engine run"
+  }, !result ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "The engine has not been run yet.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340] mb-2"
+  }, runSentence), /*#__PURE__*/React.createElement("dl", null, engineRows.map(([k, v]) => /*#__PURE__*/React.createElement("div", {
+    key: k,
+    className: "flex items-baseline justify-between gap-4 py-2 border-t border-[#E3E8F0] text-sm"
+  }, /*#__PURE__*/React.createElement("dt", {
+    className: "text-slate-500"
+  }, k), /*#__PURE__*/React.createElement("dd", {
+    className: "font-semibold text-[#0B1D4A] tabular-nums text-right"
+  }, v)))))), /*#__PURE__*/React.createElement(Panel, {
+    title: "Recent activity"
+  }, activityLog.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "text-base text-[#1A2340]"
+  }, "No imports, exports, uploads or backups yet. Account changes are in the security log (Accounts page).") : /*#__PURE__*/React.createElement("ul", null, activityLog.slice(0, 8).map(a => /*#__PURE__*/React.createElement("li", {
     key: a.id,
-    className: "py-2 flex items-center justify-between gap-3 text-sm"
+    className: "flex items-start gap-3 py-2.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "flex items-center gap-2"
+    className: "mt-[3px] shrink-0"
   }, a.kind === "Account" ? /*#__PURE__*/React.createElement(IconKey, {
-    size: 14,
+    size: 16,
     className: "text-slate-600"
   }) : a.kind === "Import" || a.kind === "Upload" ? /*#__PURE__*/React.createElement(IconUpload, {
-    size: 14,
+    size: 16,
     className: "text-blue-600"
   }) : /*#__PURE__*/React.createElement(IconDownload, {
-    size: 14,
-    className: "text-amber-600"
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "font-medium text-slate-900"
-  }, a.kind), /*#__PURE__*/React.createElement("span", {
-    className: "text-slate-500"
-  }, a.detail)), /*#__PURE__*/React.createElement("span", {
-    className: "text-xs text-slate-400 shrink-0"
-  }, new Date(a.timestamp).toLocaleString()))))));
+    size: 16,
+    className: "text-amber-700"
+  })), /*#__PURE__*/React.createElement("span", {
+    className: "flex-1 min-w-0 text-[15px] text-[#1A2340] break-words"
+  }, /*#__PURE__*/React.createElement("b", {
+    className: "font-semibold text-[#0B1D4A]"
+  }, a.kind), " ", a.detail), /*#__PURE__*/React.createElement("time", {
+    dateTime: a.timestamp,
+    className: "text-[13px] text-slate-500 whitespace-nowrap tabular-nums"
+  }, E.shortWhen(a.timestamp, now))))))));
 }
 
 // Dispatcher: picks the overview that matches the signed-in role.
 function DashboardPage(props) {
   if (props.role === "admin") return /*#__PURE__*/React.createElement(AdminOverview, props);
-  if (props.role === "chair") return props.department ? /*#__PURE__*/React.createElement(ChairOverview, props) : /*#__PURE__*/React.createElement(EmptyNote, null, DEP.NO_DEPARTMENT);
+  if (props.role === "chair") return props.department ? /*#__PURE__*/React.createElement(ChairOverview, props) : /*#__PURE__*/React.createElement(OverviewNote, {
+    userName: props.userName
+  }, DEP.NO_DEPARTMENT);
   if (props.role === "faculty") return /*#__PURE__*/React.createElement(FacultyOverview, props);
   return /*#__PURE__*/React.createElement(ITOverview, props);
 }
@@ -9272,7 +9625,7 @@ function filterFaculty(faculty, statusById, f) {
 function SharedBadge() {
   return /*#__PURE__*/React.createElement("span", {
     title: "Also teaches for other departments",
-    className: "ml-1.5 inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 align-middle"
+    className: "ml-1.5 inline-block text-[12px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 align-middle"
   }, "Shared");
 }
 
@@ -9594,7 +9947,7 @@ function FacultyPage({
     }, f.specializations.join(", ")), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500"
     }, status.assigned, "/", f.maxUnits, " units", f.unitsElsewhere > 0 && /*#__PURE__*/React.createElement("span", {
-      className: "block text-[11px] text-slate-400"
+      className: "block text-[12px] text-slate-400"
     }, f.unitsElsewhere, " for other departments"), /*#__PURE__*/React.createElement(LoadBar, {
       pct: status.pct,
       label: status.label,
@@ -10716,28 +11069,50 @@ function SectionTimetablesPrint({
   }, "Printed from SchedWiseAI on ", printed, "."))));
 }
 
-// GridClassLines: the lines of one class on the Weekly Grid, on screen and on paper: its time (with "Moved" or
+// classCardCls: the class names of a class card (styles.css): a soft tint and a coloured edge on the left
+// (yellow: laboratory, blue: online), and an orange outline when the last update moved the class.
+const classCardCls = (section, moved) => "class-card " + (E.isOnline(section) ? "online" : "lab") + (moved ? " moved" : "");
+
+// ClassTime: a class's time with an en dash, which breaks only after the dash ("11:30 AM–" / "1:00 PM").
+function ClassTime({
+  time
+}) {
+  return /*#__PURE__*/React.createElement("span", null, String(time || "").split("-").map((part, k) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: k
+  }, k > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+    className: "whitespace-nowrap"
+  }, "\u2013"), /*#__PURE__*/React.createElement("wbr", null)), /*#__PURE__*/React.createElement("span", {
+    className: "whitespace-nowrap"
+  }, part))));
+}
+
+// GridClassLines: the lines of one class card on the Weekly Grid, on screen and on paper: its time (with "Moved" or
 // "New teacher" beside it, or under it when the card is too narrow), the class, the teacher and the room.
+// The subject code and the section never break inside ("BSCS-" / "4A"): on screen the day's column grows instead.
 function GridClassLines({
   cell,
   moved,
   roomById
 }) {
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center justify-between gap-x-1 text-[10px] font-medium text-slate-500"
+    className: "cc-time"
+  }, /*#__PURE__*/React.createElement(ClassTime, {
+    time: cell.time
+  }), moved && /*#__PURE__*/React.createElement("span", {
+    className: "cc-moved"
+  }, moved)), /*#__PURE__*/React.createElement("div", {
+    className: "cc-code"
   }, /*#__PURE__*/React.createElement("span", {
     className: "whitespace-nowrap"
-  }, cell.time), moved && /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold text-orange-700 uppercase"
-  }, moved)), /*#__PURE__*/React.createElement("div", {
-    className: "font-semibold text-slate-900"
-  }, cell.section.subjectCode, " \xB7 ", cell.section.sectionName, cell.section.fixedSlotId != null && /*#__PURE__*/React.createElement("span", {
+  }, cell.section.subjectCode), " \xB7 ", /*#__PURE__*/React.createElement("span", {
+    className: "whitespace-nowrap"
+  }, cell.section.sectionName), cell.section.fixedSlotId != null && /*#__PURE__*/React.createElement("span", {
     title: "Fixed day/period",
-    className: "ml-1 text-[10px] text-slate-500"
+    className: "cc-pin"
   }, "\uD83D\uDCCC")), /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-500"
+    className: "cc-who"
   }, cell.faculty ? cell.faculty.name : "—"), /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400"
+    className: "cc-room"
   }, roomLabel(cell.roomId, roomById)));
 }
 
@@ -10749,7 +11124,7 @@ function GridTimeLabel({
   strong
 }) {
   return /*#__PURE__*/React.createElement("span", {
-    className: "absolute left-1 top-0 -translate-y-1/2 px-1 bg-white leading-4 whitespace-nowrap " + (strong ? "text-slate-600 font-medium" : "text-slate-400")
+    className: "absolute left-1 top-0 -translate-y-1/2 px-1 bg-white leading-4 whitespace-nowrap tabular-nums " + (strong ? "text-[13px] font-semibold text-[#0B1D4A]" : "text-[12px] text-slate-400")
   }, label);
 }
 
@@ -10787,7 +11162,7 @@ function WeeklyGridPrint({
     key: d
   }, ((grid[d] || {})[p] || []).map(cell => /*#__PURE__*/React.createElement("div", {
     key: cell.index,
-    className: "print-card " + (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200")
+    className: "print-card " + classCardCls(cell.section, movedSet.has(cell.index))
   }, /*#__PURE__*/React.createElement(GridClassLines, {
     cell: cell,
     moved: movedSet.has(cell.index) && movedLabel,
@@ -10968,18 +11343,18 @@ function SchedulesPage({
   const rowsPerPeriod = rows.length / E.PERIODS;
   const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
   // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
-  const lineCls = first => " border-x border-t border-slate-100" + (first ? " border-t-slate-300" : "");
+  const lineCls = first => " border-x border-t border-x-[#E3E8F0] " + (first ? "border-t-[#C9D2E0]" : "border-t-[#EFF2F7]");
   // The thin rows above the first line and below the last one, where half of 7:00 AM and 8:30 PM is written.
   const edgeRow = (height, bottom) => /*#__PURE__*/React.createElement("tr", {
     "aria-hidden": bottom ? undefined : true
   }, /*#__PURE__*/React.createElement("td", {
-    className: "relative p-0 " + height + (bottom ? lineCls(true) : " border-x border-slate-100")
+    className: "relative p-0 " + height + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")
   }, bottom && /*#__PURE__*/React.createElement(GridTimeLabel, {
     label: dayEnd,
     strong: true
   })), E.CALENDAR_DAYS.map(d => /*#__PURE__*/React.createElement("td", {
     key: d,
-    className: "p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-slate-100")
+    className: "p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")
   })));
   const unscheduledCount = result.violations.unscheduled || 0,
     waiting = waitingCount(result, sections);
@@ -11167,15 +11542,15 @@ function SchedulesPage({
     onClick: () => setTab("faculty"),
     className: "text-sm font-medium px-4 py-2 rounded-lg " + (tab === "faculty" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
   }, role === "faculty" ? "My Schedule" : "By Faculty")), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-3 text-xs text-slate-400"
+    className: "flex items-center gap-4 text-xs text-slate-500"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "flex items-center gap-1"
+    className: "flex items-center gap-1.5"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "w-3 h-3 rounded bg-blue-50 border border-blue-100 inline-block"
+    className: "class-swatch online"
   }), "Online"), /*#__PURE__*/React.createElement("span", {
-    className: "flex items-center gap-1"
+    className: "flex items-center gap-1.5"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "w-3 h-3 rounded bg-amber-50 border border-amber-200 inline-block"
+    className: "class-swatch lab"
   }), "Laboratory"), canEdit && /*#__PURE__*/React.createElement("span", null, "\xB7 ", locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it"))), tab === "grid" && seeWhole && courses.length > 0 && /*#__PURE__*/React.createElement(CourseViewBar, {
     sections: sections,
     courses: courses,
@@ -11214,10 +11589,10 @@ function SchedulesPage({
   }, /*#__PURE__*/React.createElement("table", {
     className: "grid-table w-full text-xs border-collapse"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
-    className: "p-2 border border-slate-100 bg-slate-50 w-24 min-w-[96px]"
+    className: "px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] w-24 min-w-[96px] text-xs font-medium text-slate-500"
   }, "Time"), E.CALENDAR_DAYS.map(d => /*#__PURE__*/React.createElement("th", {
     key: d,
-    className: "p-2 border border-slate-100 " + (d === "Sun" ? "grid-sun bg-slate-100 text-slate-400" : "bg-slate-50")
+    className: "px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")
   }, d)))), /*#__PURE__*/React.createElement("tbody", null, edgeRow("h-2.5", false), rows.map((row, r) => /*#__PURE__*/React.createElement("tr", {
     key: row.minutes
   }, /*#__PURE__*/React.createElement("td", {
@@ -11226,7 +11601,7 @@ function SchedulesPage({
     label: row.label,
     strong: row.first
   }), row.first && /*#__PURE__*/React.createElement("span", {
-    className: "text-[10px] leading-none text-slate-400"
+    className: "block text-[11px] leading-[13px] font-medium text-slate-400"
   }, "P", row.period)), E.CALENDAR_DAYS.map(d => {
     // Sunday: one tall greyed cell spanning the whole day (no classes on Sunday).
     if (d === "Sun") {
@@ -11239,7 +11614,7 @@ function SchedulesPage({
     const cells = grid[d][row.period] || [];
     if (cells.length === 0) return /*#__PURE__*/React.createElement("td", {
       key: d,
-      className: "grid-day min-w-[140px]" + lineCls(row.first)
+      className: "grid-day min-w-[120px]" + lineCls(row.first)
     }); // a free half hour
     if (!row.first) return null; // covered by the block that starts on the period's first row
     return (
@@ -11250,13 +11625,13 @@ function SchedulesPage({
       React.createElement("td", {
         key: d,
         rowSpan: rowsPerPeriod,
-        className: "grid-day h-px px-1.5 py-px align-top min-w-[140px]" + lineCls(true)
+        className: "grid-day h-px px-1 py-px align-top min-w-[120px]" + lineCls(true)
       }, /*#__PURE__*/React.createElement("div", {
-        className: "grid-period h-full flex gap-1.5"
+        className: "grid-period h-full flex gap-1"
       }, cells.map(cell => /*#__PURE__*/React.createElement("div", {
         key: cell.index,
         onClick: () => canEditClass && onEditAssignment(cell.index, result.genes[cell.index]),
-        className: (E.isOnline(cell.section) ? "bg-blue-50 border-blue-100" : "bg-amber-50 border-amber-200") + " grid-class flex-1 min-w-[120px] border rounded-lg p-2 " + (movedSet.has(cell.index) ? "ring-2 ring-orange-400 " : "") + (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")
+        className: classCardCls(cell.section, movedSet.has(cell.index)) + " grid-class flex-1 min-w-min " + (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")
       }, /*#__PURE__*/React.createElement(GridClassLines, {
         cell: cell,
         moved: movedSet.has(cell.index) && movedLabel,
@@ -11394,10 +11769,11 @@ function HistoryWindow({
 }) {
   const count = kind => history.filter(h => historyKind(h) === kind).length;
   const best = history.length ? history.reduce((a, b) => b.fitness > a.fitness ? b : a) : null;
+  const now = new Date();
   return /*#__PURE__*/React.createElement(Modal, {
     title: "Schedule history",
     onClose: onClose,
-    wide: true
+    wide: "table"
   }, history.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "text-center py-8"
   }, /*#__PURE__*/React.createElement(IconHistory, {
@@ -11440,19 +11816,19 @@ function HistoryWindow({
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     className: "text-left text-slate-400 text-xs border-b border-slate-100"
   }, /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "pl-6 pr-3 py-3 font-medium"
   }, "Version"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "px-3 py-3 font-medium"
   }, "Type"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "px-3 py-3 font-medium"
   }, "Generated"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "px-3 py-3 font-medium"
   }, "Conflicts"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "px-3 py-3 font-medium"
   }, "Fitness"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "px-3 py-3 font-medium"
   }, "Generations"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "pl-3 pr-6 py-3 font-medium"
   }))), /*#__PURE__*/React.createElement("tbody", null, history.map((h, idx) => {
     const versionNum = history.length - idx;
     const isCurrent = h.id === currentId;
@@ -11460,25 +11836,28 @@ function HistoryWindow({
       key: h.id,
       className: "border-b border-slate-50 " + (isCurrent ? "bg-amber-50/70" : "hover:bg-slate-50/50")
     }, /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 font-medium text-slate-900"
+      className: "pl-6 pr-3 py-3 font-medium text-slate-900 whitespace-nowrap"
     }, "v", versionNum, best && h.id === best.id && /*#__PURE__*/React.createElement("span", {
-      className: "ml-2 text-[10px] font-semibold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-full"
+      className: "ml-2 text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-full"
     }, "Best"), isCurrent && /*#__PURE__*/React.createElement("span", {
-      className: "ml-2 text-[10px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full"
+      className: "ml-2 text-[11px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full"
     }, "Current")), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500 whitespace-nowrap"
+      className: "px-3 py-3 text-slate-500 whitespace-nowrap"
     }, gaveClasses(h) ? "Gave classes (" + h.updateSummary.moved + ")" : h.kind === "update" ? "Update (" + (h.updateSummary ? h.updateSummary.moved : 0) + " moved)" : "Full"), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500 whitespace-nowrap"
-    }, new Date(h.generatedAt).toLocaleString()), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3"
+      className: "px-3 py-3 text-slate-500 whitespace-nowrap"
+    }, /*#__PURE__*/React.createElement("time", {
+      dateTime: h.generatedAt,
+      title: new Date(h.generatedAt).toLocaleString()
+    }, E.shortWhen(h.generatedAt, now))), /*#__PURE__*/React.createElement("td", {
+      className: "px-3 py-3"
     }, /*#__PURE__*/React.createElement("span", {
       className: "text-xs font-semibold px-2 py-1 rounded-full " + (h.violations.total > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")
     }, h.violations.total)), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500"
+      className: "px-3 py-3 text-slate-500 tabular-nums"
     }, h.fitness.toFixed(1)), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500"
+      className: "px-3 py-3 text-slate-500 tabular-nums"
     }, h.convergence.length), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-right"
+      className: "pl-3 pr-6 py-3 text-right"
     }, !isCurrent && /*#__PURE__*/React.createElement("button", {
       onClick: () => onRestore(h),
       disabled: !!lockedWhy,
@@ -11735,7 +12114,7 @@ function RoomHeatmap({
       }
     }, n));
   }))))), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-2 mt-3 text-[11px] text-slate-400"
+    className: "flex items-center gap-2 mt-3 text-xs text-slate-500"
   }, /*#__PURE__*/React.createElement("span", null, "Periods used per day (max ", max, "):"), [0, 1, 3, 4, 6].map(n => /*#__PURE__*/React.createElement("span", {
     key: n,
     className: "w-5 h-3 rounded inline-block",

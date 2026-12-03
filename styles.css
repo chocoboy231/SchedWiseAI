@@ -42,6 +42,79 @@
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
   .scroll-x { overflow-x: auto; }
 
+  /* CLASS CARDS: the Weekly Grid's (on screen and on paper), also used on a teacher's Overview. A soft tint, a 1 px
+     line and a 4 px coloured edge on the left (yellow: laboratory, blue: online); the time in the edge's colour and
+     the class in dark ink. A class moved by the last update keeps its orange outline and the orange word.
+     The colours print as they are (print-color-adjust), so the paper looks like the screen. */
+  .class-card { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 6px 9px 7px 8px; font-size: 13px; line-height: 17px;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .class-card.lab { background: #FFF7DF; border-color: #F0DC9E; border-left-color: #F2B705; }
+  .class-card.online { background: #EDF2FD; border-color: #CCD8F5; border-left-color: #2448C6; }
+  .class-card.moved { outline: 2px solid #F97316; outline-offset: 1px; }
+  .cc-time { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; column-gap: 6px;
+    font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }   /* "Moved" goes under the time when both do not fit */
+  .class-card.lab .cc-time { color: #845400; }
+  .class-card.online .cc-time { color: #2448C6; }
+  .cc-moved { color: #C2410C; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+  .cc-code { margin-top: 2px; font-size: 13px; line-height: 18px; font-weight: 600; color: #0B1D4A; white-space: nowrap; }
+  .cc-pin { margin-left: 3px; font-size: 11px; }
+  .cc-who { color: #2A3550; }
+  .cc-room { color: #5B6680; }
+  /* The legend's samples, drawn like the cards. */
+  .class-swatch { display: inline-block; width: 16px; height: 16px; border-radius: 5px; border: 1px solid; border-left-width: 4px; }
+  .class-swatch.lab { background: #FFF7DF; border-color: #F0DC9E; border-left-color: #F2B705; }
+  .class-swatch.online { background: #EDF2FD; border-color: #CCD8F5; border-left-color: #2448C6; }
+  /* A teacher's week on their Overview: today's finished classes are greyed (their text keeps a 4.5 : 1 contrast), and
+     today's classes carry a small tag (Done, Now, Next). A narrow day may put the section under the subject code. */
+  .class-card.done { background: #F3F5F9; border-color: #E3E8F0; border-left-color: #C9D2E0; }
+  .class-card.done .cc-time { color: #5B6680; }
+  .class-card.done .cc-code { color: #2A3550; }
+  .wk-tag { font-size: 11px; line-height: 16px; font-weight: 700; padding: 0 6px; border-radius: 5px; }
+  .wk-tag.done { background: #E8EBF1; color: #4A5470; }
+  .wk-tag.now { background: #D4F2E1; color: #065F46; }
+  .wk-tag.next { background: #DCE6FB; color: #1D3A9E; }
+  .my-week .cc-code { white-space: normal; }
+  /* A teacher's next class: the class card made larger (a 6 px edge), with its codes and Copy buttons under a line. */
+  .next-class { border: 1px solid; border-left-width: 6px; border-radius: 14px; padding: 18px 22px 20px; }
+  .next-class.lab { background: #FFF7DF; border-color: #F0DC9E; border-left-color: #F2B705; }
+  .next-class.online { background: #EDF2FD; border-color: #CCD8F5; border-left-color: #2448C6; }
+  .nc-when { font-size: 16px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .next-class.lab .nc-when { color: #845400; }
+  .next-class.online .nc-when { color: #2448C6; }
+  .nc-code { margin-top: 6px; font-size: 24px; line-height: 30px; font-weight: 700; color: #0B1D4A; }
+  .nc-subject { font-size: 17px; line-height: 24px; color: #1A2340; }
+  .nc-room { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 16px; line-height: 22px; font-weight: 500; color: #1A2340; }
+  .nc-room svg { flex-shrink: 0; color: #5B6680; }
+  .nc-codes { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #F0DC9E; font-size: 14px; color: #5B6680; }
+  .next-class.online .nc-codes { border-top-color: #CCD8F5; }
+  .nc-codes > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+  .nc-codes b { font-weight: 600; color: #0B1D4A; font-variant-numeric: tabular-nums; letter-spacing: .02em; word-break: break-all; }
+  .nc-copy { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid #D5DCE7; background: #fff; font-size: 13px; font-weight: 500; color: #2F3A58; }
+  .nc-copy:hover { border-color: #FBBF24; background: #FFFBEB; }
+  @media (max-width: 767px) {
+    .next-class { padding: 16px 18px 18px; }
+    .nc-code { font-size: 22px; line-height: 28px; }
+  }
+
+  /* THE OVERVIEW: the four steps of this term's schedule (the Super Admin's), done, now or later, joined by a line.
+     On a phone they make two rows of two. */
+  .ov-path { list-style: none; margin: 16px 0 22px; padding: 0 0 22px; display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid #E3E8F0; }
+  .ov-path li { position: relative; padding-right: 14px; }
+  .ov-path li:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: 42px; right: 8px; height: 2px; border-radius: 1px; background: #D5DCE7; }
+  .ov-path li.done:not(:last-child)::after { background: #0B1D4A; }
+  .ov-path .dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+  .ov-path .done .dot { background: #0B1D4A; color: #fff; }
+  .ov-path .now .dot { background: #FBBF24; color: #0B1D4A; box-shadow: 0 0 0 5px #FEF0C2; }
+  .ov-path .later .dot { background: #fff; color: #636E87; border: 2px solid #D5DCE7; }
+  .ov-path .name { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; color: #0B1D4A; }
+  .ov-path .later .name { color: #5B6680; font-weight: 500; }
+  .ov-path .when { display: block; font-size: 13px; color: #5B6680; margin-top: 2px; }
+  .ov-path .now .when { color: #845400; font-weight: 600; }
+  @media (max-width: 767px) {
+    .ov-path { grid-template-columns: 1fr 1fr; row-gap: 18px; }
+    .ov-path li:nth-child(2)::after { display: none; }   /* step 2 ends the first row: no line leads on from it */
+  }
+
   /* PRINT MODE — used by the "Print / Save PDF" buttons.
      Anything with class "no-print" (sidebar, header, buttons) is hidden,
      so only the schedule or reports end up on paper / in the PDF.
@@ -79,12 +152,15 @@
     .print-grid th, .print-grid td { border: 1px solid #cbd5e1; padding: 4px; vertical-align: top; text-align: left; }
     .print-grid th { background: #f1f5f9; font-weight: 600; }
     .print-grid .print-time { width: 12%; color: #334155; }   /* on landscape paper "11:30 AM-1:00 PM" fits on one line */
-    .print-card .whitespace-nowrap { white-space: normal !important; }   /* on upright paper the times wrap instead of spilling over */
-    .print-grid .print-period { font-size: 9px; color: #64748b; }
-    .print-card { border-width: 1px; border-style: solid; border-radius: 6px; padding: 4px 6px; margin-bottom: 5px; break-inside: avoid; page-break-inside: avoid; }
+    .print-grid .print-period { font-size: 10px; color: #5B6680; }
+    /* The cards are the screen's (class-card), a little smaller. A time breaks only after its dash; a long class
+       may break between the subject code and the section, never inside either. */
+    .print-card { margin-bottom: 5px; break-inside: avoid; page-break-inside: avoid; }
     .print-card:last-child { margin-bottom: 0; }
-    /* Light grey reads badly on paper. */
-    .print-card .text-slate-400, .print-card .text-slate-500 { color: #475569 !important; }
+    .print-grid .class-card { padding: 4px 6px 5px 6px; font-size: 11px; line-height: 14px; }
+    .print-grid .cc-time { font-size: 10px; line-height: 13px; }
+    .print-grid .cc-moved { font-size: 9px; line-height: 13px; }
+    .print-grid .cc-code { font-size: 11px; line-height: 14px; white-space: normal; }
     /* Only if a browser never announces that it is printing (beforeprint): the screen grid prints instead. */
     .grid-wrap { overflow: visible !important; border: none !important; box-shadow: none !important; }
     .grid-table { table-layout: fixed; width: 100% !important; }

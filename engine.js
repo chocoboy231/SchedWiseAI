@@ -1294,6 +1294,61 @@ function generateExpandedData(seed) {
 }
 
 // ---------------------------------------------------------------------
+// THE OVERVIEW'S SENTENCES — no drawing here, only the decisions, so they can be tested.
+// ---------------------------------------------------------------------
+
+// scheduleStage({ canGenerate, result }): where this term's schedule stands, for the Super Admin's Overview card.
+// Its four steps: 1 School data, 2 Generate, 3 Review and approve, 4 Keep it up to date.
+//   canGenerate: the school's data (or a sample loaded on purpose) is in; result: the current schedule or null.
+//   -> { stage, step }  stage "upload" (1) no data yet · "generate" (2) data, no schedule · "review" (3) waiting for review
+//      · "rejected" (2) make a new one · "update" (3 before approval, 4 after) a change waits for "Update affected classes"
+//      · "approved" (4) approved and locked, nothing waiting. A waiting update is always the next thing to do.
+function scheduleStage({ canGenerate, result }) {
+  if (!result) return canGenerate ? { stage: "generate", step: 2 } : { stage: "upload", step: 1 };
+  const status = result.approvalStatus || "Pending Review";
+  if (result.needsRegeneration) return { stage: "update", step: status === "Approved" ? 4 : 3 };
+  if (status === "Approved") return { stage: "approved", step: 4 };
+  if (status === "Rejected") return { stage: "rejected", step: 2 };
+  return { stage: "review", step: 3 };
+}
+
+// dayText(when, now): a day as the Overview says it: "Today", "Yesterday", "Nov 30", or "Dec 31, 2025" in another year.
+// shortWhen(when, now): the same with the time, "Today, 1:37 PM". `when` is a Date, a time in ms or an ISO string (local time).
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dayText(when, now) {
+  const d = new Date(when), n = new Date(now);
+  const dayStart = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const daysAgo = Math.round((dayStart(n) - dayStart(d)) / 86400000);   // rounded: a day with a clock change is 23 or 25 hours
+  if (daysAgo === 0) return "Today";
+  if (daysAgo === 1) return "Yesterday";
+  return MONTH_NAMES[d.getMonth()] + " " + d.getDate() + (d.getFullYear() === n.getFullYear() ? "" : ", " + d.getFullYear());
+}
+function shortWhen(when, now) {
+  const d = new Date(when);
+  return dayText(d, now) + ", " + clockLabel(d.getHours() * 60 + d.getMinutes());
+}
+
+// loadSentence(buckets, total): the teaching load in one sentence. buckets: teachers per load status (the Faculty page's six).
+// A problem is said first; otherwise how many have a balanced load ("Most" when more than half).
+function loadSentence(buckets, total) {
+  const n = k => buckets[k] || 0;
+  if (!total) return "There are no teachers yet.";
+  if (n("No assignment yet") === total) return "No teacher has classes yet.";
+  const over = n("Overloaded");
+  if (over) return over + (over === 1 ? " teacher is" : " teachers are") + " over their maximum units.";
+  const balanced = n("Balanced");
+  return balanced * 2 > total ? "Most teachers have a balanced load." : balanced + " of " + total + " teachers have a balanced load.";
+}
+
+// andList(["Mon", "Tue", "Wed"]) -> "Mon, Tue and Wed". requestAsk(type): what a request asks for, after the teacher's name.
+function andList(items) {
+  return items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
+}
+function requestAsk(type) {
+  return type === "Leave Request" ? "asks for leave" : "asks to change their availability";
+}
+
+// ---------------------------------------------------------------------
 // PUBLIC API — everything app.jsx is allowed to use from this file.
 // ---------------------------------------------------------------------
 window.SchedEngine = {
@@ -1303,4 +1358,5 @@ window.SchedEngine = {
   repairSchedule, findConflictingIndices, fitness, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
+  scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk,
 };

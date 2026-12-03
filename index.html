@@ -37,6 +37,19 @@
 <!-- Styling. Every third-party file comes from the vendor/ folder (see vendor/README.md),
      so the app works with NO internet connection. -->
 <script src="vendor/tailwind-3.4.17.js"></script>
+<!-- Easier reading for the whole app, in one place: small text one size larger
+     (text-sm 15 px, text-xs 13 px) and the two light greys dark enough to read
+     on white (at least 4.5 : 1). Text on the dark sidebar has its own light colours. -->
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontSize: { xs: ["13px", "18px"], sm: ["15px", "22px"] },
+        colors: { slate: { 400: "#636E87", 500: "#5B6680" } }
+      }
+    }
+  };
+</script>
 <link rel="stylesheet" href="vendor/inter.css">
 <link rel="stylesheet" href="styles.css">
 

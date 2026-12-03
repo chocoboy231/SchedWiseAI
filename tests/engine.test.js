@@ -948,6 +948,57 @@
     eq(why(teach(9, ["Programming"], 6), [at(1, "Mon", 1), at(9, "Tue", 1)]), "even", "nobody carries more");
   });
 
+  // ---------------- the Overview's sentences (engine.js, used by app.jsx) ----------------
+  const stage = (canGenerate, result) => { const s = E.scheduleStage({ canGenerate, result }); return s.stage + " " + s.step; };
+  test("the term's schedule card: before any data, data in, waiting for review, approved", () => {
+    eq(stage(false, null), "upload 1", "a first visit: the school's data comes first");
+    eq(stage(true, null), "generate 2", "data in, nothing generated");
+    eq(stage(true, { approvalStatus: "Pending Review" }), "review 3", "a new schedule waits for review");
+    eq(stage(true, {}), "review 3", "a schedule saved before approval statuses counts as waiting for review");
+    eq(stage(true, { approvalStatus: "Approved" }), "approved 4", "approved and locked: keep it up to date");
+    eq(stage(false, { approvalStatus: "Pending Review" }), "review 3", "a schedule that exists is shown whatever the data source");
+  });
+
+  test("the term's schedule card: a change waiting for an update comes first; a rejected schedule goes back to Generate", () => {
+    const waiting = { reason: "Approved leave", triggers: [] };
+    eq(stage(true, { approvalStatus: "Approved", needsRegeneration: waiting }), "update 4", "after approval: step 4");
+    eq(stage(true, { approvalStatus: "Pending Review", needsRegeneration: waiting }), "update 3", "before approval: still step 3");
+    eq(stage(true, { approvalStatus: "Rejected", needsRegeneration: waiting }), "update 3", "the update is the next thing to do");
+    eq(stage(true, { approvalStatus: "Rejected" }), "rejected 2", "rejected: make a new one");
+  });
+
+  test("dates on the Overview: today, yesterday, a date this year, a date in another year", () => {
+    const now = new Date(2026, 11, 3, 13, 38);
+    eq(E.dayText(new Date(2026, 11, 3, 0, 5), now), "Today");
+    eq(E.dayText(new Date(2026, 11, 2, 23, 59), now), "Yesterday");
+    eq(E.dayText(new Date(2026, 10, 30, 9, 0), now), "Nov 30");
+    eq(E.dayText(new Date(2025, 11, 31, 9, 0), now), "Dec 31, 2025", "another year names it");
+    eq(E.dayText(new Date(2027, 0, 1, 9, 0).toISOString(), new Date(2027, 0, 1, 10, 0)), "Today", "an ISO string works too");
+    eq(E.dayText(new Date(2026, 11, 31, 22, 0), new Date(2027, 0, 1, 8, 0)), "Yesterday", "across the new year");
+    eq(E.shortWhen(new Date(2026, 11, 3, 13, 37), now), "Today, 1:37 PM");
+    eq(E.shortWhen(new Date(2026, 10, 30, 0, 5), now), "Nov 30, 12:05 AM");
+  });
+
+  test("the teaching load in one sentence: problems first, then how many are balanced", () => {
+    const b = over => Object.assign({ "Overloaded": 0, "Near capacity": 0, "Balanced": 0, "Light load": 0, "Underloaded": 0, "No assignment yet": 0 }, over);
+    eq(E.loadSentence(b({}), 0), "There are no teachers yet.");
+    eq(E.loadSentence(b({ "No assignment yet": 5 }), 5), "No teacher has classes yet.");
+    eq(E.loadSentence(b({ "Overloaded": 1, "Balanced": 9 }), 10), "1 teacher is over their maximum units.");
+    eq(E.loadSentence(b({ "Overloaded": 3, "Balanced": 7 }), 10), "3 teachers are over their maximum units.");
+    eq(E.loadSentence(b({ "Balanced": 18, "Near capacity": 1, "Light load": 3 }), 22), "Most teachers have a balanced load.");
+    eq(E.loadSentence(b({ "Balanced": 5, "Light load": 5 }), 10), "5 of 10 teachers have a balanced load.", "exactly half is not most");
+    eq(E.loadSentence(b({ "Balanced": 1 }), 1), "Most teachers have a balanced load.");
+  });
+
+  test("lists in sentences, and what a request asks for", () => {
+    eq(E.andList([]), "");
+    eq(E.andList(["Mon"]), "Mon");
+    eq(E.andList(["Mon", "Tue"]), "Mon and Tue");
+    eq(E.andList(["Mon", "Tue", "Wed", "Fri", "Sat"]), "Mon, Tue, Wed, Fri and Sat");
+    eq(E.requestAsk("Leave Request"), "asks for leave");
+    eq(E.requestAsk("Availability Change"), "asks to change their availability");
+  });
+
   // ---------------- run everything ----------------
   const t0 = Date.now();
   let passed = 0, failed = 0;

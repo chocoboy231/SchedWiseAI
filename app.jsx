@@ -3839,12 +3839,13 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // CURRENT teachers, rooms and subjects, so editing any of them (a maximum, a
   // specialization, a room's type or size...) updates the "Conflict-free" label and
   // the Conflicts page straight away instead of only after the next generate/edit.
-  // The check is skipped if the schedule and subject list are out of step (the saved
-  // counts are kept), because the rule checker reads sections[i] for every gene, and for a
-  // Faculty Member, whose copy of the data has no other teachers to check against.
+  // Also while new subjects wait to be placed (fewer classes than subjects: DEP.conflicts checks the classes there are).
+  // The check is skipped if the schedule has more classes than there are subjects (the saved counts are kept), because
+  // the rule checker reads sections[i] for every gene, and for a Faculty Member, whose copy of the data has no other
+  // teachers to check against.
   const result = useMemo(() => {
     const withAverage = r => (chair && r ? { ...r, averageUnits: chair.averageUnits } : r);     // the school's, for the load statuses
-    if (!canSave || !storedResult || !storedResult.genes || storedResult.genes.length !== sections.length) return withAverage(storedResult);
+    if (!canSave || !storedResult || !storedResult.genes || storedResult.genes.length > sections.length) return withAverage(storedResult);
     const violations = DEP.conflicts(dataNow, storedResult.genes);
     return withAverage({ ...storedResult, violations, feasible: violations.total === 0 });
   }, [storedResult, faculty, rooms, sections, timeSlots, chair]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -4089,7 +4090,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       setResult(stamped);
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
       setGenerating(false);
-      setPage("schedules");
+      if (page !== "conflicts") setPage("schedules");   // a full regenerate started on Conflict Detection stays there
       const overloaded = faculty.filter(f => assignedUnits(f, sections, stamped) > f.maxUnits).length;
       pushNotification(
         (stamped.feasible
@@ -4146,7 +4147,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       if (r.changes.length === 0 && why.length === 0) {
         // Nothing had to move (e.g. a leave ended): keep this version, just clear the flag.
         // Keep r.genes: it has one entry per subject, including a new subject that could not be
-        // placed. (The old genes would be shorter than the subject list, which stops the live count.)
+        // placed. (With the old genes, shorter than the subject list, it would not be counted as one that cannot be scheduled.)
         setResult({ ...result, genes: r.genes, violations: r.violations, feasible: r.feasible, needsRegeneration: null });
         pushNotification("Schedule checked" + ofChair + " — no classes needed to move.", SCHEDULE_NEWS);
         return;

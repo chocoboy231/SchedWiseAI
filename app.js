@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-04T23:11:55.868Z with Babel 7.23.5. source-hash: 14345603fd23c4 */
+   Built 2026-12-04T23:42:11.188Z with Babel 7.23.5. source-hash: 13062a88d2d828 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -6295,15 +6295,16 @@ function SchoolApp({
   // CURRENT teachers, rooms and subjects, so editing any of them (a maximum, a
   // specialization, a room's type or size...) updates the "Conflict-free" label and
   // the Conflicts page straight away instead of only after the next generate/edit.
-  // The check is skipped if the schedule and subject list are out of step (the saved
-  // counts are kept), because the rule checker reads sections[i] for every gene, and for a
-  // Faculty Member, whose copy of the data has no other teachers to check against.
+  // Also while new subjects wait to be placed (fewer classes than subjects: DEP.conflicts checks the classes there are).
+  // The check is skipped if the schedule has more classes than there are subjects (the saved counts are kept), because
+  // the rule checker reads sections[i] for every gene, and for a Faculty Member, whose copy of the data has no other
+  // teachers to check against.
   const result = useMemo(() => {
     const withAverage = r => chair && r ? {
       ...r,
       averageUnits: chair.averageUnits
     } : r; // the school's, for the load statuses
-    if (!canSave || !storedResult || !storedResult.genes || storedResult.genes.length !== sections.length) return withAverage(storedResult);
+    if (!canSave || !storedResult || !storedResult.genes || storedResult.genes.length > sections.length) return withAverage(storedResult);
     const violations = DEP.conflicts(dataNow, storedResult.genes);
     return withAverage({
       ...storedResult,
@@ -6690,7 +6691,7 @@ function SchoolApp({
       setResult(stamped);
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
       setGenerating(false);
-      setPage("schedules");
+      if (page !== "conflicts") setPage("schedules"); // a full regenerate started on Conflict Detection stays there
       const overloaded = faculty.filter(f => assignedUnits(f, sections, stamped) > f.maxUnits).length;
       pushNotification((stamped.feasible ? "New schedule generated — no rule conflicts, awaiting approval." : "New schedule generated with " + stamped.violations.total + " unresolved conflict(s).") + (overloaded ? " " + overloaded + " teacher(s) are over their maximum units." : ""), SCHEDULE_NEWS);
     }, 60);
@@ -6765,7 +6766,7 @@ function SchoolApp({
       if (r.changes.length === 0 && why.length === 0) {
         // Nothing had to move (e.g. a leave ended): keep this version, just clear the flag.
         // Keep r.genes: it has one entry per subject, including a new subject that could not be
-        // placed. (The old genes would be shorter than the subject list, which stops the live count.)
+        // placed. (With the old genes, shorter than the subject list, it would not be counted as one that cannot be scheduled.)
         setResult({
           ...result,
           genes: r.genes,

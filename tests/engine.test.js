@@ -272,6 +272,53 @@
     assert(!E.canBePlaced(d.faculty, d.rooms, d.sections[3]) && !E.canBePlaced(d.faculty, d.rooms, d.sections[4]) && E.canBePlaced(d.faculty, d.rooms, d.sections[0]), "canBePlaced");
   });
 
+  // listConflicts: the conflicts countViolations counts, one entry each, so Conflict Detection can name them.
+  const RULES = ["facultyConflicts", "roomConflicts", "sectionConflicts", "unqualified", "unavailable", "roomTypeMismatch", "capacityViol", "fixedSlot", "unplaceable"];
+  const sumsOf = list => RULES.map(r => r + " " + list.filter(e => e.rule === r).reduce((n, e) => n + e.count, 0)).join(", ");
+  const countsOf = v => RULES.map(r => r + " " + v[r]).join(", ");
+  test("listConflicts names each conflict countViolations counts", () => {
+    const d = mini(), at = slotAt, online = { roomTypeRequired: "online" }, net = { requiredSpecialization: "Networking" };
+    d.faculty[0] = Object.assign({}, d.faculty[0], { teachingTimes: ["Morning"], unavailableSlotIds: [at("Tue", 1)] });
+    const S = (name, over) => sec(Object.assign({ sectionName: name }, over));
+    d.sections = [S("1A", online), S("1B", online), S("1C", online),                // 0-2: A teaches all three on Mon P1
+      S("2A", net), S("2B"),                                                         // 3-4: both in Lab 1 on Mon P2
+      S("3A", online), S("3A", Object.assign({}, online, net)),                      // 5-6: section 3A has two classes on Mon P3
+      S("4A", online), S("4B", online), S("4C", online),                             // 7: B is not qualified; 8: A marked Tue P1 unavailable; 9: Wed P7 is not A's morning
+      S("5A", Object.assign({}, online, net)), S("5B", net), S("5C", Object.assign({ fixedSlotId: at("Fri", 1) }, online, net)),   // 10: online in a lab; 11: 30 in a 20-seat lab; 12: not at its fixed time
+      S("6A", { requiredSpecialization: "AI/ML" }), S("7A")];                        // 13: nobody can teach it; 14: no class yet
+    const G = (facultyId, roomId, slotId) => ({ facultyId, roomId, slotId }), ON = E.ONLINE_ROOM_ID;
+    const genes = [G(0, ON, at("Mon", 1)), G(0, ON, at("Mon", 1)), G(0, ON, at("Mon", 1)), G(1, 0, at("Mon", 2)), G(0, 0, at("Mon", 2)),
+      G(0, ON, at("Mon", 3)), G(1, ON, at("Mon", 3)), G(1, ON, at("Tue", 2)), G(0, ON, at("Tue", 1)), G(0, ON, at("Wed", 7)),
+      G(1, 1, at("Thu", 1)), G(1, 1, at("Thu", 2)), G(1, ON, at("Fri", 2)), G(-1, -1, -1)];
+    const list = E.listConflicts(d.faculty, d.rooms, d.sections, SLOTS, genes), v = count(d, genes);
+    eq(sumsOf(list), countsOf(v), "every rule adds up to countViolations");
+    eq(v.total, 11);
+    const one = rule => { const l = list.filter(e => e.rule === rule); eq(l.length, 1, rule + ": one entry"); return l[0]; };
+    const fc = one("facultyConflicts");
+    eq(JSON.stringify([fc.indices, fc.count, fc.facultyId, fc.slotId]), JSON.stringify([[0, 1, 2], 2, 0, at("Mon", 1)]), "three classes at once: one entry that counts 2");
+    const rc = one("roomConflicts"), sc = one("sectionConflicts");
+    eq(JSON.stringify([rc.indices, rc.roomId, rc.slotId, sc.indices, sc.slotId]), JSON.stringify([[3, 4], 0, at("Mon", 2), [5, 6], at("Mon", 3)]));
+    eq(JSON.stringify(list.filter(e => e.rule === "unavailable").map(e => [e.indices[0], e.facultyId, e.slotId, e.outside])),
+      JSON.stringify([[8, 0, at("Tue", 1), false], [9, 0, at("Wed", 7), true]]), "marked unavailable, or outside the teaching time");
+    eq(JSON.stringify(["unqualified", "roomTypeMismatch", "capacityViol", "fixedSlot", "unplaceable"].map(r => one(r).indices[0])), JSON.stringify([7, 10, 11, 12, 13]));
+    eq(JSON.stringify([one("unqualified").facultyId, one("roomTypeMismatch").roomId, one("capacityViol").roomId, one("fixedSlot").slotId]), JSON.stringify([1, 1, 1, at("Fri", 2)]));
+    assert(!list.some(e => e.indices.includes(14)), "a subject with no class yet is in no entry");
+  });
+
+  test("listConflicts adds up to countViolations on random schedules, with removed teachers and rooms", () => {
+    let seed = 7;
+    const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    for (let k = 0; k < 6; k++) {
+      const { faculty, rooms, sections } = E.generateSyntheticData(12, 60, 5, 100 + k);
+      const teachers = faculty.map(f => f.id).concat(999), places = rooms.map(r => r.id).concat(E.ONLINE_ROOM_ID, 998);   // 999, 998: removed
+      const genes = sections.slice(2).map(() => (rnd(10) === 0 ? { facultyId: -1, roomId: -1, slotId: -1 }
+        : { facultyId: teachers[rnd(teachers.length)], roomId: places[rnd(places.length)], slotId: rnd(8) }));   // few times: many double-bookings
+      const list = E.listConflicts(faculty, rooms, sections, SLOTS, genes);
+      eq(sumsOf(list), countsOf(E.countViolations(faculty, rooms, sections, SLOTS, genes)), "seed " + (100 + k));
+      assert(list.every(e => e.count >= 1 && e.indices.length >= 1 && e.indices.every(i => i < genes.length)), "every entry names its classes");
+    }
+  });
+
   test("countViolations: overload is reported but not added to total", () => {
     const d = mini(); d.faculty[0].maxUnits = 3;                                           // teacher 0 has 6 units
     const v = count(d, CLEAN);

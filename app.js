@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-04T15:19:29.107Z with Babel 7.23.5. source-hash: 18a829be5b4c66 */
+   Built 2026-12-04T23:11:55.868Z with Babel 7.23.5. source-hash: 14345603fd23c4 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -6822,7 +6822,7 @@ function SchoolApp({
       }
       setResult(stamped);
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
-      setPage("schedules");
+      if (page !== "conflicts") setPage("schedules"); // an update started on Conflict Detection stays there
       pushNotification(scheduleUpdated + r.changes.length + " class(es) moved, " + (r.genes.length - r.changes.length) + " unchanged.", SCHEDULE_NEWS);
       if (chair) audit("Schedule", "Updated the schedule: " + countOf(r.changes.length, "class", "classes") + " (" + namesText(r.changes.map(c => nameOfClass(sections[c.index]))) + ")");
     }, 60);
@@ -6865,7 +6865,7 @@ function SchoolApp({
     pushNotification(news, SCHEDULE_NEWS);
     audit("Schedule", line + " (" + namesText(changes.map(c => nameOfClass(sections[c.index]))) + ")");
     setChange(null);
-    setPage("schedules");
+    if (page !== "conflicts") setPage("schedules");
   }
   // changeNotes(changes) -> [{ facultyId, message }]: what each teacher is told about their own classes. Nobody else's
   // name is in it.
@@ -7999,9 +7999,12 @@ function SchoolApp({
     sections: sections,
     faculty: faculty,
     rooms: rooms,
+    timeSlots: timeSlots,
     onGenerate: handleGenerate,
     generating: generating,
-    canGenerate: canGenerate,
+    canGenerate: mayGenerate,
+    canEdit: SA.can(role, "editSchedule"),
+    onUpdate: handleUpdateSchedule,
     onOpenSetup: openSchoolData,
     department: chair ? chair.department : null
   }), onPage("reports") && /*#__PURE__*/React.createElement(ReportsPage, {
@@ -12052,18 +12055,49 @@ function PieChart({
   }, x.value, " (", Math.round(100 * x.value / total), "%)")))));
 }
 
-// ConflictsPage: the hard-constraint report from countViolations(), one row
-// per rule, with a plain-language description.
+// conflictText(e, t): one conflict of E.listConflicts in plain words: the classes, the teacher, the room and the time.
+// t: { sections, facultyById, roomById, timeSlots }. A teacher or room deleted since is "a removed teacher" / "a removed room".
+function conflictText(e, t) {
+  const sec = t.sections[e.indices[0]],
+    cls = E.andList(e.indices.map(i => nameOfClass(t.sections[i])));
+  const fac = t.facultyById[e.facultyId],
+    who = fac ? fac.name : "a removed teacher";
+  const room = (t.roomById[e.roomId] || {
+      name: "a removed room"
+    }).name,
+    at = id => (t.timeSlots[id] || {
+      label: "—"
+    }).label;
+  const same = " at the same time (" + at(e.slotId) + ").";
+  const text = {
+    facultyConflicts: () => who + " teaches " + cls + same,
+    roomConflicts: () => room + " holds " + cls + same,
+    sectionConflicts: () => "Section " + sec.sectionName + " has " + E.andList(e.indices.map(i => t.sections[i].subjectCode)) + same,
+    unqualified: () => who + " teaches " + cls + " without the " + sec.requiredSpecialization + " specialization.",
+    unavailable: () => e.outside ? who + "'s teaching time is " + describeTeachingTime(fac.teachingTimes) + ", but " + cls + " is at " + at(e.slotId) + "." : who + " is unavailable at " + at(e.slotId) + ", but teaches " + cls + " then.",
+    roomTypeMismatch: () => E.isOnline(sec) ? cls + " is an online class but is given " + room + "." : cls + " needs a laboratory but " + (e.roomId === E.ONLINE_ROOM_ID ? "has no room (online)." : "is given " + room + "."),
+    capacityViol: () => cls + " has " + sec.enrolledStudents + " students, but " + room + " seats " + t.roomById[e.roomId].capacity + ".",
+    fixedSlot: () => cls + " is fixed at " + at(sec.fixedSlotId) + " but is scheduled at " + at(e.slotId) + "."
+  }[e.rule]();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
+// and for the Super Admin each conflict in words (conflictText). The update box of Class Schedules is on top, so a
+// conflict is fixed right here.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
-// hold a teacher or a laboratory one of these needs.
+// hold a teacher or a laboratory one of these needs. They see the counts only.
 function ConflictsPage({
   result,
   sections,
   faculty,
   rooms,
+  timeSlots,
   onGenerate,
   generating,
   canGenerate,
+  canEdit,
+  onUpdate,
   onOpenSetup,
   department
 }) {
@@ -12088,7 +12122,18 @@ function ConflictsPage({
     }));
   }
   const v = result.violations;
-  const rows = [["Faculty double-booking", v.facultyConflicts, "A faculty member assigned to two classes at the same time"], ["Room double-booking", v.roomConflicts, department ? "A room assigned to two classes at the same time, also to one of another department" : "A room assigned to two classes at the same time"], ["Section double-booking", v.sectionConflicts || 0, "One section (the same students) given two classes at the same time"], ["Unqualified assignment", v.unqualified, "Faculty assigned to a subject outside their specialization"], ["Faculty unavailable", v.unavailable, "Faculty scheduled during a declared unavailable time slot, or outside their teaching time" + (department ? ", or while they teach for another department" : "")], ["Room type mismatch", v.roomTypeMismatch, "A laboratory class without a lab room, or an online class given a room"], ["Fixed time not respected", v.fixedSlot || 0, "A subject with a fixed day/period is scheduled at a different time"], ["Room capacity exceeded", v.capacityViol, "Enrolled students exceed the assigned room's capacity"], ["Cannot be scheduled", v.unplaceable || 0, "No qualified teacher for the subject, or no laboratory big enough for the class, so no schedule can place it"]];
+  const rows = [["facultyConflicts", "Faculty double-booking", "A faculty member assigned to two classes at the same time"], ["roomConflicts", "Room double-booking", department ? "A room assigned to two classes at the same time, also to one of another department" : "A room assigned to two classes at the same time"], ["sectionConflicts", "Section double-booking", "One section (the same students) given two classes at the same time"], ["unqualified", "Unqualified assignment", "Faculty assigned to a subject outside their specialization"], ["unavailable", "Faculty unavailable", "Faculty scheduled during a declared unavailable time slot, or outside their teaching time" + (department ? ", or while they teach for another department" : "")], ["roomTypeMismatch", "Room type mismatch", "A laboratory class without a lab room, or an online class given a room"], ["fixedSlot", "Fixed time not respected", "A subject with a fixed day/period is scheduled at a different time"], ["capacityViol", "Room capacity exceeded", "Enrolled students exceed the assigned room's capacity"], ["unplaceable", "Cannot be scheduled", "No qualified teacher for the subject, or no laboratory big enough for the class, so no schedule can place it"]];
+  // Each conflict in words, under its rule (not "Cannot be scheduled": its own box below says what to change).
+  const tables = {
+    sections,
+    facultyById: Object.fromEntries(faculty.map(f => [f.id, f])),
+    roomById: Object.fromEntries(rooms.map(r => [r.id, r])),
+    timeSlots
+  };
+  const listed = {};
+  if (!department) E.listConflicts(faculty, rooms, sections, timeSlots, result.genes.slice(0, sections.length)).forEach(e => {
+    if (e.rule !== "unplaceable") (listed[e.rule] = listed[e.rule] || []).push(conflictText(e, tables));
+  });
   // Which subjects cannot be placed, and why, so the user knows what to change.
   const impossible = (sections || []).map((s, i) => ({
     s,
@@ -12104,7 +12149,16 @@ function ConflictsPage({
   }));
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-5"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(RegenerationBanner, {
+    result: result,
+    sections: sections,
+    canEdit: canEdit,
+    generating: generating,
+    onGenerate: onGenerate,
+    canGenerate: canGenerate,
+    onUpdate: onUpdate,
+    department: department
+  }), /*#__PURE__*/React.createElement("div", {
     className: "rounded-2xl p-6 border " + (result.feasible ? "bg-emerald-50 border-emerald-100" : "bg-rose-50 border-rose-100")
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-3"
@@ -12151,23 +12205,31 @@ function ConflictsPage({
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     className: "text-left text-slate-400 text-xs border-b border-slate-100"
   }, /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "px-3 sm:px-6 py-3 font-medium"
   }, "Constraint"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
+    className: "px-3 sm:px-6 py-3 font-medium"
   }, "Count"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Description"))), /*#__PURE__*/React.createElement("tbody", null, rows.map(([name, count, desc]) => /*#__PURE__*/React.createElement("tr", {
-    key: name,
-    className: "border-b border-slate-50"
-  }, /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 font-medium text-slate-900"
-  }, name), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-xs font-semibold px-2 py-1 rounded-full " + (count > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")
-  }, count)), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, desc)))))));
+    className: "px-3 sm:px-6 py-3 font-medium"
+  }, "Description"))), /*#__PURE__*/React.createElement("tbody", null, rows.map(([key, name, desc]) => {
+    const count = v[key] || 0;
+    return /*#__PURE__*/React.createElement("tr", {
+      key: key,
+      className: "border-b border-slate-50"
+    }, /*#__PURE__*/React.createElement("td", {
+      className: "px-3 sm:px-6 py-3 font-medium text-slate-900"
+    }, name), /*#__PURE__*/React.createElement("td", {
+      className: "px-3 sm:px-6 py-3"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "text-xs font-semibold px-2 py-1 rounded-full " + (count > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")
+    }, count)), /*#__PURE__*/React.createElement("td", {
+      className: "px-3 sm:px-6 py-3 text-slate-500"
+    }, desc, listed[key] && /*#__PURE__*/React.createElement("ul", {
+      className: "mt-2 space-y-1 text-slate-800"
+    }, listed[key].map((t, k) => /*#__PURE__*/React.createElement("li", {
+      key: k,
+      className: "bg-rose-50 rounded-lg px-3 py-1.5"
+    }, t)))));
+  })))));
 }
 
 // ReportCard: a titled card with its own CSV export button (used for each report).

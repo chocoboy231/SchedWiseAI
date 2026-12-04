@@ -529,6 +529,38 @@ function countViolations(faculty, rooms, sections, timeSlots, genes) {
   const total = facultyConflicts + roomConflicts + sectionConflicts + unqualified + unavailable + roomTypeMismatch + capacityViol + fixedSlot + unplaceable;
   return { facultyConflicts, roomConflicts, sectionConflicts, unqualified, unavailable, roomTypeMismatch, capacityViol, fixedSlot, unplaceable, overload, unscheduled, waiting, total };
 }
+// listConflicts(faculty, rooms, sections, timeSlots, genes): the conflicts countViolations counts, one entry each, so
+// Conflict Detection can name them: { rule, indices, count, facultyId, roomId, slotId, outside }. rule is the name of the
+// count in countViolations, and a rule's counts add up to it (three classes of one teacher at one time: one entry, count 2).
+// unavailable: outside is true for a time outside the teacher's teaching time, false for one they marked unavailable.
+function listConflicts(faculty, rooms, sections, timeSlots, genes) {
+  const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
+  const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
+  const out = [], groups = new Map();         // double-bookings: rule and key -> the classes at that time
+  const one = (rule, i, more) => out.push(Object.assign({ rule, indices: [i], count: 1 }, more));
+  const group = (rule, key, i, more) => {
+    if (!groups.has(rule + "|" + key)) groups.set(rule + "|" + key, Object.assign({ rule, indices: [] }, more));
+    groups.get(rule + "|" + key).indices.push(i);
+  };
+  genes.forEach((g, i) => {
+    const sec = sections[i];
+    if (g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) {
+      if (sec && !canBePlaced(faculty, rooms, sec)) one("unplaceable", i);
+      return;
+    }
+    const fac = facultyById[g.facultyId], room = roomById[g.roomId], skey = keyOf(sec), marked = !!fac && (fac.unavailableSlotIds || []).includes(g.slotId);
+    group("facultyConflicts", g.facultyId + "-" + g.slotId, i, { facultyId: g.facultyId, slotId: g.slotId });
+    if (g.roomId !== ONLINE_ROOM_ID) group("roomConflicts", g.roomId + "-" + g.slotId, i, { roomId: g.roomId, slotId: g.slotId });
+    if (skey !== null) group("sectionConflicts", skey + "@" + g.slotId, i, { slotId: g.slotId });
+    if (!fac || !fac.specializations.includes(sec.requiredSpecialization)) one("unqualified", i, { facultyId: g.facultyId });
+    if (fac && (marked || !canTeachAt(fac, timeSlots[g.slotId]))) one("unavailable", i, { facultyId: g.facultyId, slotId: g.slotId, outside: !marked });
+    if (sec.fixedSlotId != null && g.slotId !== sec.fixedSlotId) one("fixedSlot", i, { slotId: g.slotId });
+    if (isOnline(sec) ? g.roomId !== ONLINE_ROOM_ID : !room || room.type !== sec.roomTypeRequired) one("roomTypeMismatch", i, { roomId: g.roomId });
+    if (!isOnline(sec) && room && room.capacity < sec.enrolledStudents) one("capacityViol", i, { roomId: g.roomId });
+  });
+  groups.forEach(e => { if (e.indices.length > 1) out.push(Object.assign(e, { count: e.indices.length - 1 })); });
+  return out;
+}
 // averageUnits(faculty, sections, genes): all assigned units ÷ number of teachers. Classes with no
 // teacher, or with a teacher no longer in the list, are not counted. The app calls a teacher's load
 // light below half of it; the server works it out for a Faculty Member, who does not receive the
@@ -1368,7 +1400,7 @@ window.SchedEngine = {
   buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
-  repairSchedule, findConflictingIndices, fitness, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
+  repairSchedule, findConflictingIndices, listConflicts, fitness, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
   scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk, pageNumbers,

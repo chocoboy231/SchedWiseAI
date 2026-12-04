@@ -7,9 +7,10 @@
      POST /api/notifications/read    mark notifications read, for this account only
    The Administrator and IT staff replace the whole data when they save
    (they edit, upload, reset or restore it), so they receive all of it.
-   A Department Chair receives and sends only their department's copy
-   (departments.js): their changes are merged into the whole data here, and
-   a save that reaches outside the department is refused and logged.
+   A Dean or Program Chair receives and sends only their department's copy
+   (departments.js; both are SA.isScoped): their changes are merged into the
+   whole data here, and a save that reaches outside the department is
+   refused and logged.
    A Faculty Member receives their own part (forFaculty) and never sends the
    whole data: they file requests and read marks here, and the server fills
    in which teacher a request is for.
@@ -142,10 +143,10 @@ function register({ db, route, HttpError, LIMITS }) {
   //   followNames: the same for names an upload changes (and the person's own name, when it was the teacher's).
   //   makeAccounts: "all" or a list of names: an account for each of those teachers who has none. The answer
   //          then has newAccounts, the list to hand out (see teacher-accounts.js). Both need manageAccounts.
-  //   makeChairs: the rows of the workbook's Deans and Program Heads sheet: an account for each Dean/Program Head who has
-  //          none (see chair-accounts.js); in newAccounts too. One bad row and nothing is saved. Needs manageAccounts.
+  //   makeChairs: the rows of the workbook's Deans and Program Chairs sheet: an account for each Dean or Program Chair who
+  //          has none (see chair-accounts.js); in newAccounts too. One bad row and nothing is saved. Needs manageAccounts.
   //   deleteAccounts: { ids, deans }: the accounts "Replace your data?" showed as not in the new file (SA.uploadAccountsPlan's
-  //          old) and the employee numbers of the file's Deans and Program Heads. The server works the list out again from the
+  //          old) and the employee numbers of the file's Deans and Program Chairs. The server works the list out again from the
   //          accounts and the data being saved (SA.oldAccounts) and deletes them in the same step; when it is another list by
   //          then, nothing is saved (409). Never a Super Admin's or IT's account, nor the person's own (400). Needs
   //          manageAccounts. The answer then has deletedAccounts, their usernames.
@@ -191,7 +192,7 @@ function register({ db, route, HttpError, LIMITS }) {
     // New accounts first need their passwords hashed, which takes a moment: then the version is checked again.
     const accountsNow = relinked(DB.listAccounts(db));
     const chairs = DEP.chairPlan(chairRows || [], accountsNow, departments, { teachers: data.faculty });
-    if (chairs.errors.length) throw new HttpError(400, "Deans and Program Heads, row " + chairs.errors[0].row + ": " + chairs.errors[0].message
+    if (chairs.errors.length) throw new HttpError(400, "Deans and Program Chairs, row " + chairs.errors[0].row + ": " + chairs.errors[0].message
       + (chairs.errors.length > 1 ? " (" + (chairs.errors.length - 1) + " more rows have an error.)" : ""));
     // The chairs first: a dean who also teaches gets the Chair's account, and is not given a second one.
     const preparedChairs = chairs.make.length ? await CA.prepare(chairs.make, departments) : [], withChairs = accountsNow.concat(preparedChairs.map(p => p.account));

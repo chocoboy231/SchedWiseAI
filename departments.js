@@ -4,8 +4,9 @@
    Exposed as window.SchedDepartments. Plain JavaScript, no libraries.
    Needs engine.js and accounts.js first.
 
-   A Department Chair (dean or program head) sees and changes only their
-   own department. What that means is written here, once: the server
+   A Dean or a Program Chair (two kinds of account with the same access;
+   "chair" in the code means either, see SA.isScoped) sees and changes only
+   their own department. What that means is written here, once: the server
    enforces it (server/api-data.js), and the browser and the tests use the
    same code.
 
@@ -155,24 +156,38 @@
   }
 
   // ---------------------------------------------------------------------
-  // The chairs in an Excel list
+  // The Deans and Program Chairs in an Excel list
   // ---------------------------------------------------------------------
-  // chairPlan(rows, accounts, departments, { teachers }) -> { make, kept, errors }. A row is { employeeNo, name, department }
-  // as text, the department by its name. Every row (1 is the first) is exactly one of these:
-  //   make    { name, employeeNo, username, department }   a new account (department: its id)
-  //   kept    { row, username, name, differs }             a chair who has an account: kept as it is. differs: the list
-  //                                                        names another department than the account has
-  //   errors  { row, message }                             what is wrong, the first thing only
+  // chairPlan(rows, accounts, departments, { teachers }) -> { make, kept, errors }. A row is { employeeNo, name, department,
+  // position } as text, the department by its name, the position as positionRole reads it. Every row (1 is the first) is
+  // exactly one of these:
+  //   make    { name, employeeNo, username, department, role }   a new account (department: its id; role: dean or chair)
+  //   kept    { row, username, name, differs, positionDiffers }  a Dean or Program Chair who has an account: kept as it is.
+  //                                                              differs: the list names another department than the
+  //                                                              account has; positionDiffers: another position (one it
+  //                                                              does not give is no difference)
+  //   errors  { row, message }                                   what is wrong, the first thing only
   // teachers: the Faculty list; its ID numbers are those of other people, unless the name is the same (a dean who teaches).
-  const ROLE_NAMES = SA.ROLE_LABELS;                    // Super Admin, Dean/Program Head, Faculty Member, IT Professional/Staff
+  const ROLE_NAMES = SA.ROLE_LABELS;                    // Super Admin, Dean, Program Chair, Faculty Member, IT Professional/Staff
+  // The Position column: "dean" or "chair" (a Program Chair), in the words schools use, or null for anything else. Empty is
+  // a Program Chair: a file without the column, from before Deans and Program Chairs were two kinds of account, means them.
+  const POSITIONS = Object.freeze({ dean: "dean", "college dean": "dean", "program chair": "chair", "program head": "chair", chair: "chair",
+    chairperson: "chair", "department chair": "chair", "program chairperson": "chair", "department chairperson": "chair", "department head": "chair" });
+  function positionRole(text) {
+    if (text != null && typeof text !== "string") return null;
+    const key = tidy(text).toLowerCase();
+    if (!key) return "chair";
+    return Object.prototype.hasOwnProperty.call(POSITIONS, key) ? POSITIONS[key] : null;
+  }
   function chairPlan(rows, accounts, departments, options) {
     const plan = { make: [], kept: [], errors: [] }, accountOf = new Map(accounts.map(a => [a.username, a])), inList = new Set();
     const teacherOf = new Map(((options && options.teachers) || []).filter(t => E.idNumberKey(t.idNumber)).map(t => [E.idNumberKey(t.idNumber), t]));
     const isText = x => x == null || typeof x === "string";
     rows.forEach((r, k) => {
       const row = k + 1, wrong = message => { plan.errors.push({ row, message }); };
-      if (!r || typeof r !== "object" || Array.isArray(r) || ![r.employeeNo, r.name, r.department].every(isText)) return wrong("The row is damaged.");
+      if (!r || typeof r !== "object" || Array.isArray(r) || ![r.employeeNo, r.name, r.department, r.position].every(isText)) return wrong("The row is damaged.");
       const employeeNo = tidy(r.employeeNo), name = tidy(r.name), inDepartment = tidy(r.department), the = "The Employee No. “" + employeeNo + "” ";
+      const position = tidy(r.position), role = positionRole(position);
       const username = SA.usernameFromId(employeeNo), department = departmentByName(departments, inDepartment), account = accountOf.get(username), teacher = teacherOf.get(E.idNumberKey(employeeNo));
       const again = !!username && inList.has(username);
       inList.add(username);
@@ -183,11 +198,12 @@
       if (SA.checkName(name)) return wrong(SA.checkName(name));
       if (!inDepartment) return wrong("The Department is missing.");
       if (!department) return wrong("The Department “" + inDepartment + "” is not in the list of departments.");
+      if (!role) return wrong("The Position “" + position + "” is not Dean or Program Chair. Write one of these, or leave it empty for a Program Chair.");
       if (again) return wrong(the + "is also in another row.");
-      if (account && account.role !== "chair") return wrong(the + "is already the username of " + account.name + " (" + (ROLE_NAMES[account.role] || account.role) + "). Change that account's role on the Accounts page instead.");
-      if (account) return plan.kept.push({ row, username, name, differs: account.department !== department.id });
+      if (account && !SA.isScoped(account.role)) return wrong(the + "is already the username of " + account.name + " (" + (ROLE_NAMES[account.role] || account.role) + "). Change that account's role on the Accounts page instead.");
+      if (account) return plan.kept.push({ row, username, name, differs: account.department !== department.id, positionDiffers: !!position && account.role !== role });
       if (teacher && keyOf(teacher.name) !== keyOf(name)) return wrong(the + "is the ID number of the teacher " + tidy(teacher.name) + ".");
-      return plan.make.push({ name, employeeNo, username, department: department.id });
+      return plan.make.push({ name, employeeNo, username, department: department.id, role });
     });
     return plan;
   }
@@ -680,7 +696,7 @@
 
   window.SchedDepartments = {
     DEFAULT_DEPARTMENTS, checkDepartments, cleanDepartments, newDepartmentId, findDepartment, departmentByName,
-    departmentOf, programsOf, teacherDepartments, scopeOf, chairPlan, forChair, dataFor, mergeChair, sameTeachers, NO_DEPARTMENT, NOT_OWN_TEACHER,
+    departmentOf, programsOf, teacherDepartments, scopeOf, POSITIONS, positionRole, chairPlan, forChair, dataFor, mergeChair, sameTeachers, NO_DEPARTMENT, NOT_OWN_TEACHER,
     engineView, conflicts, affected, repair,
   };
 })();

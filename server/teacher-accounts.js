@@ -118,7 +118,7 @@ function register({ db, route, HttpError }) {
     return answer({ newAccounts: listOf(changed) });
   });
 
-  // Faculty Member accounts only (turned off or not): Super Admin, Dean/Program Head and IT accounts never belong to a teacher.
+  // Faculty Member accounts only (turned off or not): Super Admin, Dean, Program Chair and IT accounts never belong to a teacher.
   route("POST", "/api/teacher-accounts/delete-unlinked", ctx => {
     const s = manager(ctx), faculty = facultyList();
     const gone = DB.listAccounts(db).filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));

@@ -4,9 +4,9 @@
    Exposed as window.SchedAccounts. Plain JavaScript, no libraries.
 
    Every person signs in with their own username and password. The account
-   decides the role (Administrator, Department Chair, Faculty Member or IT
+   decides the role (Super Admin, Dean, Program Chair, Faculty Member or IT
    staff); a Faculty Member account is linked to one teacher by name, and a
-   Department Chair's account has exactly one department (departments.js).
+   Dean's or Program Chair's account has exactly one department (departments.js).
 
    WHERE ACCOUNTS ARE KEPT: by the server (server/db.js), apart from the
    school's data. Reset Demo Data, uploading a school's workbook and
@@ -28,11 +28,21 @@
 (function () {
   "use strict";
 
-  const ROLE_KEYS = ["admin", "chair", "faculty", "it"];
+  const ROLE_KEYS = ["admin", "dean", "chair", "faculty", "it"];
   // What a person reads for each role. The stored names (admin, chair, ...) never change, so older databases and
-  // sessions keep working; since 2026-12-03 the Administrator is the Super Admin and the Chair the Dean/Program Head.
-  const ROLE_LABELS = Object.freeze({ admin: "Super Admin", chair: "Dean/Program Head", faculty: "Faculty Member", it: "IT Professional/Staff" });
+  // sessions keep working; since 2026-12-03 the Administrator is the Super Admin. Since 2026-12-04 a Dean and a Program
+  // Chair are two kinds of account with the same access (one row of the table below); the older "Dean/Program Head"
+  // accounts have the stored name chair, so they are Program Chairs now (the Super Admin makes a Dean one a Dean).
+  const ROLE_LABELS = Object.freeze({ admin: "Super Admin", dean: "Dean", chair: "Program Chair", faculty: "Faculty Member", it: "IT Professional/Staff" });
   const roleLabel = key => (Object.prototype.hasOwnProperty.call(ROLE_LABELS, key) ? ROLE_LABELS[key] : key);
+  // How many people of each role, in words, in the table's order: ["chair", "dean", "chair"] -> "1 Dean and 2 Program
+  // Chairs"; [] -> "". Unknown roles are left out.
+  const ROLE_PLURALS = Object.freeze({ admin: "Super Admins", dean: "Deans", chair: "Program Chairs", faculty: "Faculty Members", it: "IT Professionals/Staff" });
+  function roleCount(roles) {
+    const list = Array.isArray(roles) ? roles : [];
+    const parts = ROLE_KEYS.map(r => [r, list.filter(x => x === r).length]).filter(([, n]) => n > 0).map(([r, n]) => n + " " + (n === 1 ? ROLE_LABELS[r] : ROLE_PLURALS[r]));
+    return parts.length < 2 ? parts.join("") : parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1];
+  }
 
   // ---------------------------------------------------------------------
   // What each role may see and do: THE permission table
@@ -42,14 +52,20 @@
   //   Super Admin             everything; the only role that manages Super Admin accounts, generates, approves and
   //                           unlocks the schedule, changes rooms and the list of departments, and sees the saved
   //                           versions (the history window) and how the AI improved a schedule (GA Convergence).
-  //   Dean/Program Head       the academic work of their own department (scope; see departments.js): its classes, teachers
+  //   Dean, Program Chair     the academic work of their own department (scope; see departments.js): its classes, teachers
   //                           and requests. The timetable is shared, and one approval locks all of it, so generating and
-  //                           approving stay with the Super Admin.
+  //                           approving stay with the Super Admin. Both roles are given the very same row, so what a
+  //                           Dean may do and what a Program Chair may do can never differ.
   //   Faculty Member          their own classes, requests and details.
   //   IT Professional/Staff   running the system: accounts, the school's data file, backups
   //                           and testing tools; not the academic work or people's records.
   const PAGES = Object.freeze(["dashboard", "faculty", "subjects", "schedules", "rooms",
     "departments", "conflicts", "reports", "accounts", "settings"]);
+  const DEPARTMENT_ROW = {
+    scope: "department",                          // only their own department's data
+    pages: ["dashboard", "faculty", "subjects", "schedules", "rooms", "conflicts", "reports", "settings"],
+    actions: ["editSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search"],
+  };
   const PERMISSIONS = deepFreeze({
     admin: {
       pages: PAGES.slice(),
@@ -57,11 +73,8 @@
         "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "editDepartments", "viewSecurityLog",
         "editPrivacyNotice", "viewHistory", "seeConvergence"],
     },
-    chair: {
-      scope: "department",                        // only their own department's data
-      pages: ["dashboard", "faculty", "subjects", "schedules", "rooms", "conflicts", "reports", "settings"],
-      actions: ["editSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search"],
-    },
+    dean: DEPARTMENT_ROW,
+    chair: DEPARTMENT_ROW,
     faculty: {
       pages: ["dashboard", "schedules", "settings"],
       actions: ["search"],                        // their own classes only
@@ -76,8 +89,10 @@
   function permissionsOf(role) { return ROLE_KEYS.includes(role) ? PERMISSIONS[role] : null; }
   function canSeePage(role, page) { const p = permissionsOf(role); return !!p && p.pages.includes(page); }
   function can(role, action) { const p = permissionsOf(role); return !!p && p.actions.includes(action); }
-  // Whether a role sees and changes one department's data only.
+  // Whether a role sees and changes one department's data only (a Dean or a Program Chair). Ask this, never the role's
+  // name: an account of either has exactly one department, and its username is its employee number.
   function isScoped(role) { const p = permissionsOf(role); return !!p && p.scope === "department"; }
+  const DEPARTMENT_ROLES = Object.freeze(ROLE_KEYS.filter(isScoped));      // ["dean", "chair"]
   const MANAGER_ROLES = ROLE_KEYS.filter(r => can(r, "manageAccounts"));   // may manage accounts
 
   const ITERATIONS = 100000;                      // PBKDF2 rounds for new passwords
@@ -360,16 +375,16 @@
   // ---------------------------------------------------------------------
   // makeAccount({ name, username, role, facultyName, department, password, mustChangePassword }, accounts)
   //   -> Promise of { account } or { error }. facultyName is kept only for Faculty Member accounts, department (an id, see
-  //   checkDepartment) only for Department Chairs, whose username is their employee number.
+  //   checkDepartment) only for Deans and Program Chairs, whose username is their employee number.
   async function makeAccount(input, accounts) {
     const nameErr = checkName(input.name);
     if (nameErr) return { error: nameErr };
     if (!ROLE_KEYS.includes(input.role)) return { error: "Choose a role." };
-    const chair = input.role === "chair";
-    const username = (chair && usernameFromId(input.username)) || normalizeUsername(input.username);
+    const scoped = isScoped(input.role);
+    const username = (scoped && usernameFromId(input.username)) || normalizeUsername(input.username);
     const userErr = checkUsername(username, accounts);
     if (userErr) return { error: userErr };
-    const department = chair && typeof input.department === "string" && input.department ? input.department : null;
+    const department = scoped && typeof input.department === "string" && input.department ? input.department : null;
     const facultyName = input.role === "faculty" ? String(input.facultyName || "").trim() : null;
     if (input.role === "faculty" && !facultyName) return { error: "Choose the teacher this account belongs to." };
     const passErr = checkPassword(input.password, username);
@@ -443,6 +458,46 @@
     const key = canonicalName(account.facultyName);
     return (faculty || []).find(f => canonicalName(f.name) === key) || null;
   }
+  // The Accounts page's search and filters. filterAccounts(accounts, filter, { faculty, departments }) -> the accounts
+  // that match, sorted by name (then username); the list itself is not changed. filter: { text, role, department,
+  // status }, each "" (or left out) for any:
+  //   text        part of the name, the username, the linked teacher's ID number, or a Dean's or Program Chair's
+  //               department; capitals and spaces around it do not matter
+  //   role        one of ROLE_KEYS
+  //   department  a department's id: its Deans and Program Chairs; "none": those whose department is missing or no
+  //               longer in the list (the page says "No department" for them)
+  //   status      ACCOUNT_STATUSES: what the Status column says, two-step sign-in on, or a Faculty Member account
+  //               linked to no teacher
+  // A value it does not know matches nothing.
+  const ACCOUNT_STATUSES = Object.freeze({
+    active: a => !a.disabled && !a.mustChangePassword,
+    password: a => !a.disabled && !!a.mustChangePassword,   // "Must choose a password"
+    off: a => !!a.disabled,                                 // "Turned off"
+    twoStep: a => !!a.twoStep,
+    notLinked: (a, faculty) => a.role === "faculty" && !linkedFaculty(a, faculty),
+  });
+  function filterAccounts(accounts, filter, options) {
+    const f = filter || {}, faculty = (options && options.faculty) || [], departments = (options && options.departments) || [];
+    const any = x => x === undefined || x === null || x === "";
+    const departmentOf = a => (isScoped(a.role) && typeof a.department === "string" && departments.find(d => d.id === a.department)) || null;
+    const knownRole = any(f.role) || ROLE_KEYS.includes(f.role);
+    const knownStatus = any(f.status) || (typeof f.status === "string" && Object.prototype.hasOwnProperty.call(ACCOUNT_STATUSES, f.status));
+    const knownDepartment = any(f.department) || f.department === "none" || (typeof f.department === "string" && departments.some(d => d.id === f.department));
+    if (!knownRole || !knownStatus || !knownDepartment) return [];
+    const words = typeof f.text === "string" ? f.text.trim().toLowerCase() : "";
+    return (accounts || []).filter(a => {
+      if (!any(f.role) && a.role !== f.role) return false;
+      if (!any(f.status) && !ACCOUNT_STATUSES[f.status](a, faculty)) return false;
+      if (!any(f.department)) {
+        if (!isScoped(a.role)) return false;
+        const d = departmentOf(a);
+        if (f.department === "none" ? d : !d || d.id !== f.department) return false;
+      }
+      if (!words) return true;
+      const t = linkedFaculty(a, faculty), d = departmentOf(a);
+      return [a.name, a.username, a.facultyName, t && t.idNumber, d && d.name].some(x => typeof x === "string" && x.toLowerCase().includes(words));
+    }).sort((a, b) => String(a.name).localeCompare(String(b.name)) || String(a.username).localeCompare(String(b.username)));
+  }
   // After a teacher is renamed: accounts linked to the old name follow the new one. personToo: the
   // person's own name on the account changes as well, when it was the teacher's.
   function relinkAfterRename(accounts, oldName, newName, options) {
@@ -467,17 +522,17 @@
     const u = plainText(idNumber).trim().replace(/[\s/]+/g, "-").replace(/[^a-z0-9._-]/g, "");
     return USERNAME.test(u) ? u : "";
   }
-  // An employee number is a Department Chair's username, as the ID number is a teacher's: it must give one, that nobody
-  // has. exceptId: the account being edited. Returns what to say, or null when it can be used.
+  // An employee number is a Dean's or Program Chair's username, as the ID number is a teacher's: it must give one, that
+  // nobody has. exceptId: the account being edited. Returns what to say, or null when it can be used.
   function checkEmployeeNumber(number, accounts, exceptId) {
     const u = usernameFromId(number);
     if (!u || !/^[\p{L}\p{N}\s._\/-]+$/u.test(String(number))) return "Enter the employee number: 3 to 32 letters or numbers (also spaces and - . / _). It is also the username.";
     const other = (accounts || []).find(a => a.id !== exceptId && a.username === u);
     return other ? "The employee number “" + u + "” is already the username of " + other.name + "." : null;
   }
-  // A Department Chair has exactly one department: the id of one in the list. Returns what to say, or null when it is one.
+  // A Dean or Program Chair has exactly one department: the id of one in the list. Returns what to say, or null when it is one.
   function checkDepartment(id, departments) {
-    return typeof id === "string" && (departments || []).some(d => d.id === id) ? null : "Choose the one department this Dean/Program Head belongs to.";
+    return typeof id === "string" && (departments || []).some(d => d.id === id) ? null : "Choose the one department this Dean or Program Chair belongs to.";
   }
   function usernameFromName(name) {
     const [before, ...rest] = String(name == null ? "" : name).split(",");
@@ -543,7 +598,7 @@
   // uploadAccountsPlan(before, after, accounts): what an upload means for the accounts: teacherAccountPlan for the new
   // list (with the followed names), the names whose accounts follow or do not, and the accounts (turned on) that
   // belong to nobody in the new list.
-  // deans, meId (both may be left out): the employee numbers of the file's Deans and Program Heads sheet, and the person
+  // deans, meId (both may be left out): the employee numbers of the file's Deans and Program Chairs sheet, and the person
   // replacing the data; with them, old lists the accounts the upload deletes when its box is left ticked (oldAccounts).
   function uploadAccountsPlan(before, after, accounts, deans, meId) {
     const { follow, differ } = renamesByIdNumber(before, after);
@@ -554,12 +609,12 @@
   }
   // oldAccounts(accounts, after, deanNumbers, meId): the accounts a new school workbook deletes ("Delete the accounts of ...
   // who are not in this file", ticked): a Faculty Member's that belongs to no teacher of the new list (turned off or not)
-  // and, when the file lists some Deans/Program Heads, one of theirs whose employee number is not among them. Never a Super
-  // Admin's or IT's, never the person's own. accounts: after the renames the upload makes (uploadAccountsPlan relinks them).
+  // and, when the file lists some Deans and Program Chairs, one of theirs whose employee number is not among them. Never a
+  // Super Admin's or IT's, never the person's own. accounts: after the renames the upload makes (uploadAccountsPlan relinks them).
   function oldAccounts(accounts, after, deanNumbers, meId) {
     const listed = new Set((deanNumbers || []).map(usernameFromId).filter(Boolean));
     return (accounts || []).filter(a => a.id !== meId && ((a.role === "faculty" && !linkedFaculty(a, after))
-      || (a.role === "chair" && listed.size > 0 && !listed.has(a.username))));
+      || (isScoped(a.role) && listed.size > 0 && !listed.has(a.username))));
   }
   // A temporary password: twelve letters and digits that are not easily confused, in groups of four (about 59
   // bits). randomInt(n) gives a whole number from 0 to n-1 (the server passes its secure one).
@@ -691,7 +746,7 @@
       out.push({
         id: a.id, username: a.username, name: a.name, role: a.role,
         facultyName: a.role === "faculty" && typeof a.facultyName === "string" && a.facultyName.trim() ? a.facultyName : null,
-        department: a.role === "chair" && typeof a.department === "string" && a.department ? a.department : null,
+        department: isScoped(a.role) && typeof a.department === "string" && a.department ? a.department : null,
         salt: a.salt, hash: a.hash, iterations: a.iterations,
         mustChangePassword: a.mustChangePassword === true, disabled: a.disabled === true,
         createdAt: typeof a.createdAt === "string" ? a.createdAt : null,
@@ -726,13 +781,13 @@
   }
 
   window.SchedAccounts = {
-    ROLE_KEYS, ROLE_LABELS, roleLabel, MANAGER_ROLES, ITERATIONS, ACCOUNTS_KEY,
+    ROLE_KEYS, ROLE_LABELS, roleLabel, roleCount, MANAGER_ROLES, ITERATIONS, ACCOUNTS_KEY,
     sha256, pbkdf2Sha256, hashPassword, toHex, fromHex,
     canonicalName, normalizeUsername, checkName, checkUsername, checkPassword,
     makeAccount, verifyPassword, withNewPassword, findByUsername,
-    activeAdmins, managerCount, checkChange, linkedFaculty, relinkAfterRename, normalizeAccounts,
+    activeAdmins, managerCount, checkChange, linkedFaculty, ACCOUNT_STATUSES, filterAccounts, relinkAfterRename, normalizeAccounts,
     usernameFromId, checkEmployeeNumber, checkDepartment, usernameFromName, teacherUsername, teacherAccountPlan, renamesByIdNumber, uploadAccountsPlan, oldAccounts, newTempPassword,
-    PAGES, PERMISSIONS, canSeePage, can, isScoped, canGiveRole, canManageAccount,
+    PAGES, PERMISSIONS, DEPARTMENT_ROLES, canSeePage, can, isScoped, canGiveRole, canManageAccount,
     canSeeNotification, isUnreadFor, markReadFor, forStaffOnly,
     loadAccounts, saveAccounts, loadSession, saveSession,
     sha1, hmacSha1, base32Encode, base32Decode, hotp, totpCode, checkTotp, newTotpSecret, otpauthUri,

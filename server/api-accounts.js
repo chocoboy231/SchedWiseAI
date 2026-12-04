@@ -4,7 +4,7 @@
    For the Administrator and IT staff (permission manageAccounts):
      GET    /api/accounts                     everyone who can sign in (never a hash, salt or two-step key)
      POST   /api/accounts                     add one, with a temporary password
-     PUT    /api/accounts/:id                 name, role, teacher; a Chair's department and employee number
+     PUT    /api/accounts/:id                 name, role, teacher; a Dean's or Program Chair's department and employee number
      POST   /api/accounts/:id/password        reset to a temporary password
      POST   /api/accounts/:id/disabled        turn off or on
      DELETE /api/accounts/:id                 delete
@@ -12,11 +12,13 @@
    The rules are accounts.js's own (checkChange, canGiveRole): only an
    Administrator gives the Administrator role or changes an Administrator's
    account; nobody turns off, deletes or demotes their own account; there is
-   always an active Administrator. A Department Chair's account has exactly
-   one department of the list (api-departments.js), and its username is the
-   employee number. A reset, turning an account off, deleting it and another
-   department end that person's sessions at once. Your own password and
-   two-step are changed in Settings, which asks for your password.
+   always an active Administrator. A Dean's or Program Chair's account has
+   exactly one department of the list (api-departments.js), and its username
+   is the employee number. A reset, turning an account off, deleting it and
+   another department (or another kind of access) end that person's sessions
+   at once; a Dean made a Program Chair, or back, keeps the same access and
+   stays signed in. Your own password and two-step are changed in Settings,
+   which asks for your password.
    ===================================================================== */
 "use strict";
 const { SA } = require("./shared.js");
@@ -24,7 +26,7 @@ const DB = require("./db.js");
 const A = require("./auth.js");
 const { departmentsOf } = require("./api-departments.js");
 
-const ROLE_LABELS = SA.ROLE_LABELS;                    // Super Admin, Dean/Program Head, Faculty Member, IT Professional/Staff
+const ROLE_LABELS = SA.ROLE_LABELS;                    // Super Admin, Dean, Program Chair, Faculty Member, IT Professional/Staff
 
 function register({ db, route, HttpError }) {
   const list = () => DB.listAccounts(db).map(A.publicAccount);
@@ -73,7 +75,7 @@ function register({ db, route, HttpError }) {
       if (!facultyName) throw new HttpError(400, "Choose the teacher this account belongs to.");
       teacherFree(facultyName);
     }
-    const chair = b.role === "chair", department = chair ? chairDepartment(b.department) : null;
+    const chair = SA.isScoped(b.role), department = chair ? chairDepartment(b.department) : null;     // a Dean or Program Chair
     const username = chair ? employeeNumber(b.username) : b.username;
     const r = await SA.makeAccount({ name: b.name, username, role: b.role, facultyName, department, password: b.password, mustChangePassword: true }, DB.listAccounts(db));
     if (r.error) throw new HttpError(400, r.error);
@@ -98,16 +100,20 @@ function register({ db, route, HttpError }) {
       if (!facultyName) throw new HttpError(400, "Choose the teacher this account belongs to.");
       teacherFree(facultyName, t.id);
     }
-    // A Chair's department and employee number; what is left out stays as it is.
-    const chair = role === "chair";
-    const department = chair ? chairDepartment(b.department === undefined && t.role === "chair" ? t.department : b.department) : null;
+    // A Dean's or Program Chair's department and employee number; what is left out stays as it is.
+    const chair = SA.isScoped(role), wasChair = SA.isScoped(t.role);
+    const department = chair ? chairDepartment(b.department === undefined && wasChair ? t.department : b.department) : null;
     const username = chair && b.username !== undefined ? employeeNumber(b.username, t.id) : t.username;
     const updated = Object.assign({}, t, { name: String(b.name).trim().replace(/\s+/g, " "), role, facultyName, department, username });
     DB.updateAccount(db, updated);
-    // What is on their screen is another department's (or, as another role, not for them): they sign in again.
-    const moved = (chair || t.role === "chair") && (role !== t.role || department !== t.department);
+    // What is on their screen is another department's (or, as another kind of access, not for them): they sign in again.
+    // A Dean and a Program Chair have the very same access (one row of SA.PERMISSIONS), so one made the other in the same
+    // department stays signed in; the next look at their session shows the new name.
+    const sameAccess = SA.PERMISSIONS[role] === SA.PERMISSIONS[t.role];
+    const moved = (chair || wasChair) && (!sameAccess || department !== t.department);
     if (moved) DB.deleteSessionsOf(db, t.id);
-    const what = [moved && chair ? "department: " + departmentName(department) : "", username !== t.username ? "username: " + username : ""].filter(Boolean);
+    const what = [role !== t.role ? "role: " + (ROLE_LABELS[role] || role) : "", moved && chair && department !== t.department ? "department: " + departmentName(department) : "",
+      username !== t.username ? "username: " + username : ""].filter(Boolean);
     log(ctx, s, "Account", "Updated the account “" + t.username + "”" + (what.length ? " (" + what.join("; ") + ")" : ""));
     return { body: { account: A.publicAccount(updated), accounts: list() } };
   });

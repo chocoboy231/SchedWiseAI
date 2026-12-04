@@ -160,12 +160,12 @@ const IconThumbsDown = (p) => <Icon {...p} d={<path d="M17 2v11M22 11V4a2 2 0 0 
 
 /* ---------------------------------------------------------------------
    2. ROLES & NAVIGATION
-   ROLES: the four user types from the study's respondent groups.
+   ROLES: the user types from the study's respondent groups (a Dean and a Program Chair are one group, with the same access).
    NAV_ITEMS: every sidebar page, and the list of roles allowed to see it.
    This is the Role-Based Access Control (RBAC): if a role isn't listed
    for a page, that page never appears in that role's sidebar.
    --------------------------------------------------------------------- */
-// The labels are accounts.js's (SA.ROLE_LABELS): Super Admin, Dean/Program Head, Faculty Member, IT Professional/Staff.
+// The labels are accounts.js's (SA.ROLE_LABELS): Super Admin, Dean, Program Chair, Faculty Member, IT Professional/Staff.
 const ROLES = SA.ROLE_KEYS.map(key => ({ key, label: SA.ROLE_LABELS[key] }));
 
 // The sidebar's pages. WHO sees each one is not decided here: the permission table in
@@ -311,7 +311,7 @@ function whyNotText(reasons, sections, teacher) {
 }
 
 // whyNotAt(copy, timeSlots, genes, i, facultyId, slotId): E.whyNotAt for the data this browser has, copy = { faculty, rooms,
-// sections, busy }. A Dean/Program Head's copy has other departments' classes only as busy times: { kind: "elsewhere" }
+// sections, busy }. A Dean's or Program Chair's copy has other departments' classes only as busy times: { kind: "elsewhere" }
 // says that the teacher is busy with one of those then.
 function whyNotAt(copy, timeSlots, genes, i, facultyId, slotId) {
   const v = DEP.engineView(copy), teacher = copy.faculty.find(f => f.id === facultyId);
@@ -320,7 +320,7 @@ function whyNotAt(copy, timeSlots, genes, i, facultyId, slotId) {
     .map(w => (w.kind === "unavailable" && !own.includes(slotId) ? { kind: "elsewhere" } : w));
 }
 
-// whyUnplaced(i, data): why an update that moves no other class (the schedule is locked, or it is a Dean/Program Head's)
+// whyUnplaced(i, data): why an update that moves no other class (the schedule is locked, or it is a Dean's or Program Chair's)
 // found no place for class i, and what would help. data = { faculty, rooms, sections, timeSlots, genes, busy }; what a
 // chair (busy) cannot change, the Super Admin can.
 function whyUnplaced(i, { faculty, rooms, sections, timeSlots, genes, busy }) {
@@ -610,7 +610,7 @@ function makeTestConflict(kind, data) {
    The school's data is kept by the SchedWiseAI server (GET and PUT
    /api/data; see SchoolLoader and SchoolApp). The Super Admin and IT
    staff, who edit, upload, reset or restore it, receive all of it and save
-   it back whole. A Dean/Program Head receives and saves their department's
+   it back whole. A Dean or Program Chair receives and saves their department's
    copy, which the server merges (departments.js). A Faculty Member receives
    their own part.
    --------------------------------------------------------------------- */
@@ -620,7 +620,7 @@ const canSaveData = role => SAVE_ACTIONS.some(action => SA.can(role, action));
 
 // dataFromServer({ data, version }, role) -> { initial, version, averageUnits }: the data as the
 // app uses it. Before anything is saved (data null), a role that saves starts from the first-visit
-// sample, which SchoolApp then saves; a Faculty Member starts with nothing to show. (A Dean/Program Head
+// sample, which SchoolApp then saves; a Faculty Member starts with nothing to show. (A Dean or Program Chair
 // always gets a copy, perhaps an empty one; its conflict counts go by the busy times, so they are kept.)
 function dataFromServer(answer, role) {
   const canSave = canSaveData(role);
@@ -941,7 +941,11 @@ function FormError({ message }) {
 const sameText = (a, b) => String(a || "").trim().replace(/\s+/g, " ").toLowerCase() === String(b || "").trim().replace(/\s+/g, " ").toLowerCase();
 // countOf(1, "room") -> "1 room", countOf(3, "room") -> "3 rooms"; countOf(2, "class", "classes") -> "2 classes".
 const countOf = (n, word, plural) => n + " " + (n === 1 ? word : plural || word + "s");
-const DEAN = SA.ROLE_LABELS.chair, DEANS = "Deans/Program Heads";            // countOf(n, DEAN, DEANS): "2 Deans/Program Heads"
+// Deans and Program Chairs (SA.isScoped): two kinds of account with the same access. When it is known which, SA.roleCount
+// says it ("1 Dean and 2 Program Chairs"); otherwise countOf(n, DEAN, DEANS): "2 Deans or Program Chairs".
+const DEAN = "Dean or Program Chair", DEANS = "Deans or Program Chairs";
+// The position of one in a list of new accounts (the server's newAccounts; a list from before positions: a Program Chair).
+const positionOf = a => a.position || SA.ROLE_LABELS.chair;
 // dateAndTime("2026-11-30T02:30:00.000Z") -> "Nov 30, 2026, 10:30 AM" (this computer's time)
 const dateAndTime = iso => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -1022,7 +1026,7 @@ const choicesOf = (...lists) => Array.from(new Set([].concat(...lists).filter(v 
 // school's own (subjectAreas), and a new one can be added with the box below them.
 // canMakeAccount (a new teacher, and a role that manages accounts): a ticked box that also makes their sign-in
 // account; onSave's second argument says whether it is ticked.
-// otherAreas: subject areas that only a Super Admin can give a teacher (a Dean/Program Head's form: other departments'
+// otherAreas: subject areas that only a Super Admin can give a teacher (a Dean's or Program Chair's form: other departments'
 // classes need them too, so the teacher would be shared).
 function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAccount, onSave, onClose }) {
   const [error, setError] = useState("");
@@ -1345,7 +1349,7 @@ function RoomModal({ initial, allRooms, onSave, onClose }) {
 // The dropdowns only offer qualified faculty and valid rooms for that section,
 // so an admin can't accidentally assign an unqualified teacher.
 // "Remove" unschedules the class (stored as -1 in the engine).
-// busy (a Dean/Program Head's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
+// busy (a Dean's or Program Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
 function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, busy, onSave, onDelete, onClose }) {
   const sec = sections[assignment.index];
   const qualifiedFacultyIds = E.qualifiedFaculty(faculty, sec);
@@ -1459,7 +1463,7 @@ function ChangePreviewModal({ changes, unplaced, reasons, sections, tables, lock
 // (`off` holds the unticked ones); the numbers follow, and no other line is added.
 function GiveClassesModal({ teacher, give, off, onToggle, sections, result, locked, tables, onApply, onClose }) {
   const chosen = give.picks.filter(p => !off.includes(p.index)), n = chosen.length, rest = sections.length - n;
-  // A shared teacher (a Dean/Program Head's list) has units in other departments too: they count against the maximum.
+  // A shared teacher (a Dean's or Program Chair's list) has units in other departments too: they count against the maximum.
   const elsewhere = teacher.unitsElsewhere || 0, load = give.load + elsewhere, max = teacher.shared ? teacher.maxUnits : give.max;
   const total = load + chosen.reduce((t, p) => t + sections[p.index].units, 0);
   const left = {};                                         // what each giving teacher has left, line by line
@@ -1744,7 +1748,7 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, c
 // only; otherwise a dropdown lets an admin file on someone's behalf.
 // Nothing changes until an Admin/Chair approves — see handleRequestDecision in App().
 // ---------------------------------------------------------------------
-// busy: a Dean/Program Head's other departments' classes (departments.js), which count when a time is checked.
+// busy: a Dean's or Program Chair's other departments' classes (departments.js), which count when a time is checked.
 function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, sections, rooms, result, busy, onSave, onClose }) {
   const locked = lockedFacultyId != null;
   const [facultyId, setFacultyId] = useState(locked ? lockedFacultyId : (faculty[0] ? faculty[0].id : null));
@@ -2104,8 +2108,8 @@ function PrivacyNotice({ privacy }) {
         <li><strong>About teachers:</strong> name, the school's ID number, subject areas, employment status, academic rank, maximum units, preferred days,
           teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision;
           and the classes and rooms they are given.</li>
-        <li><strong>About people with an account:</strong> full name, username (a teacher's is often the ID number, a Dean/Program Head's is
-          the employee number), role, and a Dean/Program Head's department; a scrambled form of the password (never the
+        <li><strong>About people with an account:</strong> full name, username (a teacher's is often the ID number, a Dean's or Program Chair's is
+          the employee number), role, and a Dean's or Program Chair's department; a scrambled form of the password (never the
           password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions.</li>
         <li>It does not keep contact details or health information. Please keep request reasons short, without health or
           other sensitive details.</li>
@@ -2123,7 +2127,7 @@ function PrivacyNotice({ privacy }) {
       </p>
       <h4 className={h}>Who can see it</h4>
       <p className={p}>
-        Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean/Program Head that of
+        Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean or Program Chair that of
         their own department (and when a teacher they share with another department, or a laboratory, is taken there). A
         Faculty Member sees their own classes, details and requests. IT staff manage the accounts, the school's data files, backups
         and the security log, but not the timetable or people's records.
@@ -2374,7 +2378,7 @@ function TempPasswordField({ value, onChange }) {
 // gets a temporary password; the person chooses their own at first sign-in. The rules are
 // checked here for a quick answer, and again by the server, which saves it:
 // onSave(fields) -> null when saved, otherwise the reason.
-// A Dean/Program Head has exactly one department (of `departments`), and their username is the employee number.
+// A Dean or Program Chair (SA.isScoped) has exactly one department (of `departments`), and their username is the employee number.
 function AccountModal({ initial, accounts, me, faculty, departments, onSave, onClose }) {
   const editing = !!initial;
   const self = editing && initial.id === me.id;
@@ -2382,7 +2386,7 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
   const [username, setUsername] = useState(initial ? initial.username : "");
   const [role, setRole] = useState(initial ? initial.role : "faculty");
   const [department, setDepartment] = useState(initial && DEP.findDepartment(departments, initial.department) ? initial.department : "");
-  const chair = role === "chair";
+  const chair = SA.isScoped(role);                    // a Dean or Program Chair
   const [teacher, setTeacher] = useState(() => {
     if (!initial || !initial.facultyName) return "";
     const linked = SA.linkedFaculty(initial, faculty);
@@ -2449,7 +2453,7 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
             </select>
           </Field>
         )}
-        {chair && <p className="text-xs text-slate-500 -mt-1 mb-2">A Dean/Program Head (dean or program head) sees and changes only this department.{editing && department !== (initial.department || "") ? " After this change they must sign in again." : ""}</p>}
+        {chair && <p className="text-xs text-slate-500 -mt-1 mb-2">A Dean or Program Chair sees and changes only this department.{editing && department !== (initial.department || "") ? " After this change they must sign in again." : ""}</p>}
         {!editing && <TempPasswordField value={password} onChange={setPassword} />}
         {!editing && <p className="text-xs text-slate-500 -mt-1 mb-2">Give this password to the person. They must choose their own the first time they sign in.</p>}
         {editing && <p className="text-xs text-slate-500 mb-2">{chair ? (SA.usernameFromId(username) !== initial.username ? "They sign in with the new number from now on; the password stays." : "") : "The username cannot be changed."}{self ? " You cannot change your own role." : ""}</p>}
@@ -2527,8 +2531,8 @@ function NewAccountsModal({ list, renewed, onClose }) {
     setError("");
     try {
       await downloadWorkbook("SchedWiseAI-accounts-" + new Date().toISOString().slice(0, 10) + ".xlsx",
-        { Accounts: [["Name", "ID number", "Username", "Temporary password"].concat(withChairs ? ["Dean/Program Head of"] : [])]
-          .concat(list.map(a => [a.name, a.idNumber, a.username, a.password].concat(withChairs ? [a.department || ""] : []))) });
+        { Accounts: [["Name", "ID number", "Username", "Temporary password"].concat(withChairs ? ["Position", "Department"] : [])]
+          .concat(list.map(a => [a.name, a.idNumber, a.username, a.password].concat(withChairs ? [a.department ? positionOf(a) : "", a.department || ""] : []))) });
       setSaved(true);
     } catch (e) { setError(e.message); }
   }
@@ -2539,7 +2543,7 @@ function NewAccountsModal({ list, renewed, onClose }) {
     onClose();
   }
   const one = list.length === 1 ? list[0] : null;
-  const withChairs = list.some(a => a.department);         // Deans/Program Heads among them: their department too
+  const withChairs = list.some(a => a.department);         // Deans or Program Chairs among them: their position and department too
   const btn = "flex items-center justify-center gap-1.5 text-sm font-medium px-4 py-2 rounded-lg border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-800";
   return (
     <Modal title={renewed ? "New temporary passwords for " + countOf(list.length, "account") : one ? "An account was made for " + one.name : list.length + " accounts were made"} onClose={close} wide>
@@ -2561,7 +2565,7 @@ function NewAccountsModal({ list, renewed, onClose }) {
           <tbody>
             {list.map(a => (
               <tr key={a.username} className="border-b border-slate-50 last:border-0">
-                <td className="px-4 py-2 text-slate-900">{a.name}{a.department && <span className="block text-[12px] text-slate-500">Dean/Program Head · {a.department}</span>}</td><td className="px-3 py-2 text-slate-600 whitespace-nowrap">{a.idNumber}</td>
+                <td className="px-4 py-2 text-slate-900">{a.name}{a.department && <span className="block text-[12px] text-slate-500">{positionOf(a)} · {a.department}</span>}</td><td className="px-3 py-2 text-slate-600 whitespace-nowrap">{a.idNumber}</td>
                 <td className="px-3 py-2 font-mono text-xs text-slate-700 whitespace-nowrap">{a.username}</td>
                 <td className="px-4 py-2 font-mono text-xs text-slate-700 whitespace-nowrap">{show ? a.password : "••••-••••-••••"}</td>
               </tr>
@@ -2593,7 +2597,7 @@ function AccountSlipsPrint({ list }) {
             <div key={a.username} className="account-slip">
               <div className="account-slip-small">SchedWiseAI · World Citi Colleges</div>
               <div className="account-slip-name">{a.name}</div>
-              {a.idNumber && <div className="account-slip-small">{a.department ? "Employee No. " + a.idNumber + " · Dean/Program Head, " + a.department : "ID number " + a.idNumber}</div>}
+              {a.idNumber && <div className="account-slip-small">{a.department ? "Employee No. " + a.idNumber + " · " + positionOf(a) + ", " + a.department : "ID number " + a.idNumber}</div>}
               <table><tbody>
                 <tr><td>Username</td><td><b>{a.username}</b></td></tr>
                 <tr><td>Temporary password</td><td><b>{a.password}</b></td></tr>
@@ -2607,9 +2611,10 @@ function AccountSlipsPrint({ list }) {
   );
 }
 
-// ChairsModal ("Deans/Program Heads from Excel…", Accounts page): accounts for Deans/Program Heads, several at a time. A template is
-// downloaded, filled in Excel and chosen; it is checked first (SchedImport.parseChairs, and again by the server), and one bad
-// row stops all of them. Chairs who have an account are kept as they are. onMake(rows) -> null when made, otherwise the reason.
+// ChairsModal ("Deans and Program Chairs from Excel…", Accounts page): accounts for Deans and Program Chairs, several at a
+// time. A template is downloaded, filled in Excel and chosen; it is checked first (SchedImport.parseChairs, and again by the
+// server), and one bad row stops all of them. Those who have an account are kept as they are (a department or position
+// that differs is pointed out). onMake(rows) -> null when made, otherwise the reason.
 function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -2617,7 +2622,7 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
   const check = useMemo(() => (file && file.book ? SchedImport.parseChairs(file.book.sheets, { ...file.book, departments, accounts, teachers }) : null), [file, departments, accounts, teachers]);
   async function download() {
     setError(""); setBusy("Preparing the template…");
-    try { await downloadWorkbook("SchedWiseAI-chairs-template.xlsx", SchedImport.chairsTemplateRows({ departments })); } catch (e) { setError(e.message); }
+    try { await downloadWorkbook("SchedWiseAI-deans-and-program-chairs-template.xlsx", SchedImport.chairsTemplateRows({ departments })); } catch (e) { setError(e.message); }
     setBusy("");
   }
   async function onPick(e) {
@@ -2631,21 +2636,22 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
   }
   async function make() {
     setError(""); setBusy("Making the accounts…");
-    const why = await onMake(check.rows.map(({ employeeNo, name, department }) => ({ employeeNo, name, department })));
+    const why = await onMake(check.rows.map(({ employeeNo, name, department, position }) => ({ employeeNo, name, department, position })));
     setBusy("");
     if (why) setError(why);
   }
   const btn = "border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm font-medium text-slate-800";
-  const n = check ? check.make.length : 0, kept = check ? check.kept : [], differ = kept.filter(k => k.differs);
+  const n = check ? check.make.length : 0, kept = check ? check.kept : [], differ = kept.filter(k => k.differs), otherPosition = kept.filter(k => k.positionDiffers);
+  const roleNow = k => { const a = accounts.find(x => x.username === k.username); return a ? SA.roleLabel(a.role) : ""; };
   return (
-    <Modal title="Deans/Program Heads from Excel" onClose={onClose} wide>
-      <p className="text-sm text-slate-700 mb-3">One row per Dean/Program Head: Employee No., Name and Department. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Heads sheet (or, from before, a Chairs sheet) works too.</p>
+    <Modal title="Deans and Program Chairs from Excel" onClose={onClose} wide>
+      <p className="text-sm text-slate-700 mb-3">One row per Dean or Program Chair: Employee No., Name, Department and Position (Dean or Program Chair; empty means Program Chair). Both have the same access. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Chairs sheet (or one from before, called Deans and Program Heads or Chairs) works too.</p>
       <div className="flex flex-wrap gap-3">
         <button type="button" className={btn + " disabled:opacity-50"} disabled={!!busy} onClick={download}>Download template (.xlsx)</button>
         <label className={btn + " inline-block cursor-pointer focus-within:border-amber-400 focus-within:bg-amber-50" + (busy ? " opacity-50 pointer-events-none" : "")}>
           Choose filled list (.xlsx)…
           <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onPick} disabled={!!busy}
-            className="sr-only" aria-label="Choose a filled list of Deans/Program Heads" />
+            className="sr-only" aria-label="Choose a filled list of Deans and Program Chairs" />
         </label>
       </div>
       <div className="mt-4 space-y-2">
@@ -2654,7 +2660,7 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
         {check && (
           <>
             <div role="status" className={"text-sm font-medium break-words " + (check.ok ? "text-slate-900" : "text-rose-700")}>
-              {file.name}: {check.ok ? countOf(n, "new account") + (kept.length ? " · " + kept.length + " already " + (kept.length === 1 ? "has one" : "have one") : "") : "✗ fix the errors in the file, save it, and choose it again. No account was made."}
+              {file.name}: {check.ok ? countOf(n, "new account") + (n ? " (" + SA.roleCount(check.make.map(m => m.role)) + ")" : "") + (kept.length ? " · " + kept.length + " already " + (kept.length === 1 ? "has one" : "have one") : "") : "✗ fix the errors in the file, save it, and choose it again. No account was made."}
             </div>
             <UploadIssueList title="Errors" items={check.errors} tone="error" open />
             {check.ok && n === 0 && <p className="text-sm text-slate-700">Everyone in the list already has an account.</p>}
@@ -2663,12 +2669,13 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
                 {check.make.map(m => (
                   <li key={m.username} data-chair={m.username} className="px-4 py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-4 gap-y-0.5">
                     <span className="font-medium text-slate-900">{m.name} <span className="font-mono text-xs font-normal text-slate-600">{m.username}</span></span>
-                    <span className="text-xs text-slate-600">{DEP.findDepartment(departments, m.department).name}</span>
+                    <span className="text-xs text-slate-600">{SA.roleLabel(m.role)} · {DEP.findDepartment(departments, m.department).name}</span>
                   </li>
                 ))}
               </ul>
             )}
             {differ.length > 0 && <p className="text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2">The list names another department than the account of {differ.slice(0, 6).map(k => k.name + " (" + k.username + ")").join(", ")}{differ.length > 6 ? " and " + (differ.length - 6) + " more" : ""}. Accounts are kept as they are: change the department with Edit on this page.</p>}
+            {otherPosition.length > 0 && <p className="text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2">The list names another position than the account of {otherPosition.slice(0, 6).map(k => k.name + " (" + k.username + ", now " + roleNow(k) + ")").join(", ")}{otherPosition.length > 6 ? " and " + (otherPosition.length - 6) + " more" : ""}. Accounts are kept as they are: change the role with Edit on this page.</p>}
           </>
         )}
         <FormError message={error} />
@@ -2682,14 +2689,14 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
 }
 
 // DepartmentsModal ("Departments…", Super Admin): the list of departments and the program codes of each, which decide what
-// its Dean/Program Head sees. A program is in one department only; one with a Chair cannot be removed (the server checks it all
+// its Dean and Program Chairs see. A program is in one department only; one with a Dean or Program Chair cannot be removed (the server checks it all
 // again). programs: those the classes have, [{ program, classes }], to see which are in no department.
 // onSave(list) -> null when saved, otherwise the reason.
 function DepartmentsModal({ departments, programs, accounts, onSave, onClose }) {
   const [rows, setRows] = useState(() => departments.map(d => ({ key: d.id, id: d.id, name: d.name, programs: d.programs.join(", ") })));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const chairsOf = id => (id ? accounts.filter(a => a.role === "chair" && a.department === id).length : 0);
+  const chairsOf = id => (id ? accounts.filter(a => SA.isScoped(a.role) && a.department === id) : []);     // its Deans and Program Chairs
   const change = (key, field, value) => setRows(rows.map(r => (r.key === key ? { ...r, [field]: value } : r)));
   const list = rows.map(r => ({ ...(r.id ? { id: r.id } : {}), name: r.name, programs: r.programs.split(/[,;]/).map(p => p.trim()).filter(Boolean) }));
   const inList = new Set(list.flatMap(d => d.programs.map(SA.canonicalName)));
@@ -2707,15 +2714,15 @@ function DepartmentsModal({ departments, programs, accounts, onSave, onClose }) 
   return (
     <Modal title="Departments" onClose={onClose} wide>
       <form onSubmit={save} noValidate>
-        <p className="text-sm text-slate-700 mb-3">A Dean/Program Head sees and changes only the classes of their department's programs. Several codes are separated by commas (BSIT, BSCS, BSIS). A program can be in one department only.</p>
+        <p className="text-sm text-slate-700 mb-3">A Dean or Program Chair sees and changes only the classes of their department's programs. Several codes are separated by commas (BSIT, BSCS, BSIS). A program can be in one department only.</p>
         <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 mb-3">
           {rows.map((r, k) => (
             <div key={r.key} data-department={r.id || "new"} className="px-3 py-2 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
               <input className={inputCls} value={r.name} onChange={e => change(r.key, "name", e.target.value)} aria-label={"Name of department " + (k + 1)} placeholder="Department" />
               <input className={inputCls + " col-start-1 col-span-2 sm:col-start-auto sm:col-span-1"} value={r.programs} onChange={e => change(r.key, "programs", e.target.value)} aria-label={"Programs of " + (r.name || "department " + (k + 1))} placeholder="no program yet" spellCheck={false} autoComplete="off" />
-              <span className={(chairsOf(r.id) ? "col-span-2 text-left" : "row-start-1 col-start-2 text-right")      // on a phone the longer label goes on its own line
-                + " sm:row-start-auto sm:col-start-auto sm:col-span-1 sm:w-32 sm:text-right text-xs"}>
-                {chairsOf(r.id) ? <span className="text-slate-500" title="Give the account another department first">{countOf(chairsOf(r.id), DEAN, DEANS)}</span>
+              <span className={(chairsOf(r.id).length ? "col-span-2 text-left" : "row-start-1 col-start-2 text-right")      // on a phone the longer label goes on its own line
+                + " sm:row-start-auto sm:col-start-auto sm:col-span-1 sm:w-40 sm:text-right text-xs"}>
+                {chairsOf(r.id).length ? <span className="text-slate-500" title="Give the account another department first">{SA.roleCount(chairsOf(r.id).map(a => a.role))}</span>
                   : <button type="button" onClick={() => setRows(rows.filter(x => x.key !== r.key))} aria-label={"Remove " + (r.name || "department " + (k + 1))} className="text-rose-700 hover:underline font-medium">Remove</button>}
               </span>
             </div>
@@ -2725,7 +2732,7 @@ function DepartmentsModal({ departments, programs, accounts, onSave, onClose }) 
         {none.length > 0 && (
           <p className="text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2 mb-2">In no department, so only the Super Admin sees their classes: {none.map(p => (p.program || "classes without a program") + " (" + countOf(p.classes, "class", "classes") + ")").join(", ")}.</p>
         )}
-        <p className="text-xs text-slate-500 mb-2">Saving is in the security log. Deans/Program Heads who are signed in get what is theirs now with their next change.</p>
+        <p className="text-xs text-slate-500 mb-2">Saving is in the security log. Deans and Program Chairs who are signed in get what is theirs now with their next change.</p>
         <FormError message={error} />
         <div className="flex justify-end gap-2 mt-4">
           <button type="button" onClick={onClose} className="text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">Cancel</button>
@@ -2745,9 +2752,12 @@ function DepartmentsModal({ departments, programs, accounts, onSave, onClose }) 
 // Accounts for several teachers at once (those without one, a new list for those who have not chosen a password, and
 // turning off the ones that belong to nobody) are made by the server too (server/teacher-accounts.js); onNewAccounts
 // gets the list to hand out. dataReady: the Faculty list is the school's, or a sample chosen on purpose.
-// onDataVersion(from, to): saving the departments has put the version of the (same) data up, so that Chairs' copies are out of date.
+// onDataVersion(from, to): saving the departments has put the version of the (same) data up, so that Deans' and Program Chairs' copies are out of date.
+// The Accounts page's filters (SA.filterAccounts): "" is any. The Status choices, as the Status column says them.
+const NO_ACCOUNT_FILTER = { text: "", role: "", department: "", status: "" };
+const ACCOUNT_STATUS_FILTERS = [["active", "Active"], ["password", "Must choose a password"], ["off", "Turned off"], ["twoStep", "Two-step on"], ["notLinked", "Not linked to a teacher"]];
 function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, onSession, onSignedOut }) {
-  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState(NO_ACCOUNT_FILTER);
   const [busy, setBusy] = useState(false);          // a step for several accounts is running
   const [accounts, setAccounts] = useState(null);   // the server's list (never a password hash or two-step key); null while loading
   const [departments, setDepartments] = useState(null);   // { departments, programs }: the list, and the programs the classes have
@@ -2778,8 +2788,8 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
   async function act(method, path, body, text) { const err = await call(method, path, body, text); if (err) setMsg({ ok: false, text: err }); }
   if (!accounts || !departments) return <EmptyNote>{loadError || "Loading the accounts…"}</EmptyNote>;
   const departmentOf = a => DEP.findDepartment(departments.departments, a.department);
-  const usernameOf = f => (f.role === "chair" ? SA.usernameFromId(f.username) : SA.normalizeUsername(f.username));
-  // The chairs of a checked list, and a changed list of departments: null when done, otherwise the reason.
+  const usernameOf = f => (SA.isScoped(f.role) ? SA.usernameFromId(f.username) : SA.normalizeUsername(f.username));
+  // The Deans and Program Chairs of a checked list, and a changed list of departments: null when done, otherwise the reason.
   async function makeChairs(rows) {
     try {
       const r = await api.send("POST", "/api/chair-accounts", { rows });
@@ -2825,13 +2835,14 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
     const r = await several("/api/teacher-accounts/delete-unlinked");
     if (r) setMsg({ ok: true, text: "Deleted " + countOf(r.deleted, "account") + "." });
   }
-  const words = search.trim().toLowerCase();
-  const matches = a => { const t = SA.linkedFaculty(a, faculty), d = departmentOf(a); return [a.name, a.username, a.facultyName || "", t ? t.idNumber || "" : "", a.role === "chair" && d ? d.name : ""].some(x => x.toLowerCase().includes(words)); };
-  const sorted = accounts.filter(a => !words || matches(a)).sort((a, b) => a.name.localeCompare(b.name));
+  const shown = SA.filterAccounts(accounts, filter, { faculty, departments: departments.departments });
+  const filtered = Object.keys(NO_ACCOUNT_FILTER).some(k => filter[k]);
+  const setOne = (key, value) => setFilter(f => ({ ...f, [key]: value }));
+  const clearFilters = () => setFilter(NO_ACCOUNT_FILTER);
   const without = dataReady ? SA.teacherAccountPlan(faculty, accounts).need : [];
   const waiting = accounts.filter(a => a.role === "faculty" && a.mustChangePassword && !a.disabled && SA.linkedFaculty(a, faculty));
   const unlinked = accounts.filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));     // turned off or not
-  const noDepartment = accounts.filter(a => a.role === "chair" && !a.disabled && !departmentOf(a));      // Chairs without a department
+  const noDepartment = accounts.filter(a => SA.isScoped(a.role) && !a.disabled && !departmentOf(a));      // Deans and Program Chairs without a department
   // For someone who lost their phone: they sign in with only their password until they turn it on again.
   function turnOffTwoStep(a) {
     const err = SA.checkChange(accounts, me.id, a.id, { kind: "twoStep" });
@@ -2871,7 +2882,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
       )}
       {noDepartment.length > 0 && (
         <div role="note" className={note + " bg-amber-50 border-amber-200 text-amber-900"}>
-          {countOf(noDepartment.length, DEAN, DEANS)} {noDepartment.length === 1 ? "has" : "have"} no department yet ({noDepartment.slice(0, 12).map(a => a.username).join(", ")}{noDepartment.length > 12 ? ", and " + (noDepartment.length - 12) + " more" : ""}), so there is nothing for {noDepartment.length === 1 ? "that person" : "them"} to see. Press Edit and choose one.
+          {SA.roleCount(noDepartment.map(a => a.role))} {noDepartment.length === 1 ? "has" : "have"} no department yet ({noDepartment.slice(0, 12).map(a => a.username).join(", ")}{noDepartment.length > 12 ? ", and " + (noDepartment.length - 12) + " more" : ""}), so there is nothing for {noDepartment.length === 1 ? "that person" : "them"} to see. Press Edit and choose one.
         </div>
       )}
       {without.length > 0 && (
@@ -2896,7 +2907,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
         <div className="flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100">
           <div>
             <h2 className="font-semibold text-slate-900">Accounts ({accounts.length})</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Everyone who can sign in. The role decides which pages they see; a Dean/Program Head sees only their department.</p>
+            <p className="text-xs text-slate-500 mt-0.5">Everyone who can sign in. The role decides which pages they see; a Dean or Program Chair sees only their department.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {SA.can(me.role, "editDepartments") && (
@@ -2907,7 +2918,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
             )}
             <button onClick={() => { setMsg(null); setModal({ kind: "chairs" }); }}
               className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-              <IconUpload size={15} /> Deans/Program Heads from Excel…
+              <IconUpload size={15} /> Deans and Program Chairs from Excel…
             </button>
             <button onClick={() => { setMsg(null); setModal({ kind: "add" }); }}
               className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg">
@@ -2915,9 +2926,25 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
             </button>
           </div>
         </div>
-        <div className="px-5 sm:px-6 py-3 border-b border-slate-100 flex items-center gap-3">
-          <input type="search" className={inputCls + " sm:max-w-sm"} placeholder="Name, username, ID number or department" aria-label="Search accounts" value={search} onChange={e => setSearch(e.target.value)} />
-          {words && <span className="text-xs text-slate-500" aria-live="polite">Showing {sorted.length} of {accounts.length}</span>}
+        {/* Search and filters; they work together. */}
+        <div className="px-5 sm:px-6 py-3 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center gap-2">
+          <input type="search" className={filterCls + " w-full sm:w-80"} placeholder="Name, username, ID or department" aria-label="Search accounts"
+            value={filter.text} onChange={e => setOne("text", e.target.value)} />
+          <select className={filterCls} aria-label="Role" value={filter.role} onChange={e => setOne("role", e.target.value)}>
+            <option value="">All roles</option>
+            {ROLES.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+          </select>
+          <select className={filterCls} aria-label="Department" title="The department of a Dean or Program Chair" value={filter.department} onChange={e => setOne("department", e.target.value)}>
+            <option value="">All departments</option>
+            {departments.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+            <option value="none">No department</option>
+          </select>
+          <select className={filterCls} aria-label="Status" value={filter.status} onChange={e => setOne("status", e.target.value)}>
+            <option value="">All statuses</option>
+            {ACCOUNT_STATUS_FILTERS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+          <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {accounts.length}</span>
+          {filtered && <button type="button" onClick={clearFilters} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -2932,7 +2959,12 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
               </tr>
             </thead>
             <tbody>
-              {sorted.map(a => {
+              {shown.length === 0 && (
+                <tr><td colSpan={6} className="px-5 sm:px-6 py-8 text-center text-sm text-slate-500">
+                  No account matches these filters. <button type="button" onClick={clearFilters} className="font-medium text-blue-800 hover:underline">Clear filters</button>
+                </td></tr>
+              )}
+              {shown.map(a => {
                 const self = a.id === me.id, teacher = a.role === "faculty" ? SA.linkedFaculty(a, faculty) : null;
                 return (
                   <tr key={a.id} className="border-b border-slate-50 last:border-0">
@@ -2940,7 +2972,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
                     <td className="px-3 py-3 font-mono text-xs text-slate-600">{a.username}</td>
                     <td className="px-3 py-3 text-slate-600">{roleLabelOf(a.role)}</td>
                     <td className="px-3 py-3">
-                      {a.role === "chair" ? (departmentOf(a) ? <span className="text-slate-600">{departmentOf(a).name}</span> : <span className="text-rose-700">No department</span>)
+                      {SA.isScoped(a.role) ? (departmentOf(a) ? <span className="text-slate-600">{departmentOf(a).name}</span> : <span className="text-rose-700">No department</span>)
                         : a.role !== "faculty" ? <span className="text-slate-400">—</span>
                         : teacher ? <span className="text-slate-600">{teacher.name}{teacher.idNumber && <span className="block text-[12px] text-slate-400">{teacher.idNumber}</span>}</span>
                         : <span className="text-rose-700">Not linked{a.facultyName && <span className="block text-[12px] text-slate-400">was {a.facultyName}</span>}</span>}
@@ -2971,7 +3003,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
         <p className="px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed">
           Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the
           school's data: Reset Demo Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for
-          teachers and Deans/Program Heads who have none (and lets one follow a changed name). A password reset, turning an
+          teachers, Deans and Program Chairs who have none (and lets one follow a changed name). A password reset, turning an
           account off, deleting it and another department sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.
         </p>
       </div>
@@ -3000,7 +3032,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
 
 const NO_TEACHERS = [];                              // the Faculty list is only the first visit's sample
 
-// The kinds of entries in the security log (its "What" column and filter). Refused: a Dean/Program Head reached outside their
+// The kinds of entries in the security log (its "What" column and filter). Refused: a Dean or Program Chair reached outside their
 // department.
 const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup", "Privacy"];
 const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k === "Refused" ? "bg-rose-50 text-rose-700"
@@ -3762,7 +3794,7 @@ function SchoolLoader(props) {
     );
   }
   if (!loaded) return <AuthCard title="Loading…" subtitle="Getting the school's data from the SchedWiseAI server." />;
-  // A Dean/Program Head sees their department's data: there must be a department, and data.
+  // A Dean or Program Chair sees their department's data: there must be a department, and data.
   if (SA.isScoped(props.me.role) && (!loaded.initial.department || !loaded.version)) {
     return (
       <AuthCard title={loaded.initial.department ? "There is no school data yet" : "Your account has no department yet"}
@@ -3775,7 +3807,7 @@ function SchoolLoader(props) {
   return <SchoolApp {...props} initial={loaded.initial} initialVersion={loaded.version} averageUnits={loaded.averageUnits} />;
 }
 
-// The part of a Dean/Program Head's copy that is only read (departments.js, DEP.forChair): other departments' classes as busy
+// The part of a Dean's or Program Chair's copy that is only read (departments.js, DEP.forChair): other departments' classes as busy
 // times, their department, the subject areas others need too, and the school's average load. null for everyone else.
 const chairPart = d => (d.department ? { busy: d.busy || [], department: d.department, sharedAreas: d.sharedAreas || [], averageUnits: d.averageUnits } : null);
 
@@ -3789,7 +3821,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const init = initial;
   const role = me.role;                                   // the account decides the role
   // Whether this account saves the data it has: the whole of it (Super Admin, IT), or their department's copy, which the
-  // server merges (a Dean/Program Head). A Faculty Member's copy holds only their own teacher record, requests and notices.
+  // server merges (a Dean or Program Chair). A Faculty Member's copy holds only their own teacher record, requests and notices.
   const canSave = canSaveData(role);
 
   // ---- Core data ----
@@ -3797,7 +3829,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [rooms, setRooms] = useState(init.rooms);
   const [sections, setSections] = useState(init.sections);
   const [timeSlots] = useState(init.timeSlots);   // Mon–Sat × 9 periods (from normalizeData)
-  // A Dean/Program Head's: see chairPart; null for the others. Every call of the engine goes through it (DEP.engineView, or
+  // A Dean's or Program Chair's: see chairPart; null for the others. Every call of the engine goes through it (DEP.engineView, or
   // DEP.conflicts, DEP.affected and DEP.repair): the other departments' classes hold their teachers and laboratories, and are
   // never moved, counted or saved.
   const [chair, setChair] = useState(() => chairPart(init));
@@ -3871,7 +3903,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const adoptRef = useRef(initialVersion > 0);           // the next data seen is the server's own: nothing to save
   const pendingAuditRef = useRef([]);                    // { kind, detail } lines for the next save
   const pendingRenamesRef = useRef([]);                  // { from, to } teachers renamed since the last save
-  const pendingRemovedRef = useRef({ sections: [], faculty: [] });   // what a Dean/Program Head deleted since the last save (a partial copy is never a deletion)
+  const pendingRemovedRef = useRef({ sections: [], faculty: [] });   // what a Dean or Program Chair deleted since the last save (a partial copy is never a deletion)
   const editsRef = useRef(0);                            // counts the changes seen, to know whether one came while saving
   const pendingAccountsRef = useRef(null);               // accounts the next save asks for: { make: "all" | [names] | null, follow: [{ from, to }], chairs: [rows] | null }
   const [newAccounts, setNewAccounts] = useState(null);  // { list, renewed }: the new temporary passwords to hand out (NewAccountsModal); kept nowhere else
@@ -3921,7 +3953,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         else if (wanted && (wanted.make || wanted.chairs)) setToast("Saved. No account was made: " + (wanted.make === "all" || wanted.chairs ? "everyone already has one." : "that name already signs in with an account."));
         if (r.deletedAccounts && r.deletedAccounts.length) setToast("Deleted the " + (r.deletedAccounts.length === 1 ? "account" : countOf(r.deletedAccounts.length, "account")) + " of the people not in the new file ("
           + r.deletedAccounts.slice(0, 6).join(", ") + (r.deletedAccounts.length > 6 ? ", and " + (r.deletedAccounts.length - 6) + " more" : "") + ").");
-        // A Dean/Program Head's own change can change which teachers they see: then their copy is loaded again, unless they
+        // A Dean's or Program Chair's own change can change which teachers they see: then their copy is loaded again, unless they
         // have changed something else meanwhile (that is saved first, and the server says so again).
         if (r.refresh && editsRef.current === edits) {
           const fresh = await api.get("/api/data").catch(() => null);
@@ -4077,7 +4109,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // request is actually respected, and records exactly what moved.
   // On a locked schedule no other class moves to make room (keepOthers), and the
   // changes are shown first (ChangePreviewModal): applyUpdate makes exactly those.
-  // A Dean/Program Head's update moves only their own classes that need it, never another one; what it
+  // A Dean's or Program Chair's update moves only their own classes that need it, never another one; what it
   // cannot place without moving others is shown first as well, for the Super Admin.
   // ------------------------------------------------------------------
   function handleUpdateSchedule() {
@@ -4135,7 +4167,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       if (chair) audit("Schedule", "Updated the schedule: " + countOf(r.changes.length, "class", "classes") + " (" + namesText(r.changes.map(c => nameOfClass(sections[c.index]))) + ")");
     }, 60);
   }
-  // The news about a Dean/Program Head's update says whose classes it is about.
+  // The news about a Dean's or Program Chair's update says whose classes it is about.
   const ofChair = chair ? " (" + chair.department.name + ")" : "", scheduleUpdated = "Schedule updated" + ofChair + ": ";
 
   // ------------------------------------------------------------------
@@ -4398,7 +4430,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           preferredSlotIds: req.preferredSlotIds, dateFrom: req.dateFrom, dateTo: req.dateTo, subjectId: req.subjectId });
         setLeaveRequests(prev => [r.request, ...prev]);
         setNotifications(prev => [r.notification, ...prev].slice(0, 100));
-        setToast("Request sent for approval. Your schedule changes only after a Dean/Program Head or a Super Admin approves it.");
+        setToast("Request sent for approval. Your schedule changes only after a Dean, a Program Chair or a Super Admin approves it.");
       } catch (e) {
         if (e.body && e.body.signedOut) onSignedOut(e.message); else setToast("The request was not sent: " + e.message);
       }
@@ -4409,7 +4441,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     pushNotification(E.newRequestText(req, fac ? fac.name : "faculty", slotById), { facultyId: req.facultyId });
     // Say what happens next: nothing changes until the request is approved.
     setToast(role === "faculty"
-      ? "Request sent for approval. Your schedule changes only after a Dean/Program Head or a Super Admin approves it."
+      ? "Request sent for approval. Your schedule changes only after a Dean, a Program Chair or a Super Admin approves it."
       : "Request saved as Pending. Approve it in Faculty → Leave & Availability; if it clashes with a class, an Update affected classes button then appears there.");
   }
 
@@ -4546,7 +4578,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   }
 
   // ---- Set up with your school's data (the card at the top of Class Schedules; see importer.js and section 4c) ----
-  // The template and the current data also have the Chairs sheet (the Deans/Program Heads' accounts), for those who manage accounts.
+  // The template and the current data also have the Deans and Program Chairs sheet (their accounts, with each one's position),
+  // for those who manage accounts.
   async function handleDownloadTemplate() {
     const departments = SA.can(role, "manageAccounts") ? (await api.get("/api/departments")).departments : undefined;
     return downloadWorkbook("SchedWiseAI-template.xlsx", SchedImport.templateRows({ departments }))
@@ -4557,8 +4590,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     let chairs;
     if (SA.can(role, "manageAccounts")) {
       const [{ accounts }, { departments }] = await Promise.all([api.get("/api/accounts"), api.get("/api/departments")]);
-      chairs = accounts.filter(a => a.role === "chair" && DEP.findDepartment(departments, a.department))
-        .map(a => ({ employeeNo: a.username, name: a.name, department: DEP.findDepartment(departments, a.department).name }));
+      chairs = accounts.filter(a => SA.isScoped(a.role) && DEP.findDepartment(departments, a.department))
+        .map(a => ({ employeeNo: a.username, name: a.name, department: DEP.findDepartment(departments, a.department).name, position: SA.roleLabel(a.role) }));
     }
     return downloadWorkbook(name, SchedImport.currentDataRows({ faculty, sections, rooms, chairs }))
       .then(() => logActivity("Export", name + " (" + faculty.length + " faculty, " + sections.length + " subjects, " + rooms.length + " rooms)"));
@@ -5278,7 +5311,7 @@ function ScheduleCard({ result, canGenerate, generating, lockedWhy, datasetKind,
   );
 }
 
-// The lines of "Waiting for you" (the Super Admin) and "Waiting for your decision" (a Dean/Program Head): an icon,
+// The lines of "Waiting for you" (the Super Admin) and "Waiting for your decision" (a Dean or Program Chair): an icon,
 // a sentence, and the line's buttons, which go under the sentence on a phone.
 const TODO_LI = "flex flex-wrap sm:flex-nowrap items-start gap-x-3.5 gap-y-2.5 py-3.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0";
 const TODO_LINE = "block text-sm leading-normal text-slate-500 break-words";
@@ -5383,20 +5416,45 @@ function TeachingLoadPanel({ buckets, total, hasSchedule, onNavigate }) {
   );
 }
 
-// RecentNotificationsPanel: the newest notifications (unread ones in dark ink), each with when it came.
-function RecentNotificationsPanel({ notifications }) {
+// NotificationsPanel (the Super Admin's Overview): the notifications, newest first (unread ones in dark ink), each with when
+// it came, 5 a page so the box never grows long. With more than 5: "6–10 of 87" and Previous, the page numbers
+// (E.pageNumbers) and Next below. A new notification comes in at the top; the page stays (the last one when there are fewer).
+const NOTICES_PER_PAGE = 5;
+function NotificationsPanel({ notifications }) {
+  const [page, setPage] = useState(1);
   const now = new Date();
+  const pageCount = Math.max(1, Math.ceil(notifications.length / NOTICES_PER_PAGE));
+  const at = Math.min(page, pageCount), first = (at - 1) * NOTICES_PER_PAGE;
+  const shown = notifications.slice(first, first + NOTICES_PER_PAGE);
+  const go = p => setPage(Math.min(Math.max(1, p), pageCount));
+  const pageBtn = "min-w-[36px] h-9 px-2.5 rounded-lg text-sm font-medium tabular-nums";
+  const stepBtn = pageBtn + " border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-default";
   return (
-    <Panel title="Recent notifications">
+    <Panel title="Notifications">
       {notifications.length === 0 ? <EmptyNote>No notifications yet.</EmptyNote> : (
-        <ul>
-          {notifications.slice(0, 4).map(n => (
-            <li key={n.id} className="flex justify-between items-baseline gap-4 py-[11px] border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0 text-[15px]">
-              <span className={"min-w-0 break-words " + (n.unread ? "text-[#0B1D4A] font-semibold" : "text-[#1A2340]")}>{n.message}</span>
-              <time dateTime={n.timestamp} className="text-[13px] text-slate-500 whitespace-nowrap tabular-nums">{E.shortWhen(n.timestamp, now)}</time>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul>
+            {shown.map(n => (
+              <li key={n.id} className="flex justify-between items-baseline gap-4 py-[11px] border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0 text-[15px]">
+                <span className={"min-w-0 break-words " + (n.unread ? "text-[#0B1D4A] font-semibold" : "text-[#1A2340]")}>{n.message}</span>
+                <time dateTime={n.timestamp} className="text-[13px] text-slate-500 whitespace-nowrap tabular-nums">{E.shortWhen(n.timestamp, now)}</time>
+              </li>
+            ))}
+          </ul>
+          {pageCount > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mt-4 pt-3.5 border-t border-[#E3E8F0]">
+              <span className="text-[13px] text-slate-500 tabular-nums">{first + 1}–{first + shown.length} of {notifications.length}</span>
+              <nav aria-label="Pages of notifications" className="flex flex-wrap items-center gap-1">
+                <button type="button" onClick={() => go(at - 1)} disabled={at === 1} className={stepBtn}>Previous</button>
+                {E.pageNumbers(at, pageCount).map((p, k) => (p === "…"
+                  ? <span key={"gap-" + k} aria-hidden="true" className="px-1 text-slate-500">…</span>
+                  : <button key={p} type="button" onClick={() => go(p)} aria-label={"Page " + p} aria-current={p === at ? "page" : undefined}
+                      className={pageBtn + (p === at ? " bg-[#0B1D4A] text-white" : " text-slate-700 hover:bg-slate-100")}>{p}</button>))}
+                <button type="button" onClick={() => go(at + 1)} disabled={at === pageCount} className={stepBtn}>Next</button>
+              </nav>
+            </div>
+          )}
+        </>
       )}
     </Panel>
   );
@@ -5424,7 +5482,7 @@ function AdminOverview(props) {
           onOpenRequests={onOpenRequests} onNavigate={onNavigate} />
         <TeachingLoadPanel buckets={buckets} total={faculty.length} hasSchedule={!!result} onNavigate={onNavigate} />
       </div>
-      <RecentNotificationsPanel notifications={notifications} />
+      <NotificationsPanel notifications={notifications} />
     </div>
   );
 }
@@ -5441,7 +5499,7 @@ function OverviewNote({ userName, children }) {
   );
 }
 
-// ---------- DEAN/PROGRAM HEAD OVERVIEW ----------
+// ---------- DEAN AND PROGRAM CHAIR OVERVIEW ----------
 // Focus: the requests that wait for their decision (with Approve and Deny), then their own department (props.department):
 // its schedule, its load by subject area and its problems. Everything here is counted from the copy of the data the
 // server gives them, which holds nothing else. The Super Admin builds and approves the timetable.
@@ -5534,7 +5592,7 @@ function ChairOverview(props) {
         </Panel>
       </div>
 
-      {/* Condensed table by subject area: only the numbers a Dean/Program Head scans for (no charts). */}
+      {/* Condensed table by subject area: only the numbers a Dean or Program Chair scans for (no charts). */}
       <Panel title="Workload by Subject Area" action="See Faculty" onAction={() => onNavigate("faculty")}>
         {visibleDepts.length === 0 ? <p className="text-base text-[#1A2340]">There are no subject areas yet.</p> : (
           <div className="overflow-x-auto">
@@ -5765,7 +5823,7 @@ function MyRequestsPanel({ requests, slotById, onNewRequest }) {
 }
 
 // MyDetailsPanel: what the school has on record for the signed-in teacher (read-only), with the way to ask for an
-// availability change. Other details are changed by a Dean/Program Head or a Super Admin.
+// availability change. Other details are changed by a Dean, a Program Chair or a Super Admin.
 function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
   const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
   const rows = [
@@ -5787,7 +5845,7 @@ function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
           </div>
         ))}
       </dl>
-      <p className="text-[13px] text-slate-500 mt-3.5">To change your subject areas, maximum units or teaching time, ask your Dean/Program Head or a Super Admin.</p>
+      <p className="text-[13px] text-slate-500 mt-3.5">To change your subject areas, maximum units or teaching time, ask your Dean or Program Chair, or a Super Admin.</p>
     </Panel>
   );
 }
@@ -5925,10 +5983,10 @@ function ITOverview(props) {
   );
 }
 
-// Dispatcher: picks the overview that matches the signed-in role.
+// Dispatcher: picks the overview that matches the signed-in role. A Dean and a Program Chair (SA.isScoped) get the same one.
 function DashboardPage(props) {
   if (props.role === "admin") return <AdminOverview {...props} />;
-  if (props.role === "chair") return props.department ? <ChairOverview {...props} /> : <OverviewNote userName={props.userName}>{DEP.NO_DEPARTMENT}</OverviewNote>;
+  if (SA.isScoped(props.role)) return props.department ? <ChairOverview {...props} /> : <OverviewNote userName={props.userName}>{DEP.NO_DEPARTMENT}</OverviewNote>;
   if (props.role === "faculty") return <FacultyOverview {...props} />;
   return <ITOverview {...props} />;
 }
@@ -5997,7 +6055,7 @@ const LOAD_RULES = {
   lightLoadShare: 0.5,   // "Light load" = below half of the average units per teacher
 };
 
-// assignedUnits(f, sections, result): total units of the classes teacher f has in the schedule. A Dean/Program Head has only
+// assignedUnits(f, sections, result): total units of the classes teacher f has in the schedule. A Dean or Program Chair has only
 // their own classes: for a shared teacher the units in other departments (unitsElsewhere) are added.
 function assignedUnits(facultyMember, sections, result) {
   if (!result) return 0;
@@ -6008,7 +6066,7 @@ function assignedUnits(facultyMember, sections, result) {
 // list (one pass over the classes) and remembered: recomputing it for each of 153 teachers
 // took about 0.4 s every time the Faculty page opened. The app replaces these lists with
 // new ones when anything changes, so a remembered value is never out of date.
-// A Dean/Program Head does not have the whole school's classes: their schedule carries the school's average (SchoolApp).
+// A Dean or Program Chair does not have the whole school's classes: their schedule carries the school's average (SchoolApp).
 const averageCache = new WeakMap();                  // result -> { faculty, sections, avg }
 function averageUnits(faculty, sections, result) {
   if (!result || !faculty || faculty.length === 0) return 0;
@@ -6053,8 +6111,8 @@ function loadStatusFor(facultyMember, sections, result, faculty, average) {
 }
 
 // FacultyPage: two tabs.
-//   "Faculty List" — table with load/status, and View Profile / View Schedule /
-//                    Edit / Delete actions per row.
+//   "Faculty List" — table with the load (units and a bar in the colour of the load status), the Status (Full-time or
+//                    Part-time), and View Profile / View Schedule / Edit / Delete actions per row.
 //   "Leave & Availability" — all requests with the requested time slots.
 //                            Admin/Chair can Approve (blocks those slots for the
 //                            teacher), Deny, or End an approved leave.
@@ -6092,9 +6150,16 @@ function filterFaculty(faculty, statusById, f) {
     : f.sort === "loadLow" ? (a, b) => load(a) - load(b) || byName(a, b) : byName);
 }
 
-// SharedBadge: a teacher who also teaches for other departments (a Dean/Program Head's list).
+// SharedBadge: a teacher who also teaches for other departments (a Dean's or Program Chair's list).
 function SharedBadge() {
   return <span title="Also teaches for other departments" className="ml-1.5 inline-block text-[12px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 align-middle">Shared</span>;
+}
+
+// EmploymentPill: the Faculty list's Status (since 2026-12-04): Full-time or Part-time, "—" when none is set.
+const EMPLOYMENT_PILL = { "Full-time": "text-slate-700 bg-slate-100", "Part-time": "text-amber-900 bg-amber-50" };
+function EmploymentPill({ status }) {
+  if (!status) return <span className="text-slate-400">—</span>;
+  return <span className={"inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full " + (EMPLOYMENT_PILL[status] || EMPLOYMENT_PILL["Full-time"])}>{status}</span>;
 }
 
 // FacultySummary: four cards (teachers by employment, by teaching time, overloaded,
@@ -6102,11 +6167,13 @@ function SharedBadge() {
 // LoadBar: a teacher's load as a bar (the Workload Management page's, which the Faculty page took over on 2026-12-03): the
 // load % of their own maximum units, in the colour of their load status (loadStatusFor), with a mark at the near-capacity
 // cutoff; full width at 100% and over.
+// Since 2026-12-04 the bar is where the load status shows (the Status column is the employment status): its tooltip says the
+// status and why (loadStatusFor's reason).
 const LOAD_BAR_COLOR = { "Overloaded": "bg-rose-500", "Near capacity": "bg-orange-400", "Balanced": "bg-emerald-500", "Light load": "bg-blue-400", "Underloaded": "bg-slate-300", "No assignment yet": "bg-slate-200" };
-function LoadBar({ pct, label, maxUnits }) {
+function LoadBar({ pct, label, reason, maxUnits }) {
   const shown = maxUnits > 0 ? pct : 0, cut = LOAD_RULES.nearCapacityPct;
   return (
-    <span className="flex items-center gap-2 mt-1.5" data-load-bar={shown} title={maxUnits > 0 ? pct + "% of their maximum units · " + label : "No maximum units"}>
+    <span className="flex items-center gap-2 mt-1.5" data-load-bar={shown} title={label + ": " + (reason || (maxUnits > 0 ? pct + "% of their maximum units." : "no maximum units."))}>
       <span className="relative h-2 w-24 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
         <span data-fill="" className={"absolute inset-y-0 left-0 " + (LOAD_BAR_COLOR[label] || "bg-slate-200")} style={{ width: Math.min(100, shown) + "%" }} />
         <span className="absolute inset-y-0 w-0.5 bg-slate-500" style={{ left: cut + "%" }} />
@@ -6190,7 +6257,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
         </button>
       </div>
 
-      {/* A Dean/Program Head's list: their own teachers, and those shared with other departments, who are only read. */}
+      {/* A Dean's or Program Chair's list: their own teachers, and those shared with other departments, who are only read. */}
       {tab === "list" && department && faculty.some(f => f.shared) && (
         <p className="text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3">
           <span className="font-medium text-slate-900">{countOf(faculty.filter(f => !f.shared).length, "teacher")} of {department.name}</span>, and {countOf(faculty.filter(f => f.shared).length, "teacher")} <SharedBadge /> who also {faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach"} for other departments: you can give them classes, and only a Super Admin changes them or decides their requests.
@@ -6203,7 +6270,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
       {tab === "list" && (
         <TableShell title={"Faculty (" + faculty.length + ")"} onAdd={onAdd} addLabel="Add Faculty" onImport={onImport}
           onExport={() => downloadCSV("faculty.csv",
-            ["Name","ID Number","Specializations","Max Units","Current Load","Status","Preferred Days","Teaching Time","Employment Status","Academic Rank"],
+            ["Name","ID Number","Specializations","Max Units","Current Load","Load Status","Preferred Days","Teaching Time","Employment Status","Academic Rank"],
             shown.map(f => { const st = statusById[f.id]; return [f.name, f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || "", f.academicRank || ""]; }))}>
           {/* Search, filters and sort. Export CSV exports the teachers shown. */}
           <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print">
@@ -6256,8 +6323,8 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
                       <td className="px-6 py-3 font-medium text-slate-900">{f.name}{f.shared && <SharedBadge />}</td>
                       <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{f.idNumber || "—"}</td>
                       <td className="px-6 py-3 text-slate-500">{f.specializations.join(", ")}</td>
-                      <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} units{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} maxUnits={f.maxUnits} /></td>
-                      <td className="px-6 py-3"><span title={status.reason} className={"text-xs font-medium px-2 py-1 rounded-full " + status.color}>{status.label}</span></td>
+                      <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} units{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} /></td>
+                      <td className="px-6 py-3"><EmploymentPill status={f.employmentStatus} /></td>
                       <td className="px-6 py-3 text-slate-500">{f.preferredDays.join(", ")}</td>
                       <td className="px-6 py-3 text-slate-500">{teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"}</td>
                       <td className="px-6 py-3 text-right whitespace-nowrap">
@@ -6392,7 +6459,7 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCode
         {[["all", "All"], ["1", "1st Year"], ["2", "2nd Year"], ["3", "3rd Year"], ["4", "4th Year"]].map(([val, lbl]) => (
           <button key={val} onClick={() => setYearFilter(val)}
             className={"text-sm font-medium px-3 py-1.5 rounded-lg " + (yearFilter === val ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")}>
-            {lbl} <span className="opacity-60">({val === "all" ? sections.length : sections.filter(s => String(s.yearLevel) === val).length})</span>
+            {lbl} <span className={yearFilter === val ? "opacity-75" : "text-slate-500"}>({val === "all" ? sections.length : sections.filter(s => String(s.yearLevel) === val).length})</span>
           </button>
         ))}
       </div>
@@ -6449,7 +6516,7 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCode
   );
 }
 
-// RoomsPage: laboratory room table with CSV import/export. canEdit: rooms are the whole school's, so a Dean/Program Head only
+// RoomsPage: laboratory room table with CSV import/export. canEdit: rooms are the whole school's, so a Dean or Program Chair only
 // reads them.
 function RoomsPage({ rooms, canEdit, onImport, onAdd, onEdit, onDelete }) {
   return (
@@ -6695,7 +6762,7 @@ function DepartmentsPage({ faculty, sections, result }) {
 // Faculty are only told that an update is coming.
 // The staff read the exact reason (it can name a teacher and the times they blocked); someone
 // who cannot edit the schedule (a Faculty Member) reads the neutral line of updateNoticeFor.
-// department: a Dean/Program Head's, whose update moves only their own classes that need it.
+// department: a Dean's or Program Chair's, whose update moves only their own classes that need it.
 function RegenerationBanner({ result, sections, canEdit, generating, onGenerate, canGenerate, onUpdate, myFacultyId, department }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
   // (for example a teacher or room was edited directly), so the fix is one click away; and, for
@@ -7087,7 +7154,7 @@ function ClassCodesButton({ onClick }) {
 //   • "By Faculty" / "My Schedule": one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role, nor while the schedule is locked).
 // For the Faculty role, the person shown is always myFacultyId.
-// department: a Dean/Program Head's. Everything on this page is then their department's only; building and approving the
+// department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
 // timetable, and the AI's figures, which are the whole school's, are the Super Admin's.
 function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, onClassCodes, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
@@ -7636,7 +7703,7 @@ function PieChart({ slices, title }) {
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row
 // per rule, with a plain-language description.
-// department: a Dean/Program Head's, whose classes are the only ones counted. Other departments' classes count as far as they
+// department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs.
 function ConflictsPage({ result, sections, faculty, rooms, onGenerate, generating, canGenerate, onOpenSetup, department }) {
   if (!result) {
@@ -7806,7 +7873,7 @@ function RoomHeatmap({ rooms, result, slotById }) {
 // ReportsPage: the four reports named in the thesis (Faculty Teaching Load,
 // Room Utilization + heatmap, Department Summary, Conflict Report), each
 // exportable to CSV, plus "Print All Reports" for a PDF.
-// department: a Dean/Program Head's: the reports are of their department only.
+// department: a Dean's or Program Chair's: the reports are of their department only.
 function ReportsPage({ faculty, rooms, sections, result, slotById, department }) {
   if (!result) {
     return <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center text-slate-400">{department ? "Reports appear here once a Super Admin has generated the timetable." : "Generate a schedule to see analytics and reports here."}</div>;
@@ -8012,7 +8079,7 @@ function RestorePasswordModal({ fileName, onOpen, onClose }) {
 function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, canMakeAccounts, meId, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
   const [plan, setPlan] = useState(null);                // for "Replace your data?": null while the accounts are asked for, { error }, or the plan
   const [makeAccounts, setMakeAccounts] = useState(true);
-  const [makeChairs, setMakeChairs] = useState(true);    // accounts for the Deans and Program Heads sheet
+  const [makeChairs, setMakeChairs] = useState(true);    // accounts for the Deans and Program Chairs sheet
   const [deleteOld, setDeleteOld] = useState(true);      // delete the accounts of the people not in the file (plan.old)
   const [backupForm, setBackupForm] = useState(false);   // the backup password form, inside "Replace your data?"
   const [busy, setBusy] = useState("");             // what is happening now, e.g. "Reading the file…"
@@ -8050,11 +8117,11 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
     if (!canMakeAccounts) return;
     try {
       const [{ accounts }, { departments }] = await Promise.all([api.get("/api/accounts"), api.get("/api/departments")]);
-      const deans = (check.chairs || []).map(c => c.employeeNo);   // the file's Deans and Program Heads: theirs are kept
+      const deans = (check.chairs || []).map(c => c.employeeNo);   // the file's Deans and Program Chairs: theirs are kept
       setPlan({ ...SA.uploadAccountsPlan(faculty, check.data.faculty, accounts, deans, meId), deans, chairs: DEP.chairPlan(check.chairs, accounts, departments, { teachers: check.data.faculty }) });
     } catch (e) { setPlan({ error: e.message }); }
   }
-  // A dean who also teaches gets the Dean/Program Head's account, and no second one.
+  // A Dean or Program Chair who also teaches gets that account, and no second one.
   const isNewChair = t => makeChairs && plan.chairs.make.some(c => SA.canonicalName(c.name) === SA.canonicalName(t.name));
   const need = plan && plan.need ? plan.need.filter(t => !isNewChair(t)) : [];
   function replace() {
@@ -8064,6 +8131,10 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
   }
 
   const c = check && check.counts;
+  // The Deans and Program Chairs sheet in the result line: "1 Dean and 2 Program Chairs" when every row's Position is
+  // read; otherwise (a file with errors gives no rows) "3 Deans or Program Chairs".
+  const deanRoles = check ? (check.chairs || []).map(r => DEP.positionRole(r.position)) : [];
+  const deansText = c && c.chairs > 0 ? (deanRoles.length === c.chairs && deanRoles.every(Boolean) ? SA.roleCount(deanRoles) : countOf(c.chairs, DEAN, DEANS)) : "";
   const lost = confirming && check && check.data ? codesLost(check.data.sections) : 0;
   return (
     <div className="no-print bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
@@ -8113,7 +8184,7 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-slate-800">3. Check the result: {fileName}</h3>
           <div role="status" className={"text-sm font-medium " + (check.ok ? "text-emerald-700" : "text-rose-700")}>
-            {check.ok ? "✓ " : "✗ "}{countOf(c.faculty, "teacher")} · {countOf(c.sections, "subject")} · {countOf(c.rooms, "room")}{c.chairs > 0 && " · " + countOf(c.chairs, DEAN, DEANS)}
+            {check.ok ? "✓ " : "✗ "}{countOf(c.faculty, "teacher")} · {countOf(c.sections, "subject")} · {countOf(c.rooms, "room")}{c.chairs > 0 && " · " + deansText}
             {!check.ok && " — fix the errors in the file, save it, and choose it again."}
           </div>
           <UploadIssueList title="Errors" items={check.errors} tone="error" open />
@@ -8162,26 +8233,28 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
   );
 }
 
-// UploadAccounts: what an upload means for the teachers' and the Deans/Program Heads' accounts, inside "Replace your data?".
-// need: the teachers who would get one (not those who get a Chair's).
+// UploadAccounts: what an upload means for the teachers' and the Deans' and Program Chairs' accounts, inside "Replace your data?".
+// need: the teachers who would get one (not those who get a Dean's or Program Chair's).
 function UploadAccounts({ plan, need, make, onMake, makeChairs, onMakeChairs, deleteOld, onDeleteOld }) {
   const some = (list, n) => list.slice(0, n).join("; ") + (list.length > n ? "; and " + (list.length - n) + " more" : "");
   const box = "border border-slate-200 rounded-lg px-3 py-2.5 mb-4 text-xs text-slate-600 space-y-1";
   if (!plan) return <div className={box}>Checking which teachers have an account…</div>;
   if (plan.error) return <div className={box + " text-rose-700"}>The accounts could not be checked ({plan.error}), so none will be made now. The Accounts page can make them later.</div>;
   const n = need.length, k = plan.linked.length, o = plan.otherRole.length, c = plan.chairs;
-  const old = plan.old, oldTeachers = old.filter(a => a.role === "faculty").length, oldDeans = old.length - oldTeachers;
-  const also = plan.need.length - n;                       // deans who also teach
+  const old = plan.old, oldTeachers = old.filter(a => a.role === "faculty").length;
+  const oldDeans = SA.roleCount(old.filter(a => a.role !== "faculty").map(a => a.role));   // "1 Dean and 2 Program Chairs"
+  const oldWho = [oldTeachers ? countOf(oldTeachers, "teacher") : "", oldDeans].filter(Boolean).join(/ and /.test(oldDeans) ? ", " : " and ");
+  const also = plan.need.length - n;                       // Deans and Program Chairs who also teach
   return (
     <div className={box}>
       {c.make.length > 0 && (
         <label className="flex items-start gap-2 text-sm font-medium text-slate-800">
           <input type="checkbox" className="mt-0.5" checked={makeChairs} onChange={e => onMakeChairs(e.target.checked)} />
-          <span>Make a sign-in account for the {countOf(c.make.length, DEAN, DEANS)} who {c.make.length === 1 ? "has" : "have"} none</span>
+          <span>Make a sign-in account for the {SA.roleCount(c.make.map(m => m.role))} who {c.make.length === 1 ? "has" : "have"} none</span>
         </label>
       )}
-      {c.kept.length > 0 && <div>{countOf(c.kept.length, DEAN, DEANS)} already {c.kept.length === 1 ? "has an account and keeps it as it is." : "have an account and keep it as it is."}{c.kept.some(x => x.differs) && <span className="text-orange-800"> The file names another department for {some(c.kept.filter(x => x.differs).map(x => x.name), 4)}: change it on the Accounts page if that is meant.</span>}</div>}
-      {also > 0 && <div>{countOf(also, "teacher")} in the file {also === 1 ? "is" : "are"} a Dean/Program Head too, and {also === 1 ? "gets" : "get"} only the Dean/Program Head's account.</div>}
+      {c.kept.length > 0 && <div>{countOf(c.kept.length, DEAN, DEANS)} already {c.kept.length === 1 ? "has an account and keeps it as it is." : "have an account and keep it as it is."}{c.kept.some(x => x.differs) && <span className="text-orange-800"> The file names another department for {some(c.kept.filter(x => x.differs).map(x => x.name), 4)}: change it on the Accounts page if that is meant.</span>}{c.kept.some(x => x.positionDiffers) && <span className="text-orange-800"> The file names another position for {some(c.kept.filter(x => x.positionDiffers).map(x => x.name), 4)}: change the role on the Accounts page if that is meant.</span>}</div>}
+      {also > 0 && <div>{countOf(also, "teacher")} in the file {also === 1 ? "is a Dean or Program Chair too, and gets only that account." : "are Deans or Program Chairs too, and get only those accounts."}</div>}
       {n > 0 ? (
         <label className="flex items-start gap-2 text-sm font-medium text-slate-800">
           <input type="checkbox" className="mt-0.5" checked={make} onChange={e => onMake(e.target.checked)} />
@@ -8198,7 +8271,7 @@ function UploadAccounts({ plan, need, make, onMake, makeChairs, onMakeChairs, de
       {old.length > 0 && (
         <label className="flex items-start gap-2 text-sm font-medium text-slate-800">
           <input type="checkbox" className="mt-0.5" checked={deleteOld} onChange={e => onDeleteOld(e.target.checked)} />
-          <span>Delete the {old.length === 1 ? "account" : "accounts"} of the {[oldTeachers ? countOf(oldTeachers, "teacher") : "", oldDeans ? countOf(oldDeans, DEAN, DEANS) : ""].filter(Boolean).join(" and ")} who {old.length === 1 ? "is" : "are"} not in this file
+          <span>Delete the {old.length === 1 ? "account" : "accounts"} of the {oldWho} who {old.length === 1 ? "is" : "are"} not in this file
             <span className="block text-xs font-normal text-slate-500 mt-0.5">{some(old.map(a => a.name), 8)}. {old.length === 1 ? "That account goes" : "Those accounts go"} for good; everyone in the file keeps theirs. Untick to keep {old.length === 1 ? "it" : "them"}.</span>
           </span>
         </label>
@@ -8312,8 +8385,8 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
           and no other device can reach the server.
         </p>
         <p className="text-sm text-slate-500 leading-relaxed">
-          Each person signs in with their own account, and the account's role (Super Admin, Dean/Program Head,
-          Faculty Member or IT Professional/Staff) decides what they can see and do. The server checks every request against
+          Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair,
+          Faculty Member or IT Professional/Staff) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against
           that role, so a page cannot be talked into showing or changing more. Super Admins and IT staff create accounts and
           reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account. Anyone
           who can open this computer's files could still copy the database file: protect the computer with a password (and

@@ -1348,6 +1348,19 @@ function requestAsk(type) {
   return type === "Leave Request" ? "asks for leave" : "asks to change their availability";
 }
 
+// pageNumbers(page, pageCount): the page buttons of a list shown a few at a time (the Super Admin's notifications), at most 7:
+// every page when there are up to 7; otherwise the first, the last, the current page and its neighbours, with "…" for the
+// pages between. Pages count from 1; a page out of range is taken as the first or the last. Fewer than 2 pages: none.
+function pageNumbers(page, pageCount) {
+  const n = Math.floor(pageCount) || 0;
+  if (n < 2) return [];
+  const p = Math.min(Math.max(1, Math.floor(page) || 1), n), range = (from, to) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
+  if (n <= 7) return range(1, n);
+  if (p <= 4) return range(1, 5).concat("…", n);
+  if (p >= n - 3) return [1, "…"].concat(range(n - 4, n));
+  return [1, "…", p - 1, p, p + 1, "…", n];
+}
+
 // ---------------------------------------------------------------------
 // PUBLIC API — everything app.jsx is allowed to use from this file.
 // ---------------------------------------------------------------------
@@ -1358,5 +1371,5 @@ window.SchedEngine = {
   repairSchedule, findConflictingIndices, fitness, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
-  scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk,
+  scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk, pageNumbers,
 };

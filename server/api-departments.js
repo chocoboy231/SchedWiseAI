@@ -5,12 +5,13 @@
                               (Administrator and IT staff: manageAccounts)
      PUT  /api/departments    change it (Administrator: editDepartments)
    The list says which programs (BSIT, BSN, ...) are a department's, and so
-   what its Chair sees (departments.js). It is kept with the accounts, not
-   with the school's data: an upload, a sample or a restored backup never
-   changes who sees what. Until the Administrator changes it, it is the list
-   in departments.js. A department that has a Chair cannot be removed. After
-   a change the version of the data goes up by one, so that a Chair's save
-   from before it is refused and their browser loads what is theirs now.
+   what its Dean and Program Chairs see (departments.js). It is kept with the
+   accounts, not with the school's data: an upload, a sample or a restored
+   backup never changes who sees what. Until the Administrator changes it, it
+   is the list in departments.js. A department that has a Dean or Program
+   Chair cannot be removed. After a change the version of the data goes up by
+   one, so that their save from before it is refused and their browser loads
+   what is theirs now.
    ===================================================================== */
 "use strict";
 const { SA, DEP } = require("./shared.js");
@@ -57,9 +58,9 @@ function register({ db, route, HttpError }) {
     if (problem) throw new HttpError(400, problem);
     const after = DEP.cleanDepartments(list), accounts = DB.listAccounts(db);
     before.filter(d => !DEP.findDepartment(after, d.id)).forEach(d => {
-      const chairs = accounts.filter(a => a.role === "chair" && a.department === d.id).map(a => a.username);
-      if (chairs.length) throw new HttpError(400, d.name + " cannot be removed: it has " + (chairs.length === 1 ? "a Dean/Program Head" : chairs.length + " Deans/Program Heads") + " (" + chairs.join(", ") + "). Give "
-        + (chairs.length === 1 ? "that account" : "those accounts") + " another department first.");
+      const chairs = accounts.filter(a => SA.isScoped(a.role) && a.department === d.id);          // its Deans and Program Chairs
+      if (chairs.length) throw new HttpError(400, d.name + " cannot be removed: it has " + (chairs.length === 1 ? "a " + SA.roleLabel(chairs[0].role) : SA.roleCount(chairs.map(a => a.role)))
+        + " (" + chairs.map(a => a.username).join(", ") + "). Give " + (chairs.length === 1 ? "that account" : "those accounts") + " another department first.");
     });
     const baseVersion = DB.dataVersion(db);
     if (JSON.stringify(after) !== JSON.stringify(before)) {

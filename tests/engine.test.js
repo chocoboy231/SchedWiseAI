@@ -999,6 +999,27 @@
     eq(E.requestAsk("Availability Change"), "asks to change their availability");
   });
 
+  test("page buttons: every page up to 7, otherwise the first, the last, the current one and its neighbours, with … for a gap", () => {
+    const pages = (p, n) => JSON.stringify(E.pageNumbers(p, n));
+    eq(pages(1, 0), "[]", "no pages");
+    eq(pages(1, 1), "[]", "one page needs no buttons");
+    eq(pages(1, 3), "[1,2,3]");
+    eq(pages(4, 7), "[1,2,3,4,5,6,7]", "7 pages: all of them");
+    eq(pages(1, 20), '[1,2,3,4,5,"…",20]');
+    eq(pages(4, 20), '[1,2,3,4,5,"…",20]', "near the start: no gap before");
+    eq(pages(5, 20), '[1,"…",4,5,6,"…",20]');
+    eq(pages(10, 20), '[1,"…",9,10,11,"…",20]');
+    eq(pages(17, 20), '[1,"…",16,17,18,19,20]', "near the end: no gap after");
+    eq(pages(20, 20), '[1,"…",16,17,18,19,20]');
+    eq(pages(99, 20), pages(20, 20), "a page past the end is the last");
+    eq(pages(0, 20), pages(1, 20), "a page before the start is the first");
+    for (let n = 2; n <= 30; n++) for (let p = 1; p <= n; p++) {
+      const list = E.pageNumbers(p, n);
+      eq(list.length <= 7 && list[0] === 1 && list[list.length - 1] === n && list.includes(p), true, p + " of " + n + ": " + JSON.stringify(list));
+      list.forEach((x, k) => { if (k && x !== "…" && list[k - 1] !== "…") eq(x, list[k - 1] + 1, "in order, without a hidden gap: " + JSON.stringify(list)); });
+    }
+  });
+
   // ---------------- run everything ----------------
   const t0 = Date.now();
   let passed = 0, failed = 0;

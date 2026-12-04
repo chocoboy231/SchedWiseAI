@@ -21,7 +21,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 13. [L. Devices, browsers and performance](#l-devices-browsers-and-performance)
 14. [M. Automated tests](#m-automated-tests)
 15. [N. Setting up with a school's data](#n-setting-up-with-a-schools-data)
-16. [O. Departments and their Deans/Program Heads](#o-departments-and-their-deansprogram-heads)
+16. [O. Departments and their Deans and Program Chairs](#o-departments-and-their-deans-and-program-chairs)
 17. [End-to-end scenarios](#end-to-end-scenarios)
 18. [Quality characteristics (ISO/IEC 25010)](#quality-characteristics-isoiec-25010)
 19. [Results sheet and defect log](#results-sheet-and-defect-log)
@@ -51,13 +51,13 @@ A step-by-step manual test plan for the whole system. It is written for responde
 | Role (set by the account) | Pages in the sidebar |
 |---|---|
 | Super Admin | Overview, Faculty, Subjects, Class Schedules (with the **Schedule history** window), Rooms, Departments, Conflict Detection, Reports, Accounts |
-| Dean/Program Head | Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection, Reports: of **their own department only** (section O) |
+| Dean, Program Chair (the same access) | Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection, Reports: of **their own department only** (section O) |
 | Faculty Member | Overview and Class Schedules only |
 | IT Professional / Staff | Overview and Accounts only (IT runs the system: accounts, the school's data file, backups and testing tools) |
 
 Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Super Admin and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Super Admin, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
 
-**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Dean/Program Head (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account".
+**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
 
 **How to record results**
 
@@ -83,24 +83,24 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A2. One account per role**
-1. Open **Accounts** and press **Add account**. Make a *Dean/Program Head* account (the employee number `chair1`, the department **Information Technology**), an *IT Professional/Staff* account `it1` and a *Faculty Member* account `teacher1` with any teacher. For each, type a temporary password or press **Suggest**, and write it down.
+1. Open **Accounts** and press **Add account**. Make a *Program Chair* account (the employee number `chair1`, the department **Information Technology**), a *Dean* account (`dean1`, the same department), an *IT Professional/Staff* account `it1` and a *Faculty Member* account `teacher1` with any teacher. For each, type a temporary password or press **Suggest**, and write it down.
 2. Try to make a second account with the username `TEACHER1`, and another Faculty Member account for the same teacher.
 
-*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` shows its teacher and `chair1` its department (the employee number is the username). The yellow note "Only one account can manage accounts…" goes away once `it1` exists. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
+*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` shows its teacher, and `chair1` and `dean1` their department (the employee number is the username); the Role column says Program Chair and Dean. The yellow note "Only one account can manage accounts…" goes away once `it1` exists. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
 ☐ Pass ☐ Fail
 
 **A3. Signing in and choosing your own password**
 1. Press **Sign Out**. Sign in as `teacher1` with a wrong password, then with its temporary password.
 2. On *Choose your own password*, type the temporary password again twice and press **Save and continue**. Then type a new password twice and press it again.
-3. Do the same for `chair1` and `it1`.
+3. Do the same for `chair1`, `dean1` and `it1`.
 
-*Expected:* (1) A wrong password shows "Wrong username or password."; the temporary one opens *Choose your own password*. (2) Reusing the temporary password is refused; the new one opens the person's own Overview, greeted by first name. (3) Each role lands on its own Overview: the Faculty page shows that person's own classes and requests, the Dean/Program Head page its department view, and the IT page its system view.
+*Expected:* (1) A wrong password shows "Wrong username or password."; the temporary one opens *Choose your own password*. (2) Reusing the temporary password is refused; the new one opens the person's own Overview, greeted by first name. (3) Each role lands on its own Overview: the Faculty page shows that person's own classes and requests, the Dean or Program Chair page its department view, and the IT page its system view.
 ☐ Pass ☐ Fail
 
 **A4. Sidebar pages per role**
 1. For each role, compare the sidebar with the table in section 1.
 
-*Expected:* Faculty Member sees only Overview and Class Schedules. Dean/Program Head has no Departments or Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Super Admin and IT.
+*Expected:* Faculty Member sees only Overview and Class Schedules. Dean and Program Chair have the same pages, without Departments or Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Super Admin and IT.
 ☐ Pass ☐ Fail
 
 **A5. Faculty see only their own classes**
@@ -165,7 +165,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Sign in as `teacher1` and open **Class Schedules**: the **Weekly Grid**, then **Export CSV**.
 3. Sign in as `chair1` and open **Faculty → Leave & Availability**, then **Settings**.
 
-*Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings with the *Set up with your school's data* steps; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Super Admin only", a note explains that only a Super Admin can change a Super Admin's account, and the Role list has no Super Admin. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Dean/Program Head can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
+*Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings with the *Set up with your school's data* steps; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Super Admin only", a note explains that only a Super Admin can change a Super Admin's account, and the Role list has no Super Admin. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Dean or Program Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
 ☐ Pass ☐ Fail
 
 **A14. Too many wrong passwords lock the username**
@@ -190,7 +190,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Type a wrong code (for example `000000`), then the code the app shows now.
 3. Sign out and, while the app still shows the same code, sign in again with that code.
 
-*Expected:* (1) A *Two-step sign-in* screen asks for the 6-digit code; the password alone does not sign in. (2) The wrong code shows "Wrong code…"; the right code opens the Dean/Program Head's Overview. (3) "That code was already used. Wait for the next one…"; the app's next code works. Five wrong codes lock the username like wrong passwords (A14). **Use a different account** goes back to the first screen.
+*Expected:* (1) A *Two-step sign-in* screen asks for the 6-digit code; the password alone does not sign in. (2) The wrong code shows "Wrong code…"; the right code opens the Dean's or Program Chair's Overview. (3) "That code was already used. Wait for the next one…"; the app's next code works. Five wrong codes lock the username like wrong passwords (A14). **Use a different account** goes back to the first screen.
 ☐ Pass ☐ Fail
 
 **A17. Turning two-step off: yourself, or for someone who lost their phone**
@@ -216,7 +216,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Use **Reset Demo Data**, then look at the log again.
 5. Sign in as `it1` and open **Accounts**.
 
-*Expected:* (1) Newest first, with when, who, what and details: sign-ins ("Password and two-step code" for `chair1`), the wrong passwords and the lockout from A14 (the made-up username shows "—" and "Unknown username (what was typed is not recorded)", because it might have been a password typed in the wrong box), the wrong code, two-step on and off, sign-outs (one "After 15 minutes without activity"), and earlier actions such as approvals and account changes. (2) The list narrows each time. (3) The file has the columns When, Who, What and Details. (4) The log is still complete, with a new entry "Replaced all data with the standard sample". (5) IT staff see the same log. The Dean/Program Head and Faculty Member have no Accounts page, so no log.
+*Expected:* (1) Newest first, with when, who, what and details: sign-ins ("Password and two-step code" for `chair1`), the wrong passwords and the lockout from A14 (the made-up username shows "—" and "Unknown username (what was typed is not recorded)", because it might have been a password typed in the wrong box), the wrong code, two-step on and off, sign-outs (one "After 15 minutes without activity"), and earlier actions such as approvals and account changes. (2) The list narrows each time. (3) The file has the columns When, Who, What and Details. (4) The log is still complete, with a new entry "Replaced all data with the standard sample". (5) IT staff see the same log. The Dean, the Program Chair and the Faculty Member have no Accounts page, so no log.
 ☐ Pass ☐ Fail
 
 **A20. The privacy notice (Data Privacy Act)**
@@ -226,7 +226,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Sign in as `chair1` and open **Settings**. Then open **Faculty → Leave & Availability → New Request**.
 5. As `msantos`, open **Accounts → Security log** and choose **Privacy** in the kind list.
 
-*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including teachers' ID numbers and request reasons) and what is not (contact details, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Dean/Program Head can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
+*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including teachers' ID numbers and request reasons) and what is not (contact details, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Dean or Program Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
 ☐ Pass ☐ Fail
 
 **A21. Starting the server, and when it is not running**
@@ -289,14 +289,14 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) "That password is not right. Try again.", then "Made an unlocked copy of the database: …\data\schedwiseai-unlocked-copy.db", a warning that it is NOT locked and should be deleted, and the window waits for a key. (2) DB Browser opens the copy: the teachers, subjects and accounts are there and the count matches the Subjects page. `password_hash` holds long random-looking text, never a password; the account with two-step sign-in shows "removed from this copy" as its key (the others show nothing); `sessions` is empty. `data\schedwiseai.db` itself still does not open in DB Browser. (3) The window warns that an unlocked copy of the database is on this computer, and the security log has "An unlocked copy of the database is on this computer: schedwiseai-unlocked-copy.db (made …)". (4) No warning, and no new line in the log.
 ☐ Pass ☐ Fail
 
-**A28. Accounts made with the workbook** *(a workbook with about ten teachers: give most of them an **ID number**, leave one empty; a Dean/Program Head account whose name is one of the teachers)*
+**A28. Accounts made with the workbook** *(a workbook with about ten teachers: give most of them an **ID number**, leave one empty; a Dean or Program Chair account whose name is one of the teachers)*
 1. As Super Admin, open **Class Schedules → Upload school data**, choose the workbook and press **Replace my data with this file**. Read the question.
 2. Press **Replace my data** and wait for the list. Tick **Show passwords**, then untick it. Press **Save as Excel** and open the file. Press **Print slips** and look at the preview (A4 and Letter); cancel it. Press **Close**.
 3. Sign out. Sign in as one of the teachers with the username and temporary password of the list.
 4. As Super Admin, upload the same workbook again, with one teacher added and one teacher's last name changed (the same ID number).
 5. Upload it once more with two teachers' ID numbers swapped (press **Cancel** after reading the question).
 
-*Expected:* (1) A ticked box "Make a sign-in account for the N teachers who have none"; the Dean/Program Head is named as already signing in with another role. (2) A list "N accounts were made" opens by itself, with the ID number as username (from the name where there is none, like `msantos`) and the passwords as dots until **Show passwords** is ticked. The Excel file has the same four columns. The slips are ten on a sheet with cut lines, nothing else is on the paper, and no slip is cut. Closing does not ask, because the list was saved. (3) You must choose your own password, then see that teacher's own classes. (4) Only the new teacher gets an account ("1 already …" lines for the others); the changed name is listed and its account follows. The teacher of step 3 still signs in with the password they chose. (5) Two red lines say whose ID number is now somebody else's, and that the accounts are not moved.
+*Expected:* (1) A ticked box "Make a sign-in account for the N teachers who have none"; the Dean or Program Chair is named as already signing in with another role. (2) A list "N accounts were made" opens by itself, with the ID number as username (from the name where there is none, like `msantos`) and the passwords as dots until **Show passwords** is ticked. The Excel file has the same four columns. The slips are ten on a sheet with cut lines, nothing else is on the paper, and no slip is cut. Closing does not ask, because the list was saved. (3) You must choose your own password, then see that teacher's own classes. (4) Only the new teacher gets an account ("1 already …" lines for the others); the changed name is listed and its account follows. The teacher of step 3 still signs in with the password they chose. (5) Two red lines say whose ID number is now somebody else's, and that the accounts are not moved.
 ☐ Pass ☐ Fail
 
 **A29. A lost list, and accounts of people who left**
@@ -311,11 +311,30 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **A30. One new teacher with an account**
 1. As Super Admin, **Faculty → Add Faculty**: a name, an ID number, a subject area; leave **Make a sign-in account** ticked and save.
-2. As Dean/Program Head, add a teacher.
+2. As Dean or Program Chair, add a teacher.
 3. As Super Admin, open **Accounts** and press **Make the account** in the note about it.
 4. As IT staff, open **Accounts**.
 
 *Expected:* (1) The list opens with that one person. (2) There is no such box, and no account is made. (3) The note says one teacher has no account yet; the list opens with that person. (4) IT staff see the same notes and buttons. In every case **Accounts → Security log** has a line saying who made how many accounts, and never a password.
+☐ Pass ☐ Fail
+
+**A31. A Dean and a Program Chair** *(after A2 and A3)*
+1. As Super Admin, open **Accounts**, press **Add account** and open the **Role** list. Choose **Dean** and read the form, then press **Cancel**.
+2. Sign in as `dean1`, then as `chair1`. Compare the sidebar, the Overview and **Class Schedules**.
+3. As Super Admin, press **Edit** on `dean1`, choose **Program Chair** and save; then make it a **Dean** again. (If `dean1` is signed in in a private window meanwhile, do something there.) Open **Accounts → Security log**.
+
+*Expected:* (1) Five roles: Super Admin, Dean, Program Chair, Faculty Member and IT Professional/Staff. A Dean, like a Program Chair, is asked for the employee number and the department, and the form says "A Dean or Program Chair sees and changes only this department." (2) Under the name the sidebar says "Dean" for `dean1` and "Program Chair" for `chair1`, both with Information Technology; the pages, the Overview and the classes are the same for both (no Accounts, no Departments). (3) Both changes are saved, and the Role column says Program Chair, then Dean. `dean1` stays signed in, because the access is the same (another department signs them out: O5). The log has "Updated the account “dean1” (role: Program Chair)" and "… (role: Dean)".
+☐ Pass ☐ Fail
+
+**A32. Finding an account: search and filters** *(after A2 and A28, so there are several teacher accounts)*
+1. Open **Accounts**. Read the bar above the list.
+2. Choose **Program Chair** in the role list, then **Dean**.
+3. Press **Clear filters**. Choose **Information Technology** in the department list, then **Must choose a password** in the status list.
+4. Press **Clear filters**. Choose **Faculty Member** and type part of a teacher's name in the search box.
+5. Choose **Super Admin** and **Turned off**.
+6. Make the window as narrow as a phone (or open the page on a phone).
+
+*Expected:* (1) A search box and the lists *All roles*, *All departments* and *All statuses* (Active, Must choose a password, Turned off, Two-step on, Not linked to a teacher), and "Showing N of N". (2) Only the Program Chairs, then only the Deans; "Showing … of N" agrees with the rows, and **Clear filters** appears. (3) Everyone again; then only the Deans and Program Chairs of Information Technology (not the IT staff); then only those of them who have not chosen their own password yet. (4) Only Faculty Member accounts whose name, username or ID number has the text. (5) One row: "No account matches these filters." with **Clear filters**, which shows everyone again. (6) The search and the lists wrap onto several lines, and the page does not scroll sideways.
 ☐ Pass ☐ Fail
 
 ---
@@ -418,7 +437,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. Change a teacher's maximum units, add a room, and add an online subject for any section. Reload the page.
 6. Sign in as `chair1`, then as `it1`, and look for the same things.
 
-*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. The header says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean/Program Head sees **Approved · locked** and cannot unlock it; clicking a class opens nothing. IT finds the samples and the upload off in Settings, with "A Super Admin can unlock it".
+*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. The header says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing. IT finds the samples and the upload off in Settings, with "A Super Admin can unlock it".
 ☐ Pass ☐ Fail
 
 **B14. Unlock**
@@ -629,6 +648,14 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) The first two are refused with the reason (which characters are allowed; whose number it is); the third is saved. (2) It is there in all of them. (3) It is saved as none; several teachers may have none. (4) Refused with the row and whose number it is; nothing is imported. (5) The ID number is the first line.
 ☐ Pass ☐ Fail
 
+**E10. Status: Full-time or Part-time** *(with a generated schedule)*
+1. Open **Faculty** and read the **Status** column. Point at a bar in **Current Load**.
+2. **Edit** a full-time teacher, choose **Part-time** as the employment status and save.
+3. Choose **Part-time** in the employment list above the table, then press **Export CSV**.
+
+*Expected:* (1) Each teacher's Status is their employment status, Full-time or Part-time (a dash when none is set), never a load status such as Balanced or Overloaded. Pointing at the bar says the load status and why. (2) That teacher's Status says Part-time at once. (3) Only part-time teachers are listed; the CSV has a *Load Status* column (Balanced, Overloaded, …) and an *Employment Status* column.
+☐ Pass ☐ Fail
+
 ---
 
 ## F. Subjects, rooms and platform codes
@@ -711,7 +738,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Approve the schedule and do step 2 with other codes. Look at the bell (also as a teacher concerned) and the security log.
 5. Sign in as `chair1`, `it1` and `teacher1`.
 
-*Expected:* (1) The window says how many classes have both codes. The list has one row per class with its program, subject, section, teacher, day, time and codes. With **only classes without both codes** ticked (shown when there are any) it has only those. (2) It says how many codes are new, changed and as they were, and lists each change (class, platform, from → to). The emptied cell is not in it: an empty cell leaves the code as it is. Nothing changes until Apply; then exactly those codes, and `00077` keeps its zeros. (3) "Row …, Subject code: There is no class …", and "… is on row … already."; Apply cannot be pressed, and nothing changes. The photo "could not be read as an Excel workbook (.xlsx)". (4) The same, and it stays **Approved · locked**. Each teacher concerned has one notification about their own classes (everybody gets one notice instead when more than ten teachers are concerned), and the log has "Added or changed the codes of … class(es) (list …)". No code is in any of them. (5) The Dean/Program Head has the window; IT staff and the teacher do not.
+*Expected:* (1) The window says how many classes have both codes. The list has one row per class with its program, subject, section, teacher, day, time and codes. With **only classes without both codes** ticked (shown when there are any) it has only those. (2) It says how many codes are new, changed and as they were, and lists each change (class, platform, from → to). The emptied cell is not in it: an empty cell leaves the code as it is. Nothing changes until Apply; then exactly those codes, and `00077` keeps its zeros. (3) "Row …, Subject code: There is no class …", and "… is on row … already."; Apply cannot be pressed, and nothing changes. The photo "could not be read as an Excel workbook (.xlsx)". (4) The same, and it stays **Approved · locked**. Each teacher concerned has one notification about their own classes (everybody gets one notice instead when more than ten teachers are concerned), and the log has "Added or changed the codes of … class(es) (list …)". No code is in any of them. (5) The Dean or Program Chair has the window; IT staff and the teacher do not.
 ☐ Pass ☐ Fail
 
 ---
@@ -760,11 +787,11 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. Open **Faculty** and look at **Current Load**. Hover a bar.
 2. Look at the sidebar.
 
-*Expected:* (1) Each teacher's row has "N/M units" and a bar: as wide as their load % of their own maximum (full at 100% and over), coloured by their status (Overloaded red, Near capacity orange, Balanced green, Light load blue, Underloaded grey), with a dark mark at 80%, and the % beside it; hovering says "… % of their maximum units · status". A shared teacher of a Dean/Program Head also has "… for other departments". (2) There is no Workload Management page.
+*Expected:* (1) Each teacher's row has "N/M units" and a bar: as wide as their load % of their own maximum (full at 100% and over), coloured by their status (Overloaded red, Near capacity orange, Balanced green, Light load blue, Underloaded grey), with a dark mark at 80%, and the % beside it; hovering says the load status and why (for example "Balanced: …"). The **Status** column says Full-time or Part-time (E10). A shared teacher of a Dean or Program Chair also has "… for other departments". (2) There is no Workload Management page.
 ☐ Pass ☐ Fail
 
 **H2. The statuses agree**
-1. Compare a few teachers' **Status** on Faculty with the Overview's *Teaching load* box (a sentence, then the number of teachers in each status) and the Faculty Teaching Load report. Press **See Faculty** on that box.
+1. Compare a few teachers' load status on Faculty (hover the bar in **Current Load**) with the Overview's *Teaching load* box (a sentence, then the number of teachers in each status) and the Faculty Teaching Load report. Press **See Faculty** on that box.
 
 *Expected:* Every page gives each teacher the same status, the bars agree with it, and the Overview's numbers are the Faculty page's statuses counted. **See Faculty** opens the Faculty page.
 ☐ Pass ☐ Fail
@@ -772,7 +799,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **H3. Departments**
 1. Open **Departments** (Super Admin).
 
-*Expected:* Each subject area found in the data (the teachers' and the subjects') appears as a department with load %, overload and conflict counts, and an "Issues Requiring Attention" list. Dean/Program Head does not see this page.
+*Expected:* Each subject area found in the data (the teachers' and the subjects') appears as a department with load %, overload and conflict counts, and an "Issues Requiring Attention" list. Dean or Program Chair does not see this page.
 ☐ Pass ☐ Fail
 
 ---
@@ -782,7 +809,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **I1. A faculty member asks for a change**
 1. Sign in as `teacher1` (the Faculty Member account from A2). Open **Class Schedules → My Schedule**. Press **Request Availability Change / Leave**, choose **Availability Change** as the request type, pick the day-and-period times you cannot teach, add a "prefer instead" time, and submit.
 
-*Expected:* Before you submit: if a "prefer instead" time is one when you already teach, a red ⚠ line under the summary says no class can move there. After you submit: a message at the bottom says the request was sent for approval and that the schedule changes only after a Dean/Program Head or administrator approves it. The request is listed as **Pending**. A notification is created. Nothing about the schedule changes yet, and there is no update button (nothing has been approved).
+*Expected:* Before you submit: if a "prefer instead" time is one when you already teach, a red ⚠ line under the summary says no class can move there. After you submit: a message at the bottom says the request was sent for approval and that the schedule changes only after a Dean, a Program Chair or a Super Admin approves it. The request is listed as **Pending**. A notification is created. Nothing about the schedule changes yet, and there is no update button (nothing has been approved).
 ☐ Pass ☐ Fail
 
 **I2. Approve a request that clashes with a class**
@@ -838,11 +865,11 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. Sign in as `teacher1`. Open **Class Schedules → My Schedule → Request Availability Change / Leave** and open the **Subject** list.
 2. Choose one of the subjects, mark a time, give a reason and submit. Look at the request in My Schedule and on the Overview.
 3. File another request and leave **All my subjects** chosen.
-4. As Super Admin (and as Dean/Program Head) look at the Overview, **Faculty → Leave & Availability** and the notifications. Approve the first request, then look at the notification about it and at the security log (**Accounts**).
+4. As Super Admin (and as Dean or Program Chair) look at the Overview, **Faculty → Leave & Availability** and the notifications. Approve the first request, then look at the notification about it and at the security log (**Accounts**).
 5. In **Faculty → Leave & Availability** press **New Request**, choose a teacher and a subject, then choose another teacher.
 6. Delete the subject of the first request in **Subjects**, and look at the request again.
 
-*Expected:* (1) **All my subjects** is first and chosen; below it are exactly your classes in the current schedule, in week order, with section, day and time (for example "IT302 · BSIT-3A (Tue 7:00-8:30 AM)"). Before any schedule exists there is only the first choice, with "Classes appear here once a schedule exists." (2) The request shows "Subject: …" under its type. (3) This one has no Subject line and reads as before. (4) The Subject line is there for the Super Admin and the Dean/Program Head; the notification says "New availability change from … for IT302 · BSIT-3A: …" (the other one has no subject). Approving works by the times, as in I2 and I4; the notification about the decision and the security log's line name the subject. (5) The list holds the chosen teacher's classes, with **All their subjects** first; choosing another teacher sets it back to that. (6) The request still says which subject it was about.
+*Expected:* (1) **All my subjects** is first and chosen; below it are exactly your classes in the current schedule, in week order, with section, day and time (for example "IT302 · BSIT-3A (Tue 7:00-8:30 AM)"). Before any schedule exists there is only the first choice, with "Classes appear here once a schedule exists." (2) The request shows "Subject: …" under its type. (3) This one has no Subject line and reads as before. (4) The Subject line is there for the Super Admin and the Dean or Program Chair; the notification says "New availability change from … for IT302 · BSIT-3A: …" (the other one has no subject). Approving works by the times, as in I2 and I4; the notification about the decision and the security log's line name the subject. (5) The list holds the chosen teacher's classes, with **All their subjects** first; choosing another teacher sets it back to that. (6) The request still says which subject it was about.
 ☐ Pass ☐ Fail
 
 ---
@@ -851,7 +878,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **J1. Schedule history**
 1. Generate three schedules (Full Regenerate twice), and update one (B3). On **Class Schedules** press **Schedule history (4)**.
-2. Sign in as a Dean/Program Head and as a Faculty Member, and open **Class Schedules**.
+2. Sign in as a Dean or Program Chair and as a Faculty Member, and open **Class Schedules**.
 
 *Expected:* (1) A window "Schedule history": a pie "How the saved versions were made" with Full generation 3 and Update 1, each with its number and share (only the kinds there are), and the saved versions, newest first, each with its type, date (as "Today, 2:15 PM"; pointing at it shows the full date and time), conflicts, fitness and generations, and the Best and Current marks. The list fits the window: every **Restore** is in view without scrolling sideways (on a computer screen). Press **Restore** on an older one. (2) Neither has the button; nobody has a Schedule History page.
 ☐ Pass ☐ Fail
@@ -880,11 +907,11 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* The red unread count drops as you read items, and goes to zero after Mark all read.
 ☐ Pass ☐ Fail
 
-**J6. Search (Super Admin or Dean/Program Head)**
+**J6. Search (Super Admin, Dean or Program Chair)**
 1. Click the search box in the top bar and type part of a teacher's name. Use the arrow keys and press **Enter**.
 2. Search for a subject code, then a room name, and click a result. Then type nonsense such as `qqq`, and press **Esc**.
 
-*Expected:* Results appear as you type, grouped under Faculty, Subjects and Rooms. Enter opens the highlighted teacher's profile; a subject opens its edit form; a room opens its edit form (for a Dean/Program Head, the Rooms page; a Dean/Program Head finds only their own department's teachers and subjects). Nonsense shows "No matches for "qqq"." Esc clears the box and closes the list.
+*Expected:* Results appear as you type, grouped under Faculty, Subjects and Rooms. Enter opens the highlighted teacher's profile; a subject opens its edit form; a room opens its edit form (for a Dean or Program Chair, the Rooms page; a Dean or Program Chair finds only their own department's teachers and subjects). Nonsense shows "No matches for "qqq"." Esc clears the box and closes the list.
 ☐ Pass ☐ Fail
 
 **J7. Search (Faculty Member)**
@@ -902,6 +929,14 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 6. As the Super Admin, load a sample (Settings → Testing tools) or upload a workbook. Then sign in as teacher B and open the bell.
 
 *Expected:* (3) Teacher B's bell lists the schedule news ("New schedule generated …") but not teacher A's request and not the test conflict. (4) The Super Admin sees every notification, including teacher A's request and the test conflict. (5) Teacher A's bell lists the schedule news, their own request and its approval, and nothing about other teachers or the test conflict. After Mark all read, teacher A's count is zero, but the Super Admin's unread count is the same as in step 4: each person has their own read marks. (6) Teacher B's bell shows none of the earlier notifications (they were about the old data); the Super Admin still sees them all.
+☐ Pass ☐ Fail
+
+**J9. The Overview's notifications, five at a time** *(Super Admin)*
+1. Make more than ten notifications: for example press a few buttons under **Settings → Testing tools → Create test conflicts**, and generate a schedule. Open **Overview** and look at **Notifications**.
+2. Press **2**, then **Next**, then **Previous**.
+3. Make the window as narrow as a phone.
+
+*Expected:* (1) The five newest notifications, and below them "1–5 of N" with **Previous** (greyed), the page numbers (the current one dark) and **Next**. With five or fewer notifications there are no page buttons. (2) Page 2 shows the next five ("6–10 of N"); Next and Previous move one page; on the last page **Next** is greyed. With many pages the numbers show the first and the last page and those beside the current one, with "…" between. (3) The page buttons wrap, and the page does not scroll sideways.
 ☐ Pass ☐ Fail
 
 ---
@@ -1017,7 +1052,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `70 passed, 0 failed`, the importer tests with `43 passed, 0 failed`, the data checks with `11 passed, 0 failed`, the accounts tests with `55 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `124 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `77 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `138 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1030,13 +1065,13 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 ## N. Setting up with a school's data
 
-*Start from a fresh Standard sample, signed in as Super Admin, and generate a schedule (B1) so there is something to replace. The card **Set up with your school's data** is at the top of **Class Schedules**. IT has the same card in **Settings**; Dean/Program Head and Faculty Member do not have it.* The tests use one small example school, built in N3.
+*Start from a fresh Standard sample, signed in as Super Admin, and generate a schedule (B1) so there is something to replace. The card **Set up with your school's data** is at the top of **Class Schedules**. IT has the same card in **Settings**; the Dean, the Program Chair and the Faculty Member do not have it.* The tests use one small example school, built in N3.
 
 **N1. Download the blank template**
 1. Open **Class Schedules**. In the card **Set up with your school's data** at the top, press **Upload school data**, then **Download blank template**. Open the file in Excel.
 2. Press **Hide**, then **Upload school data** again. Open **Settings**.
 
-*Expected:* (1) The card starts folded: only its title, "Currently loaded: sample data (standard sample)" and **Upload school data** show, above the timetable. **Upload school data** opens the steps. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has five sheets: **Instructions**, **Faculty**, **Subjects**, **Rooms** and **Deans/Program Heads** (optional: the Deans/Program Heads, section O). Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) **Hide** folds the steps away and **Upload school data** opens them again. Settings has no upload card, only a line in *Testing tools* that links to it.
+*Expected:* (1) The card starts folded: only its title, "Currently loaded: sample data (standard sample)" and **Upload school data** show, above the timetable. **Upload school data** opens the steps. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has five sheets: **Instructions**, **Faculty**, **Subjects**, **Rooms** and **Deans and Program Chairs** (optional: the Deans and Program Chairs, with a Position column, Dean or Program Chair; section O). Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) **Hide** folds the steps away and **Upload school data** opens them again. Settings has no upload card, only a line in *Testing tools* that links to it.
 ☐ Pass ☐ Fail
 
 **N2. A workbook with mistakes is refused**
@@ -1076,7 +1111,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. On Class Schedules press **Upload school data**, then **Download current data**, and open the file.
 2. Change Ana Cruz's **Max units** from `18` to `15`. Save, choose the file in the card, and replace (N4).
 
-*Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same sheets with the current teachers, subjects and room (and the Deans/Program Heads, with their employee numbers), in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz has 15 maximum units and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
+*Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same sheets with the current teachers, subjects and room (and the Deans and Program Chairs, with their employee numbers and positions), in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz has 15 maximum units and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
 ☐ Pass ☐ Fail
 
 **N7. The forms use the school's subject areas**
@@ -1093,7 +1128,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Open **Settings → Testing tools → Standard sample** and confirm. Open **Overview** again and press **Set up with your school's data →**.
 3. Sign in as `it1`, `chair1` and `teacher1` in turn and look at their overviews.
 
-*Expected:* With the school's data there is no reminder. With the sample loaded, the Super Admin overview shows "You are looking at sample data." and the link opens Class Schedules with the card's steps showing; the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder, and its link opens the card in Settings; Dean/Program Head and Faculty Member never see it.
+*Expected:* With the school's data there is no reminder. With the sample loaded, the Super Admin overview shows "You are looking at sample data." and the link opens Class Schedules with the card's steps showing; the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder, and its link opens the card in Settings; the Dean, the Program Chair and the Faculty Member never see it.
 ☐ Pass ☐ Fail
 
 **N9. Workbooks saved by Google Sheets and LibreOffice**
@@ -1107,10 +1142,10 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 **N10. Generate waits for the school's data** *(use a browser, or a private window, that has never opened the app)*
 1. Create the first Super Admin (A1). Look at the **Overview**, then open **Class Schedules** and **Conflict Detection**.
 2. On Class Schedules press the yellow **Upload school data** button.
-3. Make a Dean/Program Head account (A2), sign in with it, and look at its Overview, Class Schedules and Conflict Detection.
+3. Make a Dean or Program Chair account (A2), sign in with it, and look at its Overview, Class Schedules and Conflict Detection.
 4. Sign in as the Super Admin, load **Settings → Testing tools → Standard sample**, and open the Overview and Class Schedules. Reload the page.
 
-*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Dean/Program Head (department Information Technology) has no Generate Schedule button: the Overview's *Schedule* box says "There is no schedule yet. A Super Admin generates it for the whole school.", and Class Schedules and Conflict Detection say so too. (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
+*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Dean or Program Chair (department Information Technology) has no Generate Schedule button: the Overview's *Schedule* box says "There is no schedule yet. A Super Admin generates it for the whole school.", and Class Schedules and Conflict Detection say so too. (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
 ☐ Pass ☐ Fail
 
 **N11. The ID number column**
@@ -1144,12 +1179,12 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 3. Do it again with the box ticked, and press **Replace my data**. Look at **Accounts** and the security log. Sign in with one of the deleted accounts.
 4. Upload `Our-School.xlsx` once more.
 
-*Expected:* (2) A ticked box "Delete the accounts of the 9 teachers who are not in this file", naming them; no Super Admin, IT or Dean/Program Head account is in it (the file has no Deans and Program Heads sheet, so `chair1` stays). (3) Those nine accounts are gone, with one line in the security log naming them; the sign-in is refused. Ana Cruz and Ben Lim have their new accounts. (4) "2 already have an account and keep it"; there is no box to delete accounts.
+*Expected:* (2) A ticked box "Delete the accounts of the 9 teachers who are not in this file", naming them; no Super Admin, IT, Dean or Program Chair account is in it (the file has no Deans and Program Chairs sheet, so `chair1` and `dean1` stay). (3) Those nine accounts are gone, with one line in the security log naming them; the sign-in is refused. Ana Cruz and Ben Lim have their new accounts. (4) "2 already have an account and keep it"; there is no box to delete accounts.
 ☐ Pass ☐ Fail
 
 ---
 
-## O. Departments and their Deans/Program Heads
+## O. Departments and their Deans and Program Chairs
 
 *Use a computer or a database you can fill freely: start from a fresh Standard sample, signed in as Super Admin. The tests use one small school with two departments and one program that is in none, built in O2.*
 
@@ -1158,46 +1193,46 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Type `BSN` beside **Pharmacy** and press **Save departments**. Empty **Pharmacy** again, empty the name of **Physical Therapy**, and press it again.
 3. Press **Cancel**. Sign in as `it1` and open **Accounts**.
 
-*Expected:* (1) Ten departments: Information Technology (BSIT, BSCS, BSIS), Nursing (BSN), Medical Technology, Business Administration (BSBA), Tourism Management, Hospitality Management (BSHM), Nutrition and Dietetics, Pharmacy, Physical Therapy and Radiologic Technology; those without a code say "no program yet". The department of `chair1` shows "1 Dean/Program Head" instead of **Remove**. (2) "The program BSN is in two departments (Nursing and Pharmacy)." Then "Every department needs a name." Nothing is saved. (3) IT staff have **Deans/Program Heads from Excel…** and **Add account** but no **Departments…**.
+*Expected:* (1) Ten departments: Information Technology (BSIT, BSCS, BSIS), Nursing (BSN), Medical Technology, Business Administration (BSBA), Tourism Management, Hospitality Management (BSHM), Nutrition and Dietetics, Pharmacy, Physical Therapy and Radiologic Technology; those without a code say "no program yet". The department of `chair1` and `dean1` shows "1 Dean and 1 Program Chair" instead of **Remove**. (2) "The program BSN is in two departments (Nursing and Pharmacy)." Then "Every department needs a name." Nothing is saved. (3) IT staff have **Deans and Program Chairs from Excel…** and **Add account** but no **Departments…**.
 ☐ Pass ☐ Fail
 
-**O2. A workbook that names its Deans/Program Heads**
+**O2. A workbook that names its Deans and Program Chairs**
 1. Download the blank template (N1) and fill it with this school, as in N3:
    - **Faculty:** `Ben Lim` · Subject areas `Programming` · Max units `21`; `Nina Reyes` · `Nursing` · `21`; `Gina Santos` · `General Education` · `21`; `Ana Cruz` · `Accounting` · `18`.
    - **Subjects** (all 3 units, year level 1, semester 1st): `IT101` · Program `BSIT` · Section `BSIT-1A` · `Programming` · `Laboratory` · 35 students; `IT102` · `BSIT` · `BSIT-1A` · `Programming` · `Online` · 35; `GE101` · `BSIT` · `BSIT-1A` · `General Education` · `Online` · 35; `NUR101` · `BSN` · `BSN-1A` · `Nursing` · `Laboratory` · 30; `NUR102` · `BSN` · `BSN-1A` · `Nursing` · `Online` · 30; `GE101` · `BSN` · `BSN-1A` · `General Education` · `Online` · 30; `ACC101` · `BSA` · `BSA-1A` · `Accounting` · `Online` · 40.
    - **Rooms:** `Lab 101` · Capacity `40`.
-   - **Deans and Program Heads:** `2001-15` · `Ines Tan` · `Information Technology`; `2003-08` · `Nora Diaz` · `Nursing`.
+   - **Deans and Program Chairs:** `2001-15` · `Ines Tan` · `Information Technology` · Position `Dean`; `2003-08` · `Nora Diaz` · `Nursing` · Position empty (a Program Chair).
 2. Save it as `Two-Departments.xlsx`, choose it on **Class Schedules → Upload school data** and press **Replace my data with this file**. Read the window, press **Replace my data**, and save the list that opens.
-3. Open **Accounts** and look at the two Deans/Program Heads. Press **Departments…**.
+3. Open **Accounts** and look at the Dean and the Program Chair. Press **Departments…**.
 4. Sign out. Sign in as `2003-08` with the temporary password of the list, and choose your own password.
 
-*Expected:* (2) "✓ 4 teachers · 7 subjects · 1 room · 2 Deans/Program Heads". The window has two ticked boxes: "Make a sign-in account for the 2 Deans/Program Heads who have none" and "Make a sign-in account for the 4 teachers who have none". The list says "6 accounts were made", with the department beside each Dean/Program Head. (3) The username of each is the employee number, and the column *Teacher / Department* shows Information Technology and Nursing. Below the list of departments an orange line says that BSA (1 class) is in no department, so only the Super Admin sees its classes. (4) The sidebar says "Dean/Program Head" and "Nursing".
+*Expected:* (2) "✓ 4 teachers · 7 subjects · 1 room · 1 Dean and 1 Program Chair". The window has two ticked boxes: "Make a sign-in account for the 1 Dean and 1 Program Chair who have none" and "Make a sign-in account for the 4 teachers who have none". The list says "6 accounts were made", with the position (Dean, Program Chair) and the department beside each of the two. (3) The username of each is the employee number, the Role column says Dean for Ines Tan and Program Chair for Nora Diaz, and the column *Teacher / Department* shows Information Technology and Nursing. Below the list of departments an orange line says that BSA (1 class) is in no department, so only the Super Admin sees its classes. (4) The sidebar says "Program Chair" and "Nursing".
 ☐ Pass ☐ Fail
 
-**O3. A workbook with bad rows, and one without Deans/Program Heads**
-1. In a copy of `Two-Departments.xlsx`, add these rows to **Deans and Program Heads** and choose the file: an empty Employee No. with `No Number` · `Nursing`; `2003-08` · `Twice` · `Nursing`; `X-1` · `Wrong` · `Nursng`; `X-2` with an empty name · `Nursing`; and `08-2003` · `By Date` · `Nursing`, typed so that Excel makes a date of it: the template keeps the Employee No. column as Text, so first set that one cell to **General** (**Home → Number Format → General**), then type `08-2003` (Excel shows Aug-03).
-2. Delete the **Deans and Program Heads** sheet, save and choose the file. Read "Replace your data?" and press **Cancel**.
+**O3. A workbook with bad rows, and one without Deans and Program Chairs**
+1. In a copy of `Two-Departments.xlsx`, add these rows to **Deans and Program Chairs** and choose the file: an empty Employee No. with `No Number` · `Nursing`; `2003-08` · `Twice` · `Nursing`; `X-1` · `Wrong` · `Nursng`; `X-2` with an empty name · `Nursing`; `X-3` · `Head Nurse` · `Nursing` · Position `Registrar`; and `08-2003` · `By Date` · `Nursing`, typed so that Excel makes a date of it: the template keeps the Employee No. column as Text, so first set that one cell to **General** (**Home → Number Format → General**), then type `08-2003` (Excel shows Aug-03).
+2. Delete the **Deans and Program Chairs** sheet, save and choose the file. Read "Replace your data?" and press **Cancel**.
 
-*Expected:* (1) ✗, and under **Errors → Deans and Program Heads** (a file whose sheet is still called Chairs says **Chairs**) exactly one line for each bad row, with the row number Excel shows: the Employee No. is missing; it is also in another row; the Department “Nursng” is not in the list of departments; the Name is missing; Excel changed this Employee No. into a date. The file cannot replace the data. (2) "✓ 4 teachers · 7 subjects · 1 room", and the window says nothing about Deans/Program Heads: an older workbook works as before.
+*Expected:* (1) ✗, and under **Errors → Deans and Program Chairs** (a file whose sheet is still called Deans and Program Heads or Chairs says that name) exactly one line for each bad row, with the row number Excel shows: the Employee No. is missing; it is also in another row; the Department “Nursng” is not in the list of departments; the Name is missing; the Position “Registrar” is not Dean or Program Chair; Excel changed this Employee No. into a date. The file cannot replace the data. (2) "✓ 4 teachers · 7 subjects · 1 room", and the window says nothing about Deans and Program Chairs: an older workbook works as before.
 ☐ Pass ☐ Fail
 
-**O4. Deans/Program Heads from Excel…**
-1. Open **Accounts** and press **Deans/Program Heads from Excel…**, then **Download template (.xlsx)**. Fill one row, `2009-01` · `Paz Uy` · `Pharmacy`, and copy the row of Nora Diaz (`2003-08`) with the department `Pharmacy`. Choose the file and read the window.
-2. Press **Make 1 account** and save the list. Press **Deans/Program Heads from Excel…** again and choose the same file.
+**O4. Deans and Program Chairs from Excel…**
+1. Open **Accounts** and press **Deans and Program Chairs from Excel…**, then **Download template (.xlsx)**. Fill one row, `2009-01` · `Paz Uy` · `Pharmacy` · Position `Dean`, and copy the row of Nora Diaz (`2003-08`) with the department `Pharmacy` and the position `Dean`. Choose the file and read the window.
+2. Press **Make 1 account** and save the list. Press **Deans and Program Chairs from Excel…** again and choose the same file.
 3. Choose `Two-Departments.xlsx` there. Look at the security log.
 
-*Expected:* (1) "1 new account · 1 already has one", Paz Uy with `2009-01` and Pharmacy, and an orange line that the list names another department than the account of Nora Diaz, which is kept as it is. (2) One account was made. The second time: "Everyone in the list already has an account." and nothing to make. (3) The workbook's Deans/Program Heads sheet is read the same way. The log says who made which accounts, and has no password.
+*Expected:* (1) "1 new account (1 Dean) · 1 already has one", Paz Uy with `2009-01`, Dean and Pharmacy, and two orange lines: the list names another department, and another position, than the account of Nora Diaz (now Program Chair), which is kept as it is. (2) One account was made. The second time: "Everyone in the list already has an account." and nothing to make. (3) The workbook's Deans and Program Chairs sheet is read the same way. The log says who made which accounts, and has no password.
 ☐ Pass ☐ Fail
 
-**O5. One Dean/Program Head's account by hand**
-1. **Accounts → Add account**, Role *Dean/Program Head*, name `Rita Uson`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
-2. With that Dean/Program Head signed in elsewhere (a private window), press **Edit** on their row, choose another department and save. Do something in the private window.
+**O5. One Dean's or Program Chair's account by hand**
+1. **Accounts → Add account**, Role *Program Chair*, name `Rita Uson`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
+2. With that Dean or Program Chair signed in elsewhere (a private window), press **Edit** on their row, choose another department and save. Do something in the private window.
 3. Press **Departments…** and look at that department.
 
-*Expected:* (1) Each is refused in plain words (3 to 32 letters or numbers; already the username of Nora Diaz; choose the one department), then the account is made: its username is the employee number. (2) The form says "After this change they must sign in again."; in the private window they have to sign in again, and then see the new department's data. (3) It shows "1 Dean/Program Head" and cannot be removed.
+*Expected:* (1) Each is refused in plain words (3 to 32 letters or numbers; already the username of Nora Diaz; choose the one department), then the account is made: its username is the employee number. (2) The form says "After this change they must sign in again."; in the private window they have to sign in again, and then see the new department's data. (3) It shows "1 Program Chair" and cannot be removed.
 ☐ Pass ☐ Fail
 
-**O6. A Dean/Program Head sees only their own department** *(as Super Admin press **Generate Schedule** first)*
+**O6. A Dean or Program Chair sees only their own department** *(as Super Admin press **Generate Schedule** first)*
 1. Sign in as `2003-08` (Nursing) and go through every page. Search for `IT101`, `Ben Lim` and `Gina`. Open the bell.
 2. Press **Export CSV** on Faculty, Subjects and Class Schedules, the **CSV** of each report, and **Class codes… → Download list (.xlsx)**, and look into the files.
 3. Sign in as `2001-15` (Information Technology) and do the same.
@@ -1206,7 +1241,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 *Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** button. The Overview's heading says "Nursing ·" and the date, and *Waiting for your decision* ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
 ☐ Pass ☐ Fail
 
-**O7. A Dean/Program Head changes only what is theirs**
+**O7. A Dean or Program Chair changes only what is theirs**
 1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Approve**, **Reject**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Demo Data**. Open **Rooms**.
 2. On **Faculty**, look at the buttons of Nina Reyes and of Gina Santos. Press **Edit** on Nina Reyes and look at the subject areas.
 3. On **Subjects** press **Add Subject** and look at **Program**; close it. Edit **NUR102**, change its name and save.
@@ -1216,7 +1251,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 *Expected:* (1) None of them is there. Rooms lists Lab 101 to read, and says that only a Super Admin changes the rooms. (2) Nina Reyes has Edit and Delete; Gina Santos has neither, only the profile (without ID number), her schedule and **Give classes**. General Education is not offered for Nina Reyes, and the form says that only a Super Admin can give a teacher an area that other departments need too. (3) Only BSN. The name is saved. (4) The time when Gina Santos teaches BSIT-1A cannot be chosen: "teaches for another department"; for NUR101 neither can the time when IT101 is in Lab 101: "laboratory used by another department". Neither says which class it is. (5) Saved: **Pending Review**, and exactly that class has moved; the classes of BSIT-1A and BSA-1A are where they were.
 ☐ Pass ☐ Fail
 
-**O8. A Dean/Program Head's update moves only their own classes**
+**O8. A Dean's or Program Chair's update moves only their own classes**
 1. As `2003-08`, **Faculty → Leave & Availability → New Request**: open the list of teachers; choose Nina Reyes and block the time of NUR101. Approve the request and press **Update affected classes**.
 2. As Super Admin, look at Class Schedules, its **Schedule history** window, the bell and the security log. Compare the classes with O7.
 3. As `2003-08`, add an online subject `NUR103` for BSN-1A with the subject area Nursing and a **Fixed Day & Period** when BSN-1A already has a class, and press **Update affected classes**. Delete NUR103 afterwards.
@@ -1231,7 +1266,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 *Expected:* `2003-08` sees the request of Nina Reyes and can approve or deny it, and nothing of Gina Santos's, who is shared. `2001-15` sees neither. The Super Admin sees both and decides them.
 ☐ Pass ☐ Fail
 
-**O10. An approved schedule and a Dean/Program Head**
+**O10. An approved schedule and a Dean or Program Chair**
 1. As Super Admin, approve the schedule. As `2003-08`, open **Overview** and **Class Schedules** and click a class.
 2. Add an online subject `NUR104` for BSN-1A with the subject area Nursing. Press **Update affected classes**, read the window and press **Apply**.
 3. As Super Admin look at the approval panel, the bell and the security log.
@@ -1295,16 +1330,16 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 
 | Characteristic | What it asks | Tests that give evidence |
 |---|---|---|
-| **Functional suitability** | Does it do what it should, correctly and completely? | B (B13–B18: an approved schedule changes only where a change is about, and a new teacher's fair share), C, D, E, F, G, H, I, J, M, N, O (each department's Dean/Program Head with their own department), S1, S2, S5 |
+| **Functional suitability** | Does it do what it should, correctly and completely? | B (B13–B18: an approved schedule changes only where a change is about, and a new teacher's fair share), C, D, E, F, G, H, I, J, M, N, O (each department's Dean or Program Chair with their own department), S1, S2, S5 |
 | **Performance efficiency** | Is it fast enough? | L3, L6, K5 |
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
-| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15, B17, F12 and O10 (a change is shown before it is made), O3 (each bad row of the Deans/Program Heads named), B20 (codes for students on paper), E3, E6, F8, F9, F11 (a code copied with one click), G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), and respondent feedback |
-| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), O7, O8 and O11 (a Dean/Program Head's save never changes or wipes another department's data), B13 and B14 (an approved schedule is safe from accidents), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A30 (A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), O1–O11 (a Dean/Program Head receives and changes only their own department, enforced by the server, with each refusal in the security log), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications; F11: and only their own classes' codes); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15, B17, F12 and O10 (a change is shown before it is made), O3 (each bad row of the Deans and Program Chairs named), B20 (codes for students on paper), E3, E6, F8, F9, F11 (a code copied with one click), G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), A32 (finding an account with the search and filters), E10, J9 (notifications five at a time), and respondent feedback |
+| **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), O7, O8 and O11 (a Dean's or Program Chair's save never changes or wipes another department's data), B13 and B14 (an approved schedule is safe from accidents), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A31 (A31: a Dean has exactly a Program Chair's access; A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), O1–O11 (a Dean or Program Chair receives and changes only their own department, enforced by the server, with each refusal in the security log), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications; F11: and only their own classes' codes); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
-**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. A server on the computer checks every request against the role, sends each role only what it may see, and alone writes the database, so the browser's developer tools can no longer read other people's data, clear the lockout or erase the log. The database file is locked with a password, and an approved schedule is locked on the server for every role. What remains: the server answers only that one computer; while it runs, the data is unlocked in its memory; an unlocked copy made for DB Browser is readable until it is deleted; and until a schedule is approved, the server checks who may replace the school's data, not which part of it (a Dean/Program Head's save is checked part by part, always). Describe it in your paper as server-enforced access control on one computer, not as protection against someone who controls the machine.
+**Be honest about security:** every person now signs in with their own password, passwords are stored only as salted PBKDF2-SHA256 hashes, and the role comes from the account. Guessing passwords is limited by the lockout, a stolen password is not enough when two-step sign-in is on, a computer left alone signs out after 15 minutes, sensitive actions are recorded in the security log, backup files are encrypted with a password, and a privacy notice explains what is kept under the Data Privacy Act. A server on the computer checks every request against the role, sends each role only what it may see, and alone writes the database, so the browser's developer tools can no longer read other people's data, clear the lockout or erase the log. The database file is locked with a password, and an approved schedule is locked on the server for every role. What remains: the server answers only that one computer; while it runs, the data is unlocked in its memory; an unlocked copy made for DB Browser is readable until it is deleted; and until a schedule is approved, the server checks who may replace the school's data, not which part of it (a Dean's or Program Chair's save is checked part by part, always). Describe it in your paper as server-enforced access control on one computer, not as protection against someone who controls the machine.
 
 ---
 
@@ -1322,23 +1357,23 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts, access, security, privacy and the server | 30 | | | |
+| A. Sign-in, accounts, access, security, privacy and the server | 32 | | | |
 | B. Generation, approval and the locked schedule | 20 | | | |
 | C. Conflicts | 7 | | | |
 | D. Manual editing | 4 | | | |
-| E. Faculty | 9 | | | |
+| E. Faculty | 10 | | | |
 | F. Subjects, rooms and platform codes | 12 | | | |
 | G. CSV | 5 | | | |
 | H. Teaching load and departments | 3 | | | |
 | I. Availability and leave | 10 | | | |
-| J. History, reports, notifications, search | 8 | | | |
+| J. History, reports, notifications, search | 9 | | | |
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 14 | | | |
-| O. Departments and their Deans/Program Heads | 11 | | | |
+| O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **154** | | | |
+| **Total** | **158** | | | |
 
 **Defect log**
 

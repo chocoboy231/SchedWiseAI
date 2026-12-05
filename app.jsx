@@ -5459,23 +5459,46 @@ function TeachingLoadPanel({ buckets, total, hasSchedule, onNavigate }) {
   );
 }
 
-// NotificationsPanel (the Super Admin's Overview): the notifications, newest first (unread ones in dark ink), each with when
-// it came, 5 a page so the box never grows long. With more than 5: "6–10 of 87" and Previous, the page numbers
-// (E.pageNumbers) and Next below. A new notification comes in at the top; the page stays (the last one when there are fewer).
-const NOTICES_PER_PAGE = 5;
-function NotificationsPanel({ notifications }) {
+// Paged: a list shown `per` at a time, so it never grows long (the Super Admin's notifications, the conflicts of a rule).
+// children(shown) draws the items of the page shown. With more than `per`: "6–10 of 87" and Previous, the page numbers
+// (E.pageNumbers) and Next below. When the list changes, the page stays (the last one when there are fewer).
+function Paged({ items, per, label, children }) {
   const [page, setPage] = useState(1);
-  const now = new Date();
-  const pageCount = Math.max(1, Math.ceil(notifications.length / NOTICES_PER_PAGE));
-  const at = Math.min(page, pageCount), first = (at - 1) * NOTICES_PER_PAGE;
-  const shown = notifications.slice(first, first + NOTICES_PER_PAGE);
+  const pageCount = Math.max(1, Math.ceil(items.length / per));
+  const at = Math.min(page, pageCount), first = (at - 1) * per;
+  const shown = items.slice(first, first + per);
   const go = p => setPage(Math.min(Math.max(1, p), pageCount));
   const pageBtn = "min-w-[36px] h-9 px-2.5 rounded-lg text-sm font-medium tabular-nums";
   const stepBtn = pageBtn + " border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-default";
   return (
+    <>
+      {children(shown)}
+      {pageCount > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mt-4 pt-3.5 border-t border-[#E3E8F0]">
+          <span className="text-[13px] text-slate-500 tabular-nums">{shown.length > 1 ? first + 1 + "–" + (first + shown.length) : first + 1} of {items.length}</span>
+          <nav aria-label={label} className="flex flex-wrap items-center gap-1">
+            <button type="button" onClick={() => go(at - 1)} disabled={at === 1} className={stepBtn}>Previous</button>
+            {E.pageNumbers(at, pageCount).map((p, k) => (p === "…"
+              ? <span key={"gap-" + k} aria-hidden="true" className="px-1 text-slate-500">…</span>
+              : <button key={p} type="button" onClick={() => go(p)} aria-label={"Page " + p} aria-current={p === at ? "page" : undefined}
+                  className={pageBtn + (p === at ? " bg-[#0B1D4A] text-white" : " text-slate-700 hover:bg-slate-100")}>{p}</button>))}
+            <button type="button" onClick={() => go(at + 1)} disabled={at === pageCount} className={stepBtn}>Next</button>
+          </nav>
+        </div>
+      )}
+    </>
+  );
+}
+
+// NotificationsPanel (the Super Admin's Overview): the notifications, newest first (unread ones in dark ink), each with when
+// it came, 5 a page (Paged) so the box never grows long. A new notification comes in at the top.
+const NOTICES_PER_PAGE = 5;
+function NotificationsPanel({ notifications }) {
+  const now = new Date();
+  return (
     <Panel title="Notifications">
       {notifications.length === 0 ? <EmptyNote>No notifications yet.</EmptyNote> : (
-        <>
+        <Paged items={notifications} per={NOTICES_PER_PAGE} label="Pages of notifications">{shown => (
           <ul>
             {shown.map(n => (
               <li key={n.id} className="flex justify-between items-baseline gap-4 py-[11px] border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0 text-[15px]">
@@ -5484,20 +5507,7 @@ function NotificationsPanel({ notifications }) {
               </li>
             ))}
           </ul>
-          {pageCount > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mt-4 pt-3.5 border-t border-[#E3E8F0]">
-              <span className="text-[13px] text-slate-500 tabular-nums">{first + 1}–{first + shown.length} of {notifications.length}</span>
-              <nav aria-label="Pages of notifications" className="flex flex-wrap items-center gap-1">
-                <button type="button" onClick={() => go(at - 1)} disabled={at === 1} className={stepBtn}>Previous</button>
-                {E.pageNumbers(at, pageCount).map((p, k) => (p === "…"
-                  ? <span key={"gap-" + k} aria-hidden="true" className="px-1 text-slate-500">…</span>
-                  : <button key={p} type="button" onClick={() => go(p)} aria-label={"Page " + p} aria-current={p === at ? "page" : undefined}
-                      className={pageBtn + (p === at ? " bg-[#0B1D4A] text-white" : " text-slate-700 hover:bg-slate-100")}>{p}</button>))}
-                <button type="button" onClick={() => go(at + 1)} disabled={at === pageCount} className={stepBtn}>Next</button>
-              </nav>
-            </div>
-          )}
-        </>
+        )}</Paged>
       )}
     </Panel>
   );
@@ -7783,10 +7793,12 @@ function conflictText(e, t) {
 }
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
-// and for the Super Admin each conflict in words (conflictText). Clicking one opens the Weekly Grid with its classes
-// outlined in red, to be moved by hand (onShowConflict). There is no update button here on purpose: Class Schedules has it.
+// and for the Super Admin each conflict in words (conflictText), two at a time under each rule (Paged), so a rule with many
+// does not make a long list. Clicking one opens the Weekly Grid with its classes outlined in red, to be moved by hand
+// (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.
+const CONFLICTS_PER_PAGE = 2;
 function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate, generating, canGenerate, onOpenSetup, department, onShowConflict }) {
   if (!result) {
     return (
@@ -7873,11 +7885,13 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
                   <span className={"text-xs font-semibold px-2 py-1 rounded-full " + (count>0?"bg-rose-50 text-rose-700":"bg-emerald-50 text-emerald-700")}>{count}</span>
                 </td>
                 <td className="px-3 sm:px-6 py-3 text-slate-500">{desc}
-                  {listed[key] && <ul className="mt-2 space-y-1 text-slate-800">{listed[key].map((c, k) => (
-                    <li key={k}><button onClick={() => onShowConflict(c)} className="w-full text-left bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500">
-                      {c.text} <span className="font-medium text-rose-800 underline whitespace-nowrap">Show on the grid</span>
-                    </button></li>
-                  ))}</ul>}
+                  {listed[key] && <Paged items={listed[key]} per={CONFLICTS_PER_PAGE} label={"Pages of " + name.toLowerCase()}>{shown => (
+                    <ul className="mt-2 space-y-1 text-slate-800">{shown.map((c, k) => (
+                      <li key={k}><button onClick={() => onShowConflict(c)} className="w-full text-left bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                        {c.text} <span className="font-medium text-rose-800 underline whitespace-nowrap">Show on the grid</span>
+                      </button></li>
+                    ))}</ul>
+                  )}</Paged>}
                 </td>
               </tr>
             ); })}

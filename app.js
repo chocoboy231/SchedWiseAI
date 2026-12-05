@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-05T03:57:45.607Z with Babel 7.23.5. source-hash: 1ccec6d02d1ec1 */
+   Built 2026-12-05T04:14:37.831Z with Babel 7.23.5. source-hash: af4ba15bf977d */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -8800,38 +8800,29 @@ function TeachingLoadPanel({
   })));
 }
 
-// NotificationsPanel (the Super Admin's Overview): the notifications, newest first (unread ones in dark ink), each with when
-// it came, 5 a page so the box never grows long. With more than 5: "6–10 of 87" and Previous, the page numbers
-// (E.pageNumbers) and Next below. A new notification comes in at the top; the page stays (the last one when there are fewer).
-const NOTICES_PER_PAGE = 5;
-function NotificationsPanel({
-  notifications
+// Paged: a list shown `per` at a time, so it never grows long (the Super Admin's notifications, the conflicts of a rule).
+// children(shown) draws the items of the page shown. With more than `per`: "6–10 of 87" and Previous, the page numbers
+// (E.pageNumbers) and Next below. When the list changes, the page stays (the last one when there are fewer).
+function Paged({
+  items,
+  per,
+  label,
+  children
 }) {
   const [page, setPage] = useState(1);
-  const now = new Date();
-  const pageCount = Math.max(1, Math.ceil(notifications.length / NOTICES_PER_PAGE));
+  const pageCount = Math.max(1, Math.ceil(items.length / per));
   const at = Math.min(page, pageCount),
-    first = (at - 1) * NOTICES_PER_PAGE;
-  const shown = notifications.slice(first, first + NOTICES_PER_PAGE);
+    first = (at - 1) * per;
+  const shown = items.slice(first, first + per);
   const go = p => setPage(Math.min(Math.max(1, p), pageCount));
   const pageBtn = "min-w-[36px] h-9 px-2.5 rounded-lg text-sm font-medium tabular-nums";
   const stepBtn = pageBtn + " border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-default";
-  return /*#__PURE__*/React.createElement(Panel, {
-    title: "Notifications"
-  }, notifications.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No notifications yet.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("ul", null, shown.map(n => /*#__PURE__*/React.createElement("li", {
-    key: n.id,
-    className: "flex justify-between items-baseline gap-4 py-[11px] border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0 text-[15px]"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "min-w-0 break-words " + (n.unread ? "text-[#0B1D4A] font-semibold" : "text-[#1A2340]")
-  }, n.message), /*#__PURE__*/React.createElement("time", {
-    dateTime: n.timestamp,
-    className: "text-[13px] text-slate-500 whitespace-nowrap tabular-nums"
-  }, E.shortWhen(n.timestamp, now))))), pageCount > 1 && /*#__PURE__*/React.createElement("div", {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, children(shown), pageCount > 1 && /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mt-4 pt-3.5 border-t border-[#E3E8F0]"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-[13px] text-slate-500 tabular-nums"
-  }, first + 1, "\u2013", first + shown.length, " of ", notifications.length), /*#__PURE__*/React.createElement("nav", {
-    "aria-label": "Pages of notifications",
+  }, shown.length > 1 ? first + 1 + "–" + (first + shown.length) : first + 1, " of ", items.length), /*#__PURE__*/React.createElement("nav", {
+    "aria-label": label,
     className: "flex flex-wrap items-center gap-1"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
@@ -8854,7 +8845,31 @@ function NotificationsPanel({
     onClick: () => go(at + 1),
     disabled: at === pageCount,
     className: stepBtn
-  }, "Next")))));
+  }, "Next"))));
+}
+
+// NotificationsPanel (the Super Admin's Overview): the notifications, newest first (unread ones in dark ink), each with when
+// it came, 5 a page (Paged) so the box never grows long. A new notification comes in at the top.
+const NOTICES_PER_PAGE = 5;
+function NotificationsPanel({
+  notifications
+}) {
+  const now = new Date();
+  return /*#__PURE__*/React.createElement(Panel, {
+    title: "Notifications"
+  }, notifications.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No notifications yet.") : /*#__PURE__*/React.createElement(Paged, {
+    items: notifications,
+    per: NOTICES_PER_PAGE,
+    label: "Pages of notifications"
+  }, shown => /*#__PURE__*/React.createElement("ul", null, shown.map(n => /*#__PURE__*/React.createElement("li", {
+    key: n.id,
+    className: "flex justify-between items-baseline gap-4 py-[11px] border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0 text-[15px]"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "min-w-0 break-words " + (n.unread ? "text-[#0B1D4A] font-semibold" : "text-[#1A2340]")
+  }, n.message), /*#__PURE__*/React.createElement("time", {
+    dateTime: n.timestamp,
+    className: "text-[13px] text-slate-500 whitespace-nowrap tabular-nums"
+  }, E.shortWhen(n.timestamp, now)))))));
 }
 function AdminOverview(props) {
   const {
@@ -12216,10 +12231,12 @@ function conflictText(e, t) {
 }
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
-// and for the Super Admin each conflict in words (conflictText). Clicking one opens the Weekly Grid with its classes
-// outlined in red, to be moved by hand (onShowConflict). There is no update button here on purpose: Class Schedules has it.
+// and for the Super Admin each conflict in words (conflictText), two at a time under each rule (Paged), so a rule with many
+// does not make a long list. Clicking one opens the Weekly Grid with its classes outlined in red, to be moved by hand
+// (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.
+const CONFLICTS_PER_PAGE = 2;
 function ConflictsPage({
   result,
   sections,
@@ -12349,16 +12366,20 @@ function ConflictsPage({
       className: "text-xs font-semibold px-2 py-1 rounded-full " + (count > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")
     }, count)), /*#__PURE__*/React.createElement("td", {
       className: "px-3 sm:px-6 py-3 text-slate-500"
-    }, desc, listed[key] && /*#__PURE__*/React.createElement("ul", {
+    }, desc, listed[key] && /*#__PURE__*/React.createElement(Paged, {
+      items: listed[key],
+      per: CONFLICTS_PER_PAGE,
+      label: "Pages of " + name.toLowerCase()
+    }, shown => /*#__PURE__*/React.createElement("ul", {
       className: "mt-2 space-y-1 text-slate-800"
-    }, listed[key].map((c, k) => /*#__PURE__*/React.createElement("li", {
+    }, shown.map((c, k) => /*#__PURE__*/React.createElement("li", {
       key: k
     }, /*#__PURE__*/React.createElement("button", {
       onClick: () => onShowConflict(c),
       className: "w-full text-left bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500"
     }, c.text, " ", /*#__PURE__*/React.createElement("span", {
       className: "font-medium text-rose-800 underline whitespace-nowrap"
-    }, "Show on the grid")))))));
+    }, "Show on the grid"))))))));
   })))));
 }
 

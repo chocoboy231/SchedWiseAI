@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-04T23:42:11.188Z with Babel 7.23.5. source-hash: 13062a88d2d828 */
+   Built 2026-12-05T00:42:08.487Z with Babel 7.23.5. source-hash: cd336a2e8f4db */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -722,6 +722,11 @@ function changeTexts(c, {
   const room = id => id === E.ONLINE_ROOM_ID || roomById[id] ? roomLabel(id, roomById) : "a removed room";
   return [c.from, c.to].map(g => !held(g) ? "not scheduled" : [slotById[g.slotId] ? slotById[g.slotId].label : "—", facultyById[g.facultyId] ? facultyById[g.facultyId].name : "a removed teacher", withRoom && room(g.roomId)].filter(Boolean).join(" · "));
 }
+// placeText(g, tables): where a class is held, "Tue 11:30 AM-1:00 PM · Lab 203" (an online class: the time only).
+const placeText = (g, {
+  slotById,
+  roomById
+}) => slotById[g.slotId].label + (g.roomId === E.ONLINE_ROOM_ID ? "" : " · " + (roomById[g.roomId] ? roomLabel(g.roomId, roomById) : "a removed room"));
 const nameOfClass = sec => sec.subjectCode + " · " + sec.sectionName;
 // namesText(["A", "B", ...]): the first eight names, and how many more there are.
 const namesText = names => names.slice(0, 8).join(", ") + (names.length > 8 ? " and " + (names.length - 8) + " more" : "");
@@ -2361,10 +2366,12 @@ function AssignmentModal({
 
 // ChangePreviewModal: what an update would change, before anything is changed (the schedule is locked, or it is a Department
 // Chair's update that cannot place every class). `changes` is what Apply makes, exactly; `unplaced` ([{ index, why }]) the
-// classes that could not be placed without moving another one. department: a chair's, whose classes these are.
+// classes that could not be placed without moving another one (unplacedTitle: other words for that box). department: a
+// chair's, whose classes these are.
 function ChangePreviewModal({
   changes,
   unplaced,
+  unplacedTitle,
   reasons,
   sections,
   tables,
@@ -2408,7 +2415,7 @@ function ChangePreviewModal({
     className: "bg-orange-50 border border-orange-200 text-orange-900 rounded-xl px-4 py-3 text-sm mb-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-semibold mb-1"
-  }, countOf(unplaced.length, "class", "classes"), " cannot be placed without moving another one:"), /*#__PURE__*/React.createElement("ul", {
+  }, unplacedTitle || countOf(unplaced.length, "class", "classes") + " cannot be placed without moving another one:"), /*#__PURE__*/React.createElement("ul", {
     className: "space-y-1"
   }, unplaced.map(u => /*#__PURE__*/React.createElement("li", {
     key: u.index
@@ -2866,7 +2873,8 @@ function SlotPicker({
 // picking time slots on the weekly grid.
 //   Availability Change = a lasting change to the teacher's weekly hours.
 //   Leave Request       = temporary; once approved the slots are blocked
-//                         until an admin/chair presses "End Leave" (an availability change: "Undo change").
+//                         until an admin/chair presses "End Leave", which also puts the classes
+//                         it moved back where they were (an availability change: "Undo change").
 // "Subject" says which of the teacher's classes the request is about (or all of them). It is
 // information for whoever decides: approving goes by the times marked, with or without it.
 // If lockedFacultyId is set (Faculty role) the request is for that person
@@ -3058,7 +3066,7 @@ function AvailabilityRequestModal({
     className: "font-semibold"
   }, "Prefer instead:"), " ", preferIds.length ? describeSlots(preferIds, slotById) : "none"), affected > 0 && /*#__PURE__*/React.createElement("div", {
     className: "text-orange-700"
-  }, affected, " of these time(s) currently have a class. If approved, those classes will be moved", preferIds.length ? ": into your preferred times first when they are free, then other free times on those days." : ". Add \"Prefer instead\" times to choose where they go."), preferProblems.map((t, k) => /*#__PURE__*/React.createElement("div", {
+  }, affected, " of these time(s) currently have a class. If approved, those classes will be moved", !isChange ? " for the leave, and go back to their times when it ends (if those are still free)." : preferIds.length ? ": into your preferred times first when they are free, then other free times on those days." : ". Add \"Prefer instead\" times to choose where they go."), preferProblems.map((t, k) => /*#__PURE__*/React.createElement("div", {
     key: k,
     className: "text-rose-700"
   }, "\u26A0 ", t)), isChange && slotIds.length > 0 && affected === 0 && result && /*#__PURE__*/React.createElement("div", {
@@ -3086,6 +3094,7 @@ function AvailabilityRequestModal({
     onClick: () => {
       if (facultyId == null) return setError("Choose a faculty member.");
       if (slotIds.length === 0 && preferIds.length === 0) return setError("Pick at least one time slot on the grid.");
+      if (!isChange && dateFrom && dateTo && dateTo < dateFrom) return setError("“Leave until” cannot be before “Leave from”.");
       if (!description.trim()) return setError("Please give a reason.");
       onSave({
         id: Date.now(),
@@ -7305,6 +7314,7 @@ function SchoolApp({
     let addedSlotIds = [];
     let addedPreferredSlotIds = [];
     let clashes = 0;
+    let classesBefore = []; // a leave: where its classes are now, so ending it can put them back (handleEndRequest)
     if (status === "Approved" && fac) {
       const current = fac.unavailableSlotIds || [];
       addedSlotIds = (req.slotIds || []).filter(sid => !current.includes(sid));
@@ -7321,7 +7331,13 @@ function SchoolApp({
       } : f);
       setFaculty(updatedFaculty);
       // How many of this teacher's current classes now fall in a blocked slot?
-      clashes = result ? result.genes.filter(g => g.facultyId === fac.id && addedSlotIds.includes(g.slotId)).length : 0;
+      const inThem = result ? result.genes.map((g, i) => i).filter(i => result.genes[i].facultyId === fac.id && addedSlotIds.includes(result.genes[i].slotId)) : [];
+      clashes = inThem.length;
+      if (req.type === "Leave Request") classesBefore = inThem.filter(i => sections[i]).map(i => ({
+        subjectId: sections[i].id,
+        roomId: result.genes[i].roomId,
+        slotId: result.genes[i].slotId
+      }));
       // Flag the schedule ONLY when a class actually has to move. (Before, it was flagged
       // every time, so "Update affected classes" could run and change nothing.)
       if (clashes > 0) {
@@ -7339,7 +7355,10 @@ function SchoolApp({
       status,
       addedSlotIds,
       addedPreferredSlotIds,
-      decidedAt: new Date().toISOString()
+      decidedAt: new Date().toISOString(),
+      ...(classesBefore.length ? {
+        classesBefore
+      } : {})
     } : r));
     const subject = E.requestSubject(req);
     audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : "") + " (" + requestTimesText(req, slotById) + ")");
@@ -7352,7 +7371,9 @@ function SchoolApp({
   // Removes ONLY what that request added (its blocked times and the preferred times it
   // saved), so the teacher can be given classes in those times by the next full regenerate.
   // A time that another still-approved request of the same teacher also blocks stays blocked.
-  function handleEndRequest(id) {
+  // A leave's classes go back to where they were before it, where that breaks no rule (DEP.putBack): they are shown
+  // first, like an update, and Apply calls this again with that list (`back`), which ends the leave and moves them.
+  function handleEndRequest(id, back) {
     if (!SA.can(role, "decideRequests")) return;
     const req = leaveRequests.find(r => r.id === id);
     if (!req || req.status !== "Approved") return;
@@ -7371,17 +7392,38 @@ function SchoolApp({
       const o = leaveRequests.find(x => x.id !== id && x.facultyId === req.facultyId && x.status === "Approved" && (x.slotIds || []).includes(sid));
       if (o) (handOver[o.id] = handOver[o.id] || []).push(sid);
     });
-    if (!confirm((isLeave ? "End this leave" : "Undo this availability change") + (fac ? " for " + fac.name : "") + "?\n\n" + (remove.length ? describeSlots(remove, slotById) + " will be available again." : "No times will be freed (another approved request still blocks them).") + "\nThe current schedule is not changed." + (locked ? "" : " Use Full Regenerate if you want the AI to use these times again."))) return;
-    if (fac) {
-      const updatedFaculty = faculty.map(f => f.id === fac.id ? {
-        ...f,
-        unavailableSlotIds: (f.unavailableSlotIds || []).filter(sid => !remove.includes(sid)),
-        preferredSlotIds: (f.preferredSlotIds || []).filter(sid => !removePref.includes(sid))
-      } : f);
-      setFaculty(updatedFaculty);
-      // The schedule is NOT flagged: freeing a time cannot create a conflict, so "Update affected
-      // classes" would have nothing to move. A full regenerate is what can use the freed times.
+    const updatedFaculty = faculty.map(f => fac && f.id === fac.id ? {
+      ...f,
+      unavailableSlotIds: (f.unavailableSlotIds || []).filter(sid => !remove.includes(sid)),
+      preferredSlotIds: (f.preferredSlotIds || []).filter(sid => !removePref.includes(sid))
+    } : f);
+    const after = {
+      ...dataNow,
+      faculty: updatedFaculty
+    };
+    const put = back || (isLeave && fac && result ? DEP.putBack(after, result.genes, fac.id, req.classesBefore) : {
+      changes: [],
+      stays: []
+    });
+    if (!back && put.changes.length) {
+      setChange({
+        kind: "back",
+        requestId: id,
+        genes: put.genes,
+        changes: put.changes,
+        stays: put.stays,
+        inputs: changeInputs,
+        reasons: [fac.name + "'s leave ends, so the classes it moved go back to where they were" + (remove.length ? " (" + describeSlots(remove, slotById) + " is free again)." : ".")]
+      });
+      return;
     }
+    if (!back && !confirm((isLeave ? "End this leave" : "Undo this availability change") + (fac ? " for " + fac.name : "") + "?\n\n" + (remove.length ? describeSlots(remove, slotById) + " will be available again." : "No times will be freed (another approved request still blocks them).") + put.stays.map(x => "\n" + nameOfClass(sections[x.index]) + " stays where it is: " + placeText(x.to, {
+      slotById,
+      roomById
+    }) + " is not free now.").join("") + "\nThe current schedule is not changed." + (locked ? "" : " Use Full Regenerate if you want the AI to use these times again."))) return;
+    // The schedule is NOT flagged: freeing a time cannot create a conflict, so "Update affected classes" would have
+    // nothing to move. A full regenerate is what can use the freed times (a leave's own classes go back, above).
+    if (fac) setFaculty(updatedFaculty);
     setLeaveRequests(prev => prev.map(r => r.id === id ? {
       ...r,
       status: "Ended",
@@ -7390,11 +7432,44 @@ function SchoolApp({
       ...r,
       addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id])
     } : r));
-    const subject = E.requestSubject(req);
+    const subject = E.requestSubject(req),
+      n = back ? back.changes.length : 0,
+      k = put.stays.length;
     audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : ""));
-    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + (result ? ". The current schedule is unchanged" + (locked ? "." : "; use Full Regenerate if you want the AI to use the freed times.") : "."), {
+    // The teacher reads this too: what happened to their classes, and nothing for them to do.
+    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + "." + (n ? " " + countOf(n, "class", "classes") + (n === 1 ? " is" : " are") + " back at " + (n === 1 ? "its" : "their") + " old time." : "") + (k ? " " + countOf(k, "class", "classes") + " moved for it " + (k === 1 ? "stays where it is: its" : "stay where they are: their") + " old time is not free now." : ""), {
       facultyId: req.facultyId
     });
+    if (back) {
+      const {
+          genes,
+          changes
+        } = back,
+        violations = DEP.conflicts(after, genes);
+      const {
+        changes: _changes,
+        affectedCount: _affected,
+        shiftedToMakeRoom: _shifted,
+        ...base
+      } = result; // an earlier update's figures
+      commitChange({
+        ...base,
+        kind: "update",
+        genes,
+        violations,
+        feasible: violations.total === 0,
+        fitness: E.fitness(updatedFaculty, rooms, sections, timeSlots, genes),
+        needsRegeneration: DEP.affected(after, genes).length > 0 ? result.needsRegeneration : null,
+        updateSummary: {
+          changes,
+          moved: n,
+          unchanged: genes.length - n,
+          shifted: 0,
+          honoured: [],
+          reasons: back.reasons
+        }
+      }, changes, scheduleUpdated + countOf(n, "class", "classes") + " back where " + (n === 1 ? "it was" : "they were") + " before the leave, " + (genes.length - n) + " unchanged.", (locked ? "Changed the locked schedule: " : "Updated the schedule: ") + countOf(n, "class", "classes") + " back after the leave of " + fac.name);
+    }
   }
 
   // Opens the picker. lockedId = the only faculty member the request may be for
@@ -8135,6 +8210,27 @@ function SchoolApp({
     locked: locked,
     department: chair ? chair.department.name : null,
     onApply: applyUpdate,
+    onClose: () => setChange(null)
+  }), change && change.kind === "back" && /*#__PURE__*/React.createElement(ChangePreviewModal, {
+    changes: change.changes,
+    reasons: change.reasons,
+    sections: sections,
+    tables: {
+      facultyById,
+      slotById,
+      roomById
+    },
+    locked: locked,
+    department: chair ? chair.department.name : null,
+    unplaced: change.stays.map(x => ({
+      index: x.index,
+      why: "its old place (" + placeText(x.to, {
+        slotById,
+        roomById
+      }) + ") is not free now"
+    })),
+    unplacedTitle: countOf(change.stays.length, "class", "classes") + " cannot go back, so " + (change.stays.length === 1 ? "it stays where it is:" : "they stay where they are:"),
+    onApply: () => handleEndRequest(change.requestId, change),
     onClose: () => setChange(null)
   }), change && change.kind === "give" && facultyById[change.teacherId] && /*#__PURE__*/React.createElement(GiveClassesModal, {
     teacher: facultyById[change.teacherId],

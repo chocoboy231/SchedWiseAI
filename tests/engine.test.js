@@ -995,6 +995,32 @@
     eq(why(teach(9, ["Programming"], 6), [at(1, "Mon", 1), at(9, "Tue", 1)]), "even", "nobody carries more");
   });
 
+  // ---- an ended leave: its classes go back (putBack) ----
+  test("an ended leave: its classes go back to where they were, unless that breaks a rule there; the others are left alone", () => {
+    const rooms = [{ id: 0, name: "Lab 1", type: "laboratory", capacity: 40 }];
+    const lab = n => cls(n, { roomTypeRequired: "laboratory" }), none = { facultyId: -1, roomId: -1, slotId: -1 };
+    const faculty = [teach(1, ["Programming"], 30, { unavailableSlotIds: [slotAt("Tue", 3)] }), teach(2, ["Programming"], 30)];
+    const sections = [lab(0), lab(1), cls(2), cls(3), lab(4), cls(5), cls(6)];
+    // The leave moved teacher 1's Tuesday classes to Wednesday. Since then class 3 went to teacher 2, class 5 was taken off
+    // the schedule, and teacher 2's class 4 took Lab 1 at Tue P2. Teacher 1 is still unavailable at Tue P3 (another request).
+    const genes = [at(1, "Wed", 1, 0), at(1, "Wed", 2, 0), at(1, "Wed", 3), at(2, "Wed", 4), at(2, "Tue", 2, 0), none, at(1, "Tue", 6)];
+    const before = [[0, "Tue", 1, 0], [1, "Tue", 2, 0], [2, "Tue", 3], [3, "Tue", 4], [5, "Tue", 5], [6, "Tue", 6], [99, "Tue", 7]]
+      .map(([subjectId, day, period, roomId]) => ({ subjectId, roomId: roomId == null ? E.ONLINE_ROOM_ID : roomId, slotId: slotAt(day, period) }));
+    const r = E.putBack(faculty, rooms, sections, SLOTS, genes, 1, before);
+    eq(r.changes.map(c => c.index).join(), "0", "only class 0 can go back");
+    eq(JSON.stringify(r.changes[0]), JSON.stringify({ index: 0, from: genes[0], to: at(1, "Tue", 1, 0) }));
+    eq(r.stays.map(x => x.index).join(), "1,2", "Lab 1 is taken at Tue P2, and the teacher is still unavailable at Tue P3");
+    eq(JSON.stringify(r.stays[0].to), JSON.stringify(at(1, "Tue", 2, 0)), "where it would have gone");
+    eq(JSON.stringify(r.genes[0]), JSON.stringify(at(1, "Tue", 1, 0)));
+    r.genes.forEach((g, i) => { if (i !== 0) assert(g === genes[i], "class " + i + " is untouched"); });
+    eq(brokenRules({ faculty, rooms, sections }, r.genes).length, 0);
+    // By the subjects' ids, not their positions.
+    const rev = E.putBack(faculty, rooms, sections.slice().reverse(), SLOTS, genes.slice().reverse(), 1, before);
+    eq(rev.changes.map(c => c.index).join() + " " + rev.stays.map(x => x.index).join(), "6 5,4");
+    // Nothing recorded (a leave approved before this version), or nothing moved: nothing to do.
+    eq(JSON.stringify(E.putBack(faculty, rooms, sections, SLOTS, genes, 1, undefined)), JSON.stringify({ genes, changes: [], stays: [] }));
+  });
+
   // ---------------- the Overview's sentences (engine.js, used by app.jsx) ----------------
   const stage = (canGenerate, result) => { const s = E.scheduleStage({ canGenerate, result }); return s.stage + " " + s.step; };
   test("the term's schedule card: before any data, data in, waiting for review, approved", () => {

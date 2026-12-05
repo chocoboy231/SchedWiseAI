@@ -71,6 +71,7 @@
     eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: d.sections[0].id, subjectText: "IT101 · BSIT-1A" }); })), null);
     eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: 987654, subjectText: "IT999 · BSIT-9Z" }); })), null);
     eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: null, subjectText: null }); })), null);
+    eq(D.checkData(damaged(d => { d.leaveRequests[0].classesBefore = [{ subjectId: d.sections[0].id, roomId: -2, slotId: 3 }]; })), null, "where a leave's classes were");
   });
 
   test("a teacher may have no ID number (older data), or one as text", () => {
@@ -105,6 +106,7 @@
       [d => { d.leaveRequests[0].facultyId = "x"; }, "Entry 1 of the request list in the data is damaged."],
       [d => { d.leaveRequests[0].subjectId = "x"; }, "Entry 1 of the request list in the data is damaged."],
       [d => { d.leaveRequests[0].subjectText = {}; }, "Entry 1 of the request list in the data is damaged."],
+      [d => { d.leaveRequests[0].classesBefore = [{ subjectId: "x", roomId: 0, slotId: 0 }]; }, "Entry 1 of the request list in the data is damaged."],
       [d => { d.rooms[0].capacity = "big"; }, "Entry 1 of the room list in the data is damaged."],
       [d => { d.activityLog[0].kind = 3; }, "Entry 1 of the activity log list in the data is damaged."],
       [d => { d.faculty[0].teachingTimes = ["Midnight"]; }, "Entry 1 of the faculty list in the data is damaged."],

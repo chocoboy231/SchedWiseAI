@@ -1146,6 +1146,26 @@ function withPicks(genes, sections, picks) {
   return out;
 }
 
+// putBack(faculty, rooms, sections, timeSlots, genes, facultyId, places) -> { genes, changes, stays }
+// When a leave ends, the classes it moved go back to where they were before it. places: [{ subjectId, roomId, slotId }],
+// noted when the leave was approved. In that order, each class goes back only if it is still taught by `facultyId`, has
+// moved, and breaks no rule there (another class in the room, the teacher or the section busy, the teacher unavailable,
+// the room no longer right). changes: [{ index, from, to }], as repairSchedule's; stays: [{ index, to }], the classes that
+// keep their place (to: where they were). A subject deleted, given to another teacher or taken off the schedule is left alone.
+function putBack(faculty, rooms, sections, timeSlots, genes, facultyId, places) {
+  let out = genes.slice();
+  const changes = [], stays = [];
+  (places || []).forEach(p => {
+    const index = sections.findIndex(s => s.id === p.subjectId), from = out[index];
+    if (!from || from.facultyId !== facultyId || from.slotId === -1 || (from.roomId === p.roomId && from.slotId === p.slotId)) return;
+    const to = { facultyId, roomId: p.roomId, slotId: p.slotId }, trial = out.slice();
+    trial[index] = to;
+    if (listConflicts(faculty, rooms, sections, timeSlots, trial).some(c => c.indices.includes(index))) stays.push({ index, to });
+    else { changes.push({ index, from, to }); out = trial; }
+  });
+  return { genes: out, changes, stays };
+}
+
 // ---------------------------------------------------------------------
 // generateSyntheticData(nFaculty, nSections, nRooms, seed)
 // Creates realistic SAMPLE data (faculty, rooms, sections) for testing,
@@ -1400,7 +1420,7 @@ window.SchedEngine = {
   buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
-  repairSchedule, findConflictingIndices, listConflicts, fitness, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
+  repairSchedule, findConflictingIndices, listConflicts, fitness, isLocked, giveClasses, withPicks, putBack, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
   scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk, pageNumbers,

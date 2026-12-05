@@ -1451,6 +1451,7 @@ test("a request needs a time, a reason and a known type; an unlinked teacher acc
       [{ slotIds: "Mon" }, "Pick the times from the grid."],
       [{ type: "Availability Change", preferredSlotIds: [slotAt("Tue", 3)] }, "A time cannot be both “Can't teach” and “Prefer instead”."],
       [{ dateFrom: "next week" }, "Use dates like 2026-12-01."],
+      [{ dateFrom: "2026-12-10", dateTo: "2026-12-01" }, "“Leave until” cannot be before “Leave from”."],
     ]) {
       const r = await c.post("/api/requests", Object.assign({}, ok, change));
       assert.deepEqual([r.status, r.body.error], [400, message], JSON.stringify(change));

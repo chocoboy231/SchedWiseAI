@@ -262,6 +262,7 @@ function register({ db, route, HttpError, LIMITS }) {
     if (!description) throw new HttpError(400, "Please give a reason.");
     const dateFrom = isLeave ? dateOf(b.dateFrom) : "", dateTo = isLeave ? dateOf(b.dateTo) : "";
     if (dateFrom === null || dateTo === null) throw new HttpError(400, "Use dates like 2026-12-01.");
+    if (dateFrom && dateTo && dateTo < dateFrom) throw new HttpError(400, "“Leave until” cannot be before “Leave from”.");
     const about = requestClass(b.subjectId, teacher, data);
     if (!about) throw new HttpError(400, "Choose one of the teacher's own classes, or all subjects.");
     const at = new Date(ctx.now).toISOString();

@@ -847,9 +847,11 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **I6. End a leave**
-1. Submit a **Leave Request**, approve it, then press **End Leave** and confirm.
+1. Submit a **Leave Request** for days when the teacher has classes, approve it, and press **Update affected classes** (and **Apply**, if the schedule is locked).
+2. Press **End Leave**, then **Apply**.
+3. Start another **Leave Request** with *Leave until* before *Leave from*, and submit it.
 
-*Expected:* Same as I5: status **Ended**, the leave's times are available again, and the schedule is left as it is.
+*Expected:* (1) Before you submit, the form says those classes will be moved for the leave and go back to their times when it ends. (2) A *Changes to the schedule* window (*Changes to the locked schedule* if it is approved) lists each class going back to its old time and room; a class whose old place is not free now is listed as staying where it is. Cancel changes nothing. After **Apply**: status **Ended**, the leave's times are available again, those classes are back, no conflict appears, and the teacher's notification says how many classes are back, without "Full Regenerate". When no class can go back, End Leave only asks to confirm, as in I5. (3) The form says "“Leave until” cannot be before “Leave from”." and nothing is filed.
 ☐ Pass ☐ Fail
 
 **I7. Overlapping requests**
@@ -1061,7 +1063,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `79 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `139 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `80 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `139 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1310,7 +1312,7 @@ Run these after the individual tests. Each should work from start to finish with
 **S2. A teacher goes on leave mid-semester**
 1. Faculty Member submits a leave for a day when they teach. Super Admin approves it. Update affected classes (and **Apply**, if the schedule is locked). Check that no class of that teacher is on that day. End the leave afterwards.
 
-*Expected:* The teacher's classes move away from the leave days, no conflicts remain, and ending the leave frees the times without changing the schedule.
+*Expected:* The teacher's classes move away from the leave days, no conflicts remain, and ending the leave (with **Apply**) puts those classes back at their old times.
 ☐ Pass ☐ Fail
 
 **S3. Moving to another computer**

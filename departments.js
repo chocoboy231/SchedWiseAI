@@ -693,10 +693,17 @@
         changes, affectedCount: affected(copy, genes).length, shiftedToMakeRoom: 0, unplaced };
     }
   }
+  // putBack(copy, genes, facultyId, places) -> what E.putBack gives, for this copy: no class goes back where another
+  // department's class or teacher is busy then.
+  function putBack(copy, genes, facultyId, places) {
+    const view = engineView(Object.assign({}, copy, { sections: copy.sections.slice(0, genes.length) }));
+    const r = E.putBack(view.faculty, view.rooms, view.sections, SLOTS, view.genes(genes), facultyId, places);
+    return { genes: r.genes.slice(0, genes.length), changes: r.changes, stays: r.stays };
+  }
 
   window.SchedDepartments = {
     DEFAULT_DEPARTMENTS, checkDepartments, cleanDepartments, newDepartmentId, findDepartment, departmentByName,
     departmentOf, programsOf, teacherDepartments, scopeOf, POSITIONS, positionRole, chairPlan, forChair, dataFor, mergeChair, sameTeachers, NO_DEPARTMENT, NOT_OWN_TEACHER,
-    engineView, conflicts, affected, repair,
+    engineView, conflicts, affected, repair, putBack,
   };
 })();

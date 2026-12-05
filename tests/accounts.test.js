@@ -983,7 +983,7 @@
     const z = clone(D.forChair(m, depts, d.id)); z.result.needsRegeneration.triggers = [{ kind: "blocked", reason: "x", facultyId: theirs.facultyId, slotIds: [1], preferredSlotIds: [] }]; assert(D.mergeChair(m, z, depts, d.id).refused, "a reason about another department's teacher");
   });
 
-  test("EVERY DEPARTMENT: the engine gets stand-ins for what is busy, which never move and are never counted", () => {
+  test("EVERY DEPARTMENT: the engine gets stand-ins for what is busy, which never move, are never counted, and take no class back from a leave", () => {
     let tried = 0;
     for (const d of DEPTS()) {
       const { depts, data } = school(), slots = E.buildTimeSlots(), c = D.forChair(data, depts, d.id), v = D.engineView(c);
@@ -993,6 +993,11 @@
       const lab = c.busy.find(b => b.roomId >= 0 && !c.result.genes.some((g, i) => i !== 1 && g.slotId === b.slotId && (g.facultyId === c.result.genes[1].facultyId || c.sections[i].sectionName === c.sections[1].sectionName)) && !(c.faculty.find(f => f.id === c.result.genes[1].facultyId).shared && c.busy.some(q => q.facultyId === c.result.genes[1].facultyId && q.slotId === b.slotId)));
       const inLab = c.result.genes.map((g, i) => (i === 1 ? Object.assign({}, g, { roomId: lab.roomId, slotId: lab.slotId }) : g)); eq(count(inLab).roomConflicts, 1, "a laboratory in use"); eq(count(inLab).total, 1); eq(D.affected(c, inLab).join(), "1"); eq(D.affected(c, c.result.genes).length, 0);
       const t = c.result.genes[2].facultyId, busy = c.busy.find(b => b.facultyId === t && !c.result.genes.some((g, i) => i !== 2 && g.slotId === b.slotId && c.sections[i].sectionName === c.sections[2].sectionName)), atBusy = c.result.genes.map((g, i) => (i === 2 ? Object.assign({}, g, { slotId: busy.slotId }) : g)); eq(count(atBusy).unavailable, 1, "a shared teacher who is busy");
+      // an ended leave puts a class back only where no other department's class is
+      const was = (i, g) => [{ subjectId: c.sections[i].id, roomId: g.roomId, slotId: g.slotId }], f1 = c.result.genes[1].facultyId;
+      eq(D.putBack(c, c.result.genes, f1, was(1, inLab[1])).stays.map(x => x.index).join(), "1", "not into a laboratory in use");
+      eq(D.putBack(c, c.result.genes, t, was(2, atBusy[2])).stays.map(x => x.index).join(), "2", "not when the shared teacher is busy elsewhere");
+      const back = D.putBack(c, inLab, f1, was(1, c.result.genes[1])); eq(back.changes.map(x => x.index).join(), "1"); eq(back.genes.length, 6); eq(count(back.genes).total, 0);
       // an update repairs exactly the chair's own class, around everything else
       for (const genes of [inLab, atBusy]) { const r = D.repair(c, genes, { generations: 10, popSize: 6 }); eq(r.genes.length, 6); eq(r.changes.length, 1); eq(count(r.genes).total, 0, d.id + ": repaired"); eq(r.unplaced.length, 0);
         const x = clone(c); x.result.genes = r.genes; eq(D.mergeChair(data, x, depts, d.id).refused, undefined, "and the server takes it"); }

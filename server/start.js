@@ -23,6 +23,12 @@
    One server per database (server/running.js): while a server runs, a
    start or a password change on the same database is refused before any
    password is asked, and nothing is written.
+   Hosted on the school's server (Railway, server.js --hosted):
+   hostedSettings(process.env) gives { host, port, dbFile, password } from
+   Railway's variables, and refuses without a volume (the database would
+   be lost at the next deploy) or without SCHEDWISE_DB_PASSWORD. Then
+   start({ hosted: true, host, ... }) listens on that address only, and
+   the app answers the school's web name (server/app.js).
    ===================================================================== */
 "use strict";
 const fs = require("node:fs");
@@ -44,6 +50,16 @@ const failure = (code, message) => Object.assign(new Error(message), { code });
 const two = n => String(n).padStart(2, "0");
 const localTime = d => d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
 const noInput = () => failure("NO_INPUT", "No password was typed, so SchedWiseAI did not start.");
+
+// hostedSettings(env): Railway gives PORT, and RAILWAY_VOLUME_MOUNT_PATH when the service has a volume;
+// SCHEDWISE_DB_PASSWORD is the variable the school sets in Railway.
+function hostedSettings(env) {
+  if (!env.RAILWAY_VOLUME_MOUNT_PATH) throw failure("NO_VOLUME", "SchedWiseAI needs a Railway volume for its database, or the data would be lost at the next deploy. "
+    + "Add a volume to this service (mount path /data), then deploy again.");
+  if (!env.SCHEDWISE_DB_PASSWORD) throw failure("NO_PASSWORD", "Set the variable SCHEDWISE_DB_PASSWORD (the database password, at least " + LF.MIN_PASSWORD
+    + " characters) in this service's Variables on Railway, then deploy again.");
+  return { host: "0.0.0.0", port: Number(env.PORT || 8080), dbFile: path.join(env.RAILWAY_VOLUME_MOUNT_PATH, "schedwiseai.db"), password: env.SCHEDWISE_DB_PASSWORD };
+}
 
 // What the database file is now: "missing" (or empty), "locked", "plain" (not locked yet) or "unknown".
 function stateOf(dbFile) {
@@ -145,12 +161,12 @@ async function start(options) {
 
   // Serve, writing a new locked copy after any request that changed something.
   const instance = crypto.randomBytes(16).toString("hex");      // named in the marker, answered by /api/health
-  const handler = createApp({ db: store.db, root: ROOT, now, apis: APIS, instance });
+  const handler = createApp({ db: store.db, root: ROOT, now, apis: APIS, instance, hosted: !!options.hosted });
   const serve = (req, res) => { res.on("finish", () => store.noteChanges()); return handler(req, res); };
   const main = http.createServer(serve), v6 = http.createServer(serve);
   const port = options.port == null ? 8080 : options.port;
   try {
-    await new Promise((resolve, reject) => { main.once("error", reject); main.listen(port, "127.0.0.1", resolve); });
+    await new Promise((resolve, reject) => { main.once("error", reject); main.listen(port, options.host || "127.0.0.1", resolve); });
   } catch (e) {
     store.close();
     if (e.code === "EADDRINUSE") throw failure("PORT_IN_USE", "Port " + port + " is already in use. SchedWiseAI may already be running: open http://localhost:"
@@ -161,7 +177,7 @@ async function start(options) {
   const marker = RUN.writeMarker(dbFile, { port: actual, instance });
   let stopping = null;
   v6.on("error", () => { /* no IPv6 loopback on this computer: 127.0.0.1 is enough */ });
-  v6.listen(actual, "::1", () => { if (stopping) v6.close(); });
+  if (!options.hosted) v6.listen(actual, "::1", () => { if (stopping) v6.close(); });
 
   // stop(): no new requests, then the last change is written. It rejects if that write fails, so the
   // window can say so instead of the change being lost without a word. The marker goes only after
@@ -185,4 +201,4 @@ async function start(options) {
   return { url: "http://localhost:" + actual, port: actual, stop, store };
 }
 
-module.exports = { start, TRIES };
+module.exports = { start, hostedSettings, TRIES };

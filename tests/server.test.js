@@ -462,6 +462,20 @@ test("server.js asks for a database password, starts on this computer only, crea
   }
 });
 
+test("server.js --hosted (Railway) will not start without a Railway volume for the database, and asks for nothing", async () => {
+  const { spawn } = require("node:child_process"), path = require("node:path");
+  const dir = tempDir(), file = path.join(dir, "t.db");          // --db only in case --hosted were ignored: never data/schedwiseai.db
+  try {
+    const child = spawn(process.execPath, [path.join(ROOT, "server", "server.js"), "--hosted", "--db", file],
+      { env: Object.assign({}, process.env, { RAILWAY_VOLUME_MOUNT_PATH: "", SCHEDWISE_DB_PASSWORD: DBPW }), stdio: ["pipe", "pipe", "pipe"] });
+    const { code, out } = await exitOf(child, "server.js --hosted");  // a password question would wait for input until the time runs out
+    assert.equal(code, 1, out);
+    assert.match(out, /volume/i);
+    assert.ok(!out.includes(DBPW), "the password is never shown");
+    assert.ok(!lockFs.existsSync(file), "no database file was made");
+  } finally { removeDir(dir); }
+});
+
 test("start-server.cmd says how to get Node.js when this computer does not have it", async () => {
   if (process.platform !== "win32") return;                // a Windows file; elsewhere the server is started with node
   const { spawn } = require("node:child_process"), path = require("node:path");
@@ -610,6 +624,7 @@ test("the session cookie is HttpOnly and SameSite=Strict, and the database holds
     const r = await c.post("/api/setup", { name: "Zz Admin", username: "zz-admin", password: PW.admin, acceptPrivacy: true });
     assert.match(r.setCookie, /^sid=[0-9a-f]{64};/);
     assert.match(r.setCookie, /HttpOnly/); assert.match(r.setCookie, /SameSite=Strict/); assert.match(r.setCookie, /Path=\//);
+    assert.doesNotMatch(r.setCookie, /Secure/, "on this computer (http) it is not Secure; only the hosted copy (https) is");
     const token = c.cookie.slice(4);
     assert.equal(count(s.db, "SELECT count(*) AS n FROM sessions WHERE token_hash = ?", token), 0);
     assert.equal(count(s.db, "SELECT count(*) AS n FROM sessions"), 1);
@@ -2753,6 +2768,37 @@ test("if the last write fails while stopping, stopping says so instead of hiding
     lockFs.mkdirSync(file + ".writing");
     await assert.rejects(run.stop(), e => e.code === "EISDIR");
     lockFs.rmdirSync(file + ".writing");
+  } finally { removeDir(dir); }
+});
+
+test("HOSTED (Railway): the settings come from Railway's variables; without a volume or the database password it will not start", () => {
+  const { hostedSettings } = require("../server/start.js");
+  const env = { PORT: "3000", RAILWAY_VOLUME_MOUNT_PATH: "/data", SCHEDWISE_DB_PASSWORD: DBPW };
+  assert.deepEqual(hostedSettings(env), { host: "0.0.0.0", port: 3000, dbFile: lockPath.join("/data", "schedwiseai.db"), password: DBPW });
+  assert.equal(hostedSettings(Object.assign({}, env, { PORT: "" })).port, 8080);
+  assert.throws(() => hostedSettings(Object.assign({}, env, { RAILWAY_VOLUME_MOUNT_PATH: "" })), e => e.code === "NO_VOLUME" && /volume/i.test(e.message));
+  assert.throws(() => hostedSettings(Object.assign({}, env, { SCHEDWISE_DB_PASSWORD: "" })), e => e.code === "NO_PASSWORD" && /SCHEDWISE_DB_PASSWORD/.test(e.message));
+});
+
+test("HOSTED (Railway): the one password from the variable creates the locked database and opens it again; the web name is answered and the cookie is Secure", async () => {
+  const START = require("../server/start.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), said = [];
+  const ask = async () => DBPW;                                  // what server.js --hosted answers to every password question
+  try {
+    for (const round of ["new", "again"]) {
+      // host 127.0.0.1 here: Railway's 0.0.0.0 (hostedSettings) would make Windows ask about its firewall during the tests
+      const run = await START.start({ port: 0, dbFile: file, hosted: true, host: "127.0.0.1", ask, say: t => said.push(t) });
+      const url = "http://127.0.0.1:" + run.port;
+      try {
+        const r = await raw(url, "GET", "/api/session", { Host: "schedwiseai.up.railway.app" });
+        assert.equal(r.status, 200, round + ": the school's web name is answered");
+        if (round === "new") {
+          const set = (await client(url).post("/api/setup", { name: "Zz Admin", username: "zz-admin", password: PW.admin, acceptPrivacy: true })).setCookie;
+          assert.match(set, /; HttpOnly; SameSite=Strict; Path=\/; Secure$/);
+        } else assert.equal(JSON.parse(r.text).setupNeeded, false, "the second start opened the same data");
+      } finally { await run.stop(); }
+    }
+    assert.ok(!said.join("\n").includes(DBPW), "the password is never shown");
   } finally { removeDir(dir); }
 });
 

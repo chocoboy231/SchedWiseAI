@@ -31,7 +31,7 @@ Instead of scheduling by hand, an administrator presses **Generate Schedule**. A
 
 ## Try it
 
-SchedWiseAI runs on the computer that keeps the school's data (for the study, the laptop with the server). Double-click **`start-server.cmd`** and the app opens at `http://localhost:8080`; see [Getting started](#getting-started). A static web host such as GitHub Pages cannot run it, because the server is what keeps the data and checks every request.
+SchedWiseAI runs on the computer that keeps the school's data (for the study, the laptop with the server). Double-click **`start-server.cmd`** and the app opens at `http://localhost:8080`; see [Getting started](#getting-started). A static web host such as GitHub Pages cannot run it, because the server is what keeps the data and checks every request. For respondent testing, a copy can also run online on Railway: see [Hosting on Railway](#hosting-on-railway).
 
 The first time it opens, SchedWiseAI asks you to create the first **Super Admin account** (full name, username and password). After that everyone signs in with their own account, and Super Admins and IT staff create accounts for the others: one by one on the **Accounts** page, or for all teachers at once when the workbook is uploaded. The first visit loads randomly generated sample data (9 faculty, 18 subjects, 6 laboratory rooms) so you can look around. A schedule is generated only from data someone put in: the school's uploaded workbook (see [Set up with your school's data](#features)), or a sample a Super Admin or IT staff member loads on purpose in **Settings → Testing tools** (or with **Reset Demo Data**).
 
@@ -187,6 +187,23 @@ node server/server.js --unlocked-copy        # an unlocked copy for DB Browser (
 
 In the old version, download a password-protected backup (**Settings → Backup and restore**). Start the server version, set up the first Super Admin, then **Settings → Backup and restore → Restore** that file. Accounts are not in backups, so make them again on the **Accounts** page.
 
+### Hosting on Railway
+
+For respondent testing, a copy can run online, so respondents open it in their own browser. The Railway service builds the `Dockerfile` from the `main` branch on GitHub at every push and starts `node server/server.js --hosted`. In that mode the server:
+
+- takes its port from Railway (`PORT`) and listens for Railway's visitors (`0.0.0.0`). Railway's address works over **https** only, and the session cookie is also **Secure**.
+- keeps the database file on the service's **volume** (`/data/schedwiseai.db`), so it survives deploys. Without a volume it refuses to start, because the data would be lost at the next deploy.
+- unlocks that file with the variable **`SCHEDWISE_DB_PASSWORD`** (at least 12 characters), set in the service's **Variables** on Railway and sealed there. Without it, it refuses to start. The first start makes a new locked database with it; if the variable is changed later, that database no longer opens. Keep it safe like the laptop's database password.
+- asks nothing in a window, and the screens say *online server* instead of *this computer* (they check for https), the privacy notice too.
+
+Before sharing the address:
+
+1. **Right after the first deploy**, open the service's Railway address and create the Super Admin account: the first visitor sets SchedWiseAI up. If it shows *Sign in* instead, someone else was first: wipe the volume in Railway and deploy again.
+2. Name the Data Protection Officer (**Settings → Privacy notice**), then make the respondents' accounts with their real roles, not Super Admin.
+3. Load a sample in **Settings → Testing tools**, or upload the school's real workbook **only with the school's written permission**: real teachers' data then leaves the school for Railway's servers (in Singapore).
+
+Good to know: everyone shares one database, so what one respondent changes, all see. A deploy restarts the server; for a minute the screens say *SchedWiseAI is not answering*, and unsaved changes are saved when it answers again. Anyone who can sign in to the Railway account can reach the database and its password, so protect that account with a strong password and two-step sign-in. The trial ends after 30 days and the service stops: download a backup first (**Settings → Backup and restore**). The laptop copy is separate, with its own database and password.
+
 ---
 
 ## How the server works
@@ -199,7 +216,7 @@ Browser (the screens, the AI)  ──JSON over http, this computer only──>  
 ```
 
 - **Built-ins only.** Node.js 24.16 or newer with nothing installed: `node:http` for the server and `node:sqlite` for the database. The server loads the app's own rule files (`accounts.js`, `departments.js`, `engine.js`, `datacheck.js`), so the screens and the server follow the same rules and the same tests check them.
-- **This computer only.** It listens on `127.0.0.1` (and `::1`), so no other device can reach it and nothing travels over a network. It serves only the app's own files: never `data/`, `server/`, `.git/` or `test-data/`.
+- **This computer only.** It listens on `127.0.0.1` (and `::1`), so no other device can reach it and nothing travels over a network. It serves only the app's own files: never `data/`, `server/`, `.git/` or `test-data/`. (The online copy, `--hosted`, is the exception: see [Hosting on Railway](#hosting-on-railway).)
 - **The AI still runs in the browser**, unchanged. The server stores the result.
 
 ### The database
@@ -346,6 +363,7 @@ In steps 2 to 4 only the teacher changes. Ties go to the teacher's preferred day
 schedwiseai/
 ├── start-server.cmd        Double-click to start: checks Node.js, starts the server, opens the app
 ├── unlocked-copy.cmd       Double-click for an unlocked copy of the database, to look inside with DB Browser
+├── Dockerfile              Railway builds it for the online copy: node server/server.js --hosted (.dockerignore keeps data/ out)
 ├── index.html              Entry page: loads libraries, engine.js, importer.js, datacheck.js, accounts.js, departments.js, cipher.js, then loader.js
 ├── engine.js               The scheduling engine (Genetic Algorithm, rule checker, update logic)
 ├── importer.js             Reads and checks a school data workbook, and writes the template (no libraries)
@@ -358,7 +376,7 @@ schedwiseai/
 ├── loader.js               Starts the interface: app.js if it is up to date, otherwise compiles app.jsx
 ├── styles.css              Global styles, colours and print rules
 ├── server/                 The local server (Node.js built-ins only)
-│   ├── server.js           Starts it: --port, --db, --open, --change-password, --unlocked-copy; this computer only
+│   ├── server.js           Starts it: --port, --db, --open, --change-password, --unlocked-copy; this computer only (--hosted: Railway)
 │   ├── node-check.js       Refuses a Node.js older than 24.16, saying which to install, before any password is asked
 │   ├── start.js            Asks for the database password and unlocks the database, then serves
 │   ├── ask.js              Asks for a password in the window, showing nothing while it is typed
@@ -521,7 +539,7 @@ The server enforces these rules, the browser and the tests use the same code. Al
 
 | Piece | Purpose |
 |---|---|
-| `server.js` | `node server/server.js [--port 8080] [--db data/schedwiseai.db] [--open] [--change-password] [--unlocked-copy]`: first checks this Node.js (`node-check.js`), then asks for the database password in the window, then serves on this computer only; closing the window, Ctrl+C or Ctrl+Break write the last change before it stops. |
+| `server.js` | `node server/server.js [--port 8080] [--db data/schedwiseai.db] [--open] [--change-password] [--unlocked-copy]`: first checks this Node.js (`node-check.js`), then asks for the database password in the window, then serves on this computer only; closing the window, Ctrl+C or Ctrl+Break write the last change before it stops. `--hosted` (Railway) asks nothing: port, volume and password come from Railway's variables (`start.js` `hostedSettings`). |
 | `node-check.js`: `nodeProblem(sqlite, version)`, `thisNodeProblem()` | Whether this Node.js can keep the locked database: its `node:sqlite` must have `serialize` and `deserialize` (Node.js 24.16 or newer; Node.js 22 has neither). `null`, or the message saying which Node.js to install. `start-server.cmd` runs it first (`node server/node-check.js` exits 1 with the message), and `server.js` checks before anything else, so an older Node.js never asks for a password. Plain old JavaScript, so even a very old Node.js can say so. |
 | `start.js`: `start({ port, dbFile, changePassword, unlockedCopy, ask, say })` | Unlocks the database before anything listens: a locked file asks for its password (5 tries, then it stops and changes nothing); no file, or an unlocked one, asks for a new password twice and locks it; any other file is refused. Logs the start in the security log, and warns and logs while an unlocked copy exists. While another server runs with the same database, a start (`ALREADY_RUNNING`) or a password change (`RUNNING`) is refused before any password is asked. Returns `{ url, stop }`; with `changePassword`, `{ changed: true }`; with `unlockedCopy`, `{ copied: file }`. |
 | `unlocked-copy.js`: `copyFileFor(dbFile)`, `writeUnlockedCopy(db, dbFile)` | The unlocked copy for DB Browser, beside the database (`schedwiseai-unlocked-copy.db`): two-step keys replaced by "removed from this copy" and no sessions, wiped with `secure_delete` and `VACUUM`. A copy held open by another program gives a clear message. |
@@ -619,7 +637,7 @@ In a browser, with the server running, open `http://localhost:8080/tests/run.htm
 ## Data and privacy
 
 - All sample data is **synthetic**. Faculty names are randomly generated.
-- Everything you enter is kept by the SchedWiseAI server in one database file on this computer, `data\schedwiseai.db`, **locked with the database password** (AES-256): without the password, nothing in it can be read. **Nothing is sent over the internet**, and no other device can reach the server. The browser keeps only small view choices (which course a person last looked at).
+- Everything you enter is kept by the SchedWiseAI server in one database file on this computer, `data\schedwiseai.db`, **locked with the database password** (AES-256): without the password, nothing in it can be read. **Nothing is sent over the internet**, and no other device can reach the server. The browser keeps only small view choices (which course a person last looked at). The online copy is different: its database is on Railway's servers, reached over https (see [Hosting on Railway](#hosting-on-railway)).
 - **Do not commit real faculty, student or schedule data** to this repository, including filled templates, downloaded data workbooks and the `data/` folder (`.gitignore` leaves it out).
 - An uploaded workbook is read inside the browser. The file itself is not kept; the teachers, subjects and rooms in it are saved by the server like everything else (with the file's name, to show where the data came from).
 - **Each role receives only what it may see.** The server sends a Faculty Member their own teacher record, their own requests and the notices meant for them, and the timetable with other teachers by number only; never another teacher's details, requests, the schedule history or the activity log. A Dean or Program Chair gets their department's copy: no class, teacher, request or notice of another department, of shared teachers only what scheduling needs (no ID number, rank or requests), and other departments' classes only as busy times.
@@ -637,7 +655,7 @@ SchedWiseAI keeps personal information about teachers and account holders, so th
 |---|---|
 | **Transparency**: people are told what is kept and why | The **privacy notice** (set-up, sign-in screen and Settings): what is kept and not kept, why, where, who can see it, how long, how it is protected, people's rights, and the school's Data Protection Officer. The first Super Admin accepts it at set-up (recorded and logged). |
 | **Legitimate purpose and proportionality**: only what is needed, for a stated purpose | Only what scheduling and signing in need is kept: no contact details or health information. A teacher's ID number (the school's own, optional) tells teachers apart and becomes the username. The request form asks people to keep reasons short and leave out health and other sensitive details. |
-| **Security measures** (organizational, physical and technical) | A server on this computer that checks every request against the person's role and sends each role only what it may see, with the data in a database file it alone writes, locked with a password (AES-256); personal accounts with salted PBKDF2-SHA256 password hashes; each role sees only what its work needs (one tested permission table); a lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log of sign-ins and sensitive actions; backups locked with AES-256. |
+| **Security measures** (organizational, physical and technical) | A server on this computer (or, online, on Railway, over https only) that checks every request against the person's role and sends each role only what it may see, with the data in a database file it alone writes, locked with a password (AES-256); personal accounts with salted PBKDF2-SHA256 password hashes; each role sees only what its work needs (one tested permission table); a lockout after five wrong attempts; sign-out after 15 minutes without activity; optional two-step sign-in; a security log of sign-ins and sensitive actions; backups locked with AES-256. |
 | **People's rights** (informed, access, object, correct, erase or block, portability, damages, complaint to the National Privacy Commission) | Listed in the notice, with whom to contact. A Super Admin (or the Dean or Program Chair, for their own department's teachers) corrects a teacher's details in Faculty and removes a teacher who leaves; a Super Admin or IT staff member deletes their account; *Download current data* (Super Admin and IT) gives a copy in Excel. |
 | **Retention** | The data stays until the school changes or removes it; uploading data or loading a sample replaces it; the security log keeps its newest 500 entries. |
 

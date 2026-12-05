@@ -1,0 +1,5 @@
+# Never put the school's data or the person's own files into the image (they are not in git either).
+data/
+downloads/
+.git/
+.claude/

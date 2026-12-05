@@ -23,6 +23,10 @@
    (localhost, 127.0.0.1 or [::1]): a website that points its own name
    at this computer ("DNS rebinding") is refused, so it cannot try
    passwords (locking people out) or set SchedWiseAI up before the school.
+   Hosted on the school's server (createApp({ hosted: true }), Railway:
+   server.js --hosted), any name is answered, since a public server can be
+   reached anyway and Railway sends it only its own addresses; the
+   session cookie is also Secure (sent over https only).
    ===================================================================== */
 "use strict";
 const fs = require("node:fs");
@@ -135,7 +139,7 @@ function createApp(options) {
 
   return async function handle(req, res) {
     securityHeaders(res);
-    if (!ownHost(req.headers.host)) return sendText(res, 403, "SchedWiseAI answers only at http://localhost on this computer.");
+    if (!options.hosted && !ownHost(req.headers.host)) return sendText(res, 403, "SchedWiseAI answers only at http://localhost on this computer.");
     const urlPath = String(req.url || "/").split("?")[0];
     if (!urlPath.startsWith("/api/")) return serveStatic(req, res, root, urlPath);
     try {
@@ -147,6 +151,7 @@ function createApp(options) {
       if (!found) throw new HttpError(404, "There is no such API address.");
       const body = req.method === "GET" || req.method === "HEAD" ? {} : await readJson(req, found.route.limit);
       const out = await found.route.handler({ req, res, body, params: found.params, cookies: parseCookies(req), now: now() });
+      if (options.hosted && out && out.headers && out.headers["Set-Cookie"]) out.headers["Set-Cookie"] += "; Secure";
       if (!res.headersSent) sendJson(res, (out && out.status) || 200, out ? out.body : {}, out && out.headers);
     } catch (e) {
       if (res.headersSent) return res.destroy();

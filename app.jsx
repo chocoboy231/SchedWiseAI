@@ -88,7 +88,10 @@ const DEP = window.SchedDepartments;
 // A refusal throws { status, message, body }: `message` is the server's own words for the screen,
 // `body` its flags (signedOut, locked, changed ...). A server that cannot be reached, or an answer
 // that is not the SchedWiseAI server's, throws status 0.
-const SERVER_DOWN = "The SchedWiseAI server is not answering. Check that its window (start-server.cmd) is still open.";
+// HOSTED: opened from the school's online server (Railway, always https), not from this computer (http://localhost).
+const HOSTED = location.protocol === "https:";
+const SERVER_DOWN = HOSTED ? "The SchedWiseAI server is not answering. Wait a minute, then try again."
+  : "The SchedWiseAI server is not answering. Check that its window (start-server.cmd) is still open.";
 const api = {
   async call(method, path, body) {
     let r;
@@ -2128,8 +2131,10 @@ function PrivacyNotice({ privacy }) {
       </p>
       <h4 className={h}>Where it is kept</h4>
       <p className={p}>
-        In SchedWiseAI's database file on this computer, which is locked with a password. The SchedWiseAI server on this computer
-        reads it and answers this computer only; nothing is sent over the internet. Backups are files that a Super Admin or IT
+        {HOSTED
+          ? "In SchedWiseAI's database file on its online server, hosted for the school on Railway (a cloud service). The file is locked with a password, and browsers reach the server only over an encrypted connection (https)."
+          : "In SchedWiseAI's database file on this computer, which is locked with a password. The SchedWiseAI server on this computer reads it and answers this computer only; nothing is sent over the internet."}
+        {" "}Backups are files that a Super Admin or IT
         staff member downloads, and each one is locked with a password.
       </p>
       <h4 className={h}>Who can see it</h4>
@@ -2311,6 +2316,11 @@ const ENDED_NOTICE = "Your session has ended. Sign in again to continue.";
 // ServerDownScreen: the SchedWiseAI server is not running (or this page was not opened from it),
 // so there is nothing to sign in to. It says how to start it.
 function ServerDownScreen({ onRetry, checking }) {
+  if (HOSTED) return (
+    <AuthCard title="SchedWiseAI is not answering" subtitle="Its online server may be restarting. Wait a minute, then press Try again.">
+      <button type="button" className={authBtn} onClick={onRetry} disabled={checking}>{checking ? "Checking…" : "Try again"}</button>
+    </AuthCard>
+  );
   return (
     <AuthCard title="The SchedWiseAI server is not running" subtitle="SchedWiseAI keeps its accounts and data in a small server on this computer. The app opens once the server is running.">
       <ol className="text-sm text-slate-600 leading-relaxed list-decimal pl-5 space-y-1.5 mb-3">
@@ -3987,7 +3997,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         if (wanted) wantAccounts(wanted);
         if (lock) wantLock(lock);
         pendingRemovedRef.current = { sections: removed.sections.concat(pendingRemovedRef.current.sections), faculty: removed.faculty.concat(pendingRemovedRef.current.faculty) };
-        if (!offlineRef.current) setToast("The SchedWiseAI server is not answering, so your latest changes are not saved yet. Check that its window (start-server.cmd) is open: saving is tried again every few seconds.");
+        if (!offlineRef.current) setToast("The SchedWiseAI server is not answering, so your latest changes are not saved yet. "
+          + (HOSTED ? "Saving" : "Check that its window (start-server.cmd) is open: saving") + " is tried again every few seconds.");
         offlineRef.current = true;
         clearTimeout(retryRef.current);
         retryRef.current = setTimeout(() => setSaveTick(t => t + 1), 5000);
@@ -4891,7 +4902,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           </div>
           <div className="text-right hidden lg:block shrink-0">
             <div className="text-slate-900 text-sm font-semibold leading-tight">This is a prototype</div>
-            <div className="text-slate-500 text-xs leading-tight">Data is kept on this computer</div>
+            <div className="text-slate-500 text-xs leading-tight">{HOSTED ? "Data is kept on the online server" : "Data is kept on this computer"}</div>
           </div>
         </header>
 
@@ -8487,17 +8498,19 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
         <h2 className="font-semibold text-slate-900 mb-4">About this prototype</h2>
         <p className="text-sm text-slate-500 leading-relaxed mb-3">
           This is a working prototype of SchedWiseAI built for respondent testing as part of a capstone research study.
-          The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs in your browser. Everything is kept
-          by the SchedWiseAI server on this computer, in its database (data\schedwiseai.db); nothing is sent over the internet,
-          and no other device can reach the server.
+          The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs in your browser.{" "}
+          {HOSTED
+            ? "Everything is kept by the SchedWiseAI server, hosted for the school on Railway (a cloud service), in its database, which is locked with a password; browsers reach it only over an encrypted connection (https)."
+            : "Everything is kept by the SchedWiseAI server on this computer, in its database (data\\schedwiseai.db); nothing is sent over the internet, and no other device can reach the server."}
         </p>
         <p className="text-sm text-slate-500 leading-relaxed">
           Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair,
           Faculty Member or IT Professional/Staff) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against
           that role, so a page cannot be talked into showing or changing more. Super Admins and IT staff create accounts and
-          reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account. Anyone
-          who can open this computer's files could still copy the database file: protect the computer with a password (and
-          Windows BitLocker).
+          reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account.{" "}
+          {HOSTED
+            ? "Anyone who can sign in to the Railway account that hosts it could reach the database and its password: protect that account with a strong password and two-step sign-in."
+            : "Anyone who can open this computer's files could still copy the database file: protect the computer with a password (and Windows BitLocker)."}
         </p>
       </div>
 
@@ -8508,8 +8521,10 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
           <div>
             <h2 className="font-semibold text-slate-900">Backup and restore</h2>
             <p className="text-xs text-slate-500 mt-1">
-              The school's data is kept by the SchedWiseAI server on this computer. A backup is a small file you can keep, or use to move the
-              data to another computer. It holds personal information, so it is always locked with a password.
+              {HOSTED
+                ? "The school's data is kept by SchedWiseAI's online server. A backup is a small file you can keep on your computer, or use to move the data to another copy of SchedWiseAI."
+                : "The school's data is kept by the SchedWiseAI server on this computer. A backup is a small file you can keep, or use to move the data to another computer."}
+              {" "}It holds personal information, so it is always locked with a password.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

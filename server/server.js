@@ -5,6 +5,7 @@
        node server/server.js [--port 8080] [--db data/schedwiseai.db] [--open]
        node server/server.js --change-password [--db ...]
        node server/server.js --unlocked-copy [--db ...]    (a copy for DB Browser)
+       node server/server.js --hosted    (only on the school's server: Railway, see the Dockerfile)
 
    First it checks that this Node.js can keep the locked database
    (server/node-check.js: 24.16 or newer); an older one is refused,
@@ -17,6 +18,9 @@
    reach it and nothing travels over a network. --open opens the app in
    the default browser. Closing the window, Ctrl+C or Ctrl+Break writes
    the last change before SchedWiseAI stops.
+   --hosted asks nothing: the port, the database file (on the Railway
+   volume) and its password come from Railway's variables
+   (server/start.js hostedSettings), and it listens for Railway's visitors.
    ===================================================================== */
 "use strict";
 // Before anything else (the modules below load node:sqlite): an older Node.js is refused here.
@@ -26,15 +30,19 @@ if (nodeProblem) { console.error(nodeProblem); process.exit(1); }
 const path = require("node:path");
 const { exec } = require("node:child_process");
 const { ROOT } = require("./shared.js");
-const { start } = require("./start.js");
+const { start, hostedSettings } = require("./start.js");
 const { askHidden } = require("./ask.js");
 
 function argValue(name, fallback) {
   const i = process.argv.indexOf(name);
   return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : fallback;
 }
-const port = Number(argValue("--port", "8080"));
-const dbFile = path.resolve(argValue("--db", path.join(ROOT, "data", "schedwiseai.db")));
+let hosted = null;
+if (process.argv.includes("--hosted")) {
+  try { hosted = hostedSettings(process.env); } catch (e) { console.error(e.message); process.exit(1); }
+}
+const port = hosted ? hosted.port : Number(argValue("--port", "8080"));
+const dbFile = hosted ? hosted.dbFile : path.resolve(argValue("--db", path.join(ROOT, "data", "schedwiseai.db")));
 const openBrowser = process.argv.includes("--open");
 const changePassword = process.argv.includes("--change-password");
 const unlockedCopy = process.argv.includes("--unlocked-copy");
@@ -42,11 +50,12 @@ const unlockedCopy = process.argv.includes("--unlocked-copy");
 if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error("The port must be a number from 0 to 65535."); process.exit(1); }
 
 const say = text => console.log(text);
-start({ port, dbFile, changePassword, unlockedCopy, ask: askHidden, say }).then(run => {
+const ask = hosted ? async () => hosted.password : askHidden;      // hosted: the same password answers every question
+start({ port, dbFile, changePassword, unlockedCopy, ask, say, hosted: !!hosted, host: hosted ? hosted.host : undefined }).then(run => {
   if (run.changed || run.copied) process.exit(0);
-  say("SchedWiseAI is running at " + run.url);
+  say(hosted ? "SchedWiseAI is running on the school's server (port " + run.port + ")." : "SchedWiseAI is running at " + run.url);
   say("Data: " + dbFile + " (locked with its password)");
-  say("Only this computer can open it. Keep this window open while you use SchedWiseAI; close it to stop.");
+  if (!hosted) say("Only this computer can open it. Keep this window open while you use SchedWiseAI; close it to stop.");
   // Closing the window (SIGHUP on Windows), Ctrl+C, Ctrl+Break or a stop request: write the last change first.
   const quit = () => run.stop().then(() => process.exit(0), e => {
     console.error("SchedWiseAI could not save its last changes to the database file (" + e.message + ").");

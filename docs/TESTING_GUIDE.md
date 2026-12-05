@@ -550,13 +550,13 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* After step 2 the header shows **⚠ 1 conflicts remaining**, not Conflict-free. The banner says "Some subjects cannot be scheduled", with no Update button (an update cannot help), and the class is not drawn in the grid. Conflict Detection shows **Cannot be scheduled: 1** and lists the subject with what to change ("No laboratory seats 99 students…"). After step 3 the class is placed and the schedule is **✓ Conflict-free** again.
 ☐ Pass ☐ Fail
 
-**C8. Who and what causes each conflict, and the fix on the same page** *(Super Admin, a generated schedule)*
+**C8. Who and what causes each conflict, and fixing it by hand on the Weekly Grid** *(Super Admin, a generated schedule)*
 1. Open **Settings → Testing tools** and press **Create all of them**. Open **Conflict Detection** and read under each rule.
-2. Press **Update affected classes** in the orange box at the top of the page. Then create test conflicts again and press **or full regenerate** in the same box.
-3. Approve the schedule (B5) and edit a teacher as in E2. Open **Conflict Detection**, press **Update affected classes**, then **Apply**.
+2. Under **Faculty double-booking**, click the sentence. On the Weekly Grid, click one of the classes outlined in red, choose a free **Time Slot**, and press **Save Changes**. Then press **Back to Conflict Detection**, and afterwards open **Class Schedules** from the sidebar.
+3. Approve the schedule (B5), open **Conflict Detection**, click another sentence, and click a class outlined in red.
 4. Sign in as a Dean or Program Chair whose department has a conflict (A2), and open **Conflict Detection**.
 
-*Expected:* (1) Under each rule that has conflicts there is one sentence per conflict. It names the classes (subject code · section), the teacher, the room and the time, for example "… teaches IT101 · BSIT-1A and GE102 · BSIT-2A at the same time (Fri 5:30-7:00 PM)." The sentences of a rule add up to its count (three classes at the same time are one sentence that counts 2). A teacher or room deleted since is "a removed teacher" or "a removed room". (2) Both times the page stays on Conflict Detection; after the update it turns green: **No conflicts detected**. Class Schedules keeps its own box and button (C4). (3) The window shows the changes first. After **Apply** the page is still Conflict Detection with no conflicts, and the schedule is still **Approved · locked**. (4) The counts and the orange box with **Update affected classes** are there, but no sentences.
+*Expected:* (1) Under each rule that has conflicts there is one sentence per conflict. It names the classes (subject code · section), the teacher, the room and the time, for example "… teaches IT101 · BSIT-1A and GE102 · BSIT-2A at the same time (Fri 5:30-7:00 PM)." The sentences of a rule add up to its count (three classes at the same time are one sentence that counts 2). A teacher or room deleted since is "a removed teacher" or "a removed room". Each sentence ends with **Show on the grid**. There is no **Update affected classes** box on this page. (2) Class Schedules opens on the **Weekly Grid** with all courses shown. The conflict's classes have a red outline and *In conflict*, the first one is in view, and a red line above the grid repeats the sentence and says "Click a class outlined in red to move it to another time or room." The class's edit window opens, and after saving it is at its new time. Back on Conflict Detection, Faculty double-booking is one lower and that sentence is gone. From the sidebar, Class Schedules shows no red outline. (3) The red line says the schedule is approved, so press **Unlock…** first; clicking a red class opens nothing. (4) The counts are there, but no sentences and no links.
 ☐ Pass ☐ Fail
 
 ---
@@ -602,7 +602,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. With a generated schedule, edit a teacher who has classes. Untick their subject areas and tick only one they do not teach. Save.
 2. Open **Class Schedules** and **Conflict Detection**.
 
-*Expected:* The conflict count rises straight away ("Unqualified" rows), and the banner from C5 appears. It does so too while a new subject waits to be placed (add one first, without updating), and each count matches its sentences on Conflict Detection.
+*Expected:* The conflict count rises straight away ("Unqualified" rows), and the banner from C5 appears on Class Schedules. It does so too while a new subject waits to be placed (add one first, without updating), and each count matches its sentences on Conflict Detection.
 ☐ Pass ☐ Fail
 
 **E3. Validation**

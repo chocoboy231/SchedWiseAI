@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-05T00:42:08.487Z with Babel 7.23.5. source-hash: cd336a2e8f4db */
+   Built 2026-12-05T03:57:45.607Z with Babel 7.23.5. source-hash: 1ccec6d02d1ec1 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -6331,6 +6331,12 @@ function SchoolApp({
   const [sectionModal, setSectionModal] = useState(null);
   const [roomModal, setRoomModal] = useState(null);
   const [scheduleTab, setScheduleTab] = useState("grid");
+  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Grid
+  // until another page is opened.
+  const [conflictFocus, setConflictFocus] = useState(null);
+  useEffect(() => {
+    if (page !== "schedules") setConflictFocus(null);
+  }, [page]);
   const [schoolDataOpen, setSchoolDataOpen] = useState(false); // the school-data steps on Class Schedules are showing
   const [selectedFacultyId, setSelectedFacultyId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -6832,7 +6838,7 @@ function SchoolApp({
       }
       setResult(stamped);
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
-      if (page !== "conflicts") setPage("schedules"); // an update started on Conflict Detection stays there
+      setPage("schedules");
       pushNotification(scheduleUpdated + r.changes.length + " class(es) moved, " + (r.genes.length - r.changes.length) + " unchanged.", SCHEDULE_NEWS);
       if (chair) audit("Schedule", "Updated the schedule: " + countOf(r.changes.length, "class", "classes") + " (" + namesText(r.changes.map(c => nameOfClass(sections[c.index]))) + ")");
     }, 60);
@@ -6875,7 +6881,7 @@ function SchoolApp({
     pushNotification(news, SCHEDULE_NEWS);
     audit("Schedule", line + " (" + namesText(changes.map(c => nameOfClass(sections[c.index]))) + ")");
     setChange(null);
-    if (page !== "conflicts") setPage("schedules");
+    setPage("schedules");
   }
   // changeNotes(changes) -> [{ facultyId, message }]: what each teacher is told about their own classes. Nobody else's
   // name is in it.
@@ -8052,6 +8058,8 @@ function SchoolApp({
     role: role,
     faculty: faculty,
     rooms: rooms,
+    focus: conflictFocus,
+    onBackToConflicts: () => goToPage("conflicts"),
     selectedFacultyId: selectedFacultyId,
     setSelectedFacultyId: setSelectedFacultyId,
     onEditAssignment: (index, gene) => setAssignmentModal({
@@ -8079,10 +8087,13 @@ function SchoolApp({
     onGenerate: handleGenerate,
     generating: generating,
     canGenerate: mayGenerate,
-    canEdit: SA.can(role, "editSchedule"),
-    onUpdate: handleUpdateSchedule,
     onOpenSetup: openSchoolData,
-    department: chair ? chair.department : null
+    department: chair ? chair.department : null,
+    onShowConflict: c => {
+      setConflictFocus(c);
+      setScheduleTab("grid");
+      goToPage("schedules");
+    }
   }), onPage("reports") && /*#__PURE__*/React.createElement(ReportsPage, {
     faculty: faculty,
     rooms: rooms,
@@ -11452,7 +11463,9 @@ function SchedulesPage({
   accountId,
   history,
   onRestoreHistory,
-  restoreLockedWhy
+  restoreLockedWhy,
+  focus,
+  onBackToConflicts
 }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
@@ -11471,7 +11484,7 @@ function SchedulesPage({
   // Course and section view of the timetable (those who see the whole timetable; see
   // courseOptions). Remembered for this account. A course or section that no longer exists
   // in the data falls back to all classes / all sections.
-  const [view, setView] = useState(() => loadCourseView(accountId));
+  const [view, setView] = useState(() => focus ? ALL_CLASSES : loadCourseView(accountId)); // a conflict: all, so its classes show
   useEffect(() => {
     saveCourseView(accountId, view);
   }, [accountId, view.course, view.section]);
@@ -11509,6 +11522,19 @@ function SchedulesPage({
       setPrintingGrid(false);
     };
   }, [tab, printingSections]);
+  // A conflict picked on Conflict Detection: the first of its classes is brought into view once, when the grid shows it.
+  const shownConflict = useRef(null);
+  useEffect(() => {
+    if (!focus || tab !== "grid" || shownConflict.current === focus) return;
+    const card = document.querySelector("[data-conflict]");
+    if (card) {
+      card.scrollIntoView({
+        block: "center",
+        inline: "center"
+      });
+      shownConflict.current = focus;
+    }
+  });
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
       className: "space-y-5"
@@ -11593,6 +11619,7 @@ function SchedulesPage({
   // Classes moved by the last "Update affected classes", or given by Give classes, get an amber outline in the grid.
   const movedLabel = gaveClasses(result) ? "New teacher" : "Moved";
   const movedSet = new Set(result.kind === "update" && result.updateSummary ? result.updateSummary.changes.map(c => c.index) : []);
+  const inConflict = new Set(focus ? focus.ids : []); // the classes of the conflict picked on Conflict Detection: a red outline
   // For the printed heading: the semester and school year when every class shown shares them.
   const viewSections = sections.filter((s, i) => inView(i));
   const viewShared = key => {
@@ -11791,7 +11818,15 @@ function SchedulesPage({
     printCodes: printCodes,
     onPrintCodes: setPrintCodes,
     onPrintSections: () => setPrintingSections(true)
-  }), tab === "grid" && /*#__PURE__*/React.createElement("div", {
+  }), tab === "grid" && focus && /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    className: "no-print bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+  }, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold"
+  }, focus.text), " ", locked ? "The schedule is approved, so its classes are locked: press Unlock… above first, then click a class outlined in red." : "Click a class outlined in red to move it to another time or room."), /*#__PURE__*/React.createElement("button", {
+    onClick: onBackToConflicts,
+    className: "shrink-0 font-medium text-rose-800 underline hover:no-underline"
+  }, "Back to Conflict Detection")), tab === "grid" && /*#__PURE__*/React.createElement("div", {
     className: "print-only"
   }, /*#__PURE__*/React.createElement("h1", {
     style: {
@@ -11859,11 +11894,12 @@ function SchedulesPage({
         className: "grid-period h-full flex gap-1"
       }, cells.map(cell => /*#__PURE__*/React.createElement("div", {
         key: cell.index,
+        "data-conflict": inConflict.has(cell.section.id) || undefined,
         onClick: () => canEditClass && onEditAssignment(cell.index, result.genes[cell.index]),
-        className: classCardCls(cell.section, movedSet.has(cell.index)) + " grid-class flex-1 min-w-min " + (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")
+        className: classCardCls(cell.section, movedSet.has(cell.index)) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " + (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")
       }, /*#__PURE__*/React.createElement(GridClassLines, {
         cell: cell,
-        moved: movedSet.has(cell.index) && movedLabel,
+        moved: inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel,
         roomById: roomById
       })))))
     );
@@ -12180,8 +12216,8 @@ function conflictText(e, t) {
 }
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
-// and for the Super Admin each conflict in words (conflictText). The update box of Class Schedules is on top, so a
-// conflict is fixed right here.
+// and for the Super Admin each conflict in words (conflictText). Clicking one opens the Weekly Grid with its classes
+// outlined in red, to be moved by hand (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.
 function ConflictsPage({
@@ -12193,10 +12229,9 @@ function ConflictsPage({
   onGenerate,
   generating,
   canGenerate,
-  canEdit,
-  onUpdate,
   onOpenSetup,
-  department
+  department,
+  onShowConflict
 }) {
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
@@ -12229,7 +12264,10 @@ function ConflictsPage({
   };
   const listed = {};
   if (!department) E.listConflicts(faculty, rooms, sections, timeSlots, result.genes.slice(0, sections.length)).forEach(e => {
-    if (e.rule !== "unplaceable") (listed[e.rule] = listed[e.rule] || []).push(conflictText(e, tables));
+    if (e.rule !== "unplaceable") (listed[e.rule] = listed[e.rule] || []).push({
+      text: conflictText(e, tables),
+      ids: e.indices.map(i => sections[i].id)
+    });
   });
   // Which subjects cannot be placed, and why, so the user knows what to change.
   const impossible = (sections || []).map((s, i) => ({
@@ -12246,16 +12284,7 @@ function ConflictsPage({
   }));
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-5"
-  }, /*#__PURE__*/React.createElement(RegenerationBanner, {
-    result: result,
-    sections: sections,
-    canEdit: canEdit,
-    generating: generating,
-    onGenerate: onGenerate,
-    canGenerate: canGenerate,
-    onUpdate: onUpdate,
-    department: department
-  }), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", {
     className: "rounded-2xl p-6 border " + (result.feasible ? "bg-emerald-50 border-emerald-100" : "bg-rose-50 border-rose-100")
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-3"
@@ -12279,7 +12308,7 @@ function ConflictsPage({
     className: "font-medium"
   }, "Update affected classes"), E.isLocked(result) || department ? "" : /*#__PURE__*/React.createElement(React.Fragment, null, " or ", /*#__PURE__*/React.createElement("span", {
     className: "font-medium"
-  }, "Full Regenerate")), "."), /*#__PURE__*/React.createElement("ul", {
+  }, "Full Regenerate")), " on Class Schedules."), /*#__PURE__*/React.createElement("ul", {
     className: "space-y-2"
   }, impossible.map(({
     s,
@@ -12322,10 +12351,14 @@ function ConflictsPage({
       className: "px-3 sm:px-6 py-3 text-slate-500"
     }, desc, listed[key] && /*#__PURE__*/React.createElement("ul", {
       className: "mt-2 space-y-1 text-slate-800"
-    }, listed[key].map((t, k) => /*#__PURE__*/React.createElement("li", {
-      key: k,
-      className: "bg-rose-50 rounded-lg px-3 py-1.5"
-    }, t)))));
+    }, listed[key].map((c, k) => /*#__PURE__*/React.createElement("li", {
+      key: k
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => onShowConflict(c),
+      className: "w-full text-left bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500"
+    }, c.text, " ", /*#__PURE__*/React.createElement("span", {
+      className: "font-medium text-rose-800 underline whitespace-nowrap"
+    }, "Show on the grid")))))));
   })))));
 }
 

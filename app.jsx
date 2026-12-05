@@ -3866,6 +3866,10 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [sectionModal, setSectionModal] = useState(null);
   const [roomModal, setRoomModal] = useState(null);
   const [scheduleTab, setScheduleTab] = useState("grid");
+  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Grid
+  // until another page is opened.
+  const [conflictFocus, setConflictFocus] = useState(null);
+  useEffect(() => { if (page !== "schedules") setConflictFocus(null); }, [page]);
   const [schoolDataOpen, setSchoolDataOpen] = useState(false);   // the school-data steps on Class Schedules are showing
   const [selectedFacultyId, setSelectedFacultyId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -4170,7 +4174,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       }
       setResult(stamped);
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
-      if (page !== "conflicts") setPage("schedules");   // an update started on Conflict Detection stays there
+      setPage("schedules");
       pushNotification(scheduleUpdated + r.changes.length + " class(es) moved, " + (r.genes.length - r.changes.length) + " unchanged.", SCHEDULE_NEWS);
       if (chair) audit("Schedule", "Updated the schedule: " + countOf(r.changes.length, "class", "classes") + " (" + namesText(r.changes.map(c => nameOfClass(sections[c.index]))) + ")");
     }, 60);
@@ -4203,7 +4207,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     pushNotification(news, SCHEDULE_NEWS);
     audit("Schedule", line + " (" + namesText(changes.map(c => nameOfClass(sections[c.index]))) + ")");
     setChange(null);
-    if (page !== "conflicts") setPage("schedules");
+    setPage("schedules");
   }
   // changeNotes(changes) -> [{ facultyId, message }]: what each teacher is told about their own classes. Nobody else's
   // name is in it.
@@ -4957,6 +4961,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
               slotById={slotById} timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
               canGenerate={canGenerate} onOpenSetup={() => setSchoolDataOpen(true)} department={chair ? chair.department : null}
               tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
+              focus={conflictFocus} onBackToConflicts={() => goToPage("conflicts")}
               selectedFacultyId={selectedFacultyId} setSelectedFacultyId={setSelectedFacultyId}
               onEditAssignment={(index, gene) => setAssignmentModal({ index, gene })}
               onApprovalDecision={handleApprovalDecision} onUnlock={handleUnlock}
@@ -4972,7 +4977,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           )}
 
           {onPage("conflicts") && <ConflictsPage result={result} sections={sections} faculty={faculty} rooms={rooms} timeSlots={timeSlots} onGenerate={handleGenerate} generating={generating}
-            canGenerate={mayGenerate} canEdit={SA.can(role, "editSchedule")} onUpdate={handleUpdateSchedule} onOpenSetup={openSchoolData} department={chair ? chair.department : null} />}
+            canGenerate={mayGenerate} onOpenSetup={openSchoolData} department={chair ? chair.department : null}
+            onShowConflict={c => { setConflictFocus(c); setScheduleTab("grid"); goToPage("schedules"); }} />}
 
           {onPage("reports") && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById} department={chair ? chair.department : null} />}
 
@@ -7193,7 +7199,7 @@ function ClassCodesButton({ onClick }) {
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
 // timetable, and the AI's figures, which are the whole school's, are the Super Admin's.
-function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, onClassCodes, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy }) {
+function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, onClassCodes, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
@@ -7209,7 +7215,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   // Course and section view of the timetable (those who see the whole timetable; see
   // courseOptions). Remembered for this account. A course or section that no longer exists
   // in the data falls back to all classes / all sections.
-  const [view, setView] = useState(() => loadCourseView(accountId));
+  const [view, setView] = useState(() => (focus ? ALL_CLASSES : loadCourseView(accountId)));   // a conflict: all, so its classes show
   useEffect(() => { saveCourseView(accountId, view); }, [accountId, view.course, view.section]);
   const courses = seeWhole ? courseOptions(sections) : [];
   const courseView = !seeWhole || (view.course !== "all" && !courses.includes(view.course)) ? ALL_CLASSES
@@ -7240,6 +7246,13 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
       setPrintingGrid(false);
     };
   }, [tab, printingSections]);
+  // A conflict picked on Conflict Detection: the first of its classes is brought into view once, when the grid shows it.
+  const shownConflict = useRef(null);
+  useEffect(() => {
+    if (!focus || tab !== "grid" || shownConflict.current === focus) return;
+    const card = document.querySelector("[data-conflict]");
+    if (card) { card.scrollIntoView({ block: "center", inline: "center" }); shownConflict.current = focus; }
+  });
 
   if (!result) {
     return (
@@ -7315,6 +7328,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   // Classes moved by the last "Update affected classes", or given by Give classes, get an amber outline in the grid.
   const movedLabel = gaveClasses(result) ? "New teacher" : "Moved";
   const movedSet = new Set(result.kind === "update" && result.updateSummary ? result.updateSummary.changes.map(c => c.index) : []);
+  const inConflict = new Set(focus ? focus.ids : []);    // the classes of the conflict picked on Conflict Detection: a red outline
   // For the printed heading: the semester and school year when every class shown shares them.
   const viewSections = sections.filter((s, i) => inView(i));
   const viewShared = key => { const v = Array.from(new Set(viewSections.map(s => s[key] || ""))); return v.length === 1 ? v[0] : ""; };
@@ -7479,6 +7493,14 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           hasCodes={viewSections.some(s => E.codesOf(s).length > 0)} printCodes={printCodes} onPrintCodes={setPrintCodes}
           onPrintSections={() => setPrintingSections(true)} />
       )}
+      {tab === "grid" && focus && (
+        <div role="status" className="no-print bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p><span className="font-semibold">{focus.text}</span>{" "}
+            {locked ? "The schedule is approved, so its classes are locked: press Unlock… above first, then click a class outlined in red."
+              : "Click a class outlined in red to move it to another time or room."}</p>
+          <button onClick={onBackToConflicts} className="shrink-0 font-medium text-rose-800 underline hover:no-underline">Back to Conflict Detection</button>
+        </div>
+      )}
       {tab === "grid" && (
         <div className="print-only">
           <h1 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>{printTitle}</h1>
@@ -7526,11 +7548,11 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                       <td key={d} rowSpan={rowsPerPeriod} className={"grid-day h-px px-1 py-px align-top min-w-[120px]" + lineCls(true)}>
                         <div className="grid-period h-full flex gap-1">
                           {cells.map(cell => (
-                            <div key={cell.index}
+                            <div key={cell.index} data-conflict={inConflict.has(cell.section.id) || undefined}
                               onClick={() => canEditClass && onEditAssignment(cell.index, result.genes[cell.index])}
-                              className={classCardCls(cell.section, movedSet.has(cell.index)) + " grid-class flex-1 min-w-min " +
+                              className={classCardCls(cell.section, movedSet.has(cell.index)) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " +
                                 (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")}>
-                              <GridClassLines cell={cell} moved={movedSet.has(cell.index) && movedLabel} roomById={roomById} />
+                              <GridClassLines cell={cell} moved={inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                             </div>
                           ))}
                         </div>
@@ -7761,11 +7783,11 @@ function conflictText(e, t) {
 }
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
-// and for the Super Admin each conflict in words (conflictText). The update box of Class Schedules is on top, so a
-// conflict is fixed right here.
+// and for the Super Admin each conflict in words (conflictText). Clicking one opens the Weekly Grid with its classes
+// outlined in red, to be moved by hand (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.
-function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate, generating, canGenerate, canEdit, onUpdate, onOpenSetup, department }) {
+function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate, generating, canGenerate, onOpenSetup, department, onShowConflict }) {
   if (!result) {
     return (
       <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center">
@@ -7800,7 +7822,7 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
   const tables = { sections, facultyById: Object.fromEntries(faculty.map(f => [f.id, f])), roomById: Object.fromEntries(rooms.map(r => [r.id, r])), timeSlots };
   const listed = {};
   if (!department) E.listConflicts(faculty, rooms, sections, timeSlots, result.genes.slice(0, sections.length))
-    .forEach(e => { if (e.rule !== "unplaceable") (listed[e.rule] = listed[e.rule] || []).push(conflictText(e, tables)); });
+    .forEach(e => { if (e.rule !== "unplaceable") (listed[e.rule] = listed[e.rule] || []).push({ text: conflictText(e, tables), ids: e.indices.map(i => sections[i].id) }); });
   // Which subjects cannot be placed, and why, so the user knows what to change.
   const impossible = (sections || []).map((s, i) => ({ s, g: result.genes[i] }))
     .filter(({ s, g }) => s && (!g || g.facultyId === -1) && !E.canBePlaced(faculty, rooms, s))
@@ -7809,7 +7831,6 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
       : "No laboratory seats " + s.enrolledStudents + " students. " + (department ? "Ask a Super Admin for a larger lab" : "Add a larger lab in Rooms") + ", split the section, or make it an online class." }));
   return (
     <div className="space-y-5">
-      <RegenerationBanner result={result} sections={sections} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdate} department={department} />
       <div className={"rounded-2xl p-6 border " + (result.feasible ? "bg-emerald-50 border-emerald-100" : "bg-rose-50 border-rose-100")}>
         <div className="flex items-center gap-3">
           {result.feasible ? <IconCheckCircle size={24} className="text-emerald-700" /> : <IconAlert size={24} className="text-rose-700" />}
@@ -7823,7 +7844,7 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
       {impossible.length > 0 && (
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-rose-100">
           <h3 className="font-semibold text-slate-900 mb-1">Subjects that cannot be scheduled</h3>
-          <p className="text-sm text-slate-500 mb-3">Regenerating or updating cannot fix these. Change the data as suggested, then press <span className="font-medium">Update affected classes</span>{E.isLocked(result) || department ? "" : <> or <span className="font-medium">Full Regenerate</span></>}.</p>
+          <p className="text-sm text-slate-500 mb-3">Regenerating or updating cannot fix these. Change the data as suggested, then press <span className="font-medium">Update affected classes</span>{E.isLocked(result) || department ? "" : <> or <span className="font-medium">Full Regenerate</span></>} on Class Schedules.</p>
           <ul className="space-y-2">
             {impossible.map(({ s, why }) => (
               <li key={s.id} className="text-sm bg-rose-50 rounded-lg px-3 py-2">
@@ -7852,7 +7873,11 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
                   <span className={"text-xs font-semibold px-2 py-1 rounded-full " + (count>0?"bg-rose-50 text-rose-700":"bg-emerald-50 text-emerald-700")}>{count}</span>
                 </td>
                 <td className="px-3 sm:px-6 py-3 text-slate-500">{desc}
-                  {listed[key] && <ul className="mt-2 space-y-1 text-slate-800">{listed[key].map((t, k) => <li key={k} className="bg-rose-50 rounded-lg px-3 py-1.5">{t}</li>)}</ul>}
+                  {listed[key] && <ul className="mt-2 space-y-1 text-slate-800">{listed[key].map((c, k) => (
+                    <li key={k}><button onClick={() => onShowConflict(c)} className="w-full text-left bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                      {c.text} <span className="font-medium text-rose-800 underline whitespace-nowrap">Show on the grid</span>
+                    </button></li>
+                  ))}</ul>}
                 </td>
               </tr>
             ); })}

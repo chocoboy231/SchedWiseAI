@@ -44,13 +44,16 @@
 
   /* CLASS CARDS: the Weekly Grid's (on screen and on paper), also used on a teacher's Overview. A soft tint, a 1 px
      line and a 4 px coloured edge on the left (yellow: laboratory, blue: online); the time in the edge's colour and
-     the class in dark ink. A class moved by the last update keeps its orange outline and the orange word.
+     the class in dark ink. A class moved by the last update keeps its orange outline and the orange word; a class of
+     the conflict picked on Conflict Detection gets a red outline and "In conflict" instead.
      The colours print as they are (print-color-adjust), so the paper looks like the screen. */
   .class-card { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 6px 9px 7px 8px; font-size: 13px; line-height: 17px;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .class-card.lab { background: #FFF7DF; border-color: #F0DC9E; border-left-color: #F2B705; }
   .class-card.online { background: #EDF2FD; border-color: #CCD8F5; border-left-color: #2448C6; }
   .class-card.moved { outline: 2px solid #F97316; outline-offset: 1px; }
+  .class-card.conflict { outline: 3px solid #DC2626; outline-offset: 1px; }
+  .class-card.conflict .cc-moved { color: #B91C1C; }
   .cc-time { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; column-gap: 6px;
     font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }   /* "Moved" goes under the time when both do not fit */
   .class-card.lab .cc-time { color: #845400; }

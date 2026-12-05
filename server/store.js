@@ -31,7 +31,7 @@ const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
 // moment (a virus scanner, the search indexer), so a refused rename is tried again a few times.
 function writeAtomically(file, contents) {
   const temp = file + ".writing";
-  fs.writeFileSync(temp, contents);
+  fs.writeFileSync(temp, contents, { flush: true });       // on the disk first: else a power cut can keep the rename but not the data
   for (let attempt = 1; ; attempt++) {
     try { fs.renameSync(temp, file); return; }
     catch (e) {

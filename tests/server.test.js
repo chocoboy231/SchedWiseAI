@@ -2642,6 +2642,17 @@ test("a write that fails is reported and tried again, and the server keeps runni
   } finally { removeDir(dir); }
 });
 
+test("a write is forced onto the disk before it replaces the old file, so a power cut cannot leave an empty database", () => {
+  const ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), calls = [];
+  const { fsyncSync, renameSync } = lockFs;
+  lockFs.fsyncSync = (...a) => { calls.push("fsync"); return fsyncSync(...a); };
+  lockFs.renameSync = (...a) => { calls.push("rename"); return renameSync(...a); };
+  try { ST.writeAtomically(file, Buffer.from("new")); }
+  finally { lockFs.fsyncSync = fsyncSync; lockFs.renameSync = renameSync; removeDir(dir); }
+  assert.deepEqual(calls, ["fsync", "rename"]);
+});
+
 test("the database password can be changed: the new one opens it, the old one no longer does", () => {
   const ST = require("../server/store.js");
   const dir = tempDir(), file = lockPath.join(dir, "t.db");

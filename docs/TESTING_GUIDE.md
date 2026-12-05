@@ -1061,7 +1061,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `79 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `138 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `79 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `139 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**

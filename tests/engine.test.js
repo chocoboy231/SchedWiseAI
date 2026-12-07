@@ -1093,6 +1093,16 @@
     }
   });
 
+  test("preferredDayCounts: placed classes on their teacher's preferred days; removed and unplaced ones are skipped", () => {
+    const slots = [{ id: 0, day: "Mon" }, { id: 1, day: "Tue" }];
+    const facultyById = { 7: { id: 7, preferredDays: ["Mon"] } };
+    const genes = [{ facultyId: 7, slotId: 0 }, { facultyId: 7, slotId: 1 },   // one on a preferred day, one not
+      { facultyId: -1, slotId: 0 }, { facultyId: 7, slotId: -1 }, { facultyId: 99, slotId: 0 }];   // removed, unplaced, a deleted teacher
+    const r = E.preferredDayCounts(genes, facultyById, slots);
+    eq(r.preferred, 1, "on a preferred day");
+    eq(r.other, 1, "on another day");
+  });
+
   // ---------------- run everything ----------------
   const t0 = Date.now();
   let passed = 0, failed = 0;

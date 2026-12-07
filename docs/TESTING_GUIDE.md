@@ -55,7 +55,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 | Faculty Member | Overview only (their timetable opens from it: **View My Full Schedule**) |
 | IT Professional / Staff | Overview and Accounts only (IT runs the system: accounts, the school's data file, backups and testing tools) |
 
-Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Super Admin and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Super Admin, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
+Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Super Admin and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The **Excel importer** card is on the right of **Class Schedules** for the Super Admin, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
 
 **Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
 
@@ -157,7 +157,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. With a generated schedule, sign in as `teacher1` and look at the **Overview**.
 2. In **My week** press **View My Full Schedule**, then **My Schedule**, then close the window (× or Esc). In the search box at the top, type the code of one of the teacher's subjects and pick it.
 
-*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button, the only one on the page; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week**, to the left of the next class, gives the number of classes, the units out of the teacher's maximum, the load and how many classes fall on preferred days. **My requests** and **My details** follow, without buttons of their own, and **My week** comes last. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum units, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) A window **My Full Schedule** opens on the Weekly Grid with only this teacher's classes, the approval status, **Export CSV** and **Print / Save PDF** (on paper only the grid, landscape); **My Schedule** lists each class with its OrangeApps and ClassIn codes and **Copy** buttons. The search result opens the same window on **My Schedule**. The sidebar has no Class Schedules page.
+*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button, the only one on the page; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week**, to the left of the next class, gives the number of classes, the units out of the teacher's maximum, the load and how many classes fall on preferred days. **My requests** and **My details** follow, without buttons of their own, and **My week** comes last. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum units, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) A window **My Full Schedule** opens on the Weekly Grid with only this teacher's classes, in one column: the *Schedule status* card (the approval status), then the tabs with **Export CSV** and **Print / Save PDF** on their right (on paper only the grid, landscape); **My Schedule** lists each class with its OrangeApps and ClassIn codes and **Copy** buttons. The search result opens the same window on **My Schedule**. The sidebar has no Class Schedules page.
 ☐ Pass ☐ Fail
 
 **A13. Each role sees only what its work needs** *(with a generated schedule, and a pending request from `teacher1`)*
@@ -165,7 +165,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Sign in as `teacher1` and press **View My Full Schedule** on the Overview: the **Weekly Grid**, then **Export CSV**.
 3. Sign in as `chair1` and open **Faculty → Leave & Availability**, then **Settings**.
 
-*Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings with the *Set up with your school's data* steps; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Super Admin only", a note explains that only a Super Admin can change a Super Admin's account, and the Role list has no Super Admin. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Dean or Program Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
+*Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings at the **Excel importer** card; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Super Admin only", a note explains that only a Super Admin can change a Super Admin's account, and the Role list has no Super Admin. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Dean or Program Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
 ☐ Pass ☐ Fail
 
 **A14. Too many wrong passwords lock the username**
@@ -290,7 +290,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A28. Accounts made with the workbook** *(a workbook with about ten teachers: give most of them an **ID number**, leave one empty; a Dean or Program Chair account whose name is one of the teachers)*
-1. As Super Admin, open **Class Schedules → Upload school data**, choose the workbook and press **Replace my data with this file**. Read the question.
+1. As Super Admin, open **Class Schedules**, drop the workbook on the **Excel importer** card (or click the card to choose it), and in the window press **Replace my data with this file**. Read the question.
 2. Press **Replace my data** and wait for the list. Tick **Show passwords**, then untick it. Press **Save as Excel** and open the file. Press **Print slips** and look at the preview (A4 and Letter); cancel it. Press **Close**.
 3. Sign out. Sign in as one of the teachers with the username and temporary password of the list.
 4. As Super Admin, upload the same workbook again, with one teacher added and one teacher's last name changed (the same ID number).
@@ -346,14 +346,14 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **B1. Generate a schedule**
 1. Open **Class Schedules** and press **Generate Schedule**.
 
-*Expected:* A weekly timetable appears (Monday to Saturday, 9 periods a day, 7:00 AM to 8:30 PM). Classes are spread over the whole day, so some are in the evening periods (4:00 to 8:30 PM) too. The header shows **✓ Conflict-free**, a fitness score, and "Pending Review" as the approval status. A notification says a new schedule was generated.
+*Expected:* A weekly timetable appears (Monday to Saturday, 9 periods a day, 7:00 AM to 8:30 PM). Classes are spread over the whole day, so some are in the evening periods (4:00 to 8:30 PM) too. On a wide screen the cards are on its right (on a narrow one, under it): **Schedule status** shows "Pending Review", **✓ Conflict-free** and a fitness score; then **How the AI did** and the **Excel importer**. There is no *What changed* card after a full generation. A notification says a new schedule was generated.
 ☐ Pass
 
-**B2. The GA card (How the AI improved this schedule)**
-1. On **Class Schedules**, find the card **How the AI improved this schedule**. Press **How to read this chart**, then **Hide explanation**.
+**B2. The GA card (How the AI did)**
+1. On **Class Schedules**, find the card **How the AI did**. Press **See the learning curve**; in the window press **How to read this chart**, then **Hide explanation**.
 2. Sign in as a Faculty Member and press **View My Full Schedule** on the Overview.
 
-*Expected:* (1) A compact card: the best schedule's score and the average of all candidates, first → last generation, how many generations ran, and a small chart with a best-score line (left scale) and an average line (right scale). The help text opens and closes. (2) A Faculty Member has no such card.
+*Expected:* (1) A pie of the classes on a day their teacher prefers and on other days, each with its number and share. The window **How the AI improved this schedule** gives the best schedule's score and the average of all candidates, first → last generation, how many generations ran, and a small chart with a best-score line (left scale) and an average line (right scale). The help text opens and closes. (2) A Faculty Member has no such card.
 ☐ Pass
 
 **B3. Grid and By Faculty views**
@@ -371,7 +371,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass
 
 **B5. Approve a schedule**
-1. In the approval panel, type a comment and press **Approve**.
+1. In the **Schedule status** card, type a comment and press **Approve**.
 
 *Expected:* A line under the buttons says that approving locks the schedule. The status changes to **Approved · locked** with "by" your name, the date and the time, and your comment is shown. A notification says the schedule was approved. (B13 shows what locked means.)
 ☐ Pass
@@ -431,13 +431,13 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **B13. An approved schedule is locked** *(Expanded multi-program sample, after Generate Schedule, as Super Admin)*
 1. In **Settings → Testing tools**, press **Teacher double-booking**. On Class Schedules type a comment and press **Approve**: read the question and press **Cancel**. Press **Approve** again and **OK**.
-2. Look at the approval panel. Click a class in the **Weekly Grid** and in **By Faculty**, and look for **Full Regenerate**.
+2. Look at the **Schedule status** card. Click a class in the **Weekly Grid** and in **By Faculty**, and look for **Full Regenerate**.
 3. Open **Overview**, the **Schedule history** window (Class Schedules) and **Settings → Testing tools**, and press **Reset Demo Data** in the sidebar.
-4. On Class Schedules press **Upload school data** and choose a correct workbook (N3).
+4. On Class Schedules, choose a correct workbook (N3) in the **Excel importer** card.
 5. Change a teacher's maximum units, add a room, and add an online subject for any section. Reload the page.
 6. Sign in as `chair1`, then as `it1`, and look for the same things.
 
-*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. The header says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing. IT finds the samples and the upload off in Settings, with "A Super Admin can unlock it".
+*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but in the window **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. **Schedule status** says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing. IT finds the samples and the upload off in Settings, with "A Super Admin can unlock it".
 ☐ Pass ☐ Fail
 
 **B14. Unlock**
@@ -451,7 +451,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **B15. Changing a locked schedule: you see it first** *(approved, no conflicts)*
 1. Approve a request that blocks a time when a teacher has a class (I2). Press **Update affected classes** and read the window.
 2. Press **Cancel**. Press **Update affected classes** again, then **Apply**.
-3. Look at the approval panel, **See what changed**, the **Schedule history** window, the security log, and the bell of the teacher concerned and of another teacher.
+3. Look at the **Schedule status** card, **See what changed** in the *What changed* card, the **Schedule history** window, the security log, and the bell of the teacher concerned and of another teacher.
 4. Do steps 1 and 2 for a new online subject, for a deleted teacher who has classes, and for a deleted room that is in use.
 
 *Expected:* (1) "Changes to the locked schedule" says why, lists each class that would change (from → to) and how many do not change; the timetable behind it has not changed. (2) Cancel changes nothing. Apply makes exactly the changes that were shown; every other class is where it was. (3) Still **Approved · locked**, by the same person as before; "What changed" lists the same classes; one more version; the log has "Changed the locked schedule: … class(es)" with the classes; everyone is told that the schedule was updated, and only the teacher concerned (and the staff) also "Schedule change for …". (4) Each time only the classes of that subject, teacher or room change.
@@ -524,7 +524,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **C4. Update affected classes**
 1. With conflicts present, open **Class Schedules**. Press **Update affected classes** in the orange banner.
 
-*Expected:* Only the classes that broke a rule move. A line says how many classes the update moved; **See what changed** opens a window that lists each move (from → to) and how many classes stayed put. The header returns to **✓ Conflict-free**.
+*Expected:* Only the classes that broke a rule move. The **What changed** card on the right says how many classes the update moved; **See what changed** opens a window that lists each move (from → to) and how many classes stayed put. **Schedule status** returns to **✓ Conflict-free**.
 ☐ Pass
 
 **C5. Banner when nothing was flagged**
@@ -585,7 +585,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **D4. Remove a class**
 1. In the edit dialog, press **Remove**.
 
-*Expected:* The class disappears from the grid. The header shows "1 unscheduled (manually removed)". It is **not** counted as a conflict.
+*Expected:* The class disappears from the grid. **Schedule status** shows "1 unscheduled (manually removed)". It is **not** counted as a conflict.
 ☐ Pass
 
 ---
@@ -831,7 +831,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **I3. Update affected classes after an approval**
 1. Press **Update affected classes** in that banner (on the Leave & Availability tab or on Class Schedules).
 
-*Expected:* Class Schedules opens. The teacher's clashing classes move to the "prefer instead" times when those are free, otherwise to another free time on the same day, and the others stay. The "What changed" panel confirms the approved request is now respected, and for any class that missed the time asked for it says why (for example "Wed P2: … already teaches … then"). (On an approved, locked schedule the changes are shown first: B15.)
+*Expected:* Class Schedules opens. The teacher's clashing classes move to the "prefer instead" times when those are free, otherwise to another free time on the same day, and the others stay. The *What changed* list (**See what changed**) confirms the approved request is now respected, and for any class that missed the time asked for it says why (for example "Wed P2: … already teaches … then"). (On an approved, locked schedule the changes are shown first: B15.)
 ☐ Pass ☐ Fail
 
 **I4. Approve a request that does not clash**
@@ -993,7 +993,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. As Super Admin or IT, press **Reset Demo Data** in the sidebar and confirm.
 2. Upload a school's data (N3 and N4), then press **Reset Demo Data** again and read the confirmation before confirming.
 
-*Expected:* New sample data of the same kind replaces everything: no schedule, no history and no requests. Cancelling the confirmation changes nothing. With the school's data loaded, the confirmation names the uploaded file and suggests downloading a backup first; after confirming, the standard sample is loaded, the Overview shows "You are looking at sample data." again, and the card at the top of Class Schedules says "Currently loaded: sample data (standard sample)".
+*Expected:* New sample data of the same kind replaces everything: no schedule, no history and no requests. Cancelling the confirmation changes nothing. With the school's data loaded, the confirmation names the uploaded file and suggests downloading a backup first; after confirming, the standard sample is loaded, the Overview shows "You are looking at sample data." again, and the **Excel importer** card on Class Schedules says "Currently loaded: sample data (standard sample)".
 ☐ Pass ☐ Fail
 
 **K7. A changed backup is refused**
@@ -1042,7 +1042,7 @@ These must be checked by hand in real browsers.
 ☐ Pass ☐ Fail
 
 **L5. Works without internet**
-1. With the server running (`start-server.cmd`), switch the internet off (airplane mode or unplug the cable) and reload the page. Sign in and generate a schedule. As Super Admin, open **Class Schedules**, press **Upload school data** and **Download blank template**, then upload a filled workbook (N3).
+1. With the server running (`start-server.cmd`), switch the internet off (airplane mode or unplug the cable) and reload the page. Sign in and generate a schedule. As Super Admin, open **Class Schedules**, press **Download blank template** in the **Excel importer** card, then drop a filled workbook (N3) on the card.
 
 *Expected:* The app loads fully styled in the Inter font and everything works as normal, including the template download and the upload check. Nothing needs the internet: the server and the libraries are on this computer.
 ☐ Pass ☐ Fail
@@ -1076,21 +1076,21 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 ## N. Setting up with a school's data
 
-*Start from a fresh Standard sample, signed in as Super Admin, and generate a schedule (B1) so there is something to replace. The card **Set up with your school's data** is at the top of **Class Schedules**. IT has the same card in **Settings**; the Dean, the Program Chair and the Faculty Member do not have it.* The tests use one small example school, built in N3.
+*Start from a fresh Standard sample, signed in as Super Admin, and generate a schedule (B1) so there is something to replace. The **Excel importer** card is on the right of **Class Schedules** (under the timetable on a narrow screen). IT has the same card in **Settings**; the Dean, the Program Chair and the Faculty Member do not have it.* The tests use one small example school, built in N3.
 
 **N1. Download the blank template**
-1. Open **Class Schedules**. In the card **Set up with your school's data** at the top, press **Upload school data**, then **Download blank template**. Open the file in Excel.
-2. Close the window (× or Esc), then press **Upload school data** again. Open **Settings**.
+1. Open **Class Schedules**. In the **Excel importer** card, press **Download blank template**. Open the file in Excel.
+2. Drag the downloaded file onto the page beside the card and let it go. Open **Settings**.
 
-*Expected:* (1) The card is small: only its title, "Currently loaded: sample data (standard sample)" and **Upload school data** show, above the timetable. **Upload school data** opens the steps in a window. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has five sheets: **Instructions**, **Faculty**, **Subjects**, **Rooms** and **Deans and Program Chairs** (optional: the Deans and Program Chairs, with a Position column, Dean or Program Chair; section O). Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) × or Esc closes the window and **Upload school data** opens it again. Settings has no upload card, only a line in *Testing tools* that links to it.
+*Expected:* (1) The card shows its title, "Currently loaded: sample data (standard sample)", an area "Drop the filled workbook (.xlsx) here — or click to choose it", and **Download blank template** and **Download current data**. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has five sheets: **Instructions**, **Faculty**, **Subjects**, **Rooms** and **Deans and Program Chairs** (optional: the Deans and Program Chairs, with a Position column, Dean or Program Chair; section O). Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) The browser neither opens nor downloads the file, and nothing changes. Settings has no upload card, only a line in *Testing tools* that links to it.
 ☐ Pass ☐ Fail
 
 **N2. A workbook with mistakes is refused**
 1. In the template's **Faculty** sheet, copy the first `EXAMPLE` row to the row under the examples, remove the word `EXAMPLE` from its name, and change **Max units** to `50`. In the **Subjects** sheet, copy the second `EXAMPLE` row the same way, remove `EXAMPLE` from its code, and empty its **Section** cell. Save it as an Excel workbook (`.xlsx`).
-2. In the card press **Choose filled workbook (.xlsx)…** and choose the file.
-3. Then choose a file that is not a workbook, for example a photo renamed to `photo.xlsx`.
+2. Drop the file on the card (or click the card and choose it).
+3. Then drop a photo on the card, first as it is (`photo.jpg`), then renamed to `photo.xlsx`.
 
-*Expected:* For the workbook, the result starts with ✗ and says "fix the errors in the file, save it, and choose it again". The **Errors** list is grouped by sheet and shows "Row N, Max units: Use a whole number from 1 to 40." and "Row N, Section: This cell is required.", where N is the row number Excel shows. **Replace my data with this file** cannot be pressed. For the photo, a red message ends "This file could not be read as an Excel workbook (.xlsx)." Nothing changes in either case: the Faculty page still shows the sample teachers.
+*Expected:* For the workbook, a window **Check the result: …** opens; the result starts with ✗ and says "fix the errors in the file, save it, and choose it again". The **Errors** list is grouped by sheet and shows "Row N, Max units: Use a whole number from 1 to 40." and "Row N, Section: This cell is required.", where N is the row number Excel shows. **Replace my data with this file** cannot be pressed. For the photo, a red message in the card says "This is not an Excel workbook (.xlsx). Save it as .xlsx in Excel, then drop or choose it again."; renamed, the message ends "This file could not be read as an Excel workbook (.xlsx)." Nothing changes in any case: the Faculty page still shows the sample teachers.
 ☐ Pass ☐ Fail
 
 **N3. Warnings explain but do not block**
@@ -1100,7 +1100,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
    - **Rooms:** `Lab 101` · Capacity `40`.
 2. Save it as `Our-School.xlsx` and choose it in the card.
 
-*Expected:* "✓ 2 teachers · 3 subjects · 1 room". There are no errors. **Warnings (1)** says "Row 4, Subject area: No teacher has the subject area 'Nursing', so NUR101 (BSN-1A) will show as Cannot be scheduled." (the row number may differ if you kept the examples). **Notes** (closed until you open them) list the defaults used, for example "1 teacher has no employment status: Full-time used.", and "1 teacher was Contractual: Part-time used." **Replace my data with this file** can be pressed.
+*Expected:* The window **Check the result: Our-School.xlsx** says "✓ 2 teachers · 3 subjects · 1 room". There are no errors. **Warnings (1)** says "Row 4, Subject area: No teacher has the subject area 'Nursing', so NUR101 (BSN-1A) will show as Cannot be scheduled." (the row number may differ if you kept the examples). **Notes** (closed until you open them) list the defaults used, for example "1 teacher has no employment status: Full-time used.", and "1 teacher was Contractual: Part-time used." **Replace my data with this file** can be pressed.
 ☐ Pass ☐ Fail
 
 **N4. Replace asks first, and offers a backup**
@@ -1108,7 +1108,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Press **Replace my data with this file** again, then **Download a backup first**.
 3. Press **Replace my data**. Then reload the page (F5).
 
-*Expected:* The dialog "Replace your data?" says the faculty, subjects and rooms will be replaced by the 2 teachers, 3 subjects and 1 room in Our-School.xlsx, and that the schedule, its saved versions and all requests will be cleared. Cancel changes nothing. *Download a backup first* asks for a backup password inside the dialog (as in K2); after it, a locked backup downloads, a green message shows, and the dialog stays open. After **Replace my data**, the card folds away, a message says "Your school's data is in: 2 teachers, 3 subjects, 1 room. Press Generate Schedule to build their timetable.", and Class Schedules shows no schedule and a **Generate Schedule** button right below the card. Faculty lists only Ana Cruz and Ben Lim; the Schedule history window is empty; the bell has "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room."; the card says "Currently loaded: your school's data, uploaded <date and time> from Our-School.xlsx". After the reload all of this is still there. (Restoring the backup from step 2 brings the sample back; see K3.)
+*Expected:* The dialog "Replace your data?" says the faculty, subjects and rooms will be replaced by the 2 teachers, 3 subjects and 1 room in Our-School.xlsx, and that the schedule, its saved versions and all requests will be cleared. Cancel changes nothing. *Download a backup first* asks for a backup password inside the dialog (as in K2); after it, a locked backup downloads, a green message shows, and the dialog stays open. After **Replace my data**, the windows close, a message says "Your school's data is in: 2 teachers, 3 subjects, 1 room. Press Generate Schedule to build their timetable.", and Class Schedules shows no schedule and a **Generate Schedule** button, with the card on its right. Faculty lists only Ana Cruz and Ben Lim; the Schedule history window is empty; the bell has "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room."; the card says "Currently loaded: your school's data, uploaded <date and time> from Our-School.xlsx". After the reload all of this is still there. (Restoring the backup from step 2 brings the sample back; see K3.)
 ☐ Pass ☐ Fail
 
 **N5. Generate from the uploaded data**
@@ -1119,7 +1119,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **N6. Edit the data in Excel and upload it again**
-1. On Class Schedules press **Upload school data**, then **Download current data**, and open the file.
+1. In the **Excel importer** card on Class Schedules press **Download current data**, and open the file.
 2. Change Ana Cruz's **Max units** from `18` to `15`. Save, choose the file in the card, and replace (N4).
 
 *Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same sheets with the current teachers, subjects and room (and the Deans and Program Chairs, with their employee numbers and positions), in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz has 15 maximum units and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
@@ -1139,7 +1139,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Open **Settings → Testing tools → Standard sample** and confirm. Open **Overview** again and press **Set up with your school's data →**.
 3. Sign in as `it1`, `chair1` and `teacher1` in turn and look at their overviews.
 
-*Expected:* With the school's data there is no reminder. With the sample loaded, the Super Admin overview shows "You are looking at sample data." and the link opens Class Schedules with the card's steps open in a window; the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder, and its link opens the card in Settings; the Dean, the Program Chair and the Faculty Member never see it.
+*Expected:* With the school's data there is no reminder. With the sample loaded, the Super Admin overview shows "You are looking at sample data." and the link opens Class Schedules with the **Excel importer** card in view and its drop area outlined in yellow (it has the keyboard focus); the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder, and its link opens the card in Settings; the Dean, the Program Chair and the Faculty Member never see it.
 ☐ Pass ☐ Fail
 
 **N9. Workbooks saved by Google Sheets and LibreOffice**
@@ -1156,7 +1156,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 3. Make a Dean or Program Chair account (A2), sign in with it, and look at its Overview, Class Schedules and Conflict Detection.
 4. Sign in as the Super Admin, load **Settings → Testing tools → Standard sample**, and open the Overview and Class Schedules. Reload the page.
 
-*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The *Set up with your school's data* card at the top opens at its steps. (3) The Dean or Program Chair (department Information Technology) has no Generate Schedule button: the Overview's *Schedule* box says "There is no schedule yet. A Super Admin generates it for the whole school.", and Class Schedules and Conflict Detection say so too. (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
+*Expected:* (1) There is no Generate Schedule button anywhere. The Overview shows **Upload school data** instead, and its banner says "You are looking at sample data. Upload your school's workbook to generate a schedule." Class Schedules and Conflict Detection say "Upload your school's workbook first. The AI builds the schedule from your teachers, subjects and rooms.", with an **Upload school data** button and "Just trying it out? Load a sample in Settings → Testing tools." (2) The **Excel importer** card comes into view, its drop area outlined in yellow (it has the keyboard focus). (3) The Dean or Program Chair (department Information Technology) has no Generate Schedule button: the Overview's *Schedule* box says "There is no schedule yet. A Super Admin generates it for the whole school.", and Class Schedules and Conflict Detection say so too. (4) **Generate Schedule** is back on the Overview and Class Schedules, still there after the reload, and it builds a schedule. (After an upload, N4 and N5 show the same.)
 ☐ Pass ☐ Fail
 
 **N11. The ID number column**
@@ -1186,7 +1186,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **N14. A new workbook deletes the old accounts**
 1. Load the Standard sample. Open **Accounts** and press **Make their accounts** (every teacher gets one); keep the list. Make sure `chair1` exists.
-2. Choose `Our-School.xlsx` (N3) in the card and press **Replace my data with this file**. Read the window. Untick the box that deletes accounts, and press **Cancel**.
+2. Choose `Our-School.xlsx` (N3) in the card and press **Replace my data with this file** in the window. Read the question. Untick the box that deletes accounts, and press **Cancel**.
 3. Do it again with the box ticked, and press **Replace my data**. Look at **Accounts** and the security log. Sign in with one of the deleted accounts.
 4. Upload `Our-School.xlsx` once more.
 
@@ -1213,7 +1213,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
    - **Subjects** (all 3 units, year level 1, semester 1st): `IT101` · Program `BSIT` · Section `BSIT-1A` · `Programming` · `Laboratory` · 35 students; `IT102` · `BSIT` · `BSIT-1A` · `Programming` · `Online` · 35; `GE101` · `BSIT` · `BSIT-1A` · `General Education` · `Online` · 35; `NUR101` · `BSN` · `BSN-1A` · `Nursing` · `Laboratory` · 30; `NUR102` · `BSN` · `BSN-1A` · `Nursing` · `Online` · 30; `GE101` · `BSN` · `BSN-1A` · `General Education` · `Online` · 30; `ACC101` · `BSA` · `BSA-1A` · `Accounting` · `Online` · 40.
    - **Rooms:** `Lab 101` · Capacity `40`.
    - **Deans and Program Chairs:** `2001-15` · `Ines Tan` · `Information Technology` · Position `Dean`; `2003-08` · `Nora Diaz` · `Nursing` · Position empty (a Program Chair).
-2. Save it as `Two-Departments.xlsx`, choose it on **Class Schedules → Upload school data** and press **Replace my data with this file**. Read the window, press **Replace my data**, and save the list that opens.
+2. Save it as `Two-Departments.xlsx`, choose it in the **Excel importer** card on Class Schedules and press **Replace my data with this file**. Read the window, press **Replace my data**, and save the list that opens.
 3. Open **Accounts** and look at the Dean and the Program Chair. Press **Departments…**.
 4. Sign out. Sign in as `2003-08` with the temporary password of the list, and choose your own password.
 
@@ -1267,7 +1267,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. As Super Admin, look at Class Schedules, its **Schedule history** window, the bell and the security log. Compare the classes with O7.
 3. As `2003-08`, add an online subject `NUR103` for BSN-1A with the subject area Nursing and a **Fixed Day & Period** when BSN-1A already has a class, and press **Update affected classes**. Delete NUR103 afterwards.
 
-*Expected:* (1) The list has Nina Reyes only: the requests of shared teachers are the Super Admin's. After the update "What changed in this update" lists NUR101, and the schedule is conflict-free. (2) Only NUR101 has another time. One more version; the bell says "Schedule updated (Nursing): 1 class(es) moved, …"; the log says that `2003-08` updated the schedule, with the class. (3) A window says that the class cannot be placed without moving another one, why, and that a Super Admin can; nothing has changed.
+*Expected:* (1) The list has Nina Reyes only: the requests of shared teachers are the Super Admin's. After the update the *What changed* card's **See what changed** lists NUR101, and the schedule is conflict-free. (2) Only NUR101 has another time. One more version; the bell says "Schedule updated (Nursing): 1 class(es) moved, …"; the log says that `2003-08` updated the schedule, with the class. (3) A window says that the class cannot be placed without moving another one, why, and that a Super Admin can; nothing has changed.
 ☐ Pass ☐ Fail
 
 **O9. Requests go to whom they concern**
@@ -1280,7 +1280,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 **O10. An approved schedule and a Dean or Program Chair**
 1. As Super Admin, approve the schedule. As `2003-08`, open **Overview** and **Class Schedules** and click a class.
 2. Add an online subject `NUR104` for BSN-1A with the subject area Nursing. Press **Update affected classes**, read the window and press **Apply**.
-3. As Super Admin look at the approval panel, the bell and the security log.
+3. As Super Admin look at the **Schedule status** card, the bell and the security log.
 
 *Expected:* (1) **Approved · locked** with the Super Admin's name; no Unlock; the class does not open. The Overview says that a Super Admin approves the timetable. (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked** by the Super Admin; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
 ☐ Pass ☐ Fail

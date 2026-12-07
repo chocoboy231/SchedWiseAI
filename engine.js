@@ -571,6 +571,18 @@ function averageUnits(faculty, sections, genes) {
   const total = genes.reduce((sum, g, i) => (ids.has(g.facultyId) && sections[i] ? sum + sections[i].units : sum), 0);
   return total / faculty.length;
 }
+// preferredDayCounts(genes, facultyById, timeSlots): of the placed classes (a teacher and a time), how many are on a
+// day their teacher prefers, and how many on another day. The fitness scores the first; Class Schedules shows both.
+// Removed classes, unplaced ones and a deleted teacher's are in neither.
+function preferredDayCounts(genes, facultyById, timeSlots) {
+  let preferred = 0, other = 0;
+  genes.forEach(g => {
+    const fac = facultyById[g.facultyId], slot = timeSlots[g.slotId];
+    if (!fac || !slot) return;
+    if ((fac.preferredDays || []).includes(slot.day)) preferred++; else other++;
+  });
+  return { preferred, other };
+}
 // ---------------------------------------------------------------------
 // fitness(faculty, rooms, sections, timeSlots, genes, opts)   — the scoring function
 // Gives a schedule a single number: HIGHER IS BETTER. The GA keeps and
@@ -610,12 +622,7 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
   const variance = loads.reduce((a,b)=>a+(b-mean)*(b-mean),0) / (loads.length || 1);
   // 3) Preferences: fraction of classes placed on the teacher's preferred days (0..1).
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
-  let prefHits = 0;
-  genes.forEach((g, i) => {
-    const fac = facultyById[g.facultyId], slot = timeSlots[g.slotId];
-    if (fac && slot && fac.preferredDays.includes(slot.day)) prefHits++;
-  });
-  const prefScore = prefHits / (genes.length || 1);
+  const prefScore = preferredDayCounts(genes, facultyById, timeSlots).preferred / (genes.length || 1);
   // 3b) Requested times: share of classes placed in the exact times a teacher
   //     asked for in an approved "Prefer instead" request (preferredSlotIds).
   //     Only teachers WITH such times are counted, so when nobody has made a
@@ -1420,7 +1427,7 @@ window.SchedEngine = {
   buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, ACADEMIC_RANKS,
   CALENDAR_DAYS, ONLINE_ROOM_ID, isOnline,
-  repairSchedule, findConflictingIndices, listConflicts, fitness, isLocked, giveClasses, withPicks, putBack, currentSchoolYear, schoolYearOptions,
+  repairSchedule, findConflictingIndices, listConflicts, fitness, preferredDayCounts, isLocked, giveClasses, withPicks, putBack, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
   scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk, pageNumbers,

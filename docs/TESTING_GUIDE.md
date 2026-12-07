@@ -52,7 +52,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 |---|---|
 | Super Admin | Overview, Faculty, Subjects, Class Schedules (with the **Schedule history** window), Rooms, Departments, Conflict Detection, Reports, Accounts |
 | Dean, Program Chair (the same access) | Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection, Reports: of **their own department only** (section O) |
-| Faculty Member | Overview and Class Schedules only |
+| Faculty Member | Overview only (their timetable opens from it: **View My Full Schedule**) |
 | IT Professional / Staff | Overview and Accounts only (IT runs the system: accounts, the school's data file, backups and testing tools) |
 
 Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Super Admin and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The *Set up with your school's data* card is at the top of **Class Schedules** for the Super Admin, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
@@ -100,12 +100,12 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A4. Sidebar pages per role**
 1. For each role, compare the sidebar with the table in section 1.
 
-*Expected:* Faculty Member sees only Overview and Class Schedules. Dean and Program Chair have the same pages, without Departments or Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Super Admin and IT.
+*Expected:* Faculty Member sees only the Overview (their timetable opens from **View My Full Schedule** there). Dean and Program Chair have the same pages, without Departments or Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Super Admin and IT.
 ☐ Pass ☐ Fail
 
 **A5. Faculty see only their own classes**
 1. As Super Admin, generate a schedule (test B1).
-2. Sign out, then sign in as `teacher1`. Open **Class Schedules**.
+2. Sign out, then sign in as `teacher1`. On the **Overview**, press **View My Full Schedule** (in **My week**).
 
 *Expected:* Only that teacher's classes are shown. There are no Approve, Reject, Generate or Full Regenerate buttons.
 ☐ Pass ☐ Fail
@@ -153,16 +153,16 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) No accounts, passwords, hashes or school data: Local Storage holds at most `schedwiseai_course_view_v1` (which course each account last looked at), and the only cookie is `sid`, with **HttpOnly** ticked. (2) `''` (empty): page scripts cannot read the session cookie. The accounts, with a salt and a hash instead of each password, are kept by the server.
 ☐ Pass ☐ Fail
 
-**A12. A faculty member's Overview: the next class, My week and My details**
+**A12. A faculty member's Overview: This week, the next class, My details, My week and My Full Schedule**
 1. With a generated schedule, sign in as `teacher1` and look at the **Overview**.
-2. In **My details** press **Request an availability change**, then close the form.
+2. In **My week** press **View My Full Schedule**, then **My Schedule**, then close the window (× or Esc). In the search box at the top, type the code of one of the teacher's subjects and pick it.
 
-*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week** gives the number of classes, the units out of the teacher's maximum, the load and how many classes fall on preferred days. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum units, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) The availability request form opens for that teacher only, with times outside their teaching time greyed out.
+*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button, the only one on the page; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week**, to the left of the next class, gives the number of classes, the units out of the teacher's maximum, the load and how many classes fall on preferred days. **My requests** and **My details** follow, without buttons of their own, and **My week** comes last. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum units, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) A window **My Full Schedule** opens on the Weekly Grid with only this teacher's classes, the approval status, **Export CSV** and **Print / Save PDF** (on paper only the grid, landscape); **My Schedule** lists each class with its OrangeApps and ClassIn codes and **Copy** buttons. The search result opens the same window on **My Schedule**. The sidebar has no Class Schedules page.
 ☐ Pass ☐ Fail
 
 **A13. Each role sees only what its work needs** *(with a generated schedule, and a pending request from `teacher1`)*
 1. Sign in as `it1`. Look at the sidebar, the top bar, the **Overview** and the bell. Press **School data**. Open **Accounts**: look at the `msantos` row and press **Add account** to see the Role list.
-2. Sign in as `teacher1` and open **Class Schedules**: the **Weekly Grid**, then **Export CSV**.
+2. Sign in as `teacher1` and press **View My Full Schedule** on the Overview: the **Weekly Grid**, then **Export CSV**.
 3. Sign in as `chair1` and open **Faculty → Leave & Availability**, then **Settings**.
 
 *Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings with the *Set up with your school's data* steps; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Super Admin only", a note explains that only a Super Admin can change a Super Admin's account, and the Role list has no Super Admin. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Dean or Program Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
@@ -349,11 +349,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* A weekly timetable appears (Monday to Saturday, 9 periods a day, 7:00 AM to 8:30 PM). Classes are spread over the whole day, so some are in the evening periods (4:00 to 8:30 PM) too. The header shows **✓ Conflict-free**, a fitness score, and "Pending Review" as the approval status. A notification says a new schedule was generated.
 ☐ Pass
 
-**B2. Convergence chart**
-1. Under the timetable, find "GA Convergence". Press **How to read this chart**, then **Hide chart** and show it again.
-2. Sign in as a Faculty Member and open **Class Schedules**.
+**B2. The GA card (How the AI improved this schedule)**
+1. On **Class Schedules**, find the card **How the AI improved this schedule**. Press **How to read this chart**, then **Hide explanation**.
+2. Sign in as a Faculty Member and press **View My Full Schedule** on the Overview.
 
-*Expected:* A chart with a best-score line (left scale) and an average line (right scale), and a plain-language sentence such as "Best: … → … · Average: … → …". The help text opens and closes. (2) A Faculty Member has no GA Convergence card.
+*Expected:* (1) A compact card: the best schedule's score and the average of all candidates, first → last generation, how many generations ran, and a small chart with a best-score line (left scale) and an average line (right scale). The help text opens and closes. (2) A Faculty Member has no such card.
 ☐ Pass
 
 **B3. Grid and By Faculty views**
@@ -398,7 +398,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. On **Class Schedules → Weekly Grid**, choose **Course: BSCS**. Then choose a **Section**, for example BSCS-2A.
 2. Press **Export CSV**.
 3. Reload the page and open Class Schedules again. Then sign in as `chair1` and open Class Schedules.
-4. Sign in as `teacher1` and open Class Schedules.
+4. Sign in as `teacher1` and press **View My Full Schedule** on the Overview.
 
 *Expected:* (1) The Course list shows BSCS, BSIS and BSIT. With BSCS the grid shows only BSCS classes and the bar says "Showing 16 of 48 classes"; the Section list shows BSCS-1A to BSCS-4A in order. With a section, only that section's classes show (for example "Showing 4 of 48 classes"). (2) The file is named after the section (`timetable-BSCS-2A.csv`) and holds only its classes. (3) The Super Admin's choice is still there after the reload; `chair1` starts on All courses and keeps their own choice (each account remembers its own). (4) A Faculty Member has no Course or Section filter (they see only their own classes).
 ☐ Pass ☐ Fail
@@ -451,7 +451,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **B15. Changing a locked schedule: you see it first** *(approved, no conflicts)*
 1. Approve a request that blocks a time when a teacher has a class (I2). Press **Update affected classes** and read the window.
 2. Press **Cancel**. Press **Update affected classes** again, then **Apply**.
-3. Look at the approval panel, **What changed**, the **Schedule history** window, the security log, and the bell of the teacher concerned and of another teacher.
+3. Look at the approval panel, **See what changed**, the **Schedule history** window, the security log, and the bell of the teacher concerned and of another teacher.
 4. Do steps 1 and 2 for a new online subject, for a deleted teacher who has classes, and for a deleted room that is in use.
 
 *Expected:* (1) "Changes to the locked schedule" says why, lists each class that would change (from → to) and how many do not change; the timetable behind it has not changed. (2) Cancel changes nothing. Apply makes exactly the changes that were shown; every other class is where it was. (3) Still **Approved · locked**, by the same person as before; "What changed" lists the same classes; one more version; the log has "Changed the locked schedule: … class(es)" with the classes; everyone is told that the schedule was updated, and only the teacher concerned (and the staff) also "Schedule change for …". (4) Each time only the classes of that subject, teacher or room change.
@@ -524,7 +524,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **C4. Update affected classes**
 1. With conflicts present, open **Class Schedules**. Press **Update affected classes** in the orange banner.
 
-*Expected:* Only the classes that broke a rule move. A "What changed" panel lists each move (from → to) and how many classes stayed put. The header returns to **✓ Conflict-free**.
+*Expected:* Only the classes that broke a rule move. A line says how many classes the update moved; **See what changed** opens a window that lists each move (from → to) and how many classes stayed put. The header returns to **✓ Conflict-free**.
 ☐ Pass
 
 **C5. Banner when nothing was flagged**
@@ -733,7 +733,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **F11. A teacher reads the codes of their own classes** *(`teacher1` has classes)*
-1. Sign in as `teacher1`. Look at the **Overview** (the next class's card) and **Class Schedules → My Schedule**. Press **Copy** beside a code and paste it into a text box.
+1. Sign in as `teacher1`. Look at the **Overview** (the next class's card) and **View My Full Schedule → My Schedule**. Press **Copy** beside a code and paste it into a text box.
 2. Press **F12**, open the **Console** tab, paste this line and press Enter: `fetch("/api/data").then(r => r.json()).then(d => console.log(d.data.sections.filter(s => s.orangeAppsCode || s.classInCode).map(s => s.subjectCode + " " + s.sectionName)))`
 3. As Super Admin, open **Class Schedules → By Faculty** and choose the same teacher.
 
@@ -816,7 +816,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ## I. Availability and leave
 
 **I1. A faculty member asks for a change**
-1. Sign in as `teacher1` (the Faculty Member account from A2). Open **Class Schedules → My Schedule**. Press **Request Availability Change / Leave**, choose **Availability Change** as the request type, pick the day-and-period times you cannot teach, add a "prefer instead" time, and submit.
+1. Sign in as `teacher1` (the Faculty Member account from A2). On the **Overview** press **Request Availability Change / Leave**, choose **Availability Change** as the request type, pick the day-and-period times you cannot teach, add a "prefer instead" time, and submit.
 
 *Expected:* Before you submit: if a "prefer instead" time is one when you already teach, a red ⚠ line under the summary says no class can move there. After you submit: a message at the bottom says the request was sent for approval and that the schedule changes only after a Dean, a Program Chair or a Super Admin approves it. The request is listed as **Pending**. A notification is created. Nothing about the schedule changes yet, and there is no update button (nothing has been approved).
 ☐ Pass ☐ Fail
@@ -873,7 +873,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **I10. The subject of a request** *(a schedule exists)*
-1. Sign in as `teacher1`. Open **Class Schedules → My Schedule → Request Availability Change / Leave** and open the **Subject** list.
+1. Sign in as `teacher1`. On the **Overview** press **Request Availability Change / Leave** and open the **Subject** list.
 2. Choose one of the subjects, mark a time, give a reason and submit. Look at the request in My Schedule and on the Overview.
 3. File another request and leave **All my subjects** chosen.
 4. As Super Admin (and as Dean or Program Chair) look at the Overview, **Faculty → Leave & Availability** and the notifications. Approve the first request, then look at the notification about it and at the security log (**Accounts**).
@@ -889,7 +889,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **J1. Schedule history**
 1. Generate three schedules (Full Regenerate twice), and update one (B3). On **Class Schedules** press **Schedule history (4)**.
-2. Sign in as a Dean or Program Chair and as a Faculty Member, and open **Class Schedules**.
+2. Sign in as a Dean or Program Chair and open **Class Schedules**; sign in as a Faculty Member and press **View My Full Schedule** on the Overview.
 
 *Expected:* (1) A window "Schedule history": a pie "How the saved versions were made" with Full generation 3 and Update 1, each with its number and share (only the kinds there are), and the saved versions, newest first, each with its type, date (as "Today, 2:15 PM"; pointing at it shows the full date and time), conflicts, fitness and generations, and the Best and Current marks. The list fits the window: every **Restore** is in view without scrolling sideways (on a computer screen). Press **Restore** on an older one. (2) Neither has the button; nobody has a Schedule History page.
 ☐ Pass ☐ Fail
@@ -933,7 +933,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **J8. Notifications are personal** *(needs two Faculty Member accounts, linked to two different teachers, A and B)*
 1. Sign in as a Super Admin and, on a sample from Testing tools or the school's data, press **Generate Schedule** (or **Full Regenerate**). In Settings → Testing tools, press any test-conflict button.
-2. Sign in as teacher A. On Class Schedules → **My Schedule**, press **Request Availability Change / Leave** and send a request.
+2. Sign in as teacher A. On the **Overview**, press **Request Availability Change / Leave** and send a request.
 3. Sign in as teacher B and open the bell.
 4. Sign in as the Super Admin, open the bell, then approve teacher A's request (Faculty → Leave & Availability). Note the red unread count.
 5. Sign in as teacher A, open the bell and press **Mark all read**. Then sign in as the Super Admin again.
@@ -1080,9 +1080,9 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **N1. Download the blank template**
 1. Open **Class Schedules**. In the card **Set up with your school's data** at the top, press **Upload school data**, then **Download blank template**. Open the file in Excel.
-2. Press **Hide**, then **Upload school data** again. Open **Settings**.
+2. Close the window (× or Esc), then press **Upload school data** again. Open **Settings**.
 
-*Expected:* (1) The card starts folded: only its title, "Currently loaded: sample data (standard sample)" and **Upload school data** show, above the timetable. **Upload school data** opens the steps. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has five sheets: **Instructions**, **Faculty**, **Subjects**, **Rooms** and **Deans and Program Chairs** (optional: the Deans and Program Chairs, with a Position column, Dean or Program Chair; section O). Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) **Hide** folds the steps away and **Upload school data** opens them again. Settings has no upload card, only a line in *Testing tools* that links to it.
+*Expected:* (1) The card is small: only its title, "Currently loaded: sample data (standard sample)" and **Upload school data** show, above the timetable. **Upload school data** opens the steps in a window. A file `SchedWiseAI-template.xlsx` downloads and a green message says "Downloaded the blank template." It has five sheets: **Instructions**, **Faculty**, **Subjects**, **Rooms** and **Deans and Program Chairs** (optional: the Deans and Program Chairs, with a Position column, Dean or Program Chair; section O). Row 1 of each data sheet holds the column names (required ones end in `*`), and the rows under it start with `EXAMPLE`. The Instructions sheet explains every column, lists the nine periods (P1 7:00-8:30 AM to P9 7:00-8:30 PM), and says to upload the file on the Class Schedules page. The Faculty sheet's last column is **Teaching time** (Morning, Afternoon or Noon, Evening, several, Daytime, or empty for any time), and its line in the Instructions says the schedule never puts a teacher outside it. (2) × or Esc closes the window and **Upload school data** opens it again. Settings has no upload card, only a line in *Testing tools* that links to it.
 ☐ Pass ☐ Fail
 
 **N2. A workbook with mistakes is refused**
@@ -1139,7 +1139,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Open **Settings → Testing tools → Standard sample** and confirm. Open **Overview** again and press **Set up with your school's data →**.
 3. Sign in as `it1`, `chair1` and `teacher1` in turn and look at their overviews.
 
-*Expected:* With the school's data there is no reminder. With the sample loaded, the Super Admin overview shows "You are looking at sample data." and the link opens Class Schedules with the card's steps showing; the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder, and its link opens the card in Settings; the Dean, the Program Chair and the Faculty Member never see it.
+*Expected:* With the school's data there is no reminder. With the sample loaded, the Super Admin overview shows "You are looking at sample data." and the link opens Class Schedules with the card's steps open in a window; the card says "Currently loaded: sample data (standard sample)". IT sees the same reminder, and its link opens the card in Settings; the Dean, the Program Chair and the Faculty Member never see it.
 ☐ Pass ☐ Fail
 
 **N9. Workbooks saved by Google Sheets and LibreOffice**

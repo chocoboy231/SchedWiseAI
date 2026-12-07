@@ -148,6 +148,11 @@
     /* The page is not a scroll box on paper either, so no scrollbar is drawn at the right edge. */
     body, main { overflow: visible !important; }
     .print-area { box-shadow: none !important; border: none !important; }
+    /* A window that is printed (a teacher's My Full Schedule): on paper its backdrop and box are plain blocks, so the
+       page is just its content, not a box laid over the page that is cut off at the screen's height. */
+    .print-window > div { position: static !important; display: block !important; padding: 0 !important; background: none !important; }
+    .print-window [role=dialog] { max-width: none !important; max-height: none !important; overflow: visible !important;
+      padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
     /* The weekly grid prints as WeeklyGridPrint (class print-grid): one row per period, on landscape paper (the
        @page rule in app.jsx, while the grid is open). Its columns share the page's width; a row may continue on
        the next page, and a class card is never split. */

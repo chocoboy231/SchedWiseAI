@@ -297,7 +297,7 @@
     eq(pages("admin"), "dashboard faculty subjects schedules rooms departments conflicts reports accounts settings", "no Workload or History page: the load bars are on Faculty, the history a window");
     eq(pages("chair"), "dashboard faculty subjects schedules rooms conflicts reports settings");
     eq(pages("dean"), pages("chair"), "a Dean sees the pages a Program Chair sees");
-    eq(pages("faculty"), "dashboard schedules settings");
+    eq(pages("faculty"), "dashboard settings", "a teacher's schedule opens from the Overview (My Full Schedule), not a page");
     eq(pages("it"), "dashboard accounts settings");
     eq(pages(null), "", "nobody signed in sees no page");
     eq(A.canSeePage("admin", "no-such-page"), false, "an unknown page is never shown");

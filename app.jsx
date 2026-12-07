@@ -49,7 +49,7 @@
      7. Sign-in, accounts & notifications .. SetupScreen, SignInScreen,
                                        ChangePasswordScreen, AccountsPage,
                                        YourAccountCard, NotificationPanel
-     8. Charts & cards ............... StatCard, ConvergenceChart, BarChart
+     8. Charts & cards ............... StatCard, ConvergenceChart, ConvergenceCard, BarChart
      9. App(), SchoolApp() ........... who is signed in; the main component: all state + page switching
     10. Overview pages ............... one per role (Admin, Chair, Faculty, IT)
     11. Other pages .................. Faculty, Subjects, Rooms, Departments,
@@ -700,7 +700,7 @@ async function openBackupText(text, password) {
    --------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------
-   4c. EXCEL WORKBOOKS (Class Schedules → Set up with your school's data)
+   4c. EXCEL WORKBOOKS (the Excel importer card: Class Schedules; Settings for IT)
    These only turn an .xlsx file into plain rows and back; importer.js
    (window.SchedImport) does all the checking. The spreadsheet library
    (vendor/xlsx.full.min.js, about 1 MB) is loaded the first time one of
@@ -901,7 +901,8 @@ function Modal({ title, onClose, children, wide }) {
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         className={"bg-white rounded-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto focus:outline-none " + (wide === "table" ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-md")}
         onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
+        {/* The title and close button stay off paper: a printed window (My Full Schedule) has a printed heading of its own. */}
+        <div className="no-print flex items-center justify-between mb-4">
           <h3 id={titleId} className="font-semibold text-lg text-slate-900">{title}</h3>
           <button onClick={onClose} aria-label="Close" title="Close" className="text-slate-400 hover:text-slate-600"><IconX size={18}/></button>
         </div>
@@ -3603,33 +3604,44 @@ function ChartLegend() {
   );
 }
 
-// ConvergenceCaption: a one-line summary of the run, plus a "How to read this
-// chart" toggle with the full explanation (kept closed to save space).
+// ConvergenceCard: "How the AI improved this schedule", the AI's run, in the pop-up of How the AI did (AiResultCard):
+// the best schedule's score and the average candidate's, first → last generation; how many generations ran; the line
+// chart (ConvergenceChart) with its key; and "How to read this chart", kept closed to save space.
 // gaveClasses(result): the version was made by Give classes (a Faculty Member is not told to whom).
 const gaveClasses = result => result.kind === "update" && !!result.updateSummary && !!(result.updateSummary.gaveTo || result.updateSummary.given);
-function ConvergenceCaption({ result }) {
+function ConvergenceCard({ result }) {
   const [open, setOpen] = useState(false);
   const c = result.convergence || [];
   if (c.length === 0) return null;
   const maxGen = result.settings && result.settings.generations;
   const f = c[0], l = c[c.length - 1];
+  // A score's first → last value, in its line's colour (the chart's gold and blue text colours).
+  const score = (label, from, to, cls) => (
+    <div>
+      <div className="text-slate-500">{label}</div>
+      <div className={"tabular-nums " + cls}>{fmtScore(from)} <span className="font-normal text-slate-400">→</span> {fmtScore(to)}</div>
+    </div>
+  );
   return (
-    <div className="mt-2 text-xs text-slate-600 space-y-1.5">
-      <p>
-        <span className="font-semibold text-slate-800">Best:</span> {fmtScore(f.best)} → {fmtScore(l.best)}
-        <span className="text-slate-400"> · </span>
-        <span className="font-semibold text-slate-800">Average:</span> {fmtScore(f.avg)} → {fmtScore(l.avg)}
-        <span className="text-slate-400"> · </span>
-        {maxGen && c.length < maxGen
-          ? "Stopped early at generation " + l.generation + " of " + maxGen + ", because the best score had stopped improving."
-          : "Ran " + c.length + " generation" + (c.length === 1 ? "" : "s") + (maxGen ? " (the maximum)" : "") + "."}
-        {" "}
-        <button onClick={() => setOpen(v => !v)} aria-expanded={open} className="text-blue-800 hover:underline font-medium">
-          {open ? "Hide explanation" : "How to read this chart"}
-        </button>
-      </p>
+    <div className="text-xs text-slate-600">
+      <div className="grid grid-cols-1 md:grid-cols-[15rem_minmax(0,1fr)] gap-x-6 gap-y-3 items-start">
+        <div className="space-y-2.5">
+          {score("Best schedule", f.best, l.best, "text-lg font-semibold text-[#a16207]")}
+          {score("Average of all candidates", f.avg, l.avg, "text-sm font-semibold text-[#2563eb]")}
+          <p>{maxGen && c.length < maxGen
+            ? "Stopped early at generation " + l.generation + " of " + maxGen + ", because the best score had stopped improving."
+            : "Ran " + c.length + " generation" + (c.length === 1 ? "" : "s") + (maxGen ? " (the maximum)" : "") + "."}</p>
+          <button onClick={() => setOpen(v => !v)} aria-expanded={open} className="text-blue-800 hover:underline font-medium">
+            {open ? "Hide explanation" : "How to read this chart"}
+          </button>
+        </div>
+        <div className="min-w-0">
+          <div className="mb-1.5"><ChartLegend /></div>
+          <ConvergenceChart convergence={c} height={120} />
+        </div>
+      </div>
       {open && (
-        <p>
+        <p className="mt-3">
           The AI scores every candidate schedule; <span className="font-semibold">higher is better</span>. Each broken rule
           (for example a double-booked teacher) costs 1,000 points, so scores far below 0 mean conflicts. The gold line is the best
           schedule in each generation. The blue line is the average of all candidates, which starts low and rises as the AI learns.
@@ -3637,9 +3649,9 @@ function ConvergenceCaption({ result }) {
         </p>
       )}
       {result.kind === "update" && gaveClasses(result) ? (
-        <p className="text-slate-500">This version only gave {countOf(result.updateSummary.moved, "class", "classes")} another teacher. The AI did not run again: the chart is the run before.</p>
+        <p className="mt-2 text-slate-500">This version only gave {countOf(result.updateSummary.moved, "class", "classes")} another teacher. The AI did not run again: the chart is the run before.</p>
       ) : result.kind === "update" && (
-        <p className="text-slate-500">This was an update: only the {result.updateSummary ? result.updateSummary.moved : ""} moved class(es) were re-optimized; every other class was locked.</p>
+        <p className="mt-2 text-slate-500">This was an update: only the {result.updateSummary ? result.updateSummary.moved : ""} moved class(es) were re-optimized; every other class was locked.</p>
       )}
     </div>
   );
@@ -3880,7 +3892,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // until another page is opened.
   const [conflictFocus, setConflictFocus] = useState(null);
   useEffect(() => { if (page !== "schedules") setConflictFocus(null); }, [page]);
-  const [schoolDataOpen, setSchoolDataOpen] = useState(false);   // the school-data steps on Class Schedules are showing
+  const [importerWanted, setImporterWanted] = useState(false);   // "Upload school data" was pressed: the Excel importer takes the focus
+  const [myScheduleOpen, setMyScheduleOpen] = useState(false);   // a teacher's My Full Schedule window is open
   const [selectedFacultyId, setSelectedFacultyId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // ---- Feature data (the `|| []` fallbacks keep older saved data working) ----
@@ -4623,7 +4636,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     audit("Data", "Replaced all data with the " + (k === "expanded" ? "expanded multi-program" : "standard") + " sample");
   }
 
-  // ---- Set up with your school's data (the card at the top of Class Schedules; see importer.js and section 4c) ----
+  // ---- The Excel importer (a card in Class Schedules' right column; see importer.js and section 4c) ----
   // The template and the current data also have the Deans and Program Chairs sheet (their accounts, with each one's position),
   // for those who manage accounts.
   async function handleDownloadTemplate() {
@@ -4660,7 +4673,6 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     pushNotification("Uploaded school data from " + fileName + ": " + counts + ".");
     logActivity("Upload", fileName + " (" + counts + ")");
     audit("Data", "Uploaded the school's data from " + fileName + " (" + counts + ")");
-    setSchoolDataOpen(false);                      // fold the card away: Generate Schedule is right below it
     if (SA.can(role, "editSchedule")) {
       setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
       goToPage("schedules");
@@ -4781,21 +4793,40 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     setPage(key);
     setSidebarOpen(false);
   }
-  // Opens the school-data card: on Class Schedules for those who also build the schedule,
-  // in Settings for IT staff (who upload the data but do not see the schedule).
+  // Brings the person to the Excel importer, with the focus on it: on Class Schedules for those who also build the
+  // schedule, in Settings for IT staff (who upload the data but do not see the schedule).
   function openSchoolData() {
-    setSchoolDataOpen(true);
+    setImporterWanted(true);
     goToPage(SA.canSeePage(role, "schedules") ? "schedules" : "settings");
   }
   // The page shown: the chosen one if this role may see it, otherwise the Overview.
   const shownPage = SA.canSeePage(role, page) ? page : "dashboard";
   const onPage = key => shownPage === key;
   const schoolDataCard = (
-    <SchoolDataCard open={schoolDataOpen} onToggle={() => setSchoolDataOpen(o => !o)}
+    <SchoolDataCard wanted={importerWanted} onShown={() => setImporterWanted(false)}
       datasetKind={datasetKind} datasetInfo={datasetInfo} faculty={faculty} canMakeAccounts={SA.can(role, "manageAccounts")} meId={me ? me.id : null}
       onDownloadTemplate={handleDownloadTemplate} onDownloadCurrent={handleDownloadCurrentData} lockedWhy={lockedWhy}
       codesLost={next => (datasetKind === "school" ? SchedImport.codesLost(sections, next) : 0)}
       onApply={handleApplySchoolData} onDownloadBackup={handleDownloadBackup} />
+  );
+  // Class Schedules: the page, or for a Faculty Member the My Full Schedule window (their Overview's My week).
+  const schedulesPage = (
+    <SchedulesPage result={result} sections={sections} facultyById={facultyById} roomById={roomById}
+      slotById={slotById} timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
+      canGenerate={canGenerate} onOpenSetup={() => setImporterWanted(true)} department={chair ? chair.department : null}
+      importer={SA.can(role, "uploadData") ? schoolDataCard : null}
+      tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
+      focus={conflictFocus} onBackToConflicts={() => goToPage("conflicts")}
+      selectedFacultyId={selectedFacultyId} setSelectedFacultyId={setSelectedFacultyId}
+      onEditAssignment={(index, gene) => setAssignmentModal({ index, gene })}
+      onApprovalDecision={handleApprovalDecision} onUnlock={handleUnlock}
+      onGiveClasses={SA.can(role, "editSchedule") ? openGive : null}
+      onClassCodes={SA.can(role, "editSchedule") ? () => setCodesOpen(true) : null}
+      onUpdateSchedule={handleUpdateSchedule}
+      myFacultyId={myFaculty ? myFaculty.id : null}
+      accountId={me ? me.id : null}
+      history={SA.can(role, "viewHistory") ? scheduleHistory : null} onRestoreHistory={handleRestoreHistory} restoreLockedWhy={lockedWhy}
+    />
   );
 
   return (
@@ -4883,7 +4914,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
             <GlobalSearch role={role} faculty={faculty} sections={sections} rooms={rooms} result={result}
               myFacultyId={myFaculty ? myFaculty.id : null}
               onOpenFaculty={f => setFacultyProfileModal(f)} onOpenSection={s => setSectionModal(s)} onOpenRoom={r => (SA.can(role, "editRooms") ? setRoomModal(r) : goToPage("rooms"))}
-              onOpenMySchedule={() => { setScheduleTab("faculty"); goToPage("schedules"); }} />
+              onOpenMySchedule={() => { setScheduleTab("faculty"); setMyScheduleOpen(true); }} />
           ) : <div className="flex-1" />}
           <div className="relative shrink-0">
             <button onClick={() => setNotificationsOpen(o => !o)} aria-label="Notifications"
@@ -4906,7 +4937,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6">
+        {/* While My Full Schedule is open, only that window prints (see .print-window in styles.css). */}
+        <main className={"flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6" + (myScheduleOpen ? " no-print" : "")}>
 
           {onPage("dashboard") && (
             <DashboardPage role={role} userName={currentUserName}
@@ -4921,6 +4953,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
               onApprovalDecision={handleApprovalDecision}
               onUpdateRequestStatus={handleRequestDecision}
               onNewRequest={openRequestPicker}
+              onOpenMySchedule={() => { setScheduleTab("grid"); setMyScheduleOpen(true); }}
             />
           )}
 
@@ -4964,28 +4997,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
           {onPage("departments") && <DepartmentsPage faculty={faculty} sections={sections} result={result} />}
 
-          {/* Super Admins set up the school's data right where they generate the schedule
-              (IT staff, who do not see Class Schedules, have the same card in Settings). */}
-          {onPage("schedules") && SA.can(role, "uploadData") && schoolDataCard}
-          {onPage("schedules") && (
-            <SchedulesPage result={result} sections={sections} facultyById={facultyById} roomById={roomById}
-              slotById={slotById} timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
-              canGenerate={canGenerate} onOpenSetup={() => setSchoolDataOpen(true)} department={chair ? chair.department : null}
-              tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
-              focus={conflictFocus} onBackToConflicts={() => goToPage("conflicts")}
-              selectedFacultyId={selectedFacultyId} setSelectedFacultyId={setSelectedFacultyId}
-              onEditAssignment={(index, gene) => setAssignmentModal({ index, gene })}
-              onApprovalDecision={handleApprovalDecision} onUnlock={handleUnlock}
-              onGiveClasses={SA.can(role, "editSchedule") ? openGive : null}
-              onClassCodes={SA.can(role, "editSchedule") ? () => setCodesOpen(true) : null}
-              onUpdateSchedule={handleUpdateSchedule}
-              myFacultyId={myFaculty ? myFaculty.id : null}
-              leaveRequests={leaveRequests}
-              onNewRequest={openRequestPicker}
-              accountId={me ? me.id : null}
-              history={SA.can(role, "viewHistory") ? scheduleHistory : null} onRestoreHistory={handleRestoreHistory} restoreLockedWhy={lockedWhy}
-            />
-          )}
+          {/* Super Admins set up the school's data right where they generate the schedule: the Excel importer is
+              in Class Schedules' right column (IT staff, who do not see Class Schedules, have it in Settings). */}
+          {onPage("schedules") && schedulesPage}
 
           {onPage("conflicts") && <ConflictsPage result={result} sections={sections} faculty={faculty} rooms={rooms} timeSlots={timeSlots} onGenerate={handleGenerate} generating={generating}
             canGenerate={mayGenerate} onOpenSetup={openSchoolData} department={chair ? chair.department : null}
@@ -5012,6 +5026,12 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           )}
 
         </main>
+        {/* A Faculty Member's class schedule: what Class Schedules shows them, in a window over the Overview. */}
+        {myScheduleOpen && (
+          <div className="print-window">
+            <Modal title="My Full Schedule" wide="table" onClose={() => setMyScheduleOpen(false)}>{schedulesPage}</Modal>
+          </div>
+        )}
       </div>
 
       <Toast message={toast} onClose={() => setToast(null)} />
@@ -5787,8 +5807,8 @@ function NextClassCard({ next, roomById }) {
 }
 
 // WeekSummary: "This week" in words: the classes, the units of the maximum, the load, and how many of the classes fall
-// on the teacher's preferred days; then the way to the full schedule.
-function WeekSummary({ classes, prefHits, status, maxUnits, onNavigate }) {
+// on the teacher's preferred days. (The full schedule opens from My week.)
+function WeekSummary({ classes, prefHits, status, maxUnits }) {
   const item = (label, value) => (
     <div className="min-w-0">
       <dt className="text-sm text-slate-500">{label}</dt>
@@ -5797,21 +5817,21 @@ function WeekSummary({ classes, prefHits, status, maxUnits, onNavigate }) {
   );
   return (
     <Panel title="This week">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5 mb-[18px]">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5">
         {item("Classes", classes)}
         {item("Units", status.assigned + " of " + maxUnits)}
         {item("Load", <span title={status.reason} className={"inline-block px-2.5 py-px rounded-full text-[15px] font-semibold " + status.color}>{status.label}</span>)}
         {item("On your preferred days", classes ? prefHits + " of " + classes : "No classes")}
       </dl>
-      <button onClick={() => onNavigate("schedules")} className={OV_MAIN_BTN + " w-full justify-center"}><IconCalendar size={16} />View My Full Schedule</button>
     </Panel>
   );
 }
 
 // MyWeek: the teacher's week, Monday to Saturday, in the Weekly Grid's cards. Today is marked, and today's classes are
 // tagged Done (greyed, still readable), Now and Next. On a phone the other days without classes fold into one sentence.
+// "View My Full Schedule" opens the whole timetable (Weekly Grid, My Schedule, print) in a window: onOpenMySchedule.
 const WEEK_TAGS = { done: "Done", now: "Now", next: "Next" };
-function MyWeek({ myClasses, roomById, now, hasSchedule, onNavigate }) {
+function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
   const { day: today, next } = todayAndNext(myClasses, now);
   const minutes = now.getHours() * 60 + now.getMinutes();
   const dayClasses = d => myClasses.filter(c => c.slot.day === d).sort((a, b) => a.slot.start - b.slot.start);
@@ -5820,7 +5840,7 @@ function MyWeek({ myClasses, roomById, now, hasSchedule, onNavigate }) {
     : next && next.daysAhead === 0 && next.g === c.g ? "next" : "";
   const NOTE = "text-[13px] text-slate-500 mt-3 mx-0.5";
   return (
-    <Panel title="My week" action="Open Class Schedules" onAction={() => onNavigate("schedules")}>
+    <Panel title="My week" action={hasSchedule ? "View My Full Schedule" : null} onAction={onOpenMySchedule}>
       {!hasSchedule ? <p className="text-base text-[#1A2340]">No schedule has been generated yet.</p>
         : myClasses.length === 0 ? <p className="text-base text-[#1A2340]">You have no classes in the current schedule.</p> : (
         <>
@@ -5861,9 +5881,10 @@ function MyWeek({ myClasses, roomById, now, hasSchedule, onNavigate }) {
 }
 
 // MyRequestsPanel: every request the teacher has sent, with its status, its subject, its times and the reason given.
-function MyRequestsPanel({ requests, slotById, onNewRequest }) {
+// A new request starts from the button at the top of the Overview.
+function MyRequestsPanel({ requests, slotById }) {
   return (
-    <Panel title="My requests" action="+ New request" onAction={onNewRequest}>
+    <Panel title="My requests">
       {requests.length === 0 ? <p className="text-base text-[#1A2340]">You haven't submitted any requests.</p> : (
         <ul>
           {requests.map(r => {
@@ -5886,9 +5907,9 @@ function MyRequestsPanel({ requests, slotById, onNewRequest }) {
   );
 }
 
-// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only), with the way to ask for an
-// availability change. Other details are changed by a Dean, a Program Chair or a Super Admin.
-function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
+// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only). Availability changes are asked
+// for with the button at the top of the Overview; other details are changed by a Dean, a Program Chair or a Super Admin.
+function MyDetailsPanel({ myFaculty, slotById }) {
   const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
   const rows = [
     ["ID number", myFaculty.idNumber || "—"],
@@ -5900,7 +5921,7 @@ function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
     ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true],
   ].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById), true]] : []);
   return (
-    <Panel title="My details" action="Request an availability change" onAction={onNewRequest}>
+    <Panel title="My details">
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
         {rows.map(([label, value, wide]) => (
           <div key={label} className={"min-w-0" + (wide ? " sm:col-span-2" : "")}>
@@ -5915,7 +5936,7 @@ function MyDetailsPanel({ myFaculty, slotById, onNewRequest }) {
 }
 
 function FacultyOverview(props) {
-  const { myFaculty, sections, result, slotById, leaveRequests, onNavigate, onNewRequest } = props;
+  const { myFaculty, sections, result, slotById, leaveRequests, onNewRequest, onOpenMySchedule } = props;
   // The Overview keeps its own clock and refreshes every minute, so the next class, Now and Done stay right while the
   // page is open.
   const [now, setNow] = useState(() => new Date());
@@ -5940,7 +5961,9 @@ function FacultyOverview(props) {
         <button onClick={newRequest} className={OV_BTN}><IconPlus size={16} />Request Availability Change / Leave</button>
       </OverviewHeading>
       {result && <ScheduleNotice result={result} facultyId={myFaculty.id} />}
-      <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
+      {/* This week, then the next class (still the wider of the two); then requests and details; then the week. */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.55fr] gap-5 items-start">
+        <WeekSummary classes={myClasses.length} prefHits={prefHits} status={status} maxUnits={myFaculty.maxUnits} />
         <section className="min-w-0">
           <h2 className="text-[17px] leading-snug font-semibold text-[#0B1D4A] mb-2.5">{next && next.state === "now" ? "Class in progress" : "Next class"}</h2>
           {next ? <NextClassCard next={next} roomById={roomById} /> : (
@@ -5949,13 +5972,12 @@ function FacultyOverview(props) {
             </div>
           )}
         </section>
-        <WeekSummary classes={myClasses.length} prefHits={prefHits} status={status} maxUnits={myFaculty.maxUnits} onNavigate={onNavigate} />
       </div>
-      <MyWeek myClasses={myClasses} roomById={roomById} now={now} hasSchedule={!!result} onNavigate={onNavigate} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        <MyRequestsPanel requests={myRequests} slotById={slotById} onNewRequest={newRequest} />
-        <MyDetailsPanel myFaculty={myFaculty} slotById={slotById} onNewRequest={newRequest} />
+        <MyRequestsPanel requests={myRequests} slotById={slotById} />
+        <MyDetailsPanel myFaculty={myFaculty} slotById={slotById} />
       </div>
+      <MyWeek myClasses={myClasses} roomById={roomById} now={now} hasSchedule={!!result} onOpenMySchedule={onOpenMySchedule} />
     </div>
   );
 }
@@ -6875,7 +6897,9 @@ function RegenerationBanner({ result, sections, canEdit, generating, onGenerate,
 // classes moved (from → to), how many stayed put, and confirms that every
 // approved blocked-times request is respected. onlyFacultyId (a Faculty Member, who
 // does not see the whole timetable): only their own moved classes and their own request.
-function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId }) {
+// inWindow: inside UpdateSummaryLine's pop-up, which has the heading, so no card and no heading of its own.
+const updateTitle = u => u.gaveTo ? "Classes given to " + u.gaveTo : "What changed in this update";
+function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId, inWindow }) {
   const all = result.updateSummary;
   if (result.kind !== "update" || !all) return null;
   const mine = g => g && g.facultyId === onlyFacultyId;
@@ -6890,9 +6914,9 @@ function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId 
     return describeSlots([g.slotId], slotById) + " · " + (f ? f.name : "—");
   };
   return (
-    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+    <div className={inWindow ? "" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100"}>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <h3 className="font-semibold text-slate-900 text-sm">{u.gaveTo ? "Classes given to " + u.gaveTo : "What changed in this update"}</h3>
+        {!inWindow && <h3 className="font-semibold text-slate-900 text-sm">{updateTitle(u)}</h3>}
         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">{u.moved} {gaveClasses(result) ? "with a new teacher" : "moved"}</span>
         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">{u.unchanged} unchanged</span>
         {u.shifted > 0 && <span className="text-xs text-slate-500">({u.shifted} shifted to make room)</span>}
@@ -6929,54 +6953,35 @@ function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId 
   );
 }
 
+// UpdateSummaryLine: for those who see the whole timetable, the "What changed" card of Class Schedules' right column:
+// the last update in one sentence, with the full list (UpdateSummary) in a pop-up. An approved request that still
+// clashes is said on the card, so it is not missed. Nothing after a full generation.
+function UpdateSummaryLine(props) {
+  const { result } = props;
+  const [open, setOpen] = useState(false);
+  const u = result.updateSummary;
+  if (result.kind !== "update" || !u) return null;
+  const clashes = (u.honoured || []).filter(h => h.clashes).length;
+  return (
+    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2">
+      <h3 className="font-semibold text-slate-900">What changed</h3>
+      <p className="text-sm text-slate-700">
+        {gaveClasses(result) ? countOf(u.moved, "class", "classes") + " given to " + (u.gaveTo || "another teacher") + "."
+          : "This update moved " + countOf(u.moved, "class", "classes") + "; " + countOf(u.unchanged, "class", "classes") + " stayed where they were."}
+      </p>
+      {clashes > 0 && <p className="text-sm font-medium text-rose-700">⚠ {countOf(clashes, "approved request")} still {clashes === 1 ? "clashes" : "clash"} with classes.</p>}
+      <button onClick={() => setOpen(true)} aria-haspopup="dialog"
+        className="text-sm font-medium px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">See what changed</button>
+      {open && <Modal title={updateTitle(u)} wide onClose={() => setOpen(false)}><UpdateSummary {...props} inWindow /></Modal>}
+    </div>
+  );
+}
+
 // RequestSubject: the line "Subject: IT302 · BSIT-3A" of a request that names one of the teacher's classes
 // (nothing for a request about all of them).
 function RequestSubject({ request }) {
   const subject = E.requestSubject(request);
   return subject ? <div className="text-xs text-slate-700 mt-0.5"><span className="font-medium">Subject:</span> {subject}</div> : null;
-}
-
-// MyAvailabilitySection: the Faculty member's availability & leave area,
-// shown inside "My Schedule". It lists the times they are currently blocked,
-// a button that opens the weekly picker, and the status of every request they filed.
-function MyAvailabilitySection({ me, leaveRequests, slotById, onNewRequest }) {
-  if (!me) return null;
-  const mine = leaveRequests.filter(r => r.facultyId === me.id);
-  const statusCls = (st) => st === "Approved" ? "text-emerald-700 bg-emerald-50" : st === "Denied" ? "text-rose-700 bg-rose-50"
-    : st === "Ended" ? "text-slate-600 bg-slate-100" : "text-orange-700 bg-orange-50";
-  return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 sm:p-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-        <div>
-          <h3 className="font-semibold text-slate-900 text-sm">My Availability & Leave</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Currently unavailable: <span className="font-medium text-slate-700">{(me.unavailableSlotIds || []).length ? describeSlots(me.unavailableSlotIds, slotById) : "none"}</span>
-          </p>
-        </div>
-        <button onClick={() => onNewRequest(me.id)}
-          className="shrink-0 flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-medium px-3.5 py-2 rounded-lg">
-          <IconPlus size={15} /> Request Availability Change / Leave
-        </button>
-      </div>
-      {mine.length === 0 ? <EmptyNote>You haven't submitted any requests.</EmptyNote> : (
-        <ul className="divide-y divide-slate-50">
-          {mine.map(r => (
-            <li key={r.id} className="py-2.5 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-slate-900">{r.type}
-                  {r.dateFrom && <span className="text-xs font-normal text-slate-500"> · {r.dateFrom}{r.dateTo ? " to " + r.dateTo : ""}</span>}
-                </div>
-                <RequestSubject request={r} />
-                <div className="text-xs text-slate-600">{requestTimesText(r, slotById)}</div>
-                <div className="text-xs text-slate-400">{r.description}</div>
-              </div>
-              <span className={"shrink-0 text-xs font-medium px-2 py-0.5 rounded-full " + statusCls(r.status)}>{r.status}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }
 
 // ---------- Course and section views of the one timetable ----------
@@ -7211,28 +7216,117 @@ function ClassCodesButton({ onClick }) {
   );
 }
 
+// ScheduleStatusCard: the schedule's state and the decisions on it (Class Schedules): Full Regenerate, the approval
+// status, what is still wrong, the AI's score (a department sees its classes instead), and Approve / Reject with a
+// comment while it waits for review, Unlock… once approved. In the right column; full width for a Faculty Member.
+function ScheduleStatusCard({ result, sections, faculty, department, role, generating, onGenerate, canGenerate, onApprovalDecision, onUnlock }) {
+  const [approvalComment, setApprovalComment] = useState("");
+  const canBuild = SA.can(role, "generateSchedule"), canApprove = SA.can(role, "approveSchedule");
+  const locked = E.isLocked(result), pending = (result.approvalStatus || "Pending Review") === "Pending Review";
+  const unscheduledCount = result.violations.unscheduled || 0, waiting = waitingCount(result, sections);
+  // Overload is not one of the hard rules the engine fixes, so it is flagged here
+  // instead: "Conflict-free" no longer hides a teacher who is over their maximum.
+  const overloadedTeachers = faculty.filter(f => assignedUnits(f, sections, result) > f.maxUnits);
+  const chip = "text-xs font-medium px-2.5 py-1 rounded-lg";
+  return (
+    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h3 className="font-semibold text-slate-900 whitespace-nowrap">Schedule status</h3>
+        {canBuild && canGenerate && !locked && (
+          <button onClick={onGenerate} disabled={generating} title="Builds a brand-new schedule from scratch; every class may move."
+            className="shrink-0 flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-60">
+            <IconRefresh size={14}/> {generating ? "Regenerating..." : "Full Regenerate"}
+          </button>
+        )}
+      </div>
+      <div className="flex items-center flex-wrap gap-2">
+        <ApprovalBadge status={result.approvalStatus} />
+        {locked && (result.approvedBy || result.approvedAt) && (
+          <span className="text-xs text-slate-500">{[result.approvedBy && "by " + result.approvedBy, result.approvedAt && dateAndTime(result.approvedAt)].filter(Boolean).join(", ")}</span>
+        )}
+        {result.approvalComment && <span className="text-xs text-slate-500 italic">“{result.approvalComment}”</span>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <span className={chip + " " + (result.feasible ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
+          {result.feasible ? "✓ Conflict-free" : "⚠ " + result.violations.total + " conflicts remaining"}
+        </span>
+        {overloadedTeachers.length > 0 && (
+          <span className={chip + " bg-orange-50 text-orange-700"} title={overloadedTeachers.map(f => f.name).join(", ")}>
+            ⚠ {overloadedTeachers.length} teacher{overloadedTeachers.length > 1 ? "s" : ""} over maximum units
+          </span>
+        )}
+        {unscheduledCount > 0 && <span className={chip + " bg-slate-100 text-slate-600"}>{unscheduledCount} unscheduled (manually removed)</span>}
+        {waiting > 0 && <span className={chip + " bg-orange-50 text-orange-700"}>{waiting} waiting to be placed</span>}
+      </div>
+      <p className="text-xs text-slate-500">{department ? department.name + " · " + countOf(sections.length, "class", "classes")
+        : "Fitness score " + result.fitness.toFixed(1) + " after " + countOf(result.convergence.length, "generation")}</p>
+      {canApprove && pending && (
+        <div className="space-y-2">
+          <input className={inputCls + " w-full"} value={approvalComment} onChange={e => setApprovalComment(e.target.value)}
+            placeholder="Optional comment for this decision" />
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => { if (onApprovalDecision("Approved", approvalComment)) setApprovalComment(""); }}
+              className="flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3 py-2 rounded-lg">
+              <IconThumbsUp size={15} /> Approve
+            </button>
+            <button onClick={() => { if (onApprovalDecision("Rejected", approvalComment)) setApprovalComment(""); }}
+              className="flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-3 py-2 rounded-lg">
+              <IconThumbsDown size={15} /> Reject
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">Approving locks the schedule: after that, only the classes a change is really about can change, and you see them first.</p>
+        </div>
+      )}
+      {locked && canApprove && (
+        <button onClick={onUnlock} title="Puts the schedule back under review, so that any class can be changed."
+          className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+          <IconLock size={15} /> Unlock…
+        </button>
+      )}
+    </div>
+  );
+}
+
+// AiResultCard: "How the AI did" (Class Schedules, Super Admin): a pie of where the placed classes are, on a day
+// their teacher prefers or another day (the AI scores the first: E.preferredDayCounts), and the AI's learning curve
+// (ConvergenceCard) in a pop-up.
+function AiResultCard({ result, facultyById, timeSlots }) {
+  const [open, setOpen] = useState(false);
+  const c = E.preferredDayCounts(result.genes, facultyById, timeSlots);
+  if (c.preferred + c.other === 0) return null;
+  return (
+    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+      <h3 className="font-semibold text-slate-900">How the AI did</h3>
+      <p className="text-xs text-slate-500">The AI tries to put each class on a day its teacher prefers. This is where they are now.</p>
+      <PieChart stacked title="Where the classes are" slices={[{ label: "On the teacher's preferred days", value: c.preferred, color: "#b7791f" },
+        { label: "On other days", value: c.other, color: "#94a3b8" }]} />
+      {(result.convergence || []).length > 0 && (
+        <button onClick={() => setOpen(true)} aria-haspopup="dialog" className="text-sm font-medium text-blue-800 hover:underline">See the learning curve</button>
+      )}
+      {open && <Modal title="How the AI improved this schedule" wide onClose={() => setOpen(false)}><ConvergenceCard result={result} /></Modal>}
+    </div>
+  );
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
-//   • Approval panel (Approve/Reject for Admin & Chair, Export CSV, Print/PDF)
-//   • Convergence chart for the latest run
+//   • The timetable on the left, with its tools (Class codes, Schedule history, Export CSV, Print/PDF)
+//   • For those who see the whole timetable, cards on the right: ScheduleStatusCard (Approve/Reject),
+//     AiResultCard (Super Admin), What changed (UpdateSummaryLine) and the Excel importer (importer, Super Admin)
 //   • "Weekly Grid": builds grid[day][period] from the genes, then draws it
 //   • "By Faculty" / "My Schedule": one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role, nor while the schedule is locked).
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
 // timetable, and the AI's figures, which are the whole school's, are the Super Admin's.
-function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, onClassCodes, myFacultyId, leaveRequests, onNewRequest, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts }) {
+function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
   const canEdit = SA.can(role, "editSchedule"), canBuild = SA.can(role, "generateSchedule");
-  const canApprove = SA.can(role, "approveSchedule");
   const locked = E.isLocked(result), canEditClass = canEdit && !locked;   // an approved schedule is locked
   const seeWhole = SA.can(role, "seeWholeTimetable");
   const shownGene = g => seeWhole || (myFacultyId != null && g.facultyId === myFacultyId);
-  const [approvalComment, setApprovalComment] = useState("");
-  const [showChart, setShowChart] = useState(true);     // "Hide chart" toggle in the convergence card
   const [historyOpen, setHistoryOpen] = useState(false); // the Schedule history window (history: the Super Admin's)
-  const me = faculty.find(f => f.id === myFacultyId) || null;   // the signed-in faculty member (Faculty role)
   // Course and section view of the timetable (those who see the whole timetable; see
   // courseOptions). Remembered for this account. A course or section that no longer exists
   // in the data falls back to all classes / all sections.
@@ -7275,11 +7369,26 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     if (card) { card.scrollIntoView({ block: "center", inline: "center" }); shownConflict.current = focus; }
   });
 
+  const statusCard = result && <ScheduleStatusCard result={result} sections={sections} faculty={faculty} department={department} role={role}
+    generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onApprovalDecision={onApprovalDecision} onUnlock={onUnlock} />;
+  // For those who see the whole timetable, the cards go in a column on the right of it (under it below 1280 px);
+  // they never print, and the timetable prints full width. A Faculty Member's page keeps one column.
+  const twoColumns = seeWhole && (!!result || !!importer);
+  const withCards = left => !twoColumns ? left : (
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_18rem] gap-5 items-start print:block">
+      {left}
+      <aside className="no-print space-y-5 min-w-0">
+        {statusCard}
+        {result && !department && SA.can(role, "seeConvergence") && <AiResultCard result={result} facultyById={facultyById} timeSlots={timeSlots} />}
+        {result && <UpdateSummaryLine result={result} sections={sections} facultyById={facultyById} slotById={slotById} />}
+        {importer}
+      </aside>
+    </div>
+  );
+
   if (!result) {
-    return (
-      <div className="space-y-5">
-      {/* Faculty can manage availability even before any schedule exists. */}
-      {role === "faculty" && <MyAvailabilitySection me={me} leaveRequests={leaveRequests} slotById={slotById} onNewRequest={onNewRequest} />}
+    return withCards(
+      <div className="min-w-0 space-y-5">
       <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center">
         <IconCalendar size={40} className="mx-auto text-slate-300 mb-4" />
         <h3 className="font-semibold text-slate-900 mb-2">No schedule generated yet</h3>
@@ -7342,10 +7451,6 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
       {E.CALENDAR_DAYS.map(d => <td key={d} className={"p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")} />)}
     </tr>
   );
-  const unscheduledCount = result.violations.unscheduled || 0, waiting = waitingCount(result, sections);
-  // Overload is not one of the hard rules the engine fixes, so it is flagged here
-  // instead: "Conflict-free" no longer hides a teacher who is over their maximum.
-  const overloadedTeachers = faculty.filter(f => assignedUnits(f, sections, result) > f.maxUnits);
   // Classes moved by the last "Update affected classes", or given by Give classes, get an amber outline in the grid.
   const movedLabel = gaveClasses(result) ? "New teacher" : "Moved";
   const movedSet = new Set(result.kind === "update" && result.updateSummary ? result.updateSummary.changes.map(c => c.index) : []);
@@ -7378,132 +7483,53 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
       <RegenerationBanner result={result} sections={sections} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
         myFacultyId={myFacultyId} department={department} />
-      <UpdateSummary result={result} sections={sections} facultyById={facultyById} slotById={slotById}
-        onlyFacultyId={seeWhole ? undefined : myFacultyId} />
+      {withCards(
+      <div className="min-w-0 space-y-5">
+      {!seeWhole && <UpdateSummary result={result} sections={sections} facultyById={facultyById} slotById={slotById} onlyFacultyId={myFacultyId} />}
+      {!seeWhole && statusCard}
       {/* The weekly grid prints on landscape paper (the person's own paper size), so all seven columns fit.
           Only while the grid is open: the section timetables, By Faculty and Reports print upright, as before. */}
       {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
-      <div className="no-print flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className={"text-sm font-medium px-3 py-1.5 rounded-lg " + (result.feasible ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
-            {result.feasible ? "✓ Conflict-free" : "⚠ " + result.violations.total + " conflicts remaining"}
-          </span>
-          {overloadedTeachers.length > 0 && (
-            <span className="text-sm font-medium px-3 py-1.5 rounded-lg bg-orange-50 text-orange-700"
-              title={overloadedTeachers.map(f => f.name).join(", ")}>
-              ⚠ {overloadedTeachers.length} teacher{overloadedTeachers.length > 1 ? "s" : ""} over maximum units
-            </span>
-          )}
-          {unscheduledCount > 0 && (
-            <span className="text-sm font-medium px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600">{unscheduledCount} unscheduled (manually removed)</span>
-          )}
-          {waiting > 0 && (
-            <span className="text-sm font-medium px-3 py-1.5 rounded-lg bg-orange-50 text-orange-700">{waiting} waiting to be placed</span>
-          )}
-          {department ? <span className="text-sm text-slate-500">{department.name} · {countOf(sections.length, "class", "classes")}</span>
-            : <span className="text-sm text-slate-400">Fitness score: {result.fitness.toFixed(1)} · {result.convergence.length} generations</span>}
-        </div>
-        <div className="flex items-center gap-2">
-          {canBuild && canGenerate && !locked && (
-            <button onClick={onGenerate} disabled={generating} title="Builds a brand-new schedule from scratch; every class may move."
-              className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg disabled:opacity-60">
-              <IconRefresh size={14}/> {generating ? "Regenerating..." : "Full Regenerate"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center flex-wrap gap-2">
-            <span className="text-sm font-semibold text-slate-900">Approval Status:</span>
-            <ApprovalBadge status={result.approvalStatus} />
-            {locked && (result.approvedBy || result.approvedAt) && (
-              <span className="text-xs text-slate-500">{[result.approvedBy && "by " + result.approvedBy, result.approvedAt && dateAndTime(result.approvedAt)].filter(Boolean).join(", ")}</span>
-            )}
-            {result.approvalComment && <span className="text-xs text-slate-500 italic">“{result.approvalComment}”</span>}
-          </div>
-          <div className="flex items-center flex-wrap gap-2">
-            {locked && canApprove && (
-              <button onClick={onUnlock} title="Puts the schedule back under review, so that any class can be changed."
-                className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-                <IconLock size={15} /> Unlock…
-              </button>
-            )}
-            {onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
-            {history && (
-              <button onClick={() => setHistoryOpen(true)} title="The saved versions: how they were made, to compare and restore one."
-                className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-                <IconHistory size={15} /> Schedule history ({history.length})
-              </button>
-            )}
-            {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
-              onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
-            <button onClick={() => {
-                const rows = result.genes.map((g, i) => {
-                  const sec = sections[i], fac = facultyById[g.facultyId], slot = g.facultyId === -1 ? null : slotById[g.slotId];
-                  if (!sec) return null;   // safety: a gene with no matching subject is skipped
-                  if (!shownGene(g)) return null;   // a Faculty Member exports only their own classes
-                  if (!inView(i)) return null;       // the chosen course and section
-                  return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)].concat(codeValues(sec));
-                }).filter(Boolean);
-                const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
-                downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
-              }}
-              className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-              <IconDownload size={15} /> Export CSV
-            </button>
-            <button onClick={() => window.print()}
-              className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-              <IconPrinter size={15} /> Print / Save PDF
-            </button>
-          </div>
-        </div>
-        {canApprove && (result.approvalStatus || "Pending Review") === "Pending Review" && (
-          <div className="mt-4 flex flex-col sm:flex-row gap-2">
-            <input className={inputCls + " flex-1"} value={approvalComment} onChange={e => setApprovalComment(e.target.value)}
-              placeholder="Optional comment for this decision" />
-            <button onClick={() => { if (onApprovalDecision("Approved", approvalComment)) setApprovalComment(""); }}
-              className="flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-4 py-2 rounded-lg">
-              <IconThumbsUp size={15} /> Approve
-            </button>
-            <button onClick={() => { if (onApprovalDecision("Rejected", approvalComment)) setApprovalComment(""); }}
-              className="flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-4 py-2 rounded-lg">
-              <IconThumbsDown size={15} /> Reject
-            </button>
-          </div>
-        )}
-        {canApprove && (result.approvalStatus || "Pending Review") === "Pending Review" && (
-          <p className="mt-2 text-xs text-slate-500">Approving locks the schedule: after that, only the classes a change is really about can change, and you see them first.</p>
-        )}
-      </div>
-
-      {!department && SA.can(role, "seeConvergence") && <div className="no-print bg-white rounded-2xl px-5 py-4 shadow-sm border border-slate-100">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h3 className="font-semibold text-slate-900 text-sm">GA Convergence <span className="font-normal text-slate-500">· how the AI improved this schedule</span></h3>
-          <div className="flex flex-wrap items-center gap-3">
-            {showChart && <ChartLegend />}
-            <button onClick={() => setShowChart(v => !v)} className="text-xs font-medium text-blue-800 hover:underline">{showChart ? "Hide chart" : "Show chart"}</button>
-          </div>
-        </div>
-        {showChart && (
-          <>
-            <ConvergenceChart convergence={result.convergence} />
-            <ConvergenceCaption result={result} />
-          </>
-        )}
-      </div>}
-
+      {/* The tabs, with the timetable's tools beside them. */}
       <div className="no-print flex items-center justify-between flex-wrap gap-3">
         <div className="flex gap-2">
           <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Grid</button>
           <button onClick={()=>setTab("faculty")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="faculty"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>{role === "faculty" ? "My Schedule" : "By Faculty"}</button>
         </div>
-        <div className="flex items-center gap-4 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5"><span className="class-swatch online" />Online</span>
-          <span className="flex items-center gap-1.5"><span className="class-swatch lab" />Laboratory</span>
-          {canEdit && <span>· {locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it"}</span>}
+        <div className="flex items-center flex-wrap gap-2">
+          {onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
+          {history && (
+            <button onClick={() => setHistoryOpen(true)} title="The saved versions: how they were made, to compare and restore one."
+              className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+              <IconHistory size={15} /> Schedule history ({history.length})
+            </button>
+          )}
+          {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
+            onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
+          <button onClick={() => {
+              const rows = result.genes.map((g, i) => {
+                const sec = sections[i], fac = facultyById[g.facultyId], slot = g.facultyId === -1 ? null : slotById[g.slotId];
+                if (!sec) return null;   // safety: a gene with no matching subject is skipped
+                if (!shownGene(g)) return null;   // a Faculty Member exports only their own classes
+                if (!inView(i)) return null;       // the chosen course and section
+                return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)].concat(codeValues(sec));
+              }).filter(Boolean);
+              const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
+              downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
+            }}
+            className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+            <IconDownload size={15} /> Export CSV
+          </button>
+          <button onClick={() => window.print()}
+            className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+            <IconPrinter size={15} /> Print / Save PDF
+          </button>
         </div>
+      </div>
+      <div className="no-print flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+        <span className="flex items-center gap-1.5"><span className="class-swatch online" />Online</span>
+        <span className="flex items-center gap-1.5"><span className="class-swatch lab" />Laboratory</span>
+        {canEdit && <span>· {locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it"}</span>}
       </div>
 
       {/* Course and section view (Super Admin and Chair): the Weekly Grid, Export CSV and
@@ -7517,7 +7543,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
       {tab === "grid" && focus && (
         <div role="status" className="no-print bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <p><span className="font-semibold">{focus.text}</span>{" "}
-            {locked ? "The schedule is approved, so its classes are locked: press Unlock… above first, then click a class outlined in red."
+            {locked ? "The schedule is approved, so its classes are locked: press Unlock… in Schedule status first, then click a class outlined in red."
               : "Click a class outlined in red to move it to another time or room."}</p>
           <button onClick={onBackToConflicts} className="shrink-0 font-medium text-rose-800 underline hover:no-underline">Back to Conflict Detection</button>
         </div>
@@ -7588,11 +7614,6 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
         </div>
       )}
 
-      {/* Faculty members manage availability and leave right inside their schedule. */}
-      {tab === "faculty" && role === "faculty" && (
-        <MyAvailabilitySection me={me} leaveRequests={leaveRequests} slotById={slotById} onNewRequest={onNewRequest} />
-      )}
-
       {tab === "faculty" && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
           {seeWhole && (
@@ -7632,6 +7653,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           </div>
         </div>
       )}
+      </div>)}
     </div>
     </>
   );
@@ -7756,7 +7778,8 @@ function HistoryWindow({ history, currentId, onRestore, lockedWhy, onClose }) {
 
 // PieChart: parts of a whole as a pie, with a legend giving each part's number and share. slices: [{ label, value, color }]
 // (empty ones are left out). For a screen reader the picture is one image whose label names every part.
-function PieChart({ slices, title }) {
+// stacked: the pie above its key, whatever the screen width (a narrow card).
+function PieChart({ slices, title, stacked }) {
   const parts = slices.filter(x => x.value > 0), total = parts.reduce((a, x) => a + x.value, 0), r = 60, c = 70;
   let angle = -Math.PI / 2;
   const at = a => (c + r * Math.cos(a)).toFixed(2) + " " + (c + r * Math.sin(a)).toFixed(2);
@@ -7766,7 +7789,7 @@ function PieChart({ slices, title }) {
     return <path key={x.label} d={"M" + c + " " + c + " L" + at(from) + " A" + r + " " + r + " 0 " + (to - from > Math.PI ? 1 : 0) + " 1 " + at(to) + " Z"} fill={x.color} stroke="#fff" strokeWidth="2" />;
   });
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-5">
+    <div className={stacked ? "flex flex-col items-center gap-3" : "flex flex-col sm:flex-row items-center gap-5"}>
       <svg viewBox="0 0 140 140" className="w-36 h-36 shrink-0" role="img" aria-label={title + ": " + parts.map(x => x.label + ": " + x.value).join(", ")}>{shapes}</svg>
       <ul className="space-y-1.5 text-sm">
         {parts.map(x => (
@@ -8113,13 +8136,6 @@ function UploadIssueList({ title, items, tone, open }) {
   );
 }
 
-// SchoolDataCard: "Set up with your school's data", at the top of Class Schedules (Admin and IT).
-// The header (what data is loaded, and an "Upload school data" button) is always shown;
-// the steps open below it when the button is pressed:
-//   1. Download a blank template, or the current data in the same layout.
-//   2. Choose a filled workbook; it is read (readWorkbookFile) and checked (SchedImport.parseWorkbook).
-//   3. Read the result; "Replace my data with this file" (only when there are no errors) asks
-//      for confirmation, with the chance to download a backup first, then replaces the data.
 // BackupPasswordForm: the password a backup is locked with, typed twice (Settings → Download
 // backup, and "Download a backup first" before replacing data). `onDownload(password)` returns
 // { ok, message }; a failure is shown here.
@@ -8189,12 +8205,15 @@ function RestorePasswordModal({ fileName, onOpen, onClose }) {
   );
 }
 
+// SchoolDataCard: the Excel importer (Class Schedules' right column; Settings for IT staff). A workbook dropped on it
+// or chosen is checked in a pop-up, then "Replace your data?" asks before anything changes.
+// wanted: someone pressed "Upload school data" elsewhere; the card comes into view with the focus, then calls onShown.
 // With canMakeAccounts (a role that manages accounts), "Replace your data?" also says what the upload means for the
 // teachers' accounts (SA.uploadAccountsPlan, against the current list) and offers to make the missing ones; onApply's
 // third argument is { make, follow }: whether to make them, and the changed names whose accounts follow.
 // lockedWhy: the schedule is approved and locked, so a file can be checked but not put in place of the data.
 // codesLost(subjects): how many classes have platform codes now that the checked file does not have for them.
-function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, canMakeAccounts, meId, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
+function SchoolDataCard({ wanted, onShown, datasetKind, datasetInfo, faculty, canMakeAccounts, meId, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
   const [plan, setPlan] = useState(null);                // for "Replace your data?": null while the accounts are asked for, { error }, or the plan
   const [makeAccounts, setMakeAccounts] = useState(true);
   const [makeChairs, setMakeChairs] = useState(true);    // accounts for the Deans and Program Chairs sheet
@@ -8206,7 +8225,24 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
   const [check, setCheck] = useState(null);         // the ImportResult of the chosen file
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState(null);     // { ok, text } after a download or a backup
+  const [over, setOver] = useState(false);          // a file is being dragged over the drop area
+  const cardRef = useRef(null), inputRef = useRef(null);
   const btn = "text-left border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm text-slate-800 disabled:opacity-50 disabled:hover:bg-white";
+  // "Upload school data" elsewhere (an Overview, the sample-data banner) brings the person here: the card comes
+  // into view and its file picker takes the keyboard focus.
+  useEffect(() => {
+    if (!wanted) return;
+    cardRef.current.scrollIntoView({ block: "nearest" });
+    inputRef.current.focus({ preventScroll: true });
+    onShown();
+  }, [wanted]);
+  // A file dropped beside the drop area would make the browser open or download it: the page takes no file drop.
+  useEffect(() => {
+    const stop = e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault(); };
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop); };
+  }, []);
   const loaded = datasetKind === "school"
     ? "your school's data" + (datasetInfo ? ", uploaded " + new Date(datasetInfo.uploadedAt).toLocaleString() + " from " + datasetInfo.fileName : "")
     : "sample data (" + (datasetKind === "expanded" ? "expanded multi-program sample" : "standard sample") + ")";
@@ -8217,11 +8253,17 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
     catch (e) { setMessage({ ok: false, text: e.message }); }
     setBusy("");
   }
-  async function onPick(e) {
+  function onPick(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";                               // lets the same file be chosen again after fixing it
+    readFile(file);
+  }
+  // A workbook chosen with the picker or dropped on the drop area: read and checked; nothing changes yet.
+  async function readFile(file) {
     if (!file) return;
-    setFileName(file.name); setCheck(null); setReadError(""); setMessage(null); setBusy("Reading and checking " + file.name + "…");
+    setFileName(file.name); setCheck(null); setReadError(""); setMessage(null);
+    if (!/\.xlsx$/i.test(file.name)) { setReadError("This is not an Excel workbook (.xlsx). Save it as .xlsx in Excel, then drop or choose it again."); return; }
+    setBusy("Reading and checking " + file.name + "…");
     try {
       const { sheets, shown, dates } = await readWorkbookFile(file);
       // What the Chairs sheet is checked against; without it the sheet is checked as far as it can be.
@@ -8255,52 +8297,42 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
   const deansText = c && c.chairs > 0 ? (deanRoles.length === c.chairs && deanRoles.every(Boolean) ? SA.roleCount(deanRoles) : countOf(c.chairs, DEAN, DEANS)) : "";
   const lost = confirming && check && check.data ? codesLost(check.data.sections) : 0;
   return (
-    <div className="no-print bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-semibold text-slate-900">Set up with your school's data</h2>
-          <p className="text-xs text-slate-500 mt-1">Upload your school's teachers, subjects and rooms from an Excel workbook, then generate their schedule below.</p>
-          <p className="text-xs text-slate-600 mt-2">Currently loaded: <span className="font-medium text-slate-800">{loaded}</span></p>
-        </div>
-        <button onClick={onToggle} aria-expanded={open}
-          className={"shrink-0 flex items-center justify-center gap-1.5 text-sm font-medium px-3.5 py-2 rounded-lg " +
-            (open ? "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50" : "bg-slate-900 hover:bg-slate-800 text-white")}>
-          {open ? "Hide" : <><IconUpload size={15} /> Upload school data</>}
-        </button>
+    <div ref={cardRef} className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+      <div>
+        <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+          <span aria-hidden="true" className="inline-grid place-items-center w-5 h-5 rounded bg-[#107c41] text-white text-[11px] font-bold">X</span>
+          Excel importer
+        </h2>
+        <p className="text-xs text-slate-500 mt-1">Your school's teachers, subjects and rooms, from one Excel workbook.</p>
+        <p className="text-xs text-slate-600 mt-2">Currently loaded: <span className="font-medium text-slate-800">{loaded}</span></p>
       </div>
 
-      {open && <>
-      <div>
-        <h3 className="text-sm font-semibold text-slate-800 mb-1">1. Get the template</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button className={btn} disabled={!!busy} onClick={() => download("blank template", onDownloadTemplate)}>
-            <div className="font-medium">Download blank template</div>
-            <div className="text-xs text-slate-500">An Excel workbook with instructions and example rows.</div>
-          </button>
-          <button className={btn} disabled={!!busy} onClick={() => download("current data", onDownloadCurrent)}>
-            <div className="font-medium">Download current data</div>
-            <div className="text-xs text-slate-500">Everything now in SchedWiseAI, in the same layout, to edit in Excel.</div>
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <h3 className="text-sm font-semibold text-slate-800 mb-1">2. Upload the filled workbook</h3>
-        <label className={btn + " cursor-pointer block focus-within:border-amber-400 focus-within:bg-amber-50" + (busy ? " opacity-50 pointer-events-none" : "")}>
-          <div className="font-medium">Choose filled workbook (.xlsx)…</div>
-          <div className="text-xs text-slate-500">It is checked first. Nothing changes until you confirm.</div>
-          <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onPick} disabled={!!busy}
-            className="sr-only" aria-label="Choose a filled school data workbook" />
-        </label>
+      {/* The workbook is dropped here, or chosen with a click. */}
+      <label onDragOver={e => { e.preventDefault(); setOver(true); }}
+        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
+        onDrop={e => { e.preventDefault(); setOver(false); readFile(e.dataTransfer.files[0]); }}
+        className={"block cursor-pointer rounded-xl border-2 border-dashed px-3 py-4 text-center focus-within:border-amber-400 focus-within:bg-amber-50 " +
+          (over ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-slate-50 hover:border-amber-400") + (busy ? " opacity-50 pointer-events-none" : "")}>
+        <IconUpload size={18} className="mx-auto mb-1 text-slate-400" />
+        <span className="block text-sm font-medium text-slate-800">Drop the filled workbook (.xlsx) here</span>
+        <span className="block text-xs text-slate-500 mt-0.5">or click to choose it. It is checked first; nothing changes until you confirm.</span>
+        <input ref={inputRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onPick} disabled={!!busy}
+          className="sr-only" aria-label="Choose a filled school data workbook" />
+      </label>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <button className="text-sm font-medium text-blue-800 hover:underline disabled:opacity-50" disabled={!!busy}
+          title="An Excel workbook with instructions and example rows." onClick={() => download("blank template", onDownloadTemplate)}>Download blank template</button>
+        <button className="text-sm font-medium text-blue-800 hover:underline disabled:opacity-50" disabled={!!busy}
+          title="Everything now in SchedWiseAI, in the same layout, to edit in Excel." onClick={() => download("current data", onDownloadCurrent)}>Download current data</button>
       </div>
 
       {busy && <div role="status" className="text-sm text-slate-600">{busy}</div>}
       {message && <div role="status" className={"text-sm rounded-lg px-3 py-2 " + (message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{message.text}</div>}
       {readError && <div role="alert" className="text-sm rounded-lg px-3 py-2 bg-rose-50 text-rose-800">{fileName}: {readError}</div>}
 
-      {check && (
+      {/* The check of a file opens in a pop-up: its lists can be long. */}
+      {check && <Modal title={"Check the result: " + fileName} wide onClose={() => { setCheck(null); setFileName(""); }}>
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-slate-800">3. Check the result: {fileName}</h3>
           <div role="status" className={"text-sm font-medium " + (check.ok ? "text-emerald-700" : "text-rose-700")}>
             {check.ok ? "✓ " : "✗ "}{countOf(c.faculty, "teacher")} · {countOf(c.sections, "subject")} · {countOf(c.rooms, "room")}{c.chairs > 0 && " · " + deansText}
             {!check.ok && " — fix the errors in the file, save it, and choose it again."}
@@ -8314,9 +8346,8 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
             Replace my data with this file
           </button>
         </div>
-      )}
 
-      {confirming && check && (
+      {confirming && (
         <Modal title="Replace your data?" onClose={() => setConfirming(false)}>
           <p className="text-sm text-slate-700 mb-2">
             Your faculty, subjects and rooms will be replaced by the {countOf(c.faculty, "teacher")}, {countOf(c.sections, "subject")} and {countOf(c.rooms, "room")} in <span className="font-medium">{fileName}</span>.
@@ -8346,7 +8377,7 @@ function SchoolDataCard({ open, onToggle, datasetKind, datasetInfo, faculty, can
           )}
         </Modal>
       )}
-      </>}
+      </Modal>}
     </div>
   );
 }

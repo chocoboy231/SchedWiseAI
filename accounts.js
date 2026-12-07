@@ -76,7 +76,7 @@
     dean: DEPARTMENT_ROW,
     chair: DEPARTMENT_ROW,
     faculty: {
-      pages: ["dashboard", "schedules", "settings"],
+      pages: ["dashboard", "settings"],           // their schedule is a window on the Overview (My Full Schedule)
       actions: ["search"],                        // their own classes only
     },
     it: {

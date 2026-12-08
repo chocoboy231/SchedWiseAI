@@ -81,13 +81,14 @@ function readSession(db, cookies, now) {
   return { token, session, account };
 }
 
-// requireAccount(db, ctx, HttpError, { allowMustChange }) -> { token, session, account } of a signed-in person.
-// A request counts as activity. An account that must still choose its own password may do only that.
+// requireAccount(db, ctx, HttpError, { allowMustChange, passive }) -> { token, session, account } of a signed-in person.
+// A request counts as activity, except a passive one (the browser asking on its own whether the data changed).
+// An account that must still choose its own password may do only that.
 function requireAccount(db, ctx, HttpError, opts) {
   const s = readSession(db, ctx.cookies, ctx.now);
   if (!s || !s.account || s.session.stage !== "signed-in") throw new HttpError(401, (s && s.ended) || "Sign in first.", { signedOut: true });
   if (s.account.mustChangePassword && !(opts && opts.allowMustChange)) throw new HttpError(403, "Choose your own password first.", { mustChangePassword: true });
-  DB.touchSession(db, s.token, ctx.now);
+  if (!(opts && opts.passive)) DB.touchSession(db, s.token, ctx.now);
   return s;
 }
 function requirePermission(account, action, HttpError) {

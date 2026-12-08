@@ -6000,30 +6000,46 @@ function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
   );
 }
 
-// MyRequestsPanel: every request the teacher has sent, with its status, its subject, its times and the reason given.
-// A new request starts from the button at the top of the Overview.
+// MyRequestsPanel: the teacher's requests, newest first: the 3 newest (as many as the bell shows), each with its status,
+// its subject, its times and the reason given; "See more…" opens all of them, 10 a page. A new request starts from the
+// button at the top of the Overview.
 function MyRequestsPanel({ requests, slotById }) {
+  const [allOpen, setAllOpen] = useState(false);
   return (
     <Panel title="My requests">
       {requests.length === 0 ? <p className="text-base text-[#1A2340]">You haven't submitted any requests.</p> : (
-        <ul>
-          {requests.map(r => {
-            const subject = E.requestSubject(r);
-            return (
-              <li key={r.id} className="py-3 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0">
-                <div className="flex items-center justify-between gap-2.5">
-                  <b className="min-w-0 text-base font-semibold text-[#0B1D4A]">{r.type}</b>
-                  <span className={"shrink-0 text-[13px] font-semibold px-2.5 py-px rounded-full " + (REQUEST_STATUS_CLS[r.status] || REQUEST_STATUS_CLS.Pending)}>{r.status}</span>
-                </div>
-                {subject && <span className={TODO_LINE}>Subject: {subject}</span>}
-                <span className={TODO_LINE}>{requestTimesText(r, slotById)}</span>
-                {r.description && <span className={TODO_LINE}>“{r.description}”</span>}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <RequestList requests={requests.slice(0, NOTICES_SHOWN)} slotById={slotById} />
+          {requests.length > NOTICES_SHOWN && <button onClick={() => setAllOpen(true)} className={OV_LINK + " mt-4"}>See more…</button>}
+        </>
+      )}
+      {allOpen && (
+        <Modal title="My requests" onClose={() => setAllOpen(false)} wide>
+          <Paged items={requests} per={10} label="Pages of requests">{shown => <RequestList requests={shown} slotById={slotById} />}</Paged>
+        </Modal>
       )}
     </Panel>
+  );
+}
+// RequestList: a teacher's requests, each with its status, its subject, its times and the reason given.
+function RequestList({ requests, slotById }) {
+  return (
+    <ul>
+      {requests.map(r => {
+        const subject = E.requestSubject(r);
+        return (
+          <li key={r.id} className="py-3 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0">
+            <div className="flex items-center justify-between gap-2.5">
+              <b className="min-w-0 text-base font-semibold text-[#0B1D4A]">{r.type}</b>
+              <span className={"shrink-0 text-[13px] font-semibold px-2.5 py-px rounded-full " + (REQUEST_STATUS_CLS[r.status] || REQUEST_STATUS_CLS.Pending)}>{r.status}</span>
+            </div>
+            {subject && <span className={TODO_LINE}>Subject: {subject}</span>}
+            <span className={TODO_LINE}>{requestTimesText(r, slotById)}</span>
+            {r.description && <span className={TODO_LINE}>“{r.description}”</span>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

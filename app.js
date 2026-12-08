@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-08T09:44:10.663Z with Babel 7.23.5. source-hash: 1fe95139f58ec6 */
+   Built 2026-12-08T10:10:36.630Z with Babel 7.23.5. source-hash: 5ee8e60d66b2f */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -9547,17 +9547,43 @@ function MyWeek({
   }, "From the weekly timetable, which repeats every week.")));
 }
 
-// MyRequestsPanel: every request the teacher has sent, with its status, its subject, its times and the reason given.
-// A new request starts from the button at the top of the Overview.
+// MyRequestsPanel: the teacher's requests, newest first: the 3 newest (as many as the bell shows), each with its status,
+// its subject, its times and the reason given; "See more…" opens all of them, 10 a page. A new request starts from the
+// button at the top of the Overview.
 function MyRequestsPanel({
   requests,
   slotById
 }) {
+  const [allOpen, setAllOpen] = useState(false);
   return /*#__PURE__*/React.createElement(Panel, {
     title: "My requests"
   }, requests.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "text-base text-[#1A2340]"
-  }, "You haven't submitted any requests.") : /*#__PURE__*/React.createElement("ul", null, requests.map(r => {
+  }, "You haven't submitted any requests.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(RequestList, {
+    requests: requests.slice(0, NOTICES_SHOWN),
+    slotById: slotById
+  }), requests.length > NOTICES_SHOWN && /*#__PURE__*/React.createElement("button", {
+    onClick: () => setAllOpen(true),
+    className: OV_LINK + " mt-4"
+  }, "See more\u2026")), allOpen && /*#__PURE__*/React.createElement(Modal, {
+    title: "My requests",
+    onClose: () => setAllOpen(false),
+    wide: true
+  }, /*#__PURE__*/React.createElement(Paged, {
+    items: requests,
+    per: 10,
+    label: "Pages of requests"
+  }, shown => /*#__PURE__*/React.createElement(RequestList, {
+    requests: shown,
+    slotById: slotById
+  }))));
+}
+// RequestList: a teacher's requests, each with its status, its subject, its times and the reason given.
+function RequestList({
+  requests,
+  slotById
+}) {
+  return /*#__PURE__*/React.createElement("ul", null, requests.map(r => {
     const subject = E.requestSubject(r);
     return /*#__PURE__*/React.createElement("li", {
       key: r.id,
@@ -9575,7 +9601,7 @@ function MyRequestsPanel({
     }, requestTimesText(r, slotById)), r.description && /*#__PURE__*/React.createElement("span", {
       className: TODO_LINE
     }, "\u201C", r.description, "\u201D"));
-  })));
+  }));
 }
 
 // MyDetailsPanel: what the school has on record for the signed-in teacher (read-only). Availability changes are asked

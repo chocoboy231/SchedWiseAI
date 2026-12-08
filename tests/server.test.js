@@ -257,10 +257,10 @@ test("a session stores only a hash of its token, and ends with its account", asy
   const token = DB.createSession(db, a.id, "signed-in", 1000);
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.equal(count(db, "SELECT count(*) AS n FROM sessions WHERE token_hash = ?", token), 0, "the token itself is not stored");
-  assert.deepEqual(DB.findSession(db, token), { accountId: a.id, stage: "signed-in", createdAt: 1000, lastSeenAt: 1000, pendingTotpSecret: null });
+  assert.deepEqual(DB.findSession(db, token), { rowid: 1, accountId: a.id, stage: "signed-in", createdAt: 1000, lastSeenAt: 1000, pendingTotpSecret: null });
   DB.touchSession(db, token, 5000);
   DB.updateSession(db, token, { stage: "code", pendingTotpSecret: "ABC" });
-  assert.deepEqual(DB.findSession(db, token), { accountId: a.id, stage: "code", createdAt: 1000, lastSeenAt: 5000, pendingTotpSecret: "ABC" });
+  assert.deepEqual(DB.findSession(db, token), { rowid: 1, accountId: a.id, stage: "code", createdAt: 1000, lastSeenAt: 5000, pendingTotpSecret: "ABC" });
   const other = DB.createSession(db, a.id, "signed-in", 1000);
   DB.deleteSession(db, token);
   assert.equal(DB.findSession(db, token), null);
@@ -712,6 +712,47 @@ test("15 minutes without a request ends the session; requests keep it alive; 12 
     for (let i = 0; i < 12 * 6; i++) { s.clock.now += 10 * 60 * 1000; await c2.post("/api/session/touch"); }
     s.clock.now += 1;
     assert.equal((await c2.get("/api/session")).body.signedIn, false, "no session lasts more than 12 hours");
+  } finally { await s.close(); }
+});
+
+test("signing in on another browser signs the first one out and says why; the last sign-in wins; other accounts stay", async () => {
+  const s = await startServer();
+  try {
+    const first = await setUp(s);                                      // zz-admin in one browser
+    await addAccount(s, "chair");
+    const chair = await signIn(s, "zz-chair", PW.chair);
+    const second = await signIn(s, "zz-admin", PW.admin);              // the same account in another browser
+    assert.equal((await second.get("/api/data")).status, 200, "the new browser works");
+    let r = await first.get("/api/session");
+    assert.equal(r.body.signedIn, false);
+    assert.match(r.body.notice, /signed in on another device or browser/);
+    assert.equal((await first.get("/api/data")).status, 401, "the old cookie no longer works");
+    const third = await signIn(s, "zz-admin", PW.admin);               // and back: the newest sign-in wins
+    r = await second.get("/api/data");
+    assert.equal(r.status, 401); assert.equal(r.body.signedOut, true);
+    assert.match(r.body.error, /signed in on another device or browser/);
+    assert.equal((await third.get("/api/data")).status, 200);
+    assert.equal((await chair.get("/api/data")).status, 200, "another account is not signed out");
+    assert.equal(logOf(s).filter(e => e.kind === "Sign-out" && e.who === "zz-admin" && /another device or browser/.test(e.detail)).length, 2);
+  } finally { await s.close(); }
+});
+
+test("with two-step on, the other browser is signed out only once the code is right", async () => {
+  const s = await startServer();
+  try {
+    await setUp(s);
+    const secret = SA.newTotpSecret();
+    await addAccount(s, "chair", { fields: { totpSecret: secret, twoStepSince: new Date(0).toISOString() } });
+    const first = client(s.url);
+    await first.post("/api/login", { username: "zz-chair", password: PW.chair });
+    assert.equal((await first.post("/api/login/code", { code: SA.totpCode(secret, s.clock.now) })).status, 200);
+    const second = client(s.url);
+    assert.equal((await second.post("/api/login", { username: "zz-chair", password: PW.chair })).body.needsCode, true);
+    assert.equal((await first.get("/api/data")).status, 200, "the password alone signs nobody out");
+    s.clock.now += 30 * 1000;                                          // the next code: a used one is refused
+    assert.equal((await second.post("/api/login/code", { code: SA.totpCode(secret, s.clock.now) })).status, 200);
+    const r = await first.get("/api/data");
+    assert.equal(r.status, 401); assert.match(r.body.error, /signed in on another device or browser/);
   } finally { await s.close(); }
 });
 

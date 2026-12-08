@@ -405,8 +405,12 @@ function createSession(db, accountId, stage, now) {
 }
 function findSession(db, token) {
   if (typeof token !== "string" || !token) return null;
-  const r = db.prepare("SELECT * FROM sessions WHERE token_hash = ?").get(sha256(token));
-  return r ? { accountId: r.account_id, stage: r.stage, createdAt: r.created_at, lastSeenAt: r.last_seen_at, pendingTotpSecret: r.pending_totp_secret } : null;
+  const r = db.prepare("SELECT rowid, * FROM sessions WHERE token_hash = ?").get(sha256(token));
+  return r ? { rowid: r.rowid, accountId: r.account_id, stage: r.stage, createdAt: r.created_at, lastSeenAt: r.last_seen_at, pendingTotpSecret: r.pending_totp_secret } : null;
+}
+// Has the same account fully signed in again since this session began? A new row's rowid is bigger than every row already there.
+function hasNewerSignIn(db, session) {
+  return !!db.prepare("SELECT 1 FROM sessions WHERE account_id = ? AND stage = 'signed-in' AND rowid > ?").get(session.accountId, session.rowid);
 }
 function touchSession(db, token, now) { db.prepare("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?").run(now, sha256(token)); }
 function updateSession(db, token, fields) {
@@ -456,6 +460,6 @@ const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM not
 module.exports = {
   LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, scheduleStatus, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
-  createSession, findSession, touchSession, updateSession, deleteSession, deleteSessionsOf,
+  createSession, findSession, hasNewerSignIn, touchSession, updateSession, deleteSession, deleteSessionsOf,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,
 };

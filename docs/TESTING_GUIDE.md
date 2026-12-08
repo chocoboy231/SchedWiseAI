@@ -338,6 +338,15 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) A search box and the lists *All roles*, *All departments* and *All statuses* (Active, Must choose a password, Turned off, Two-step on, Not linked to a teacher), and "Showing N of N". (2) Only the Program Chairs, then only the Deans; "Showing … of N" agrees with the rows, and **Clear filters** appears. (3) Everyone again; then only the Deans and Program Chairs of Information Technology (not the IT staff); then only those of them who have not chosen their own password yet. (4) Only Faculty Member accounts whose name, username or ID number has the text. (5) One row: "No account matches these filters." with **Clear filters**, which shows everyone again. (6) The search and the lists wrap onto several lines, and the page does not scroll sideways.
 ☐ Pass ☐ Fail
 
+**A33. One browser per account: signing in somewhere else signs the first one out** *(two browsers, or a normal and a private window)*
+1. Sign in as `teacher1` in one browser. Open a second tab of the same browser on the app.
+2. In another browser (or a private window), sign in as `teacher1` too. Watch the first browser for a few seconds.
+3. In the first browser, sign in as `teacher1` again. Watch the second browser.
+4. Sign in as `msantos` (the Super Admin) and open **Accounts → Security log**.
+
+*Expected:* (1) Both tabs show the teacher's Overview: tabs of one browser share one sign-in. (2) The second browser opens as usual; within about 5 seconds the first browser's tab shows the *Sign in* screen (its other tab too, once you switch to it) with "You were signed out because your account was signed in on another device or browser. If that was not you, sign in and change your password." (3) The first browser works again, and within about 5 seconds the second one is at the *Sign in* screen with the same message. (4) Two *Sign-out* entries for `teacher1`: "Signed in on another device or browser". (An account with two-step sign-in on, as `chair1` after A15, signs the other browser out only once the right code is typed, not after the password alone.)
+☐ Pass ☐ Fail
+
 ---
 
 ## B. Schedule generation and approval
@@ -976,7 +985,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **K1. Data is kept after a reload**
 1. Generate a schedule, then reload the page (F5).
 
-*Expected:* You are still signed in, and the same schedule, faculty, subjects and history are shown. They come from the server: sign in from another browser on this computer and you see the same data.
+*Expected:* You are still signed in, and the same schedule, faculty, subjects and history are shown. They come from the server: sign in from another browser on this computer and you see the same data (signing in there as the same account signs this browser out, see A33).
 ☐ Pass ☐ Fail
 
 **K2. Download a password-protected backup**
@@ -1082,7 +1091,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `82 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `141 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `82 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `143 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1365,7 +1374,7 @@ If your study evaluates the system against the ISO/IEC 25010 product quality mod
 | **Compatibility** | Does it work in different environments? | L2, L1, L5, N6 and N9 (workbooks from Excel, Google Sheets and LibreOffice) |
 | **Usability** | Can people learn and use it? Is it accessible? | A1, A3, B9, B10 (a course's schedule; printed section timetables for students), B11 (each class's time on the weekly grid), B12 (the weekly grid on paper), B15, B17, F12 and O10 (a change is shown before it is made), C8 (each conflict named, and fixed on the same page), O3 (each bad row of the Deans and Program Chairs named), B20 (codes for students on paper), E3, E6, F8, F9, F11 (a code copied with one click), G3, I1, J6, J7, L1, L4, N1, N2 (each mistake named by sheet, row and column), N8, A28 (accounts for everyone with the upload), A32 (finding an account with the search and filters), E10, J9 (notifications five at a time), and respondent feedback |
 | **Reliability** | Does it keep working, and keep data? | K1, K3, K4, K7, K8 (the server refuses damaged data), A21 (a clear page when the server is not running), A24 and A25 (nothing lost across a locked restart), A23 (two people editing never overwrite each other silently), O7, O8 and O11 (a Dean's or Program Chair's save never changes or wipes another department's data), B13 and B14 (an approved schedule is safe from accidents), C2 (live recount), C7, M1, N2 and N4 (nothing changes until the file is valid and you confirm; a backup is offered first) |
-| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A31 (A31: a Dean has exactly a Program Chair's access; A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), O1–O11 (a Dean or Program Chair receives and changes only their own department, enforced by the server, with each refusal in the security log), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications; F11: and only their own classes' codes); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
+| **Security** | Is access limited to the right people? | A1–A11, A13–A19, A22, A24–A31, A33 (A33: one signed-in browser per account, the other one signed out with the reason and a log line; A31: a Dean has exactly a Program Chair's access; A28–A30: accounts made for teachers with random first passwords, shown once and never stored readable; A24–A26: the database file locked with a password, unreadable without it, with the starts logged; A27: an unlocked copy for DB Browser only with that password, without two-step keys or sessions, warned about and logged at every start while it exists; own accounts and passwords, the role set by the account, passwords stored only as salted hashes, turned-off accounts, no lock-out; A11: nothing sensitive in the browser; A22: the server enforces each role, whatever the page asks; A13: each role sees only what its work needs, from one permission table with automated tests; A14–A19: the sign-in lockout, optional two-step sign-in with an authenticator app, the idle sign-out and the security log), A20 (the privacy notice under the Data Privacy Act), B13 and B19 (the lock on an approved schedule, kept by the server for every role), O1–O11 (a Dean or Program Chair receives and changes only their own department, enforced by the server, with each refusal in the security log), K2, K3 and K7 (backups locked with a password; a wrong password or a changed file is refused), M1 (the two-step codes and the backup encryption checked against the published test values), I9, J7, J8, S4, N8 (role limits; J8: teachers see only their own notifications; F11: and only their own classes' codes); G5, K7 and N2 (harmful or wrong file contents are neutralised or refused) |
 | **Maintainability** | Can it be changed and tested easily? | M1, M2 (automated engine and importer tests and the build check; the code is documented in the README) |
 | **Portability** | Can it run elsewhere? | K2, K3, S3, L2, N6 (the data can be taken out to Excel and brought back) |
 
@@ -1387,7 +1396,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
-| A. Sign-in, accounts, access, security, privacy and the server | 32 | | | |
+| A. Sign-in, accounts, access, security, privacy and the server | 33 | | | |
 | B. Generation, approval and the locked schedule | 20 | | | |
 | C. Conflicts | 8 | | | |
 | D. Manual editing | 4 | | | |
@@ -1403,7 +1412,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | N. Setting up with a school's data | 14 | | | |
 | O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **161** | | | |
+| **Total** | **162** | | | |
 
 **Defect log**
 

@@ -60,7 +60,7 @@ function sessionPayload(db, account, stage, extra) {
 
 // readSession(db, cookies, now) -> null (no cookie), { token, ended } (the session is gone: `ended` says why,
 // or is null for an unknown cookie), or { token, session, account }. An idle or too-old session is ended here,
-// and logged once.
+// and logged once; so is one whose account has signed in again elsewhere (one signed-in browser per account).
 function readSession(db, cookies, now) {
   const token = cookies[COOKIE];
   if (!token) return null;
@@ -77,6 +77,11 @@ function readSession(db, cookies, now) {
     DB.deleteSession(db, token);
     logEvent(db, now, "Sign-out", account.username, "After 12 hours (every session ends after 12 hours)");
     return { token, ended: "Your session ended after 12 hours. Sign in again to continue." };
+  }
+  if (session.stage === "signed-in" && DB.hasNewerSignIn(db, session)) {
+    DB.deleteSession(db, token);
+    logEvent(db, now, "Sign-out", account.username, "Signed in on another device or browser");
+    return { token, ended: "You were signed out because your account was signed in on another device or browser. If that was not you, sign in and change your password." };
   }
   return { token, session, account };
 }

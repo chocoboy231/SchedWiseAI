@@ -9,7 +9,7 @@
    Dean's or Program Chair's account has exactly one department (departments.js).
 
    WHERE ACCOUNTS ARE KEPT: by the server (server/db.js), apart from the
-   school's data. Reset Demo Data, uploading a school's workbook and
+   school's data. Reset Data, uploading a school's workbook and
    restoring a backup never touch them, and backups do not contain them.
    Who is signed in is a session of the server's. The functions here that
    save in the browser (loadAccounts, saveAccounts, loadSession and the
@@ -707,7 +707,7 @@
   // ---------------------------------------------------------------------
   // Security log: who signed in, failed, was locked out, changed accounts or approved things
   // ---------------------------------------------------------------------
-  // Kept apart from the school's data, like the accounts, so Reset Demo Data, an upload or a
+  // Kept apart from the school's data, like the accounts, so Reset Data, an upload or a
   // restored backup never erase it. The newest 500 entries are kept, newest first.
   const SECURITY_LOG_KEY = "schedwiseai_security_log_v1", SECURITY_LOG_MAX = 500;
   function addSecurityEvent(log, event, now) {

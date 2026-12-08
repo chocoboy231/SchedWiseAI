@@ -996,6 +996,41 @@ test("before anything is saved the data is empty (version 0), and only someone s
   } finally { await s.close(); }
 });
 
+test("live: the version the browser has gives only the version back; a newer one gives what GET /api/data gives, for each role", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s);
+    const { d, me, other } = sharedData();
+    const version = DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name });
+    const teacher = await signIn(s, "zz-faculty", PW.faculty);
+    for (const c of [admin, teacher]) assert.deepEqual((await c.get("/api/live/" + version)).body, { version }, "nothing changed");
+    assert.equal((await teacher.post("/api/requests", { type: "Leave Request", description: "Seminar", slotIds: [3], preferredSlotIds: [], dateFrom: "", dateTo: "" })).status, 200);
+    for (const c of [admin, teacher]) {
+      const live = await c.get("/api/live/" + version);
+      assert.equal(live.status, 200);
+      assert.ok(live.body.version > version, "the newer version");
+      assert.deepEqual(live.body, (await c.get("/api/data")).body, "the same answer as GET /api/data");
+    }
+    const mine = (await teacher.get("/api/live/" + version)).body.data;
+    assert.ok(!JSON.stringify(mine).includes(other.name), "a teacher's live answer is their own copy");
+    assert.equal((await client(s.url).get("/api/live/" + version)).status, 401, "only someone signed in");
+    assert.equal((await admin.get("/api/live/x")).status, 404, "a version is a number");
+  } finally { await s.close(); }
+});
+
+test("asking /api/live is not activity: the 15-minute sign-out still comes", async () => {
+  const s = await startServer();
+  try {
+    const c = await setUp(s);
+    for (let i = 0; i < 3; i++) { s.clock.now += 5 * 60 * 1000; assert.equal((await c.get("/api/live/0")).status, 200, "ask " + i); }
+    s.clock.now += 1;
+    const r = await c.get("/api/live/0");
+    assert.equal(r.status, 401); assert.equal(r.body.signedOut, true);
+    assert.match(r.body.error, /15 minutes without activity/);
+  } finally { await s.close(); }
+});
+
 test("Administrator and IT receive everything", async () => {
   const s = await startServer();
   try {

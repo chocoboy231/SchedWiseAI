@@ -2,6 +2,8 @@
    SchedWiseAI — the school's data  (server/api-data.js)
    ---------------------------------------------------------------------
      GET  /api/data                  the data and its version: only what the role may see
+     GET  /api/live/<version>        asked every few seconds: { version } while it is still <version>, else what
+                                     GET /api/data answers (live notifications); asking is not activity
      PUT  /api/data                  replace it, with the version it was based on
      POST /api/requests              file a leave or availability request
      POST /api/notifications/read    mark notifications read, for this account only
@@ -122,11 +124,17 @@ function deletionAsked(x, me, accounts, HttpError) {
 }
 
 function register({ db, route, HttpError, LIMITS }) {
-  route("GET", "/api/data", ctx => {
-    const s = A.requireAccount(db, ctx, HttpError);
-    const { data, version } = DB.loadSchoolData(db, { readerId: s.account.id }), role = s.account.role;
-    if (SA.isScoped(role)) return { body: { data: DEP.forChair(data, departmentsOf(db), s.account.department), version } };   // without a department: an empty copy
-    return { body: { data: data && !canReplace(role) ? forFaculty(data, s.account) : data, version } };
+  // The data and its version as this account may see it.
+  function dataFor(account) {
+    const { data, version } = DB.loadSchoolData(db, { readerId: account.id }), role = account.role;
+    if (SA.isScoped(role)) return { data: DEP.forChair(data, departmentsOf(db), account.department), version };   // without a department: an empty copy
+    return { data: data && !canReplace(role) ? forFaculty(data, account) : data, version };
+  }
+  route("GET", "/api/data", ctx => ({ body: dataFor(A.requireAccount(db, ctx, HttpError).account) }));
+  // Passive, so a page left open still signs out after 15 minutes without the person doing anything.
+  route("GET", /^\/api\/live\/(\d+)$/, ctx => {
+    const s = A.requireAccount(db, ctx, HttpError, { passive: true }), version = DB.dataVersion(db);
+    return { body: String(version) === ctx.params[0] ? { version } : dataFor(s.account) };
   });
 
   // Replaces everything in one transaction. Refused when someone saved since this browser loaded the

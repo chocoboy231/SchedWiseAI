@@ -43,7 +43,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 - To start again from nothing (no accounts): close the server's window, delete `data\schedwiseai.db` and start the server again; it asks for a new database password. (Or keep it and start a second, empty one for testing: `node server\server.js --port 8081 --db test.db`, with its own password.)
 - The sample data is random. **Names, subjects and conflict counts differ each time you load a sample**, so the steps say "any teacher" instead of a name.
 - To start a test from a known state: sign in as **Super Admin**, open **Settings → Testing tools → Standard sample** and confirm. That gives 9 faculty, 18 subjects and 6 labs, with no schedule yet. Sign-in accounts are not part of the data: loading a sample keeps every account.
-- **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Demo Data. On the sample a new database starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
+- **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Data. On the sample a new database starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
 - **An approved schedule is locked** (tests B13 to B19). When a test loads a sample, regenerates, edits a class or uploads a workbook, and the schedule is approved, press **Unlock…** on Class Schedules first (Super Admin).
 
 **Roles**
@@ -55,7 +55,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 | Faculty Member | Overview only (their timetable opens from it: **View My Full Schedule**) |
 | IT Professional / Staff | Overview and Accounts only (IT runs the system: accounts, the school's data file, backups and testing tools) |
 
-Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Super Admin and IT also see **Reset Demo Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The **Excel importer** card is on the right of **Class Schedules** for the Super Admin, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
+Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only Super Admin and IT also see **Reset Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The **Excel importer** card is on the right of **Class Schedules** for the Super Admin, and in **Settings** for IT. All of these rules come from one permission table (README, *Roles and access*).
 
 **Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department), an IT Professional/Staff (`it1`) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
 
@@ -100,7 +100,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A4. Sidebar pages per role**
 1. For each role, compare the sidebar with the table in section 1.
 
-*Expected:* Faculty Member sees only the Overview (their timetable opens from **View My Full Schedule** there). Dean and Program Chair have the same pages, without Departments or Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). IT sees only Overview and Accounts. **Reset Demo Data** is shown only to Super Admin and IT.
+*Expected:* Faculty Member sees only the Overview (their timetable opens from **View My Full Schedule** there). Dean and Program Chair have the same pages, without Departments or Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). IT sees only Overview and Accounts. **Reset Data** is shown only to Super Admin and IT.
 ☐ Pass ☐ Fail
 
 **A5. Faculty see only their own classes**
@@ -140,7 +140,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **A10. Accounts are kept when the data is replaced**
 1. As Super Admin, open **Faculty** and rename the teacher linked to `teacher1`. Open **Accounts**.
-2. Use **Reset Demo Data** (standard sample) and open **Accounts** again. Sign in as `teacher1`.
+2. Use **Reset Data** (standard sample) and open **Accounts** again. Sign in as `teacher1`.
 3. As Super Admin, edit `teacher1` and choose one of the new teachers. Sign in as `teacher1` again.
 
 *Expected:* (1) `teacher1` shows the new name (still linked). (2) Every account is still there. The new sample has new teachers, so `teacher1` says "Not linked", a yellow note lists it, and `teacher1` sees a message about the account instead of a schedule (never another teacher's). (3) `teacher1` sees the chosen teacher's Overview.
@@ -165,7 +165,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Sign in as `teacher1` and press **View My Full Schedule** on the Overview: the **Weekly Grid**, then **Export CSV**.
 3. Sign in as `chair1` and open **Faculty → Leave & Availability**, then **Settings**.
 
-*Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Demo Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings at the **Excel importer** card; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Super Admin only", a note explains that only a Super Admin can change a Super Admin's account, and the Role list has no Super Admin. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Dean or Program Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
+*Expected:* (1) IT has only Overview and Accounts in the sidebar (plus Reset Data, Settings and Sign Out), and no search box. The Overview shows **School data** and **Accounts** buttons, the last engine run, data health and recent activity, with no Generate Schedule, Reports or room chart. The bell lists schedule news and data notices but not `teacher1`'s request. **School data** opens Settings at the **Excel importer** card; Settings also has Backup and restore and Testing tools with *Sample data* only (no *Create test conflicts*). On Accounts the `msantos` row says "Super Admin only", a note explains that only a Super Admin can change a Super Admin's account, and the Role list has no Super Admin. (2) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (3) The Dean or Program Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
 ☐ Pass ☐ Fail
 
 **A14. Too many wrong passwords lock the username**
@@ -213,7 +213,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. Sign in as `msantos`, open **Accounts** and scroll to **Security log**.
 2. Choose **Failed sign-in** in the kind list, then **All kinds**. Type `chair1` in the search box.
 3. Press **Export CSV** and open the file.
-4. Use **Reset Demo Data**, then look at the log again.
+4. Use **Reset Data**, then look at the log again.
 5. Sign in as `it1` and open **Accounts**.
 
 *Expected:* (1) Newest first, with when, who, what and details: sign-ins ("Password and two-step code" for `chair1`), the wrong passwords and the lockout from A14 (the made-up username shows "—" and "Unknown username (what was typed is not recorded)", because it might have been a password typed in the wrong box), the wrong code, two-step on and off, sign-outs (one "After 15 minutes without activity"), and earlier actions such as approvals and account changes. (2) The list narrows each time. (3) The file has the columns When, Who, What and Details. (4) The log is still complete, with a new entry "Replaced all data with the standard sample". (5) IT staff see the same log. The Dean, the Program Chair and the Faculty Member have no Accounts page, so no log.
@@ -432,12 +432,12 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **B13. An approved schedule is locked** *(Expanded multi-program sample, after Generate Schedule, as Super Admin)*
 1. In **Settings → Testing tools**, press **Teacher double-booking**. On Class Schedules type a comment and press **Approve**: read the question and press **Cancel**. Press **Approve** again and **OK**.
 2. Look at the **Schedule status** card. Click a class in the **Weekly Grid** and in **By Faculty**, and look for **Full Regenerate**.
-3. Open **Overview**, the **Schedule history** window (Class Schedules) and **Settings → Testing tools**, and press **Reset Demo Data** in the sidebar.
+3. Open **Overview**, the **Schedule history** window (Class Schedules) and **Settings → Testing tools**, and press **Reset Data** in the sidebar.
 4. On Class Schedules, choose a correct workbook (N3) in the **Excel importer** card.
 5. Change a teacher's maximum units, add a room, and add an online subject for any section. Reload the page.
 6. Sign in as `chair1`, then as `it1`, and look for the same things.
 
-*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Demo Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but in the window **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. **Schedule status** says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing. IT finds the samples and the upload off in Settings, with "A Super Admin can unlock it".
+*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but in the window **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. **Schedule status** says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing. IT finds the samples and the upload off in Settings, with "A Super Admin can unlock it".
 ☐ Pass ☐ Fail
 
 **B14. Unlock**
@@ -846,12 +846,13 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* The confirmation names the times that will be freed. The status becomes **Ended**. The teacher's blocked times from that request (and the preferred times it saved) are removed (check **View Profile → Unavailable Times**); the current schedule is unchanged and not flagged. A **Full Regenerate** may now use those times.
 ☐ Pass ☐ Fail
 
-**I6. End a leave**
-1. Submit a **Leave Request** for days when the teacher has classes, approve it, and press **Update affected classes** (and **Apply**, if the schedule is locked).
-2. Press **End Leave**, then **Apply**.
-3. Start another **Leave Request** with *Leave until* before *Leave from*, and submit it.
+**I6. A leave keeps the schedule, then ends**
+1. Start a **Leave Request** for a day when the teacher has classes, from today to two days from now. First submit it without dates, then with both.
+2. As Super Admin approve it. Look at the notification, **Class Schedules → Weekly Grid**, and the teacher's **View Profile → Unavailable Times**.
+3. Press **End Leave** and confirm.
+4. Start another **Leave Request** with *Leave until* before *Leave from*, and submit it.
 
-*Expected:* (1) Before you submit, the form says those classes will be moved for the leave and go back to their times when it ends. (2) A *Changes to the schedule* window (*Changes to the locked schedule* if it is approved) lists each class going back to its old time and room; a class whose old place is not free now is listed as staying where it is. Cancel changes nothing. After **Apply**: status **Ended**, the leave's times are available again, those classes are back, no conflict appears, and the teacher's notification says how many classes are back, without "Full Regenerate". When no class can go back, End Leave only asks to confirm, as in I5. (3) The form says "“Leave until” cannot be before “Leave from”." and nothing is filed.
+*Expected:* (1) Without dates the form says "Give the first and the last day of the leave." and nothing is filed. Before you submit, it says the schedule stays as it is and those classes are shown as not held until the last day of the leave. (2) The notification says "… was approved — the schedule stays as it is. On leave Dec 8–10: 2 classes are not held; 2 rooms are free." (your dates and numbers; an online class frees no room). No class moves, no update banner appears, and the unavailable times are the same as before. On the Weekly Grid (also the teacher's own) those classes say **On leave Dec 8–10 · room free** (an online class only **On leave Dec 8–10**); after the last day the label is gone by itself. (3) The confirmation says its classes are shown as held again. Status **Ended**, the labels are gone, and the timetable is unchanged. (4) The form says "“Leave until” cannot be before “Leave from”." and nothing is filed. (A leave approved before 2026-12-08 still blocks its times until it is ended; then End Leave first shows its classes going back to their old times, and **Apply** moves them.)
 ☐ Pass ☐ Fail
 
 **I7. Overlapping requests**
@@ -903,7 +904,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **J3. Reports**
 1. Open **Reports**.
 
-*Expected:* Four reports: Faculty Teaching Load, Room Utilization (with a room × day heat map), Department Summary and Conflict Report. Press **CSV** on one report.
+*Expected:* Four reports: Faculty Teaching Load, Room Utilization (with a room × day heat map), Department Summary and Conflict Report. Press **CSV** on one report. The two charts have one bar per row with the full name on the left: no names overlap, even with many teachers (a long chart scrolls inside its box and prints whole).
 ☐ Pass ☐ Fail
 
 **J4. Print or save as PDF**
@@ -914,8 +915,10 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **J5. Notifications**
 1. Click the bell icon. Click one notification, then **Mark all read**.
+2. With more than 3 notifications, press **See more…** in the bell.
+3. Press **Clear** in the bell, then reload the page. Sign in with another account and open its bell.
 
-*Expected:* The red unread count drops as you read items, and goes to zero after Mark all read.
+*Expected:* (1) The bell lists the 3 newest. The red unread count drops as you read items, and goes to zero after Mark all read. (2) A window lists all of them, 10 a page, with the page buttons. (3) The bell says "No notifications." and stays empty after the reload; a new notification shows up in it as usual. The other account's bell is unchanged.
 ☐ Pass ☐ Fail
 
 **J6. Search (Super Admin, Dean or Program Chair)**
@@ -942,12 +945,27 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* (3) Teacher B's bell lists the schedule news ("New schedule generated …") but not teacher A's request and not the test conflict. (4) The Super Admin sees every notification, including teacher A's request and the test conflict. (5) Teacher A's bell lists the schedule news, their own request and its approval, and nothing about other teachers or the test conflict. After Mark all read, teacher A's count is zero, but the Super Admin's unread count is the same as in step 4: each person has their own read marks. (6) Teacher B's bell shows none of the earlier notifications (they were about the old data); the Super Admin still sees them all.
 ☐ Pass ☐ Fail
 
-**J9. The Overview's notifications, five at a time** *(Super Admin)*
+**J9. The Overview's notifications, three and See more…** *(Super Admin)*
 1. Make more than ten notifications: for example press a few buttons under **Settings → Testing tools → Create test conflicts**, and generate a schedule. Open **Overview** and look at **Notifications**.
-2. Press **2**, then **Next**, then **Previous**.
+2. Press **See more…**, then **2**, then **Next**, then **Previous**.
 3. Make the window as narrow as a phone.
 
-*Expected:* (1) The five newest notifications, and below them "1–5 of N" with **Previous** (greyed), the page numbers (the current one dark) and **Next**. With five or fewer notifications there are no page buttons. (2) Page 2 shows the next five ("6–10 of N"); Next and Previous move one page; on the last page **Next** is greyed. With many pages the numbers show the first and the last page and those beside the current one, with "…" between. (3) The page buttons wrap, and the page does not scroll sideways.
+*Expected:* (1) The three newest notifications, and **See more…** below them. With three or fewer there is no See more…. (2) A window lists the ten newest with "1–10 of N" below them, **Previous** (greyed), the page numbers (the current one dark) and **Next**; Next and Previous move one page; on the last page **Next** is greyed. With many pages the numbers show the first and the last page and those beside the current one, with "…" between. (3) The page buttons wrap, and the page does not scroll sideways.
+☐ Pass ☐ Fail
+
+**J10. Live notifications** *(two browsers, or a normal and a private window: the Super Admin in one, a Faculty Member in the other)*
+1. Leave the Super Admin on the **Overview**. As the Faculty Member, send a request.
+2. Watch the Super Admin's window for 5 seconds without reloading. Then approve the request and watch the teacher's window.
+3. As the Super Admin open a window (for example **Add Faculty** on Faculty) and have the teacher send another request. Close the window after 10 seconds.
+4. Leave a signed-in page open without touching it for 15 minutes.
+
+*Expected:* (1)–(2) Within about 5 seconds the Super Admin's bell count goes up, a message "New notification: New … request from …" appears at the bottom, and the request is on **Faculty → Leave & Availability**; the teacher's bell shows the approval the same way. (3) Nothing changes while the window is open; within 5 seconds after it closes, the new request appears. (4) The page still signs out after 15 minutes ("15 minutes without activity"): the checks do not count as activity.
+☐ Pass ☐ Fail
+
+**J11. Back and Forward**
+1. Open **Overview**, then **Faculty**, press its **Leave & Availability** tab, then open **Reports**. Press the browser's **Back** button twice, then **Forward**.
+
+*Expected:* Back opens Faculty, then Overview (the tab was not a step); Forward opens Faculty again. SchedWiseAI stays open the whole time.
 ☐ Pass ☐ Fail
 
 ---
@@ -989,9 +1007,9 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Expected:* About 22 faculty (some part-time), 48 subjects across BSIT, BSCS and BSIS, and 10 labs. The schedule is generated and is conflict-free.
 ☐ Pass ☐ Fail
 
-**K6. Reset Demo Data**
-1. As Super Admin or IT, press **Reset Demo Data** in the sidebar and confirm.
-2. Upload a school's data (N3 and N4), then press **Reset Demo Data** again and read the confirmation before confirming.
+**K6. Reset Data**
+1. As Super Admin or IT, press **Reset Data** in the sidebar and confirm.
+2. Upload a school's data (N3 and N4), then press **Reset Data** again and read the confirmation before confirming.
 
 *Expected:* New sample data of the same kind replaces everything: no schedule, no history and no requests. Cancelling the confirmation changes nothing. With the school's data loaded, the confirmation names the uploaded file and suggests downloading a backup first; after confirming, the standard sample is loaded, the Overview shows "You are looking at sample data." again, and the **Excel importer** card on Class Schedules says "Currently loaded: sample data (standard sample)".
 ☐ Pass ☐ Fail
@@ -1063,7 +1081,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `80 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `139 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `82 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `141 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1253,7 +1271,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **O7. A Dean or Program Chair changes only what is theirs**
-1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Approve**, **Reject**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Demo Data**. Open **Rooms**.
+1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Approve**, **Reject**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Data**. Open **Rooms**.
 2. On **Faculty**, look at the buttons of Nina Reyes and of Gina Santos. Press **Edit** on Nina Reyes and look at the subject areas.
 3. On **Subjects** press **Add Subject** and look at **Program**; close it. Edit **NUR102**, change its name and save.
 4. On **Class Schedules** click the class of Gina Santos (GE101) and open **Time Slot**; then click NUR101 and open it there.
@@ -1310,9 +1328,9 @@ Run these after the individual tests. Each should work from start to finish with
 ☐ Pass ☐ Fail
 
 **S2. A teacher goes on leave mid-semester**
-1. Faculty Member submits a leave for a day when they teach. Super Admin approves it. Update affected classes (and **Apply**, if the schedule is locked). Check that no class of that teacher is on that day. End the leave afterwards.
+1. Faculty Member submits a leave from today to two days from now, for a day when they teach. Super Admin approves it. Look at the Weekly Grid. End the leave afterwards.
 
-*Expected:* The teacher's classes move away from the leave days, no conflicts remain, and ending the leave (with **Apply**) puts those classes back at their old times.
+*Expected:* The timetable does not change and no update is asked for; the teacher's classes on that day say **On leave … · room free** until the leave's last day (or until it is ended), and the following weeks are the normal schedule.
 ☐ Pass ☐ Fail
 
 **S3. Moving to another computer**
@@ -1377,14 +1395,14 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | G. CSV | 5 | | | |
 | H. Teaching load and departments | 3 | | | |
 | I. Availability and leave | 10 | | | |
-| J. History, reports, notifications, search | 9 | | | |
+| J. History, reports, notifications, search | 11 | | | |
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 14 | | | |
 | O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **159** | | | |
+| **Total** | **161** | | | |
 
 **Defect log**
 

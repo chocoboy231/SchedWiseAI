@@ -1072,6 +1072,26 @@
     eq(E.requestAsk("Availability Change"), "asks to change their availability");
   });
 
+  test("a leave covers its teacher's classes at its times until its last day, and says when", () => {
+    const L = { id: 1, type: "Leave Request", status: "Approved", facultyId: 7, slotIds: [3, 4], dateFrom: "2026-12-10", dateTo: "2026-12-12" };
+    const others = [{ ...L, id: 2, status: "Pending" }, { ...L, id: 3, type: "Availability Change" }, { ...L, id: 4, status: "Ended" }];
+    eq(E.leaveAt(others.concat([L]), 7, 3, "2026-12-08"), L, "approved: shown from before it starts");
+    eq(E.leaveAt([L], 7, 4, "2026-12-12"), L, "its last day");
+    eq(E.leaveAt([L], 7, 3, "2026-12-13"), null, "the week after: the normal schedule");
+    eq(E.leaveAt([L], 7, 5, "2026-12-10"), null, "another time");
+    eq(E.leaveAt([L], 8, 3, "2026-12-10"), null, "another teacher");
+    eq(E.leaveAt(others, 7, 3, "2026-12-10"), null, "pending, an availability change, an ended leave");
+    eq(E.leaveAt(undefined, 7, 3, "2026-12-10"), null, "no requests");
+    const open = { ...L, dateTo: "" };
+    eq(E.leaveAt([open], 7, 3, "2027-06-01"), open, "no last day: until it is ended");
+    eq(E.leaveText(L), "On leave Dec 10–12");
+    eq(E.leaveText({ ...L, dateTo: "2026-12-10" }), "On leave Dec 10");
+    eq(E.leaveText({ ...L, dateTo: "2027-01-02" }), "On leave Dec 10–Jan 2");
+    eq(E.leaveText(open), "On leave from Dec 10");
+    eq(E.leaveText({ ...L, dateFrom: "" }), "On leave until Dec 12");
+    eq(E.leaveText({ ...L, dateFrom: "", dateTo: "" }), "On leave");
+  });
+
   test("page buttons: every page up to 7, otherwise the first, the last, the current one and its neighbours, with … for a gap", () => {
     const pages = (p, n) => JSON.stringify(E.pageNumbers(p, n));
     eq(pages(1, 0), "[]", "no pages");

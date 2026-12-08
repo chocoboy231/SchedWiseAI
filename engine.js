@@ -1407,6 +1407,22 @@ function requestAsk(type) {
   return type === "Leave Request" ? "asks for leave" : "asks to change their availability";
 }
 
+// leaveAt(requests, facultyId, slotId, today): the approved leave of this teacher at this weekly time that is not over
+// (`today`, "2026-12-08", is not after its last day; one without a last day lasts until it is ended), or null. A leave
+// changes nothing in the timetable: those classes are just not held then, and their rooms are free.
+// leaveText(leave): "On leave Dec 10–12", "On leave from Dec 10", "On leave until Dec 12" or "On leave".
+function leaveAt(requests, facultyId, slotId, today) {
+  return (requests || []).find(r => r.type === "Leave Request" && r.status === "Approved" && r.facultyId === facultyId
+    && (r.slotIds || []).includes(slotId) && !(r.dateTo && r.dateTo < today)) || null;
+}
+function leaveText(r) {
+  const parts = s => s.split("-").map(Number);                     // "2026-12-10" -> [2026, 12, 10], no time zone involved
+  const day = s => MONTH_NAMES[parts(s)[1] - 1] + " " + parts(s)[2];
+  const from = r.dateFrom || "", to = r.dateTo || "";
+  if (from && to) return "On leave " + day(from) + (to === from ? "" : "–" + (to.slice(0, 7) === from.slice(0, 7) ? parts(to)[2] : day(to)));
+  return from ? "On leave from " + day(from) : to ? "On leave until " + day(to) : "On leave";
+}
+
 // pageNumbers(page, pageCount): the page buttons of a list shown a few at a time (the Super Admin's notifications), at most 7:
 // every page when there are up to 7; otherwise the first, the last, the current page and its neighbours, with "…" for the
 // pages between. Pages count from 1; a page out of range is taken as the first or the last. Fewer than 2 pages: none.
@@ -1430,5 +1446,5 @@ window.SchedEngine = {
   repairSchedule, findConflictingIndices, listConflicts, fitness, preferredDayCounts, isLocked, giveClasses, withPicks, putBack, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
-  scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk, pageNumbers,
+  scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk, pageNumbers, leaveAt, leaveText,
 };

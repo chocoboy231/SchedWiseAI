@@ -90,10 +90,16 @@
     eq(D.checkData(damaged(d => { delete d.leaveRequests; delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
   });
 
+  test("a teacher's name parts may be there, as text (2026-12-12)", () => {
+    eq(D.checkData(damaged(d => { Object.assign(d.faculty[0], { lastName: "Cruz", firstName: "Ana", middleName: "Lopez" }); })), null);
+  });
+
   test("each kind of damage is named", () => {
     const cases = [
       [d => { d.faculty[0].name = 5; }, "Entry 1 of the faculty list in the data is damaged."],
       [d => { d.faculty[0].idNumber = 5; }, "Entry 1 of the faculty list in the data is damaged."],
+      [d => { d.faculty[0].lastName = 5; }, "Entry 1 of the faculty list in the data is damaged."],
+      [d => { d.faculty[1].middleName = {}; }, "Entry 2 of the faculty list in the data is damaged."],
       [d => { d.faculty = "x"; }, "The faculty list in the data is missing or damaged."],
       [d => { d.sections[1].id = d.sections[0].id; }, "The subject list in the data has repeated ids."],
       [d => { d.result.genes = d.result.genes.concat([d.result.genes[0]]); }, "The saved schedule in the data does not match its subject list, or is damaged."],

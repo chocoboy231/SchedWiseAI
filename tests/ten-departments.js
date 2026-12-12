@@ -16,14 +16,14 @@
   function school() {
     const depts = DEPTS(), faculty = [], sections = [], genes = [], requests = [], notes = [];
     const teacher = (name, areas, more) => { faculty.push(Object.assign({ id: 100 + faculty.length, name, idNumber: "ID_" + name.replace(/ /g, "_"), specializations: areas, maxUnits: 30, preferredDays: E.DAYS.slice(),
-      teachingTimes: [], unavailableSlotIds: [], preferredSlotIds: [], employmentStatus: "Full-time", academicRank: "Rank_" + name.replace(/ /g, "_") }, more)); return faculty[faculty.length - 1]; };
+      teachingTimes: [], unavailableSlotIds: [], preferredSlotIds: [], employmentStatus: "Full-time" }, more)); return faculty[faculty.length - 1]; };
     const used = new Set(), rooms = [1, 2, 3].map(n => ({ id: n, name: "Lab " + n, type: "laboratory", capacity: 50 }));
     let turn = 0;
     const place = (t, s) => { for (let k = 0; k < 54; k++) { const slot = (turn + k) % 54, room = E.isOnline(s) ? E.ONLINE_ROOM_ID : rooms.find(r => !used.has("r" + r.id + "@" + slot)); const rid = typeof room === "object" ? room.id : room;
       if (room === undefined || used.has("t" + t.id + "@" + slot) || used.has("s" + s.sectionName + "@" + slot)) continue;
       used.add("t" + t.id + "@" + slot); used.add("s" + s.sectionName + "@" + slot); if (rid !== E.ONLINE_ROOM_ID) used.add("r" + rid + "@" + slot); turn += 7; return { facultyId: t.id, roomId: rid, slotId: slot }; } throw new Error("no place"); };
     const ge = ["A", "B", "C"].map(x => teacher("Shared GE " + x, ["General Education"]));
-    const both = teacher("Shared Two", ["Area_" + depts[0].id, "Area_" + depts[1].id]);
+    const both = teacher("Shared Two", ["Area_" + depts[0].id, "Area_" + depts[1].id], { firstName: "Shared", lastName: "Two" });   // a name in parts
     const add = (over, t) => { const s = Object.assign({ id: 500 + sections.length, subjectName: "Subject_x", units: 3, roomTypeRequired: "online", enrolledStudents: 30, yearLevel: 1, semester: "1st Semester", schoolYear: "2026–2027",
       category: "Major", fixedSlotId: null, prerequisiteCode: null, orangeAppsCode: "OA_" + sections.length, classInCode: "CI_" + sections.length }, over); sections.push(s); genes.push(place(t, s)); return s; };
     depts.forEach((d, k) => {

@@ -79,14 +79,19 @@
   // ====================================================================
   // 2. READING A WORKBOOK (parseWorkbook)
   // ====================================================================
-  // book({ Faculty: rows, ... }) puts each sheet's header row (from COLUMNS) in front of its rows.
+  // The Faculty columns of a workbook made before the panel revisions (2026-12-12): a whole Name, Max units and Academic
+  // rank. Most tests use them, because such a workbook must still upload; the template's own columns have their tests
+  // (section 2b).
+  const OLD_FACULTY = ["Name *", "ID number", "Subject areas *", "Max units *", "Employment status", "Academic rank", "Preferred days", "Not available", "Teaching time"];
+  // book({ Faculty: rows, ... }) puts each sheet's header row (from COLUMNS; Faculty: OLD_FACULTY) in front of its rows.
   // A sheet given as null is left out; a sheet the template does not know is passed as it is.
   function book(sheets) {
     const out = {};
     Object.keys(sheets).forEach(name => {
       if (sheets[name] === null) return;
       // (The Faculty rows here are those of an older workbook, without the ID number column; see bookWithIds.)
-      out[name] = I.COLUMNS[name] ? [I.COLUMNS[name].filter(c => c.key !== "idNumber").map(c => c.header)].concat(sheets[name]) : sheets[name];
+      const headers = name === "Faculty" ? OLD_FACULTY.filter(h => h !== "ID number") : I.COLUMNS[name] && I.COLUMNS[name].map(c => c.header);
+      out[name] = headers ? [headers].concat(sheets[name]) : sheets[name];
     });
     return out;
   }
@@ -103,9 +108,13 @@
     assert(r.ok, r.errors.map(e => e.message).join("; ")); eq(JSON.stringify(r.counts), '{"faculty":2,"sections":2,"rooms":1}');
     const [m, j] = r.data.faculty, [it, acc] = r.data.sections;
     eq(JSON.stringify(m), JSON.stringify({ id: 0, name: "Maria Santos", specializations: ["Programming", "Databases"], maxUnits: 21, preferredDays: ["Mon", "Wed"],
-      unavailableSlotIds: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(p => id("Sat", p)), preferredSlotIds: [], employmentStatus: "Full-time", academicRank: "Instructor I",
+      unavailableSlotIds: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(p => id("Sat", p)), preferredSlotIds: [], employmentStatus: "Full-time",
       teachingTimes: ["Morning", "Afternoon"] }));
-    eq(j.preferredDays.join(","), E.DAYS.join(",")); eq(j.academicRank, ""); eq(JSON.stringify(j.teachingTimes), "[]", "blank: any time");
+    eq(j.preferredDays.join(","), E.DAYS.join(",")); eq(JSON.stringify(j.teachingTimes), "[]", "blank: any time");
+    // No academic rank since the panel revisions (2026-12-12): an older workbook's column is skipped, with the usual note.
+    assert(r.data.faculty.every(f => !("academicRank" in f)), "no academic rank");
+    assert(!I.COLUMNS.Faculty.some(c => /rank/i.test(c.header)), "not in the template");
+    assert(r.notes.some(n => n.sheet === "Faculty" && n.message === "The column 'Academic rank' is not used, so it was ignored."), JSON.stringify(r.notes));
     // An older workbook without the Teaching time column still uploads, and its teachers can teach at any time.
     const old = book({ Faculty: F.map(row => row.slice(0, 7)), Subjects: SUB, Rooms: R });
     old.Faculty[0] = old.Faculty[0].slice(0, 7);
@@ -121,7 +130,7 @@
   // ids: one value per Faculty row; shown: what Excel shows for it, when that differs; dates: { rowIndex: text } for date cells.
   function bookWithIds(ids) {
     const sheets = book({ Faculty: F, Subjects: SUB, Rooms: R });
-    sheets.Faculty = [I.COLUMNS.Faculty.map(c => c.header)].concat(ids.map((x, k) => { const row = (F[k] || F[1]).slice(); if (k > 1) row[0] = "Teacher " + k; return [row[0], x].concat(row.slice(1)); }));
+    sheets.Faculty = [OLD_FACULTY].concat(ids.map((x, k) => { const row = (F[k] || F[1]).slice(); if (k > 1) row[0] = "Teacher " + k; return [row[0], x].concat(row.slice(1)); }));
     return sheets;
   }
   const shownAs = (sheets, texts) => ({ Faculty: sheets.Faculty.map((row, r) => row.map((v, c) => (r > 0 && c === 1 && texts[r - 1] != null ? texts[r - 1] : v == null ? null : String(v)))) });
@@ -336,6 +345,61 @@
   });
 
   // ====================================================================
+  // 2b. THE TEMPLATE'S OWN FACULTY COLUMNS (since the panel revisions, 2026-12-12)
+  // ====================================================================
+  // tBook([{ key: value }]): a workbook whose Faculty sheet has the template's columns (I.COLUMNS), one row per object.
+  const tBook = list => Object.assign(book({ Faculty: [], Subjects: SUB, Rooms: R }),
+    { Faculty: [I.COLUMNS.Faculty.map(c => c.header)].concat(list.map(o => I.COLUMNS.Faculty.map(c => (o[c.key] == null ? "" : o[c.key])))) });
+  const T1 = { lastName: "Santos", firstName: "Maria", subjectAreas: "Programming; Databases", maxUnits: 30 }, T2 = { lastName: "Reyes", firstName: "Jose", subjectAreas: "Accounting", maxUnits: 12 };
+  const tParse = list => I.parseWorkbook(tBook(list), OPT);
+
+  test("Max hours: a whole number from 1 to 60; an older workbook's Max units is read as hours, with a note", () => {
+    eq(I.COLUMNS.Faculty.find(c => c.key === "maxUnits").header, "Max hours *");
+    const r = tParse([Object.assign({}, T1, { maxUnits: 60 }), T2]); assert(r.ok, r.errors.map(e => e.message).join("; "));
+    eq(r.data.faculty[0].maxUnits, 60); assert(!r.notes.some(n => /Max units/.test(n.message)), "no note for the template's own column");
+    eq(problem(tParse([Object.assign({}, T1, { maxUnits: 61 }), T2])), "Faculty | 2 | Max hours | Use a whole number from 1 to 60.");
+    const old = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT);
+    eq(old.data.faculty[0].maxUnits, 21, "the same number, now hours");
+    assert(old.notes.some(n => n.sheet === "Faculty" && n.row === 1 && n.message === "The column 'Max units' is read as Max hours."), JSON.stringify(old.notes));
+    eq(problem(I.parseWorkbook(book({ Faculty: [F[0], ["Ben Cruz", "Programming", 0]], Subjects: SUB, Rooms: R }), OPT)), "Faculty | 3 | Max units | Use a whole number from 1 to 60.",
+      "an old file's error names its own column");
+  });
+
+  const nameOf = f => JSON.stringify(["name", "lastName", "firstName", "middleName"].filter(k => k in f).map(k => k + "=" + f[k]));
+  test("Name in parts: Last name, First name and Middle name make the name (First Middle Last); an older workbook's Name is the whole name", () => {
+    eq(I.COLUMNS.Faculty.slice(0, 3).map(c => c.header).join("|"), "Last name *|First name *|Middle name");
+    const r = tParse([Object.assign({}, T1, { lastName: " Dela  Cruz ", firstName: "Juan", middleName: "Santos" }), T2]); assert(r.ok, r.errors.map(e => e.message).join("; "));
+    eq(nameOf(r.data.faculty[0]), JSON.stringify(["name=Juan Santos Dela Cruz", "lastName=Dela Cruz", "firstName=Juan", "middleName=Santos"]));
+    eq(nameOf(r.data.faculty[1]), JSON.stringify(["name=Jose Reyes", "lastName=Reyes", "firstName=Jose"]), "no middle name: left out");
+    assert(!r.notes.some(n => /column .Name/.test(n.message)), "no note for the template's own columns");
+    const old = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT); assert(old.ok, old.errors.map(e => e.message).join("; "));
+    eq(nameOf(old.data.faculty[0]), JSON.stringify(["name=" + F[0][0]]), "a whole name, without parts");
+    assert(old.notes.some(n => n.sheet === "Faculty" && n.row === 1 && n.message === "The column 'Name' is read as the whole name (the template now has Last name, First name and Middle name)."), JSON.stringify(old.notes));
+    eq(problem(I.parseWorkbook(book({ Faculty: [F[0], ["", "Programming", 21]], Subjects: SUB, Rooms: R }), OPT)), "Faculty | 3 | Name | This cell is required.", "an old file's error names its own column");
+    const ex = tParse([Object.assign({}, T1, { lastName: "EXAMPLE Santos" }), T1, T2]); assert(ex.ok); eq(ex.data.faculty.length, 2, "an EXAMPLE row is found by its Last name");
+  });
+
+  test("Name in parts: a missing last or first name is refused on its cell; so are two teachers whose names come out the same", () => {
+    eq(problem(tParse([Object.assign({}, T1, { firstName: "" }), T2])), "Faculty | 2 | First name | This cell is required.");
+    eq(problem(tParse([Object.assign({}, T1, { lastName: "", middleName: "Lopez" }), T2])), "Faculty | 2 | Last name | This cell is required.");
+    eq(problem(tParse([T1, T2, Object.assign({}, T2, { subjectAreas: "Programming" }), Object.assign({}, T1, { lastName: "", firstName: "" })])),
+      "Faculty | 4 | Last name | Another teacher on row 3 has the same name. Names must be different, because a teacher's sign-in account is linked by name.");
+    eq(problem(tParse([Object.assign({}, T1, { firstName: "Maria Lopez" }), Object.assign({}, T1, { lastName: "lopez santos", firstName: " MARIA " })])),
+      "Faculty | 3 | Last name | Another teacher on row 2 has the same name. Names must be different, because a teacher's sign-in account is linked by name.", "the same name from other parts");
+    eq(problem(tParse([Object.assign({}, T1, { lastName: "", firstName: "" }), T2])), "Faculty | 2 | Last name | This cell is required.", "no name at all");
+    const long = "x".repeat(60);   // each part may have 120 characters, the whole name too
+    eq(problem(tParse([Object.assign({}, T1, { lastName: long, firstName: long }), T2])).replace(/\(.*\)/, "(…)"), "Faculty | 2 | Last name | The whole name (…) is longer than 120 characters.");
+  });
+
+  test("the subjects' hours against the teachers' maximum hours: a laboratory unit counts 3", () => {
+    // Maria (Programming) and Jose (Accounting): a 3-unit laboratory class (9 hours) and a 3-unit online class (3 hours).
+    const w = list => tParse(list).warnings.map(x => x.message).filter(m => /overloaded/.test(m)).join(" | ");
+    assert(!/overloaded/.test(w([T1, T2])), "42 hours of maximums for 12 hours of classes");
+    eq(w([Object.assign({}, T1, { maxUnits: 6 }), Object.assign({}, T2, { maxUnits: 5 })]),
+      "The subjects add up to 12 hours a week, but the teachers' maximum hours add up to 11, so some teachers will be overloaded.");
+  });
+
+  // ====================================================================
   // 3. THE TEMPLATE AND "DOWNLOAD CURRENT DATA"
   // ====================================================================
   test("the template has four sheets, exact headers and EXAMPLE rows that are skipped", () => {
@@ -345,7 +409,7 @@
     assert(/different name, because a teacher's sign-in account is linked by name/.test(text) && !/sign in (with it|by name)/.test(text), "the Name line explains the sign-in account link");
     assert(/Teaching time: .*Morning \(P1-P3, 7:00-11:30 AM\).*Afternoon \(P4-P6, 11:30 AM-4:00 PM\).*Evening \(P7-P9, 4:00-8:30 PM\)/.test(text), "the Teaching time line lists the three times");
     assert(/never/.test(text.split("\n").find(l => /^Teaching time:/.test(l)) || ""), "and says the schedule never goes outside them");
-    eq(I.COLUMNS.Faculty[1].header, "ID number", "after the name, and not required");
+    eq(I.COLUMNS.Faculty[3].header, "ID number", "after the name parts, and not required");
     const codeLine = text.split("\n").find(l => /^OrangeApps code and ClassIn code:/.test(l)) || ""; assert(/May be empty/.test(codeLine) && /Class codes/.test(codeLine) && /Text/.test(codeLine), "the codes line: " + codeLine);
     const line = text.split("\n").find(l => /^ID number:/.test(l)) || ""; assert(/different/.test(line) && /May be empty/.test(line) && /username/.test(line) && /Text/.test(line), "the ID number line: " + line);
     const r = I.parseWorkbook(t); assert(!r.ok); assert(r.errors.some(e => e.sheet === "Faculty" && e.row === null), "only the examples, so no data");
@@ -357,14 +421,17 @@
     const times = [["Evening"], ["Morning", "Afternoon"], [], ["Afternoon", "Evening"]];
     d.faculty.forEach((f, i) => { f.teachingTimes = times[i % times.length]; });
     d.faculty[4].idNumber = "";                              // one teacher without an ID number
+    delete d.faculty[5].lastName; delete d.faculty[5].firstName; d.faculty[5].name = "Whole Name Only";   // a teacher from before names had parts
+    d.faculty[6].middleName = "Lopez"; d.faculty[6].name = E.fullName(d.faculty[6]);                      // one with a middle name
     d.sections[0] = E.withCodes(d.sections[0], { orangeAppsCode: "00007", classInCode: "" });   // a code with zeros, and one class without the other
     d.sections[1] = E.withCodes(d.sections[1], { orangeAppsCode: "", classInCode: "" });
     const r = I.parseWorkbook(I.currentDataRows(d), { schoolYear: d.sections[0].schoolYear });
     assert(r.ok, r.errors.map(e => e.message).join("; "));
     const pick = (list, keys) => JSON.stringify(list.map(x => keys.map(k => x[k])));
     eq(JSON.stringify(r.data.faculty.map(f => f.idNumber)), JSON.stringify(d.faculty.map(f => f.idNumber || undefined)));
-    eq(pick(r.data.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "academicRank", "teachingTimes"]),
-       pick(d.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "academicRank", "teachingTimes"]));
+    eq(JSON.stringify(r.data.faculty.map(nameOf)), JSON.stringify(d.faculty.map(nameOf)), "the names, in parts or whole");
+    eq(pick(r.data.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "teachingTimes"]),
+       pick(d.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "teachingTimes"]));
     eq(pick(r.data.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]),
        pick(d.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]));
     eq(pick(r.data.rooms, ["name", "capacity"]), pick(d.rooms, ["name", "capacity"]));

@@ -215,21 +215,24 @@
     chairDept: "All", datasetKind: "school", datasetInfo: null, sampleChosen: false, periodsPerDay: E.PERIODS, busy: [], sharedAreas: [], averageUnits: 0,
     department: department ? { id: department.id, name: department.name, programs: department.programs.slice() } : null });
 
-  // A shared teacher: only what scheduling needs. No ID number, rank or other subject areas.
+  // A shared teacher: only what scheduling needs, and the parts of the name for the Faculty list. No ID number or other
+  // subject areas.
   const TIME_LISTS = ["preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds"];
   function sharedTeacher(f, areas, unitsElsewhere) {
     const out = { id: f.id, name: f.name, specializations: f.specializations.filter(a => areas.has(a)), maxUnits: f.maxUnits };
     TIME_LISTS.forEach(k => { out[k] = (f[k] || []).slice(); });
+    ["lastName", "firstName", "middleName"].forEach(k => { if (f[k]) out[k] = f[k]; });
     return Object.assign(out, { shared: true, unitsElsewhere });
   }
 
   // forChair(data, departments, id) -> the copy of the school's data for the chair of department `id`:
   //   sections, result      its classes and their places, and nothing of the others'
-  //   faculty               its own teachers, and shared ones with only what scheduling needs (shared, unitsElsewhere)
+  //   faculty               its own teachers, and shared ones with only what scheduling needs (shared, unitsElsewhere: the hours
+  //                         they teach in other departments)
   //   rooms                 all of them (to read)
   //   leaveRequests, notifications   of its own teachers; news for everyone
   //   busy                  other departments' classes, without saying which: { facultyId (a shared teacher, or -1), roomId
-  //                         (a laboratory, or -2), slotId, units }
+  //                         (a laboratory, or -2), slotId, units: the hours of that class in the teacher's load }
   //   sharedAreas           the subject areas of its classes that other departments' classes need too
   //   averageUnits          the school's average load, which the load of a teacher is compared with
   // No saved versions, no activity log, no figures of the AI. Without a department (none, or one that is gone): no data.
@@ -242,7 +245,7 @@
     const elsewhere = new Map(), busy = [];
     (data.result ? data.result.genes : []).forEach((g, i) => {
       if (mine.has(i) || !data.sections[i]) return;
-      const facultyId = shared.has(g.facultyId) ? g.facultyId : -1, units = facultyId === -1 ? 0 : data.sections[i].units;
+      const facultyId = shared.has(g.facultyId) ? g.facultyId : -1, units = facultyId === -1 ? 0 : E.hoursOf(data.sections[i]);   // hours, as maxUnits
       if (facultyId !== -1) elsewhere.set(facultyId, (elsewhere.get(facultyId) || 0) + units);
       if (!placed(g)) return;
       const roomId = rooms.has(g.roomId) ? g.roomId : E.ONLINE_ROOM_ID;

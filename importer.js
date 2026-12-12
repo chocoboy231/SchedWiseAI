@@ -39,11 +39,14 @@
   const deansLabel = name => OLD_DEANS_SHEETS.find(n => canonical(n) === canonical(name || "")) || DEANS_SHEET;
   const LIMITS = { maxFileBytes: 5 * 1024 * 1024, maxRows: 2000, maxText: 120 };
   const MAX_ROWS = { Chairs: 500 };                        // the other sheets: LIMITS.maxRows
-  const column = (header, key) => ({ key, header, required: header.endsWith("*") });
+  const column = (header, key, more) => Object.assign({ key, header, required: header.endsWith("*") }, more);
   const COLUMNS = {
     Faculty: [
-      column("Name *", "name"), column("ID number", "idNumber"), column("Subject areas *", "subjectAreas"), column("Max units *", "maxUnits"),
-      column("Employment status", "employmentStatus"), column("Academic rank", "academicRank"),
+      // The name in parts (2026-12-12). An older file has one Name column instead (OLD_COLUMNS), so these two are not
+      // required when it is there ("or").
+      column("Last name *", "lastName", { or: "name" }), column("First name *", "firstName", { or: "name" }), column("Middle name", "middleName"),
+      column("ID number", "idNumber"), column("Subject areas *", "subjectAreas"), column("Max hours *", "maxUnits"),
+      column("Employment status", "employmentStatus"),
       column("Preferred days", "preferredDays"), column("Not available", "notAvailable"), column("Teaching time", "teachingTime"),
     ],
     Subjects: [
@@ -57,6 +60,13 @@
     // Position (Dean or Program Chair) is last and optional: an older sheet is the first three columns.
     Chairs: [column("Employee No. *", "employeeNo"), column("Name *", "name"), column("Department *", "department"), column("Position", "position")],
   };
+  // Columns of a workbook made before the panel revisions (2026-12-12), still read but not in the template: Name is the
+  // teacher's whole name, and Max units is read as Max hours (the same number). An error in such a column names it as
+  // the file does.
+  const OLD_COLUMNS = { Faculty: [
+    column("Name", "name", { note: "The column 'Name' is read as the whole name (the template now has Last name, First name and Middle name)." }),
+    column("Max units", "maxUnits", { note: "The column 'Max units' is read as Max hours." })] };
+  const allColumns = sheet => COLUMNS[sheet].concat(OLD_COLUMNS[sheet] || []);
 
   // ---------------------------------------------------------------------
   // VALUE READERS
@@ -223,7 +233,7 @@
   // ---------------------------------------------------------------------
   const isBlank = v => v == null || (typeof v === "string" && v.trim() === "");
   const cellText = v => (v == null ? "" : String(v).replace(/\s+/g, " ").trim());   // 101 -> "101"
-  const label = c => c.header.replace(/\s*\*\s*$/, "");                               // "Max units *" -> "Max units"
+  const label = c => c.header.replace(/\s*\*\s*$/, "");                               // "Max hours *" -> "Max hours"
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
   const EMPLOYMENT = dict({ fulltime: "Full-time", parttime: "Part-time" });   // Contractual, no longer used, is read as Part-time
 
@@ -231,12 +241,15 @@
   // says why): [{ row, has(key), get(key), shown(key), date(key) }]. Blank and EXAMPLE rows are skipped.
   // add("error" or "note", row, column, message).
   function readTable(sheet, rows, { shown, dates }, add, name) {         // name: how messages call the sheet (default: sheet)
-    const index = {};
+    const index = {}, labels = {};
     (rows[0] || []).forEach((h, i) => {
       if (isBlank(h)) return;
-      const col = COLUMNS[sheet].find(c => canonical(c.header) === canonical(h));
+      const col = allColumns(sheet).find(c => canonical(c.header) === canonical(h));
       if (!col) add("note", 1, cellText(h), "The column '" + cellText(h) + "' is not used, so it was ignored.");
-      else if (index[col.key] === undefined) index[col.key] = i;
+      else if (index[col.key] === undefined) {
+        index[col.key] = i; labels[col.key] = label(col);
+        if (col.note) add("note", 1, cellText(h), col.note);
+      }
     });
     const dataRows = [], most = MAX_ROWS[sheet] || LIMITS.maxRows;
     for (let i = 1; i < rows.length; i++) {
@@ -247,14 +260,14 @@
       add("error", null, null, "The " + (name || sheet) + " sheet has " + dataRows.length + " rows. At most " + most + " are allowed.");
       return null;
     }
-    const missing = COLUMNS[sheet].filter(c => c.required && index[c.key] === undefined);
+    const missing = COLUMNS[sheet].filter(c => c.required && index[c.key] === undefined && !(c.or && index[c.or] !== undefined));
     missing.forEach(c => add("error", 1, label(c), "The required column '" + label(c) + "' is missing from row 1."));
     if (missing.length) return null;
-    const idKey = COLUMNS[sheet][0].key;                       // Name, Subject code, Room name, Employee No.
+    const first = COLUMNS[sheet][0], idKey = index[first.key] === undefined && first.or ? first.or : first.key;   // Last name (or Name), Subject code, Room name, Employee No.
     const kept = dataRows.filter(d => !/^example/i.test(cellText(d.cells[index[idKey]])));
     const examples = dataRows.length - kept.length;
     if (examples) add("note", null, null, plural(examples, "example row", "example rows") + " skipped.");
-    return kept.map(d => ({ row: d.row, has: key => index[key] !== undefined,
+    return kept.map(d => ({ row: d.row, has: key => index[key] !== undefined, label: key => labels[key],
       get: key => (index[key] === undefined ? null : d.cells[index[key]]),
       shown: key => (index[key] === undefined ? null : ((shown || [])[d.row - 1] || [])[index[key]]),
       date: key => (index[key] === undefined ? undefined : (dates || {})[(d.row - 1) + ":" + index[key]]) }));
@@ -306,7 +319,7 @@
 
     // Helpers for reading one cell of one row; each records its own error.
     function reader(sheet, r) {
-      const col = key => label(COLUMNS[sheet].find(c => c.key === key));
+      const col = key => r.label(key) || label(allColumns(sheet).find(c => c.key === key));   // as the file names it
       const fail = (key, message) => { add(errors, sheet, r.row, col(key), message); return undefined; };
       return {
         fail,
@@ -358,10 +371,23 @@
       counts.faculty++;
       facultyRows.push(r.row);
       const x = reader("Faculty", r);
-      const name = x.text("name", true);
+      // The name: First Middle Last from its parts, or the whole Name of an older file (or of a teacher without parts in a
+      // downloaded one: both parts empty there).
+      const whole = isBlank(r.get("lastName")) && isBlank(r.get("firstName")) && r.has("name") && (!isBlank(r.get("name")) || !r.has("lastName"));
+      const nameKey = whole ? "name" : "lastName";
+      let name, parts = {};
+      if (whole) name = x.text("name", true);
+      else {
+        const lastName = x.text("lastName", true), firstName = x.text("firstName", true), middleName = x.text("middleName", false);
+        if (lastName && firstName) {
+          parts = { lastName, firstName, ...(middleName ? { middleName } : {}) };
+          name = E.fullName(parts);
+          if (name.length > LIMITS.maxText) name = x.fail("lastName", "The whole name (" + name + ") is longer than " + LIMITS.maxText + " characters.");
+        }
+      }
       if (name !== undefined && name) {
         const key = canonical(name);
-        if (teacherRow[key]) x.fail("name", "Another teacher on row " + teacherRow[key] + " has the same name. Names must be different, because a teacher's sign-in account is linked by name.");
+        if (teacherRow[key]) x.fail(nameKey, "Another teacher on row " + teacherRow[key] + " has the same name. Names must be different, because a teacher's sign-in account is linked by name.");
         else teacherRow[key] = r.row;
       }
       const teacherId = idNumber(r, x);
@@ -374,7 +400,7 @@
         });
         if (!areas.length) x.fail("subjectAreas", "This cell is required.");
       }
-      const maxUnits = x.number("maxUnits", 1, 40);
+      const maxUnits = x.number("maxUnits", 1, 60);                 // hours a week (a laboratory unit is 3 hours)
       let employmentStatus = "Full-time";
       const status = cellText(r.get("employmentStatus"));
       const statusKey = canonical(status).replace(/[\s-]/g, "");
@@ -382,16 +408,15 @@
       else if (statusKey === "contractual") { employmentStatus = "Part-time"; defaults.contractual++; }
       else if (EMPLOYMENT[statusKey]) employmentStatus = EMPLOYMENT[statusKey];
       else x.fail("employmentStatus", "Use Full-time or Part-time.");
-      const academicRank = x.text("academicRank", false);
       const days = x.parsed("preferredDays", parseDayList, false);
       if (days === null || (days && !days.days.length)) defaults.preferredDays++;
       const away = x.parsed("notAvailable", parseSlotList, false);
       const teaching = x.parsed("teachingTime", parseTeachingTime, false);
       if (teaching === null || (teaching && !teaching.times.length)) defaults.teachingTime++;
       faculty.push({
-        id: faculty.length, name, ...(teacherId ? { idNumber: teacherId } : {}), specializations: areas, maxUnits,
+        id: faculty.length, name, ...parts, ...(teacherId ? { idNumber: teacherId } : {}), specializations: areas, maxUnits,
         preferredDays: days && days.days.length ? days.days : E.DAYS.slice(),
-        unavailableSlotIds: away ? away.ids : [], preferredSlotIds: [], employmentStatus, academicRank,
+        unavailableSlotIds: away ? away.ids : [], preferredSlotIds: [], employmentStatus,
         teachingTimes: teaching ? teaching.times : [],
       });
     });
@@ -552,9 +577,9 @@
     const years = Array.from(new Set(sections.map(s => s.schoolYear))).sort();
     if (years.length > 1)
       warn("Subjects", null, "School year", "The Subjects sheet has subjects for more than one school year (" + years.join(", ") + "). SchedWiseAI puts every subject in the file into one weekly timetable, so upload one school year at a time.");
-    const units = sections.reduce((t, s) => t + s.units, 0), capacity = faculty.reduce((t, f) => t + f.maxUnits, 0);
-    if (units > capacity)
-      warn(null, null, null, "The subjects add up to " + units + " units, but the teachers' maximum units add up to " + capacity + ", so some teachers will be overloaded.");
+    const hours = sections.reduce((t, s) => t + E.hoursOf(s), 0), capacity = faculty.reduce((t, f) => t + f.maxUnits, 0);
+    if (hours > capacity)
+      warn(null, null, null, "The subjects add up to " + hours + " hours a week, but the teachers' maximum hours add up to " + capacity + ", so some teachers will be overloaded.");
     faculty.forEach((f, i) => {
       if (!f.specializations.some(a => neededAreas.has(a)))
         warn("Faculty", facultyRows[i], "Subject areas", f.name + " has no subject to teach: no subject needs " + f.specializations.join("; ") + ".");
@@ -584,13 +609,14 @@
       "Names, subject areas and choices may be written in any capitals: 'accounting' and 'Accounting' are the same.",
       "",
       "FACULTY SHEET (one row per teacher)",
-      "Name *: the teacher's full name. Every teacher needs a different name, because a teacher's sign-in account is linked by name.",
+      "Last name *, First name * and Middle name: the teacher's name in parts (for example: Dela Cruz; Juan; Santos). The middle name may be empty."
+        + " SchedWiseAI writes the name as First Middle Last (Juan Santos Dela Cruz), at most " + LIMITS.maxText + " characters. Every teacher needs a different name,"
+        + " because a teacher's sign-in account is linked by name. A file from an older template, with one Name column instead, still works.",
       "ID number: the school's number for the teacher: letters, numbers, spaces and - . / _, at most 30 characters. Every teacher needs a different one. May be empty."
         + " It becomes the username of the teacher's account, if accounts are made when you upload. If Excel changes your numbers (into dates, or without their first zeros), format the column as Text and type them again.",
       "Subject areas *: what the teacher can teach, separated by ; (for example: Programming; Databases). Spell each area exactly as in the Subjects sheet.",
-      "Max units *: a whole number from 1 to 40.",
+      "Max hours *: the most hours a week the teacher may teach, a whole number from 1 to 60. A class counts its units as hours, and a Laboratory class 3 hours for each unit (3 units: 9 hours).",
       "Employment status: Full-time or Part-time. If empty: Full-time.",
-      "Academic rank: any text, for example Instructor I. May be empty.",
       "Preferred days: days separated by ; (for example: Mon; Wed; Fri). If empty: no preference (all days).",
       "Not available: times the teacher cannot teach, separated by ; — a whole day (Sat), one period (Mon P1) or a range (Fri P4-P6). If empty: available all week.",
       "Teaching time: the part of the day the teacher teaches in: " + E.TEACHING_TIMES.map(t => {
@@ -604,7 +630,7 @@
       "Program: for example BSIT. If empty: taken from the section (BSIT-2A gives BSIT).",
       "Subject name: may be empty.",
       "Section *: for example BSIT-2A.",
-      "Units *: a whole number from 1 to 10.",
+      "Units *: a whole number from 1 to 10 (the subject's units; a Laboratory unit counts 3 hours in a teacher's load).",
       "Subject area *: must be spelled like one of a teacher's subject areas, otherwise the subject cannot be scheduled.",
       "Class type *: Online (needs no room) or Laboratory (needs a lab with enough seats).",
       "Students *: a whole number from 1 to 300.",
@@ -626,7 +652,7 @@
     ].concat(departments ? [
       "DEANS AND PROGRAM CHAIRS SHEET (optional: one row per Dean or Program Chair)",
       "Employee No. *: their employee number: letters, numbers, spaces and - . / _, at most 30 characters. Every one needs a different one. It becomes the username of their account, if accounts are made when you upload.",
-      "Name *: their full name.",
+      "Name *: their full name. For a Dean or Program Chair who also teaches, write it as the Faculty sheet makes it: First Middle Last.",
       "Department *: the one department whose classes, teachers and requests they see and change, spelled as here: " + departments.map(d => d.name).join("; ") + ". (The Super Admin can change the list on the Accounts page.)",
       "Position: Dean or Program Chair. If empty: Program Chair. A Dean and a Program Chair have the same access in SchedWiseAI: only the name of their account differs.",
       "A Dean or Program Chair who has an account already keeps it as it is (the Super Admin changes it on the Accounts page). When this file replaces the data, the accounts of Deans and Program Chairs who are not in this sheet can be deleted. With only row 1 here, or without this sheet, their accounts stay as they are.",
@@ -648,8 +674,8 @@
     return {
       Instructions: instructionRows(departments),
       Faculty: [headerRow("Faculty"),
-        toRow("Faculty", { name: "EXAMPLE Maria Santos", idNumber: "2026-0001", subjectAreas: "Programming; Databases", maxUnits: 21, employmentStatus: "Full-time", academicRank: "Instructor I", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
-        toRow("Faculty", { name: "EXAMPLE Jose Reyes", idNumber: "2026-0002", subjectAreas: "Accounting", maxUnits: 12, employmentStatus: "Part-time", academicRank: "", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
+        toRow("Faculty", { lastName: "EXAMPLE Santos", firstName: "Maria", middleName: "Lopez", idNumber: "2026-0001", subjectAreas: "Programming; Databases", maxUnits: 21, employmentStatus: "Full-time", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
+        toRow("Faculty", { lastName: "EXAMPLE Reyes", firstName: "Jose", idNumber: "2026-0002", subjectAreas: "Accounting", maxUnits: 12, employmentStatus: "Part-time", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
       Subjects: [headerRow("Subjects"),
         toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", units: 3, subjectArea: "Programming", classType: "Laboratory", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", orangeAppsCode: "10000001", classInCode: "200000001" }),
         toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", units: 3, subjectArea: "Accounting", classType: "Online", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
@@ -664,12 +690,13 @@
   function currentDataRows(data) {
     const allDays = days => E.DAYS.every(d => (days || []).includes(d));
     const fixed = id => SLOTS.find(t => t.id === id) || null;
+    const whole = (data.faculty || []).some(f => !f.lastName);           // teachers named before names had parts
     return {
-      Faculty: [headerRow("Faculty")].concat((data.faculty || []).map(f => toRow("Faculty", {
-        name: f.name, idNumber: f.idNumber, subjectAreas: (f.specializations || []).join("; "), maxUnits: f.maxUnits, employmentStatus: f.employmentStatus,
-        academicRank: f.academicRank, preferredDays: allDays(f.preferredDays) ? "" : E.DAYS.filter(d => (f.preferredDays || []).includes(d)).join("; "),
+      Faculty: [headerRow("Faculty").concat(whole ? ["Name"] : [])].concat((data.faculty || []).map(f => toRow("Faculty", {
+        lastName: f.lastName, firstName: f.firstName, middleName: f.middleName, idNumber: f.idNumber, subjectAreas: (f.specializations || []).join("; "), maxUnits: f.maxUnits, employmentStatus: f.employmentStatus,
+        preferredDays: allDays(f.preferredDays) ? "" : E.DAYS.filter(d => (f.preferredDays || []).includes(d)).join("; "),
         notAvailable: formatSlotList(f.unavailableSlotIds), teachingTime: formatTeachingTime(f.teachingTimes),
-      }))),
+      }).concat(whole ? [f.lastName ? "" : f.name] : []))),
       Subjects: [headerRow("Subjects")].concat((data.sections || []).map(s => {
         const slot = s.fixedSlotId == null ? null : fixed(s.fixedSlotId);
         return toRow("Subjects", {

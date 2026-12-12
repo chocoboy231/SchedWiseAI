@@ -402,6 +402,7 @@ function upgradeSlots(d) {
 //   • schedule genes for online classes get roomId -2, and conflicts are
 //     re-counted so the numbers on screen are accurate
 //   • old leave requests without time slots get an empty slot list
+//   • teachers lose their academic rank (none since the panel revisions, 2026-12-12)
 //   • subjects get a School Year, Major/Minor category, "no fixed time", and a
 //     Program taken from the section name (BSIT-2A -> BSIT)
 // keepCounts: keep the schedules' conflict counts as they are. A Faculty Member's copy of the data
@@ -419,7 +420,8 @@ function normalizeData(d, options) {
     program: s.program || ((s.sectionName || "").split("-")[0] || "BSIT"),
   }));
   const rooms = (d.rooms || []).map(r => r.type === "lecture" ? { ...r, type: "laboratory" } : r);
-  const faculty = (d.faculty || []).map(f => ({ ...f, unavailableSlotIds: f.unavailableSlotIds || [], preferredSlotIds: f.preferredSlotIds || [],
+  // ({ academicRank, ...f }): no academic rank since the panel revisions (2026-12-12), so older data loses it.
+  const faculty = (d.faculty || []).map(({ academicRank, ...f }) => ({ ...f, unavailableSlotIds: f.unavailableSlotIds || [], preferredSlotIds: f.preferredSlotIds || [],
     teachingTimes: teachingTimesOrAny(f.teachingTimes),     // older data has no teaching time: any time
     employmentStatus: SchedData.employmentStatusOf(f.employmentStatus) }));   // Contractual is Part-time now (datacheck.js)
   const timeSlots = E.buildTimeSlots();
@@ -459,7 +461,7 @@ function normalizeData(d, options) {
      capacity     a laboratory class put in a lab that is too small
      roomType     an online class given a physical lab
      fixed        a subject pinned to a day/period it is not scheduled at
-     overload     a teacher's maximum units set below their current load
+     overload     a teacher's maximum hours set below their current load
                   (shown on Workload/Departments; NOT counted as a conflict)
    --------------------------------------------------------------------- */
 const TEST_CONFLICT_KINDS = [
@@ -602,11 +604,11 @@ function makeTestConflict(kind, data) {
     return { error: "No class could be pinned to another time." };
   }
   if (kind === "overload") {
-    const loads = faculty.map(f => ({ f, u: genes.reduce((a, g, i) => g.facultyId === f.id && sections[i] ? a + sections[i].units : a, 0) })).filter(x => x.u >= 3);
-    if (!loads.length) return { error: "No teacher has at least 3 units." };
+    const loads = faculty.map(f => ({ f, u: genes.reduce((a, g, i) => g.facultyId === f.id && sections[i] ? a + E.hoursOf(sections[i]) : a, 0) })).filter(x => x.u >= 3);
+    if (!loads.length) return { error: "No teacher has at least 3 hours." };
     const top = loads.sort((a, b) => b.u - a.u)[0];
     const fac2 = faculty.map(f => f.id === top.f.id ? { ...f, maxUnits: top.u - 1 } : f);
-    return out(top.f.name + "'s maximum lowered to " + (top.u - 1) + " units; they teach " + top.u + ". (Overload shows on Workload and Departments; it is not counted as a conflict.)", { faculty: fac2 });
+    return out(top.f.name + "'s maximum lowered to " + (top.u - 1) + " hours; they teach " + top.u + ". (Overload shows on Workload and Departments; it is not counted as a conflict.)", { faculty: fac2 });
   }
   return { error: "Unknown conflict type: " + kind };
 }
@@ -1028,17 +1030,25 @@ function ClassCodes({ section }) {
 // and the record's own value, so editing never silently changes a value that is not built in.
 const choicesOf = (...lists) => Array.from(new Set([].concat(...lists).filter(v => v != null)));
 
-// FacultyModal: add/edit a faculty member (subject areas, preferred days,
-// max units, employment status, academic rank). The subject areas offered are the
+// FacultyModal: add/edit a faculty member (name in parts, subject areas, preferred days,
+// maximum hours, employment status). The name is Last name, First name and Middle name (2026-12-12), and is
+// written First Middle Last (E.fullName). A teacher named before that keeps the whole name until Last and First are filled in. The subject areas offered are the
 // school's own (subjectAreas), and a new one can be added with the box below them.
 // canMakeAccount (a new teacher, and a role that manages accounts): a ticked box that also makes their sign-in
 // account; onSave's second argument says whether it is ticked.
 // otherAreas: subject areas that only a Super Admin can give a teacher (a Dean's or Program Chair's form: other departments'
 // classes need them too, so the teacher would be shared).
-function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAccount, onSave, onClose }) {
+// The exact times a teacher can't teach (unavailableSlotIds, also set by approved requests) are marked on the week's grid;
+// timeSlots, sections and result show their classes on it.
+function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAccount, timeSlots, sections, result, onSave, onClose }) {
   const [error, setError] = useState("");
   const [makeAccount, setMakeAccount] = useState(true);
-  const [name, setName] = useState(initial ? initial.name : "");
+  const [lastName, setLastName] = useState(initial ? initial.lastName || "" : "");
+  const [firstName, setFirstName] = useState(initial ? initial.firstName || "" : "");
+  const [middleName, setMiddleName] = useState(initial ? initial.middleName || "" : "");
+  const wholeName = initial && !initial.lastName ? initial.name : "";        // named before names had parts
+  const inParts = !wholeName || !!(lastName.trim() || firstName.trim() || middleName.trim());
+  const name = inParts ? E.fullName({ lastName, firstName, middleName }) : wholeName;
   const [idNumber, setIdNumber] = useState(initial ? initial.idNumber || "" : "");
   const [specs, setSpecs] = useState(initial ? initial.specializations : []);
   const [addedAreas, setAddedAreas] = useState([]);      // areas typed into "Add subject area" in this form
@@ -1047,11 +1057,14 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   const [preferredDays, setPreferredDays] = useState(initial ? initial.preferredDays : ["Mon", "Wed", "Fri"]);
   const [teachingTimes, setTeachingTimes] = useState(initial && initial.teachingTimes ? initial.teachingTimes : []);   // none ticked: any time
   const [employmentStatus, setEmploymentStatus] = useState(initial ? initial.employmentStatus : E.EMPLOYMENT_STATUSES[0]);
-  const [academicRank, setAcademicRank] = useState(initial ? initial.academicRank : E.ACADEMIC_RANKS[0]);
+  const [blocked, setBlocked] = useState(initial ? initial.unavailableSlotIds || [] : []);   // times they can't teach
+  const slotById = Object.fromEntries(timeSlots.map(s => [s.id, s]));
+  const classSlots = {};                                   // their classes, by time
+  if (initial && result) result.genes.forEach((g, i) => { if (g.facultyId === initial.id && slotById[g.slotId] && sections[i]) (classSlots[g.slotId] = classSlots[g.slotId] || []).push(sections[i].subjectCode); });
+  const hit = blocked.filter(id => classSlots[id]).reduce((n, id) => n + classSlots[id].length, 0);
   const areaOptions = choicesOf(subjectAreas || [], initial ? initial.specializations : [], addedAreas);
   const others = (allFaculty || []).filter(f => !initial || f.id !== initial.id);
   const statusOptions = choicesOf(E.EMPLOYMENT_STATUSES, others.map(f => f.employmentStatus), [employmentStatus]).filter(Boolean);
-  const rankOptions = choicesOf(E.ACADEMIC_RANKS, others.map(f => f.academicRank), [academicRank]).filter(Boolean);
 
   function toggleSpec(s) {
     setSpecs(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]);
@@ -1061,6 +1074,12 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   }
   function toggleTime(t) {
     setTeachingTimes(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
+  }
+  const toggleBlocked = id => setBlocked(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  // A day's name: all of that day, or none when all of it is marked already.
+  function toggleBlockedDay(day) {
+    const ids = timeSlots.filter(s => s.day === day).map(s => s.id), all = ids.every(id => blocked.includes(id));
+    setBlocked(prev => all ? prev.filter(id => !ids.includes(id)) : Array.from(new Set(prev.concat(ids))));
   }
   // "Add subject area": a name that matches an existing one (ignoring capitals) ticks that one instead.
   function addArea() {
@@ -1075,10 +1094,15 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   }
 
   return (
-    <Modal title={initial ? "Edit Faculty" : "Add Faculty"} onClose={onClose}>
-      <Field label="Full Name">
-        <input className={inputCls} value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Maria Santos" />
-      </Field>
+    <Modal title={initial ? "Edit Faculty" : "Add Faculty"} onClose={onClose} wide>
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Last name"><input className={inputCls} value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="e.g. Dela Cruz" /></Field>
+        <Field label="First name"><input className={inputCls} value={firstName} onChange={e=>setFirstName(e.target.value)} placeholder="e.g. Juan" /></Field>
+        <Field label="Middle name"><input className={inputCls} value={middleName} onChange={e=>setMiddleName(e.target.value)} placeholder="optional" /></Field>
+      </div>
+      <p className="text-xs text-slate-500 -mt-1 mb-3">{wholeName && !inParts
+        ? <>Now: <span className="font-medium text-slate-700">{wholeName}</span>. Fill in Last name and First name to split it; left empty, the name stays as it is.</>
+        : name ? <>Shown as <span className="font-medium text-slate-700">{name}</span>.</> : "Shown as First Middle Last, for example Juan Santos Dela Cruz."}</p>
       <Field label="ID number (optional)">
         <input className={inputCls} value={idNumber} onChange={e=>setIdNumber(e.target.value)} placeholder="e.g. 2023-0145" spellCheck={false} autoComplete="off" />
       </Field>
@@ -1104,9 +1128,14 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
         <CheckboxGroup options={E.TEACHING_TIMES.map(t => t.name)} selected={teachingTimes} onToggle={toggleTime} columns={3} />
         <p className="text-xs text-slate-500 mt-1">{teachingTimeHint()} None ticked: any time. Classes are never scheduled outside the ticked times.</p>
       </Field>
+      <Field label="Times they can't teach (click cells, or a day name for the whole day)">
+        <SlotPicker timeSlots={timeSlots} selected={blocked} onToggle={toggleBlocked} onToggleDay={toggleBlockedDay} unavailable={[]} classSlots={classSlots} selectedLabel="Can't teach" />
+        <p className="text-xs text-slate-500 mt-1">Can't teach: {blocked.length ? describeSlots(blocked, slotById) : "none, so any time within their teaching time"}.</p>
+        {hit > 0 && <p className="text-xs text-orange-700 mt-1">{countOf(hit, "of their classes is", "of their classes are")} at these times: {hit === 1 ? "it shows" : "they show"} on Conflict Detection until moved.</p>}
+      </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Maximum Teaching Units">
-          <input type="number" min="1" max="40" className={inputCls} value={maxUnits} onChange={e=>setMaxUnits(e.target.value)} />
+        <Field label="Maximum Teaching Hours (a week)">
+          <input type="number" min="1" max="60" className={inputCls} value={maxUnits} onChange={e=>setMaxUnits(e.target.value)} />
         </Field>
         <Field label="Employment Status">
           <select className={inputCls} value={employmentStatus} onChange={e=>setEmploymentStatus(e.target.value)}>
@@ -1114,12 +1143,6 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
           </select>
         </Field>
       </div>
-      <Field label="Academic Rank">
-        <select className={inputCls} value={academicRank || ""} onChange={e=>setAcademicRank(e.target.value)}>
-          <option value="">— (none)</option>
-          {rankOptions.map(r => <option key={r} value={r}>{r}</option>)}
-        </select>
-      </Field>
       {canMakeAccount && (
         <label className="flex items-start gap-2 text-sm text-slate-700 mb-3">
           <input type="checkbox" className="mt-0.5" checked={makeAccount} onChange={e => setMakeAccount(e.target.checked)} />
@@ -1132,27 +1155,31 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
         onClick={() => {
           // A teacher's sign-in account is linked by name, so two teachers must not share one; nor an ID number.
           const idKey = E.idNumberKey(idNumber), sameId = idKey ? others.find(f => E.idNumberKey(f.idNumber) === idKey) : null;
-          const problem = !name.trim() ? "Enter the teacher's full name."
-            : (allFaculty || []).some(f => (!initial || f.id !== initial.id) && sameText(f.name, name)) ? "Another teacher is already called \"" + name.trim() + "\". Names must be different, because a teacher's sign-in account is linked by name."
+          const problem = inParts && !lastName.trim() ? "Enter the teacher's last name."
+            : inParts && !firstName.trim() ? "Enter the teacher's first name."
+            : (allFaculty || []).some(f => (!initial || f.id !== initial.id) && sameText(f.name, name)) ? "Another teacher is already called \"" + name + "\". Names must be different, because a teacher's sign-in account is linked by name."
             : E.checkIdNumber(idNumber) ? E.checkIdNumber(idNumber)
             : sameId ? "The ID number \"" + sameId.idNumber + "\" already belongs to " + sameId.name + "."
             : specs.length === 0 ? "Tick or add at least one subject area."
             : otherAreas && specs.some(s => otherAreas.some(a => sameText(a, s))) ? "Only a Super Admin can give a teacher a subject area that other departments need too (" + specs.filter(s => otherAreas.some(a => sameText(a, s))).join(", ") + ")."
-            : wholeNumberError(maxUnits, 1, 40, "Maximum teaching units");
+            : wholeNumberError(maxUnits, 1, 60, "Maximum teaching hours");
           if (problem) { setError(problem); return; }
           // Start from the existing record, so fields this form does not edit are kept:
-          // unavailable times and "prefer instead" times from approved requests.
+          // unavailable times and "prefer instead" times from approved requests. Its name parts are the form's.
+          const { lastName: _l, firstName: _f, middleName: _m, ...kept } = initial || { unavailableSlotIds: [], preferredSlotIds: [] };
+          const tidy = s => s.trim().replace(/\s+/g, " ");
           onSave({
-            ...(initial || { unavailableSlotIds: [], preferredSlotIds: [] }),
+            ...kept,
             id: initial ? initial.id : Date.now(),
-            name: name.trim(),
+            name,
+            ...(inParts ? { lastName: tidy(lastName), firstName: tidy(firstName), ...(tidy(middleName) ? { middleName: tidy(middleName) } : {}) } : {}),
             idNumber: E.cleanIdNumber(idNumber),
             specializations: specs,
             maxUnits: Number(maxUnits),
             preferredDays,
             teachingTimes: teachingTimesOrAny(teachingTimes),
             employmentStatus,
-            academicRank,
+            unavailableSlotIds: blocked.slice().sort((a, b) => a - b),
           }, !!canMakeAccount && makeAccount);
           onClose();
         }}
@@ -1357,9 +1384,10 @@ function RoomModal({ initial, allRooms, onSave, onClose }) {
 // so an admin can't accidentally assign an unqualified teacher.
 // "Remove" unschedules the class (stored as -1 in the engine).
 // busy (a Dean's or Program Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
-function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, busy, onSave, onDelete, onClose }) {
+// "AI suggestions": the three best teachers for the time chosen (E.suggestTeachers, the GA's rules); the Faculty list is in
+// the same order, with what stops each one. genes: the schedule's classes.
+function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, genes, busy, onSave, onDelete, onClose }) {
   const sec = sections[assignment.index];
-  const qualifiedFacultyIds = E.qualifiedFaculty(faculty, sec);
   const validRoomIds = E.validRooms(rooms, sec);
   const [facultyId, setFacultyId] = useState(assignment.gene.facultyId);
   const [roomId, setRoomId] = useState(E.isOnline(sec) ? E.ONLINE_ROOM_ID : assignment.gene.roomId);
@@ -1369,24 +1397,38 @@ function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, busy
   const takenAt = sid => ((busy || []).some(b => b.facultyId === facultyId && b.slotId === sid) ? "teaches for another department"
     : roomId >= 0 && (busy || []).some(b => b.roomId === roomId && b.slotId === sid) ? "laboratory used by another department" : "");
   const was = assignment.gene, sameAsBefore = facultyId === was.facultyId && roomId === was.roomId && slotId === was.slotId;
+  const slot = timeSlots.find(t => t.id === slotId) || null;
+  const ranked = E.suggestTeachers(faculty, sections, genes || [], assignment.index, slot, busy), top = ranked.filter(s => s.ok).slice(0, 3);
+  const nameOf = id => (faculty.find(f => f.id === id) || {}).name, lower = s => s[0].toLowerCase() + s.slice(1);
 
   return (
     <Modal title={"Edit Assignment — " + sec.subjectCode + " " + sec.sectionName} onClose={onClose}>
+      <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5">
+        <div className="text-xs font-semibold text-slate-700 mb-1">AI suggestions{slot ? " for " + slot.label : ""}</div>
+        {top.length ? top.map(s => (
+          <button key={s.id} type="button" onClick={() => setFacultyId(s.id)} aria-pressed={s.id === facultyId}
+            className={"block w-full text-left rounded-md px-2 py-1.5 " + (s.id === facultyId ? "bg-amber-100" : "hover:bg-amber-100/70")}>
+            <span className="text-sm font-medium text-slate-900">{nameOf(s.id)}</span>
+            <span className="block text-xs text-slate-600">{s.reason}</span>
+          </button>
+        )) : <p className="text-xs text-slate-600">No qualified teacher is free at this time within their maximum hours. Try another time.</p>}
+      </div>
       <Field label="Faculty">
         <select className={inputCls} value={facultyId} onChange={e=>setFacultyId(Number(e.target.value))}>
-          {qualifiedFacultyIds.length === 0 && <option value={-1}>No qualified faculty available</option>}
-          {faculty.filter(f => qualifiedFacultyIds.includes(f.id)).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+          {ranked.length === 0 && <option value={-1}>No qualified faculty available</option>}
+          {ranked.map(s => <option key={s.id} value={s.id}>{nameOf(s.id)}{s.problem ? " — " + lower(s.problem) : s.over ? " — over the maximum" : ""}</option>)}
         </select>
       </Field>
       <Field label="Room">
         {E.isOnline(sec) ? (
           <div className="text-sm text-slate-700 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">Online class — no room needed</div>
-        ) : (
+        ) : (<>
           <select className={inputCls} value={roomId} onChange={e=>setRoomId(Number(e.target.value))}>
             {validRoomIds.length === 0 && <option value={-1}>No valid room available</option>}
             {rooms.filter(r => validRoomIds.includes(r.id)).map(r => <option key={r.id} value={r.id}>{r.name} ({r.capacity} seats)</option>)}
           </select>
-        )}
+          <p className="text-xs text-slate-500 mt-1">This class has {countOf(sec.enrolledStudents, "student")}: only laboratories with at least as many seats are listed.</p>
+        </>)}
       </Field>
       <Field label="Time Slot">
         {sec.fixedSlotId != null ? (
@@ -1471,9 +1513,9 @@ function ChangePreviewModal({ changes, unplaced, unplacedTitle, reasons, section
 // (`off` holds the unticked ones); the numbers follow, and no other line is added.
 function GiveClassesModal({ teacher, give, off, onToggle, sections, result, locked, tables, onApply, onClose }) {
   const chosen = give.picks.filter(p => !off.includes(p.index)), n = chosen.length, rest = sections.length - n;
-  // A shared teacher (a Dean's or Program Chair's list) has units in other departments too: they count against the maximum.
+  // A shared teacher (a Dean's or Program Chair's list) has hours in other departments too: they count against the maximum.
   const elsewhere = teacher.unitsElsewhere || 0, load = give.load + elsewhere, max = teacher.shared ? teacher.maxUnits : give.max;
-  const total = load + chosen.reduce((t, p) => t + sections[p.index].units, 0);
+  const total = load + chosen.reduce((t, p) => t + E.hoursOf(sections[p.index]), 0);
   const left = {};                                         // what each giving teacher has left, line by line
   const fromText = p => {
     const giver = tables.facultyById[p.from.facultyId];
@@ -1481,20 +1523,20 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
     if (!giver) return "its teacher is no longer in the list";
     const before = giver.id in left ? left[giver.id] : assignedUnits(giver, sections, result);
     if (off.includes(p.index)) return "from " + giver.name + (p.why === "over" ? ", who is over their maximum" : "");
-    left[giver.id] = before - sections[p.index].units;
+    left[giver.id] = before - E.hoursOf(sections[p.index]);
     return "from " + giver.name + (p.why === "over" ? ", over their maximum of " + giver.maxUnits : "") + " (" + before + " → " + left[giver.id] + ")";
   };
   const areas = teacher.specializations.join(", ");
   const none = { area: "No other class needs their subject areas (" + areas + ").",
-    full: teacher.name + " teaches " + load + " of at most " + max + " units, so there is no room for another class.",
+    full: teacher.name + " teaches " + load + " of at most " + max + " hours, so there is no room for another class.",
     time: teacher.name + " is not free at the time of any class in their subject areas (already teaching, unavailable, or outside their teaching time).",
     even: "The loads are about even already: nobody who teaches these subjects carries enough more than " + teacher.name + " to give a class away." }[give.none];
   return (
     <Modal title={"Give classes to " + teacher.name} onClose={onClose} wide>
-      <p className="text-sm text-slate-700">{areas} · maximum {max} units · now {load}{elsewhere > 0 ? " (" + elsewhere + " for other departments)" : ""}</p>
+      <p className="text-sm text-slate-700">{areas} · maximum {max} hours · now {load}{elsewhere > 0 ? " (" + elsewhere + " for other departments)" : ""}</p>
       {none ? <p className="text-sm text-slate-700 bg-slate-100 rounded-lg px-4 py-3 my-4">{none}</p> : (
         <>
-          <p className="text-sm text-slate-700 mb-3">Fair share: about {countOf(give.target + elsewhere, "unit")}, like the others who teach these subjects</p>
+          <p className="text-sm text-slate-700 mb-3">Fair share: about {countOf(give.target + elsewhere, "hour")}, like the others who teach these subjects</p>
           <ul className="border border-slate-200 rounded-xl divide-y divide-slate-100 mb-2">
             {give.picks.map(p => (
               <li key={p.index} data-class={sections[p.index].id}>
@@ -1509,7 +1551,7 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
           </ul>
           <p className="text-xs text-slate-500 mb-3">First classes that nobody teaches, then those of teachers over their maximum, then those of the busiest, until the loads are about even.
             A class that somebody teaches keeps its day, time and room. Untick a line to leave that class as it is.</p>
-          <p className="text-sm font-medium text-slate-900 mb-1">{teacher.name}: {load} → {total} units. {countOf(n, "class", "classes")} {n === 1 ? "goes" : "go"} to {teacher.name}. {rest} {rest === 1 ? "does" : "do"} not change.</p>
+          <p className="text-sm font-medium text-slate-900 mb-1">{teacher.name}: {load} → {total} hours. {countOf(n, "class", "classes")} {n === 1 ? "goes" : "go"} to {teacher.name}. {rest} {rest === 1 ? "does" : "do"} not change.</p>
           {locked && <p className="text-xs text-slate-500">The schedule stays approved and locked.</p>}
         </>
       )}
@@ -1610,7 +1652,7 @@ function ClassCodesModal({ sections, onDownload, onApply, onClose }) {
   );
 }
 
-// FacultyProfileModal: read-only profile card (rank, status, specializations,
+// FacultyProfileModal: read-only profile card (status, specializations,
 // preferred days, unavailable times, and current load from the live schedule).
 function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
   const units = assignedUnits(faculty, sections, result);
@@ -1623,7 +1665,7 @@ function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
         </div>
         <div>
           <div className="font-semibold text-slate-900">{faculty.name}</div>
-          <div className="text-xs text-slate-400">{faculty.shared ? "Also teaches for other departments" : faculty.academicRank || "—"}</div>
+          {faculty.shared && <div className="text-xs text-slate-400">Also teaches for other departments</div>}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm mb-3">
@@ -1631,10 +1673,9 @@ function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
         {!faculty.shared && <>
         <div><div className="text-xs text-slate-400 mb-0.5">ID Number</div><div className="font-medium text-slate-800">{faculty.idNumber || "—"}</div></div>
         <div><div className="text-xs text-slate-400 mb-0.5">Employment Status</div><div className="font-medium text-slate-800">{faculty.employmentStatus || "—"}</div></div>
-        <div><div className="text-xs text-slate-400 mb-0.5">Academic Rank</div><div className="font-medium text-slate-800">{faculty.academicRank || "—"}</div></div>
         </>}
-        <div><div className="text-xs text-slate-400 mb-0.5">Max Units</div><div className="font-medium text-slate-800">{faculty.maxUnits}</div></div>
-        <div><div className="text-xs text-slate-400 mb-0.5">Current Load</div><div className="font-medium text-slate-800">{units} units ({loadPct}%){faculty.unitsElsewhere > 0 && <span className="block text-xs font-normal text-slate-500">{faculty.unitsElsewhere} of them for other departments</span>}</div></div>
+        <div><div className="text-xs text-slate-400 mb-0.5">Max Hours</div><div className="font-medium text-slate-800">{faculty.maxUnits}</div></div>
+        <div><div className="text-xs text-slate-400 mb-0.5">Current Load</div><div className="font-medium text-slate-800">{units} hours ({loadPct}%){faculty.unitsElsewhere > 0 && <span className="block text-xs font-normal text-slate-500">{faculty.unitsElsewhere} of them for other departments</span>}</div></div>
       </div>
       <div className="mb-3">
         <div className="text-xs text-slate-400 mb-1">Specializations</div>
@@ -1959,7 +2000,7 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
   const [error, setError] = useState("");
 
   const templates = {
-    faculty: "name,idNumber,specializations,maxUnits,preferredDays,employmentStatus,academicRank\nJuan Dela Cruz,2023-0145,\"Programming;Databases\",21,\"Mon;Wed;Fri\",Full-time,Instructor I",
+    faculty: "name,idNumber,specializations,maxUnits,preferredDays,employmentStatus\nJuan Dela Cruz,2023-0145,\"Programming;Databases\",21,\"Mon;Wed;Fri\",Full-time",
     subjects: "program,schoolYear,category,subjectCode,subjectName,sectionName,units,requiredSpecialization,classType,enrolledStudents,yearLevel,semester,fixedDay,fixedPeriod,orangeAppsCode,classInCode\nBSIT," + E.currentSchoolYear() + ",Major,IT103,Web Systems,BSIT-2A,3,Web Development,laboratory,35,2,1st Semester,,,10000001,200000001\nBSIT," + E.currentSchoolYear() + ",Minor,NSTP1,National Service Training Program 1,BSIT-1A,3,General Education,online,40,1,1st Semester,Sat,1",
     rooms: "name,capacity\nLab 210,40",
   };
@@ -2011,7 +2052,6 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
           preferredDays: (r[idx("preferredDays")] || "Mon;Wed;Fri").split(";").map(s=>s.trim()).filter(Boolean),
           unavailableSlotIds: [],
           employmentStatus: SchedData.employmentStatusOf(r[idx("employmentStatus")]) || E.EMPLOYMENT_STATUSES[0],
-          academicRank: r[idx("academicRank")] || E.ACADEMIC_RANKS[0],
         }));
         onImportFaculty(records);
       } else if (kind === "subjects") {
@@ -2122,7 +2162,7 @@ function PrivacyNotice({ privacy }) {
       </p>
       <h4 className={h}>What SchedWiseAI keeps</h4>
       <ul className={p + " list-disc pl-5 space-y-1"}>
-        <li><strong>About teachers:</strong> name, the school's ID number, subject areas, employment status, academic rank, maximum units, preferred days,
+        <li><strong>About teachers:</strong> name, the school's ID number, subject areas, employment status, maximum hours, preferred days,
           teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision;
           and the classes and rooms they are given.</li>
         <li><strong>About people with an account:</strong> full name, username (a teacher's is often the ID number, a Dean's or Program Chair's is
@@ -4190,7 +4230,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         (stamped.feasible
           ? "New schedule generated — no rule conflicts, awaiting approval."
           : "New schedule generated with " + stamped.violations.total + " unresolved conflict(s).")
-        + (overloaded ? " " + overloaded + " teacher(s) are over their maximum units." : ""),
+        + (overloaded ? " " + overloaded + " teacher(s) are over their maximum hours." : ""),
         SCHEDULE_NEWS
       );
     }, 60);
@@ -5159,7 +5199,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       {facultyModal && (
         <FacultyModal initial={facultyModal === "new" ? null : facultyModal} allFaculty={faculty} otherAreas={chair ? chair.sharedAreas : null}
           subjectAreas={chair ? subjectAreasOf(faculty.filter(f => !f.shared), sections).filter(a => !chair.sharedAreas.includes(a)) : subjectAreasOf(faculty, sections)}
-          canMakeAccount={facultyModal === "new" && SA.can(role, "manageAccounts")}
+          canMakeAccount={facultyModal === "new" && SA.can(role, "manageAccounts")} timeSlots={timeSlots} sections={sections} result={result}
           onSave={(f, makeAccount) => {
             if (makeAccount) wantAccounts({ make: [f.name] });
             // A renamed teacher keeps their sign-in account: accounts are linked by name, so the
@@ -5187,7 +5227,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           onClose={() => setFacultyProfileModal(null)} />
       )}
       {assignmentModal && (
-        <AssignmentModal assignment={assignmentModal} faculty={faculty} rooms={rooms} sections={sections} timeSlots={timeSlots} busy={dataNow.busy}
+        <AssignmentModal assignment={assignmentModal} faculty={faculty} rooms={rooms} sections={sections} timeSlots={timeSlots} genes={result ? result.genes : []} busy={dataNow.busy}
           onSave={handleEditAssignment} onDelete={handleDeleteAssignment} onClose={() => setAssignmentModal(null)} />
       )}
       {leaveRequestModal && (
@@ -5865,7 +5905,6 @@ function todayAndNext(classes, now) {
   }
   return { day, today, next: null };
 }
-const DAY_NAMES = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday" };
 
 // The colours of the notice under a teacher's greeting (orange: the schedule may still change, green: final, red:
 // rejected) and of a request's status.
@@ -5906,7 +5945,7 @@ function ScheduleNotice({ result, facultyId }) {
 // tomorrow or the weekday), the class, its subject, its room, and its codes on OrangeApps and ClassIn with Copy buttons.
 function NextClassCard({ next, roomById }) {
   const when = next.state === "now" ? "Now, until " + E.clockLabel(next.slot.end)
-    : (next.daysAhead === 0 ? "Today" : next.daysAhead === 1 ? "Tomorrow" : DAY_NAMES[next.slot.day]) + ", " + String(next.slot.time).replace("-", "–");
+    : (next.daysAhead === 0 ? "Today" : next.daysAhead === 1 ? "Tomorrow" : E.DAY_NAMES[next.slot.day]) + ", " + String(next.slot.time).replace("-", "–");
   const codes = E.codesOf(next.sec);
   return (
     <div className={"next-class " + (E.isOnline(next.sec) ? "online" : "lab")}>
@@ -5926,7 +5965,7 @@ function NextClassCard({ next, roomById }) {
   );
 }
 
-// WeekSummary: "This week" in words: the classes, the units of the maximum, the load, and how many of the classes fall
+// WeekSummary: "This week" in words: the classes, the hours of the maximum, the load, and how many of the classes fall
 // on the teacher's preferred days. (The full schedule opens from My week.)
 function WeekSummary({ classes, prefHits, status, maxUnits }) {
   const item = (label, value) => (
@@ -5939,7 +5978,7 @@ function WeekSummary({ classes, prefHits, status, maxUnits }) {
     <Panel title="This week">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5">
         {item("Classes", classes)}
-        {item("Units", status.assigned + " of " + maxUnits)}
+        {item("Hours", status.assigned + " of " + maxUnits)}
         {item("Load", <span title={status.reason} className={"inline-block px-2.5 py-px rounded-full text-[15px] font-semibold " + status.color}>{status.label}</span>)}
         {item("On your preferred days", classes ? prefHits + " of " + classes : "No classes")}
       </dl>
@@ -5991,7 +6030,7 @@ function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
               );
             })}
           </div>
-          {folded.length > 0 && <p className={NOTE + " sm:hidden"}>No classes on {E.andList(folded.map(d => DAY_NAMES[d]))}.</p>}
+          {folded.length > 0 && <p className={NOTE + " sm:hidden"}>No classes on {E.andList(folded.map(d => E.DAY_NAMES[d]))}.</p>}
           {!today && <p className={NOTE}>Today is Sunday, so there are no classes today.</p>}
           <p className={NOTE}>From the weekly timetable, which repeats every week.</p>
         </>
@@ -6049,9 +6088,9 @@ function MyDetailsPanel({ myFaculty, slotById }) {
   const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
   const rows = [
     ["ID number", myFaculty.idNumber || "—"],
-    ["Employment", [myFaculty.employmentStatus, myFaculty.academicRank].filter(Boolean).join(", ") || "—"],
+    ["Employment", myFaculty.employmentStatus || "—"],
     ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"],
-    ["Maximum units", myFaculty.maxUnits],
+    ["Maximum hours", myFaculty.maxUnits],
     ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")],
     ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)],
     ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true],
@@ -6066,7 +6105,7 @@ function MyDetailsPanel({ myFaculty, slotById }) {
           </div>
         ))}
       </dl>
-      <p className="text-[13px] text-slate-500 mt-3.5">To change your subject areas, maximum units or teaching time, ask your Dean or Program Chair, or a Super Admin.</p>
+      <p className="text-[13px] text-slate-500 mt-3.5">To change your subject areas, maximum hours or teaching time, ask your Dean or Program Chair, or a Super Admin.</p>
     </Panel>
   );
 }
@@ -6256,34 +6295,34 @@ function TableShell({ title, onAdd, addLabel, onImport, onExport, extra, childre
 // the "How is load status calculated?" panel reads LOAD_RULES, so its text
 // always matches the rule actually used.
 //
-//   Load %  = assigned units ÷ the teacher's own maximum units × 100,
+//   Load %  = assigned hours ÷ the teacher's own maximum hours × 100,
 //             rounded to the nearest whole number.
-//   Assigned units = the units of the classes the teacher has in the
+//   Assigned hours = the hours of the classes the teacher has in the
 //             CURRENT schedule (manually removed classes don't count).
-//   Average units  = all assigned units ÷ number of teachers (the same
+//   Average hours  = all assigned hours ÷ number of teachers (the same
 //             quantity the AI tries to make even when it generates).
 //
 // Rules, checked in this order:
-//   1. Overloaded     more units than the teacher's maximum
+//   1. Overloaded     more hours than the teacher's maximum
 //   2. Near capacity  load % is LOAD_RULES.nearCapacityPct (80) or more
-//   3. Underloaded    0 units assigned
+//   3. Underloaded    0 hours assigned
 //   4. Light load     fewer than LOAD_RULES.lightLoadShare (half) of the
-//                     average units per teacher — compared with COLLEAGUES
+//                     average hours per teacher — compared with COLLEAGUES
 //   5. Balanced       everything else
 // Before any schedule exists, everyone is "No assignment yet".
 // ---------------------------------------------------------------------
 const LOAD_RULES = {
   nearCapacityPct: 80,   // a prototype setting, not a CHED or school rule
-  lightLoadShare: 0.5,   // "Light load" = below half of the average units per teacher
+  lightLoadShare: 0.5,   // "Light load" = below half of the average hours per teacher
 };
 
-// assignedUnits(f, sections, result): total units of the classes teacher f has in the schedule. A Dean or Program Chair has only
-// their own classes: for a shared teacher the units in other departments (unitsElsewhere) are added.
+// assignedUnits(f, sections, result): total hours (E.hoursOf) of the classes teacher f has in the schedule. A Dean or Program Chair has only
+// their own classes: for a shared teacher the hours in other departments (unitsElsewhere) are added.
 function assignedUnits(facultyMember, sections, result) {
   if (!result) return 0;
-  return result.genes.reduce((sum, g, i) => (g.facultyId === facultyMember.id && sections[i] ? sum + sections[i].units : sum), facultyMember.unitsElsewhere || 0);
+  return result.genes.reduce((sum, g, i) => (g.facultyId === facultyMember.id && sections[i] ? sum + E.hoursOf(sections[i]) : sum), facultyMember.unitsElsewhere || 0);
 }
-// averageUnits(faculty, sections, result): all assigned units ÷ number of teachers (E.averageUnits).
+// averageUnits(faculty, sections, result): all assigned hours ÷ number of teachers (E.averageUnits).
 // loadStatusFor asks for it once per teacher, so it is worked out once per schedule and
 // list (one pass over the classes) and remembered: recomputing it for each of 153 teachers
 // took about 0.4 s every time the Faculty page opened. The app replaces these lists with
@@ -6314,26 +6353,26 @@ function loadStatusFor(facultyMember, sections, result, faculty, average) {
   // Guard: a maximum of 0 (or less) would divide by zero. Treat it as 0% with
   // nothing assigned, and as over the limit (999) with anything assigned.
   const pct = max > 0 ? Math.round((assigned / max) * 100) : (assigned > 0 ? 999 : 0);
-  const ofText = assigned + " of " + max + " units" + (max > 0 ? " = " + pct + "%" : "");
+  const ofText = assigned + " of " + max + " hours" + (max > 0 ? " = " + pct + "%" : "");
   const cut = LOAD_RULES.nearCapacityPct;
   if (assigned > max) return { label: "Overloaded", assigned, pct, color: "text-rose-700 bg-rose-50",
-    reason: ofText + ". More than the maximum of " + max + " units." };
+    reason: ofText + ". More than the maximum of " + max + " hours." };
   if (pct >= cut) return { label: "Near capacity", assigned, pct, color: "text-orange-700 bg-orange-50",
     reason: ofText + ". At or above the " + cut + "% cutoff, but not over the maximum." };
   if (assigned === 0) return { label: "Underloaded", assigned, pct, color: "text-slate-600 bg-slate-100",
-    reason: "0 units. This teacher has no classes in the current schedule." };
+    reason: "0 hours. This teacher has no classes in the current schedule." };
   if (typeof average === "number" || (faculty && faculty.length > 1)) {
     const avg = typeof average === "number" ? average : averageUnits(faculty, sections, result);
     const lightBelow = avg * LOAD_RULES.lightLoadShare;
     if (assigned < lightBelow) return { label: "Light load", assigned, pct, color: "text-blue-800 bg-blue-50",
-      reason: ofText + ". Fewer than half the average load in this schedule (" + avg.toFixed(1) + " units per teacher, so below " + lightBelow.toFixed(1) + ")." };
+      reason: ofText + ". Fewer than half the average load in this schedule (" + avg.toFixed(1) + " hours per teacher, so below " + lightBelow.toFixed(1) + ")." };
   }
   return { label: "Balanced", assigned, pct, color: "text-emerald-700 bg-emerald-50",
     reason: ofText + ". Below the " + cut + "% cutoff and at least half the average load per teacher." };
 }
 
 // FacultyPage: two tabs.
-//   "Faculty List" — table with the load (units and a bar in the colour of the load status), the Status (Full-time or
+//   "Faculty List" — table with the load (hours and a bar in the colour of the load status), the Status (Full-time or
 //                    Part-time), and View Profile / View Schedule / Edit / Delete actions per row.
 //   "Leave & Availability" — all requests with the requested time slots.
 //                            Admin/Chair can Approve (blocks those slots for the
@@ -6354,11 +6393,14 @@ const FACULTY_SORTS = [["name", "Name (A–Z)"], ["loadHigh", "Most loaded first
 const LOAD_STATUS_FILTERS = [["Overloaded", "Overloaded"], ["Near capacity", "Near capacity"], ["Balanced", "Balanced"],
   ["Light load", "Light load"], ["Underloaded", "Underloaded (no classes)"]];
 const filterCls = "border border-slate-200 rounded-lg px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-50";
+// listName(teacher) -> "Dela Cruz, Juan Santos": how the Faculty list shows and sorts a name (Last, First Middle). A teacher
+// named before names had parts (2026-12-12) keeps the whole name.
+const listName = f => (f.lastName ? f.lastName + ", " + [f.firstName, f.middleName].filter(Boolean).join(" ") : f.name);
 
 function filterFaculty(faculty, statusById, f) {
   const text = (f.text || "").trim().toLowerCase();
   const shown = faculty.filter(x => {
-    if (text && !x.name.toLowerCase().includes(text) && !(x.idNumber || "").toLowerCase().includes(text) && !x.specializations.some(s => s.toLowerCase().includes(text))) return false;
+    if (text && !x.name.toLowerCase().includes(text) && !listName(x).toLowerCase().includes(text) && !(x.idNumber || "").toLowerCase().includes(text) && !x.specializations.some(s => s.toLowerCase().includes(text))) return false;
     if (f.area && !x.specializations.includes(f.area)) return false;
     const times = teachingTimesOrAny(x.teachingTimes);
     if (f.time === "Any time" ? times.length > 0 : f.time && !times.includes(f.time)) return false;
@@ -6366,7 +6408,7 @@ function filterFaculty(faculty, statusById, f) {
     if (f.status && statusById[x.id].label !== f.status) return false;
     return true;
   });
-  const byName = (a, b) => a.name.localeCompare(b.name);
+  const byName = (a, b) => listName(a).localeCompare(listName(b));
   const load = x => statusById[x.id].pct;
   return shown.sort(f.sort === "loadHigh" ? (a, b) => load(b) - load(a) || byName(a, b)
     : f.sort === "loadLow" ? (a, b) => load(a) - load(b) || byName(a, b) : byName);
@@ -6387,7 +6429,7 @@ function EmploymentPill({ status }) {
 // FacultySummary: four cards (teachers by employment, by teaching time, overloaded,
 // without classes) whose numbers and chips filter the Faculty List.
 // LoadBar: a teacher's load as a bar (the Workload Management page's, which the Faculty page took over on 2026-12-03): the
-// load % of their own maximum units, in the colour of their load status (loadStatusFor), with a mark at the near-capacity
+// load % of their own maximum hours, in the colour of their load status (loadStatusFor), with a mark at the near-capacity
 // cutoff; full width at 100% and over.
 // Since 2026-12-04 the bar is where the load status shows (the Status column is the employment status): its tooltip says the
 // status and why (loadStatusFor's reason).
@@ -6395,7 +6437,7 @@ const LOAD_BAR_COLOR = { "Overloaded": "bg-rose-500", "Near capacity": "bg-orang
 function LoadBar({ pct, label, reason, maxUnits }) {
   const shown = maxUnits > 0 ? pct : 0, cut = LOAD_RULES.nearCapacityPct;
   return (
-    <span className="flex items-center gap-2 mt-1.5" data-load-bar={shown} title={label + ": " + (reason || (maxUnits > 0 ? pct + "% of their maximum units." : "no maximum units."))}>
+    <span className="flex items-center gap-2 mt-1.5" data-load-bar={shown} title={label + ": " + (reason || (maxUnits > 0 ? pct + "% of their maximum hours." : "no maximum hours."))}>
       <span className="relative h-2 w-24 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
         <span data-fill="" className={"absolute inset-y-0 left-0 " + (LOAD_BAR_COLOR[label] || "bg-slate-200")} style={{ width: Math.min(100, shown) + "%" }} />
         <span className="absolute inset-y-0 w-0.5 bg-slate-500" style={{ left: cut + "%" }} />
@@ -6444,7 +6486,7 @@ function FacultySummary({ faculty, statusById, hasSchedule, filter, setFilter })
       <div className={box}>
         <div className="text-slate-400 text-xs font-medium mb-1">Overloaded</div>
         {hasSchedule ? big("status", "Overloaded", over, over ? "#be123c" : "#047857", "Overloaded") : <div className="text-2xl font-bold text-slate-300">—</div>}
-        <div className="text-xs text-slate-400 mt-1">{hasSchedule ? "Over their maximum units" : "No schedule yet"}</div>
+        <div className="text-xs text-slate-400 mt-1">{hasSchedule ? "Over their maximum hours" : "No schedule yet"}</div>
       </div>
       <div className={box}>
         <div className="text-slate-400 text-xs font-medium mb-1">Without classes</div>
@@ -6492,8 +6534,8 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
       {tab === "list" && (
         <TableShell title={"Faculty (" + faculty.length + ")"} onAdd={onAdd} addLabel="Add Faculty" onImport={onImport}
           onExport={() => downloadCSV("faculty.csv",
-            ["Name","ID Number","Specializations","Max Units","Current Load","Load Status","Preferred Days","Teaching Time","Employment Status","Academic Rank"],
-            shown.map(f => { const st = statusById[f.id]; return [f.name, f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || "", f.academicRank || ""]; }))}>
+            ["Name","ID Number","Specializations","Max Hours","Current Load (hours)","Load Status","Preferred Days","Teaching Time","Employment Status"],
+            shown.map(f => { const st = statusById[f.id]; return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""]; }))}>
           {/* Search, filters and sort. Export CSV exports the teachers shown. */}
           <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print">
             <input type="search" className={filterCls + " w-full sm:w-56"} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
@@ -6542,10 +6584,10 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
                   const status = statusById[f.id];
                   return (
                     <tr key={f.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                      <td className="px-6 py-3 font-medium text-slate-900">{f.name}{f.shared && <SharedBadge />}</td>
+                      <td className="px-6 py-3 font-medium text-slate-900">{listName(f)}{f.shared && <SharedBadge />}</td>
                       <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{f.idNumber || "—"}</td>
                       <td className="px-6 py-3 text-slate-500">{f.specializations.join(", ")}</td>
-                      <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} units{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} /></td>
+                      <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} hours{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} /></td>
                       <td className="px-6 py-3"><EmploymentPill status={f.employmentStatus} /></td>
                       <td className="px-6 py-3 text-slate-500">{f.preferredDays.join(", ")}</td>
                       <td className="px-6 py-3 text-slate-500">{teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"}</td>
@@ -6689,8 +6731,8 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCode
       <TableShell title={"Subjects / Sections (" + shown.length + ")"} onAdd={onAdd} addLabel="Add Subject" onImport={onImport}
         extra={onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
         onExport={() => downloadCSV("subjects.csv",
-          ["Program","School Year","Category","Code","Subject","Section","Year Level","Semester","Units","Specialization","Class Type","Fixed Time","Enrolled","Prerequisite"].concat(E.PLATFORMS.map(p => p.header)),
-          shown.map(s => [s.program || "", s.schoolYear || "", s.category || "", s.subjectCode, s.subjectName, s.sectionName, yearLabel(s.yearLevel), s.semester || "", s.units, s.requiredSpecialization, classTypeLabel(s),
+          ["Program","School Year","Category","Code","Subject","Section","Year Level","Semester","Units","Hours a week","Specialization","Class Type","Fixed Time","Enrolled","Prerequisite"].concat(E.PLATFORMS.map(p => p.header)),
+          shown.map(s => [s.program || "", s.schoolYear || "", s.category || "", s.subjectCode, s.subjectName, s.sectionName, yearLabel(s.yearLevel), s.semester || "", s.units, E.hoursOf(s), s.requiredSpecialization, classTypeLabel(s),
             s.fixedSlotId != null ? describeSlots([s.fixedSlotId], slotById) : "", s.enrolledStudents, s.prerequisiteCode || ""].concat(codeValues(s))))}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -6698,7 +6740,7 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCode
               <th className="px-6 py-3 font-medium">Program</th><th className="px-6 py-3 font-medium">School Year</th><th className="px-6 py-3 font-medium">Category</th>
               <th className="px-6 py-3 font-medium">Code</th><th className="px-6 py-3 font-medium">Subject</th>
               <th className="px-6 py-3 font-medium">Section</th><th className="px-6 py-3 font-medium">Year Level</th>
-              <th className="px-6 py-3 font-medium">Semester</th><th className="px-6 py-3 font-medium">Units</th>
+              <th className="px-6 py-3 font-medium">Semester</th><th className="px-6 py-3 font-medium">Units (hours)</th>
               <th className="px-6 py-3 font-medium">Specialization</th><th className="px-6 py-3 font-medium">Class Type</th>
               <th className="px-6 py-3 font-medium">Fixed Time</th><th className="px-6 py-3 font-medium">Prerequisite</th>
               <th className="px-6 py-3 font-medium">Enrolled</th><th className="px-6 py-3 font-medium"></th>
@@ -6716,7 +6758,7 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCode
                   <td className="px-6 py-3 text-slate-500">{s.sectionName}</td>
                   <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{yearLabel(s.yearLevel)}</td>
                   <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{s.semester || "—"}</td>
-                  <td className="px-6 py-3 text-slate-500">{s.units}</td>
+                  <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{s.units} <span className="text-[12px] text-slate-400">({countOf(E.hoursOf(s), "hour")})</span></td>
                   <td className="px-6 py-3 text-slate-500">{s.requiredSpecialization}</td>
                   <td className="px-6 py-3">
                     <span className={"text-xs font-medium px-2 py-1 rounded-full " + (E.isOnline(s) ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800")}>{classTypeLabel(s)}</span>
@@ -6772,8 +6814,8 @@ function RoomsPage({ rooms, canEdit, onImport, onAdd, onEdit, onDelete }) {
 // computeDepartmentStats(spec, faculty, sections, result)
 // Treats each specialization (e.g. "Networking") as a department and works out:
 //   • its faculty and sections
-//   • each member's assigned units and status
-//   • teaching load % = total assigned units ÷ total max units
+//   • each member's assigned hours and status
+//   • teaching load % = total assigned hours ÷ total max hours
 //   • how many members are overloaded / underloaded
 //   • how many of its sections have a conflict (unqualified teacher,
 //     teacher double-booked, or room double-booked)
@@ -6845,7 +6887,7 @@ function computeAllDepartments(faculty, sections, result) {
   const issues = [];
   deptStats.forEach(({ spec, stats }) => {
     if (stats.noQualifiedFaculty) issues.push({ spec, severity: "high", text: "No qualified faculty available for " + stats.deptSections.length + " section(s) in " + spec + "." });
-    if (stats.overloads > 0) issues.push({ spec, severity: "high", text: stats.overloads + " faculty member(s) in " + spec + " are overloaded beyond their maximum units." });
+    if (stats.overloads > 0) issues.push({ spec, severity: "high", text: stats.overloads + " faculty member(s) in " + spec + " are overloaded beyond their maximum hours." });
     if (stats.conflicts > 0) issues.push({ spec, severity: "medium", text: stats.conflicts + " section(s) in " + spec + " have an unresolved scheduling conflict." });
   });
   return { allSpecs, deptStats, avgLoadPct, issues };
@@ -6953,7 +6995,7 @@ function DepartmentsPage({ faculty, sections, result }) {
                                   <div key={fs.faculty.id} className="flex items-center justify-between bg-white border border-slate-100 rounded-lg px-3 py-2">
                                     <div>
                                       <div className="text-sm font-medium text-slate-900">{fs.faculty.name}</div>
-                                      <div className="text-xs text-slate-400">{fs.assigned}/{fs.faculty.maxUnits} units ({fs.pct}%)</div>
+                                      <div className="text-xs text-slate-400">{fs.assigned}/{fs.faculty.maxUnits} hours ({fs.pct}%)</div>
                                     </div>
                                     <span title={fs.reason} className={"text-xs font-medium px-2 py-1 rounded-full " + badgeColor}>{fs.status}</span>
                                   </div>
@@ -7283,7 +7325,8 @@ function ClassTime({ time }) {
 }
 
 // GridClassLines: the lines of one class card on the Weekly Grid, on screen and on paper: its time (with "Moved",
-// "New teacher" or "On leave … · room free" beside it, or under it when the card is too narrow), the class, the teacher and the room.
+// "New teacher" or "On leave … · room free" beside it, or under it when the card is too narrow), the class, the teacher and the room
+// (a laboratory with its seats taken: "Lab 201 · 38/45 seats", the class's students and the room's capacity).
 // The subject code and the section never break inside ("BSCS-" / "4A"): on screen the day's column grows instead.
 function GridClassLines({ cell, moved, roomById }) {
   return (
@@ -7296,7 +7339,7 @@ function GridClassLines({ cell, moved, roomById }) {
         {cell.section.fixedSlotId != null && <span title="Fixed day/period" className="cc-pin">📌</span>}
       </div>
       <div className="cc-who">{cell.faculty ? cell.faculty.name : "—"}</div>
-      <div className="cc-room">{roomLabel(cell.roomId, roomById)}</div>
+      <div className="cc-room">{roomLabel(cell.roomId, roomById)}{roomById[cell.roomId] && <> · <span className="whitespace-nowrap">{cell.section.enrolledStudents}/{roomById[cell.roomId].capacity} seats</span></>}</div>
     </>
   );
 }
@@ -7388,7 +7431,7 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
         </span>
         {overloadedTeachers.length > 0 && (
           <span className={chip + " bg-orange-50 text-orange-700"} title={overloadedTeachers.map(f => f.name).join(", ")}>
-            ⚠ {overloadedTeachers.length} teacher{overloadedTeachers.length > 1 ? "s" : ""} over maximum units
+            ⚠ {overloadedTeachers.length} teacher{overloadedTeachers.length > 1 ? "s" : ""} over maximum hours
           </span>
         )}
         {unscheduledCount > 0 && <span className={chip + " bg-slate-100 text-slate-600"}>{unscheduledCount} unscheduled (manually removed)</span>}
@@ -7769,7 +7812,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
             </button>
           )}
           {facultyById[activeFacultyId] && facultyById[activeFacultyId].shared && (
-            <p className="mt-3 text-xs text-slate-500">{facultyById[activeFacultyId].name} also teaches for other departments ({countOf(facultyById[activeFacultyId].unitsElsewhere, "unit")}). Only the classes of {department.name} are shown.</p>
+            <p className="mt-3 text-xs text-slate-500">{facultyById[activeFacultyId].name} also teaches for other departments ({countOf(facultyById[activeFacultyId].unitsElsewhere, "hour")}). Only the classes of {department.name} are shown.</p>
           )}
           <div className="mt-4 space-y-2">
             {result.genes.map((g,i) => ({g,i}))
@@ -8045,7 +8088,7 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
       )}
       {v.overload > 0 && (
         <div className="bg-orange-50 border border-orange-100 rounded-2xl px-5 py-3 text-sm text-orange-800">
-          <span className="font-semibold">Warning, not a conflict:</span> {v.overload} unit(s) are assigned above teachers' maximum loads. See the Faculty page.
+          <span className="font-semibold">Warning, not a conflict:</span> {v.overload} hour(s) are assigned above teachers' maximum loads. See the Faculty page.
         </div>
       )}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
@@ -8184,10 +8227,10 @@ function ReportsPage({ faculty, rooms, sections, result, slotById, department })
         </button>
       </div>
 
-      <ReportCard title="Faculty Teaching Load Report" subtitle={"Assigned teaching units per faculty member in the current schedule" + (department && faculty.some(f => f.shared) ? " (a shared teacher's units for other departments included)" : "")}
+      <ReportCard title="Faculty Teaching Load Report" subtitle={"Assigned teaching hours a week per faculty member in the current schedule (a Laboratory unit counts 3 hours)" + (department && faculty.some(f => f.shared) ? " (a shared teacher's hours for other departments included)" : "")}
         onExport={() => downloadCSV("faculty_teaching_load_report.csv",
-          ["Faculty","Academic Rank","Employment Status","Assigned Units","Max Units","Load %","Status"],
-          faculty.map(f => { const st = loadStatusFor(f, sections, result, faculty); return [f.name, f.academicRank || "", f.employmentStatus || "", st.assigned, f.maxUnits, st.pct + "%", st.label]; }))}>
+          ["Faculty","Employment Status","Assigned Hours","Max Hours","Load %","Status"],
+          faculty.map(f => { const st = loadStatusFor(f, sections, result, faculty); return [f.name, f.employmentStatus || "", st.assigned, f.maxUnits, st.pct + "%", st.label]; }))}>
         <BarChart data={workloadData} colorFn={() => "#1e3a8a"} />
       </ReportCard>
 
@@ -8232,7 +8275,7 @@ function ReportsPage({ faculty, rooms, sections, result, slotById, department })
           ["Fixed time not respected", result.violations.fixedSlot || 0],
           ["Room capacity exceeded", result.violations.capacityViol],
           ["Cannot be scheduled (no qualified teacher or big-enough lab)", result.violations.unplaceable || 0],
-          ["Faculty overload (units; a warning, not a conflict)", result.violations.overload],
+          ["Faculty overload (hours; a warning, not a conflict)", result.violations.overload],
           ["Unscheduled (manually removed)", result.violations.unscheduled || 0],
           ["Waiting to be placed (new subjects)", waitingCount(result, sections)],
         ])}>

@@ -24,7 +24,7 @@ const A = require("./auth.js");
 const TA = require("./teacher-accounts.js");
 const CA = require("./chair-accounts.js");
 const { departmentsOf } = require("./api-departments.js");
-const { checkLock, lockEvent } = require("./lock.js");
+const { checkLock, lockEvent, overMaximum } = require("./lock.js");
 
 const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];   // roles that replace the data
 const REQUEST_TYPES = ["Availability Change", "Leave Request"];
@@ -161,6 +161,8 @@ function register({ db, route, HttpError, LIMITS }) {
   //   lock: what a save does to an approved, and so locked, schedule (see lock.js); refused (403) when it
   //          changes more than it says, or when the role may not. What happens to the lock is always in the
   //          security log: the server writes the line itself when the save brings none.
+  //          Except in a backup ({ kind: "restore" }), no class may go to a teacher with no room for it (lock.js,
+  //          overMaximum): refused (403, overMaximum).
   // Everything a save carries is one transaction: the data, the log lines, the links and the accounts.
   route("PUT", "/api/data", async ctx => {
     const s = A.requireAccount(db, ctx, HttpError), b = ctx.body;
@@ -191,6 +193,11 @@ function register({ db, route, HttpError, LIMITS }) {
       if (refused) throw new HttpError(403, refused, { scheduleLocked: true });
       const event = lockEvent(before, data, b.lock);
       if (event && !lines.some(l => l.kind === "Schedule" || l.kind === "Backup")) lines.push({ kind: "Schedule", detail: event });
+    }
+    if (data.result && !(b.lock && b.lock.kind === "restore" && SA.can(s.account.role, "backup"))) {
+      before = before || DB.loadSchoolData(db).data;
+      const over = overMaximum(before, data);
+      if (over) throw new HttpError(403, over, { overMaximum: true });
     }
     const names = new Set(data.faculty.map(f => SA.canonicalName(f.name)));
     const renames = renamed.map(x => ({ from: x.from, to: x.to, options: {} }))

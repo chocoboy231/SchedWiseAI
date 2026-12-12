@@ -403,6 +403,8 @@ function upgradeSlots(d) {
 //     re-counted so the numbers on screen are accurate
 //   • old leave requests without time slots get an empty slot list
 //   • teachers lose their academic rank (none since the panel revisions, 2026-12-12)
+//   • a teacher's maximum hours come from their employment status (E.maxHoursOf: Full-time 24, Part-time 12), whatever
+//     was saved; a shared teacher's in a chair's copy is the server's, less their hours elsewhere (departments.js)
 //   • subjects get a School Year, Major/Minor category, "no fixed time", and a
 //     Program taken from the section name (BSIT-2A -> BSIT)
 // keepCounts: keep the schedules' conflict counts as they are. A Faculty Member's copy of the data
@@ -423,7 +425,8 @@ function normalizeData(d, options) {
   // ({ academicRank, ...f }): no academic rank since the panel revisions (2026-12-12), so older data loses it.
   const faculty = (d.faculty || []).map(({ academicRank, ...f }) => ({ ...f, unavailableSlotIds: f.unavailableSlotIds || [], preferredSlotIds: f.preferredSlotIds || [],
     teachingTimes: teachingTimesOrAny(f.teachingTimes),     // older data has no teaching time: any time
-    employmentStatus: SchedData.employmentStatusOf(f.employmentStatus) }));   // Contractual is Part-time now (datacheck.js)
+    employmentStatus: SchedData.employmentStatusOf(f.employmentStatus),   // Contractual is Part-time now (datacheck.js)
+    maxUnits: f.shared ? f.maxUnits : E.maxHoursOf(SchedData.employmentStatusOf(f.employmentStatus)) }));
   const timeSlots = E.buildTimeSlots();
   function fixSchedule(res, isCurrent) {
     if (!res || !res.genes || res.genes.length !== sections.length) return res;
@@ -461,13 +464,13 @@ function normalizeData(d, options) {
      capacity     a laboratory class put in a lab that is too small
      roomType     an online class given a physical lab
      fixed        a subject pinned to a day/period it is not scheduled at
-     overload     a teacher's maximum hours set below their current load
-                  (shown on Workload/Departments; NOT counted as a conflict)
+     overload     a Full-time teacher who teaches more than a Part-time teacher may is made Part-time, so their
+                  extra hours are over their maximum (the maximum comes from the status)
    --------------------------------------------------------------------- */
 const TEST_CONFLICT_KINDS = [
   ["teacher", "Teacher double-booking"], ["room", "Room double-booking"], ["section", "Section double-booking"], ["unqualified", "Unqualified teacher"],
   ["unavailable", "Teacher unavailable"], ["capacity", "Room too small"], ["roomType", "Online class given a room"],
-  ["fixed", "Fixed time not respected"], ["overload", "Teacher overload"],
+  ["fixed", "Fixed time not respected"], ["overload", "Teacher over the maximum"],
 ];
 
 function makeTestConflict(kind, data) {
@@ -501,6 +504,7 @@ function makeTestConflict(kind, data) {
   const secBusy = (j, sid) => secKey(j) !== null && genes.some((g, k) => k !== j && sections[k] && scheduled(k) && g.slotId === sid && secKey(k) === secKey(j));
   const qualified = (f, i) => f.specializations.includes(sections[i].requiredSpecialization);
   const free = (f, sid) => !(f.unavailableSlotIds || []).includes(sid);
+  const load = id => genes.reduce((a, g, k) => (g.facultyId === id && sections[k] ? a + E.hoursOf(sections[k]) : a), 0);   // a teacher's hours a week
   const out = (msg, extra) => ({ genes, sections: (extra && extra.sections) || sections, faculty: (extra && extra.faculty) || faculty, message: msg });
 
   if (kind === "teacher") {
@@ -509,6 +513,7 @@ function makeTestConflict(kind, data) {
       if (i === j || !notFixed(j) || !E.isOnline(sections[j])) continue;
       const fi = fById[genes[i].facultyId];
       if (!fi || !qualified(fi, j) || genes[j].slotId === genes[i].slotId || secBusy(j, genes[i].slotId)) continue;
+      if (genes[j].facultyId !== fi.id && load(fi.id) + E.hoursOf(sections[j]) > fi.maxUnits) continue;   // over their maximum: a second conflict
       genes[j] = { facultyId: fi.id, roomId: E.ONLINE_ROOM_ID, slotId: genes[i].slotId };
       return out(name(j) + " moved to " + slotLabel(genes[i].slotId) + " with " + fi.name + ", who already teaches " + name(i) + " then.");
     }
@@ -604,11 +609,11 @@ function makeTestConflict(kind, data) {
     return { error: "No class could be pinned to another time." };
   }
   if (kind === "overload") {
-    const loads = faculty.map(f => ({ f, u: genes.reduce((a, g, i) => g.facultyId === f.id && sections[i] ? a + E.hoursOf(sections[i]) : a, 0) })).filter(x => x.u >= 3);
-    if (!loads.length) return { error: "No teacher has at least 3 hours." };
-    const top = loads.sort((a, b) => b.u - a.u)[0];
-    const fac2 = faculty.map(f => f.id === top.f.id ? { ...f, maxUnits: top.u - 1 } : f);
-    return out(top.f.name + "'s maximum lowered to " + (top.u - 1) + " hours; they teach " + top.u + ". (Overload shows on Workload and Departments; it is not counted as a conflict.)", { faculty: fac2 });
+    // A status change is allowed: the extra classes are a conflict until "Update affected classes" gives them to others.
+    const part = E.MAX_HOURS["Part-time"], f = faculty.find(x => x.employmentStatus !== "Part-time" && load(x.id) > part);
+    if (!f) return { error: "No Full-time teacher teaches more than " + part + " hours." };
+    const fac2 = faculty.map(x => x.id === f.id ? { ...x, employmentStatus: "Part-time", maxUnits: part } : x);
+    return out(f.name + " is now Part-time: they teach " + load(f.id) + " hours a week, more than the " + part + " a Part-time teacher may.", { faculty: fac2 });
   }
   return { error: "Unknown conflict type: " + kind };
 }
@@ -1053,10 +1058,10 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   const [specs, setSpecs] = useState(initial ? initial.specializations : []);
   const [addedAreas, setAddedAreas] = useState([]);      // areas typed into "Add subject area" in this form
   const [newArea, setNewArea] = useState("");
-  const [maxUnits, setMaxUnits] = useState(initial ? initial.maxUnits : 21);
   const [preferredDays, setPreferredDays] = useState(initial ? initial.preferredDays : ["Mon", "Wed", "Fri"]);
   const [teachingTimes, setTeachingTimes] = useState(initial && initial.teachingTimes ? initial.teachingTimes : []);   // none ticked: any time
-  const [employmentStatus, setEmploymentStatus] = useState(initial ? initial.employmentStatus : E.EMPLOYMENT_STATUSES[0]);
+  // Only Full-time and Part-time (panel revision, 2026-12-13): no status, or an older one, is Full-time here.
+  const [employmentStatus, setEmploymentStatus] = useState(initial && E.EMPLOYMENT_STATUSES.includes(initial.employmentStatus) ? initial.employmentStatus : E.EMPLOYMENT_STATUSES[0]);
   const [blocked, setBlocked] = useState(initial ? initial.unavailableSlotIds || [] : []);   // times they can't teach
   const slotById = Object.fromEntries(timeSlots.map(s => [s.id, s]));
   const classSlots = {};                                   // their classes, by time
@@ -1064,7 +1069,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   const hit = blocked.filter(id => classSlots[id]).reduce((n, id) => n + classSlots[id].length, 0);
   const areaOptions = choicesOf(subjectAreas || [], initial ? initial.specializations : [], addedAreas);
   const others = (allFaculty || []).filter(f => !initial || f.id !== initial.id);
-  const statusOptions = choicesOf(E.EMPLOYMENT_STATUSES, others.map(f => f.employmentStatus), [employmentStatus]).filter(Boolean);
+  const hours = initial ? assignedUnits(initial, sections, result) : 0, over = hours - E.maxHoursOf(employmentStatus);   // a new status may leave them over
 
   function toggleSpec(s) {
     setSpecs(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]);
@@ -1134,15 +1139,16 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
         {hit > 0 && <p className="text-xs text-orange-700 mt-1">{countOf(hit, "of their classes is", "of their classes are")} at these times: {hit === 1 ? "it shows" : "they show"} on Conflict Detection until moved.</p>}
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Maximum Teaching Hours (a week)">
-          <input type="number" min="1" max="60" className={inputCls} value={maxUnits} onChange={e=>setMaxUnits(e.target.value)} />
-        </Field>
         <Field label="Employment Status">
           <select className={inputCls} value={employmentStatus} onChange={e=>setEmploymentStatus(e.target.value)}>
-            {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
+            {E.EMPLOYMENT_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </Field>
+        <Field label="Maximum Teaching Hours (a week)">
+          <div className="text-sm text-slate-700 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">{E.maxHoursOf(employmentStatus)}, set by the employment status</div>
+        </Field>
       </div>
+      {over > 0 && <p className="text-xs text-orange-700 -mt-1 mb-3">They teach {hours} hours a week: {countOf(over, "hour")} over the {employmentStatus} maximum. Their extra classes show on Conflict Detection until Update affected classes gives them to other teachers.</p>}
       {canMakeAccount && (
         <label className="flex items-start gap-2 text-sm text-slate-700 mb-3">
           <input type="checkbox" className="mt-0.5" checked={makeAccount} onChange={e => setMakeAccount(e.target.checked)} />
@@ -1162,7 +1168,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
             : sameId ? "The ID number \"" + sameId.idNumber + "\" already belongs to " + sameId.name + "."
             : specs.length === 0 ? "Tick or add at least one subject area."
             : otherAreas && specs.some(s => otherAreas.some(a => sameText(a, s))) ? "Only a Super Admin can give a teacher a subject area that other departments need too (" + specs.filter(s => otherAreas.some(a => sameText(a, s))).join(", ") + ")."
-            : wholeNumberError(maxUnits, 1, 60, "Maximum teaching hours");
+            : "";
           if (problem) { setError(problem); return; }
           // Start from the existing record, so fields this form does not edit are kept:
           // unavailable times and "prefer instead" times from approved requests. Its name parts are the form's.
@@ -1175,7 +1181,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
             ...(inParts ? { lastName: tidy(lastName), firstName: tidy(firstName), ...(tidy(middleName) ? { middleName: tidy(middleName) } : {}) } : {}),
             idNumber: E.cleanIdNumber(idNumber),
             specializations: specs,
-            maxUnits: Number(maxUnits),
+            maxUnits: E.maxHoursOf(employmentStatus),
             preferredDays,
             teachingTimes: teachingTimesOrAny(teachingTimes),
             employmentStatus,
@@ -1381,7 +1387,8 @@ function RoomModal({ initial, allRooms, onSave, onClose }) {
 
 // AssignmentModal: manual edit of ONE scheduled class after generation.
 // The dropdowns only offer qualified faculty and valid rooms for that section,
-// so an admin can't accidentally assign an unqualified teacher.
+// so an admin can't accidentally assign an unqualified teacher; one with no room for it (over their maximum hours with
+// it) can't be chosen either, except the class's own teacher (a new status may leave them over).
 // "Remove" unschedules the class (stored as -1 in the engine).
 // busy (a Dean's or Program Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
 // "AI suggestions": the three best teachers for the time chosen (E.suggestTeachers, the GA's rules); the Faculty list is in
@@ -1416,7 +1423,7 @@ function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, gene
       <Field label="Faculty">
         <select className={inputCls} value={facultyId} onChange={e=>setFacultyId(Number(e.target.value))}>
           {ranked.length === 0 && <option value={-1}>No qualified faculty available</option>}
-          {ranked.map(s => <option key={s.id} value={s.id}>{nameOf(s.id)}{s.problem ? " — " + lower(s.problem) : s.over ? " — over the maximum" : ""}</option>)}
+          {ranked.map(s => <option key={s.id} value={s.id} disabled={s.over && s.id !== was.facultyId}>{nameOf(s.id)}{s.over ? " — over the maximum" : s.problem ? " — " + lower(s.problem) : ""}</option>)}
         </select>
       </Field>
       <Field label="Room">
@@ -2002,7 +2009,7 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
   const [error, setError] = useState("");
 
   const templates = {
-    faculty: "name,idNumber,specializations,maxUnits,preferredDays,employmentStatus\nJuan Dela Cruz,2023-0145,\"Programming;Databases\",21,\"Mon;Wed;Fri\",Full-time",
+    faculty: "name,idNumber,specializations,preferredDays,employmentStatus\nJuan Dela Cruz,2023-0145,\"Programming;Databases\",\"Mon;Wed;Fri\",Full-time",
     subjects: "program,schoolYear,category,subjectCode,subjectName,sectionName,units,requiredSpecialization,classType,enrolledStudents,yearLevel,semester,fixedDay,fixedPeriod,orangeAppsCode,classInCode\nBSIT," + E.currentSchoolYear() + ",Major,IT103,Web Systems,BSIT-2A,3,Web Development,laboratory,35,2,1st Semester,,,10000001,200000001\nBSIT," + E.currentSchoolYear() + ",Minor,NSTP1,National Service Training Program 1,BSIT-1A,3,General Education,online,40,1,1st Semester,Sat,1",
     rooms: "name,capacity\nLab 210,40",
   };
@@ -2013,6 +2020,8 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
       if (rows.length === 0) { setError("No data rows found."); return; }
       // Find a column by its header name, so column order in the CSV doesn't matter.
       const idx = (name) => headers.indexOf(name);
+      // Full-time or Part-time, in any capitals (Contractual is Part-time); undefined for anything else. Empty: Full-time.
+      const statusOf = v => E.EMPLOYMENT_STATUSES.find(x => x.toLowerCase() === String(SchedData.employmentStatusOf((v || "").trim()) || "").toLowerCase());
 
       // Reject rows that would silently turn into unschedulable or nameless records.
       const problems = [];
@@ -2028,7 +2037,7 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
           const specs = (r[idx("specializations")] || "").split(";").map(s => s.trim()).filter(Boolean);
           const tooLong = specs.filter(s => s.length > 120);   // any subject area is accepted (the school's own names)
           if (specs.length === 0 || tooLong.length) problems.push(line + (tooLong.length ? "a subject area is longer than 120 characters" : "specialization is missing") + ".");
-          { const v = (r[idx("maxUnits")] || "").trim(); if (v && !(Number(v) > 0)) problems.push(line + "maxUnits must be a positive number."); }
+          { const v = (r[idx("employmentStatus")] || "").trim(); if (v && !statusOf(v)) problems.push(line + "employmentStatus must be Full-time or Part-time."); }
         } else if (kind === "subjects") {
           if (!(r[idx("subjectCode")] || "").trim()) problems.push(line + "subjectCode is missing.");
           if (!(r[idx("sectionName")] || "").trim()) problems.push(line + "sectionName is missing.");
@@ -2045,16 +2054,19 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
       if (problems.length) { setError("Nothing was imported. " + problems.slice(0, 5).join(" ") + (problems.length > 5 ? " (+" + (problems.length - 5) + " more)" : "")); return; }
 
       if (kind === "faculty") {
-        const records = rows.map((r, i) => ({
-          id: Date.now() + i,
-          name: r[idx("name")] || "Unnamed",
-          idNumber: E.cleanIdNumber(r[idx("idNumber")]),
-          specializations: (r[idx("specializations")] || "").split(";").map(s=>s.trim()).filter(Boolean),
-          maxUnits: Number(r[idx("maxUnits")]) || 21,
-          preferredDays: (r[idx("preferredDays")] || "Mon;Wed;Fri").split(";").map(s=>s.trim()).filter(Boolean),
-          unavailableSlotIds: [],
-          employmentStatus: SchedData.employmentStatusOf(r[idx("employmentStatus")]) || E.EMPLOYMENT_STATUSES[0],
-        }));
+        const records = rows.map((r, i) => {
+          const employmentStatus = statusOf(r[idx("employmentStatus")]) || E.EMPLOYMENT_STATUSES[0];
+          return {
+            id: Date.now() + i,
+            name: r[idx("name")] || "Unnamed",
+            idNumber: E.cleanIdNumber(r[idx("idNumber")]),
+            specializations: (r[idx("specializations")] || "").split(";").map(s=>s.trim()).filter(Boolean),
+            maxUnits: E.maxHoursOf(employmentStatus),
+            preferredDays: (r[idx("preferredDays")] || "Mon;Wed;Fri").split(";").map(s=>s.trim()).filter(Boolean),
+            unavailableSlotIds: [],
+            employmentStatus,
+          };
+        });
         onImportFaculty(records);
       } else if (kind === "subjects") {
         const records = rows.map((r, i) => E.withCodes({
@@ -4089,7 +4101,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       if (offlineRef.current) { offlineRef.current = false; setToast("Saved. The SchedWiseAI server is answering again."); }
     } catch (e) {
       if (e.body && e.body.signedOut) { onSignedOut(e.message); return; }
-      const refused = !!(e.body && (e.body.scheduleLocked || e.body.outsideDepartment));   // the lock, or outside a chair's department
+      const refused = !!(e.body && (e.body.scheduleLocked || e.body.outsideDepartment || e.body.overMaximum));   // the lock, outside a chair's department, or a teacher with no room
       if (e.status === 409 || refused) {
         // The log lines, renames and accounts belonged to the change that was refused: they are dropped with it.
         try { applyData(await api.get("/api/data")); } catch (e2) { /* the next change tries again */ }
@@ -4227,12 +4239,12 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
       setGenerating(false);
       if (page !== "conflicts") setPage("schedules");   // a full regenerate started on Conflict Detection stays there
-      const overloaded = faculty.filter(f => assignedUnits(f, sections, stamped) > f.maxUnits).length;
+      const waiting = stamped.violations.waiting || 0;     // no teacher had room for them (E.runGA keeps everyone within their maximum)
       pushNotification(
         (stamped.feasible
           ? "New schedule generated — no rule conflicts, awaiting approval."
           : "New schedule generated with " + stamped.violations.total + " unresolved conflict(s).")
-        + (overloaded ? " " + overloaded + " teacher(s) are over their maximum hours." : ""),
+        + (waiting ? " " + countOf(waiting, "class waits", "classes wait") + " for a teacher with room." : ""),
         SCHEDULE_NEWS
       );
     }, 60);
@@ -6611,7 +6623,7 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
 
       {/* After approving a request that clashes with a class, the update is offered right here
           (the same banner as on Class Schedules), so nobody has to go looking for it. */}
-      {tab === "requests" && <RegenerationBanner result={result} sections={sections} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdateSchedule} department={department} />}
+      {tab === "requests" && <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdateSchedule} department={department} />}
       {tab === "requests" && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
@@ -7029,7 +7041,7 @@ function DepartmentsPage({ faculty, sections, result }) {
 // The staff read the exact reason (it can name a teacher and the times they blocked); someone
 // who cannot edit the schedule (a Faculty Member) reads the neutral line of updateNoticeFor.
 // department: a Dean's or Program Chair's, whose update moves only their own classes that need it.
-function RegenerationBanner({ result, sections, canEdit, generating, onGenerate, canGenerate, onUpdate, myFacultyId, department }) {
+function RegenerationBanner({ result, sections, faculty, canEdit, generating, onGenerate, canGenerate, onUpdate, myFacultyId, department }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
   // (for example a teacher or room was edited directly), so the fix is one click away; and, for
   // those who can update it, while a new subject still waits to be placed.
@@ -7042,25 +7054,30 @@ function RegenerationBanner({ result, sections, canEdit, generating, onGenerate,
   const impossible = result.violations.unplaceable || 0;
   const onlyImpossible = !flagged && impossible > 0 && result.violations.total === impossible && waiting === 0;
   const onlyWaiting = !flagged && waiting > 0 && result.violations.total === impossible;
+  // ...and when every one that waits does so for a teacher with room (E.noRoomFor), an update cannot place them either.
+  const noRoom = onlyWaiting && !department && faculty ? E.noRoomFor(faculty, sections, result.genes.slice(0, sections.length)).length : 0;
+  const onlyNoRoom = noRoom > 0 && noRoom === waiting;
   return (
     <div className="no-print bg-orange-50 border border-orange-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex items-start gap-2 text-sm text-orange-900">
         <IconAlertCircle size={18} className="text-orange-700 shrink-0 mt-0.5" />
         <div>
           <div className="font-semibold">{flagged ? "Schedule needs an update" : onlyImpossible ? "Some subjects cannot be scheduled"
+            : onlyNoRoom ? countOf(waiting, "class waits", "classes wait") + " for a teacher with room"
             : onlyWaiting ? countOf(waiting, "class", "classes") + " waiting to be placed" : "Conflicts found in this schedule"}</div>
           <div>{flagged
             ? (canEdit ? result.needsRegeneration.reason + (n > 1 ? " (+" + (n - 1) + " earlier change" + (n > 2 ? "s" : "") + ")" : "")
               : updateNoticeFor(result.needsRegeneration, myFacultyId))
             : onlyImpossible
               ? impossible + " subject(s) have no qualified teacher or no laboratory big enough. Conflict Detection lists them and what to change."
+              : onlyNoRoom ? "No teacher who can teach " + (waiting === 1 ? "it has room for it" : "them has room for them") + " within their maximum hours. Conflict Detection lists " + (waiting === 1 ? "it" : "them") + " and what to change."
               : onlyWaiting ? "Subjects added after the schedule was made. Update affected classes places them."
               : result.violations.total + " rule violation(s) in this schedule. Update affected classes moves only the classes involved."}</div>
-          {canEdit && locked && !onlyImpossible && <div className="mt-1 text-xs">The schedule is locked: no other class moves, and you see the changes before they are made.</div>}
-          {canEdit && !locked && department && !onlyImpossible && <div className="mt-1 text-xs">Only the classes of {department.name} that need it move; no other class does.</div>}
+          {canEdit && locked && !onlyImpossible && !onlyNoRoom && <div className="mt-1 text-xs">The schedule is locked: no other class moves, and you see the changes before they are made.</div>}
+          {canEdit && !locked && department && !onlyImpossible && !onlyNoRoom && <div className="mt-1 text-xs">Only the classes of {department.name} that need it move; no other class does.</div>}
         </div>
       </div>
-      {onlyImpossible ? null : canEdit ? (
+      {onlyImpossible || onlyNoRoom ? null : canEdit ? (
         <div className="flex flex-col items-stretch sm:items-end gap-1.5 shrink-0">
           <button onClick={onUpdate} disabled={generating}
             className="flex items-center justify-center gap-1.5 bg-orange-700 hover:bg-orange-800 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-60">
@@ -7405,9 +7422,6 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
   const canBuild = SA.can(role, "generateSchedule"), canApprove = SA.can(role, "approveSchedule");
   const locked = E.isLocked(result), pending = (result.approvalStatus || "Pending Review") === "Pending Review";
   const unscheduledCount = result.violations.unscheduled || 0, waiting = waitingCount(result, sections);
-  // Overload is not one of the hard rules the engine fixes, so it is flagged here
-  // instead: "Conflict-free" no longer hides a teacher who is over their maximum.
-  const overloadedTeachers = faculty.filter(f => assignedUnits(f, sections, result) > f.maxUnits);
   const chip = "text-xs font-medium px-2.5 py-1 rounded-lg";
   return (
     <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
@@ -7431,11 +7445,6 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
         <span className={chip + " " + (result.feasible ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
           {result.feasible ? "✓ Conflict-free" : "⚠ " + result.violations.total + " conflicts remaining"}
         </span>
-        {overloadedTeachers.length > 0 && (
-          <span className={chip + " bg-orange-50 text-orange-700"} title={overloadedTeachers.map(f => f.name).join(", ")}>
-            ⚠ {overloadedTeachers.length} teacher{overloadedTeachers.length > 1 ? "s" : ""} over maximum hours
-          </span>
-        )}
         {unscheduledCount > 0 && <span className={chip + " bg-slate-100 text-slate-600"}>{unscheduledCount} unscheduled (manually removed)</span>}
         {waiting > 0 && <span className={chip + " bg-orange-50 text-orange-700"}>{waiting} waiting to be placed</span>}
       </div>
@@ -7668,7 +7677,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     <>
     {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} timeSlots={timeSlots} codes={printCodes} />}
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
-      <RegenerationBanner result={result} sections={sections} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
+      <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
         myFacultyId={myFacultyId} department={department} />
       {withCards(
       <div className="min-w-0 space-y-5">
@@ -8009,6 +8018,7 @@ function conflictText(e, t) {
       : cls + " needs a laboratory but " + (e.roomId === E.ONLINE_ROOM_ID ? "has no room (online)." : "is given " + room + "."),
     capacityViol: () => cls + " has " + sec.enrolledStudents + " students, but " + room + " seats " + t.roomById[e.roomId].capacity + ".",
     fixedSlot: () => cls + " is fixed at " + at(sec.fixedSlotId) + " but is scheduled at " + at(e.slotId) + ".",
+    overloaded: () => who + " is " + countOf(e.hours, "hour") + " over their maximum of " + fac.maxUnits + " a week: " + cls + (e.indices.length === 1 ? " needs" : " need") + " another teacher.",
   }[e.rule]();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -8049,6 +8059,7 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
     ["roomTypeMismatch", "Room type mismatch", "A laboratory class without a lab room, or an online class given a room"],
     ["fixedSlot", "Fixed time not respected", "A subject with a fixed day/period is scheduled at a different time"],
     ["capacityViol", "Room capacity exceeded", "Enrolled students exceed the assigned room's capacity"],
+    ["overloaded", "Over the maximum hours", "A teacher given more hours a week than their employment status allows (" + E.EMPLOYMENT_STATUSES.map(x => x + " " + E.MAX_HOURS[x]).join(", ") + ")"],
     ["unplaceable", "Cannot be scheduled", "No qualified teacher for the subject, or no laboratory big enough for the class, so no schedule can place it"],
   ];
   // Each conflict in words, under its rule (not "Cannot be scheduled": its own box below says what to change).
@@ -8062,6 +8073,9 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
     .map(({ s }) => ({ s, why: E.qualifiedFaculty(faculty, s).length === 0
       ? "No teacher has the " + s.requiredSpecialization + " specialization. Add one in Faculty, or change the subject's required specialization."
       : "No laboratory seats " + s.enrolledStudents + " students. " + (department ? "Ask a Super Admin for a larger lab" : "Add a larger lab in Rooms") + ", split the section, or make it an online class." }));
+  // Classes waiting because no teacher who could teach them has room for them within their maximum hours (not for a department: its shared
+  // teachers' hours elsewhere count too).
+  const noRoom = department ? [] : E.noRoomFor(faculty, sections, result.genes.slice(0, sections.length)).map(i => sections[i]);
   return (
     <div className="space-y-5">
       <div className={"rounded-2xl p-6 border " + (result.feasible ? "bg-emerald-50 border-emerald-100" : "bg-rose-50 border-rose-100")}>
@@ -8088,9 +8102,18 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
           </ul>
         </div>
       )}
-      {v.overload > 0 && (
-        <div className="bg-orange-50 border border-orange-100 rounded-2xl px-5 py-3 text-sm text-orange-800">
-          <span className="font-semibold">Warning, not a conflict:</span> {v.overload} hour(s) are assigned above teachers' maximum loads. See the Faculty page.
+      {noRoom.length > 0 && (
+        <div className="bg-white rounded-2xl p-5 shadow-sm border border-orange-100">
+          <h3 className="font-semibold text-slate-900 mb-1">Classes waiting for a teacher with room</h3>
+          <p className="text-sm text-slate-500 mb-3">No teacher who can teach these has room for them within their maximum hours a week ({E.EMPLOYMENT_STATUSES.map(x => x + " " + E.MAX_HOURS[x]).join(", ")}). Add a teacher with the subject area, or make a Part-time teacher Full-time, then press <span className="font-medium">Update affected classes</span> on Class Schedules.</p>
+          <ul className="space-y-2">
+            {noRoom.map(s => (
+              <li key={s.id} className="text-sm bg-orange-50 rounded-lg px-3 py-2">
+                <span className="font-medium text-slate-900">{s.subjectCode} · {s.sectionName}</span>
+                <span className="text-slate-600"> — {s.requiredSpecialization}, {countOf(E.hoursOf(s), "hour")} a week</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
@@ -8277,9 +8300,9 @@ function ReportsPage({ faculty, rooms, sections, result, slotById, department })
           ["Fixed time not respected", result.violations.fixedSlot || 0],
           ["Room capacity exceeded", result.violations.capacityViol],
           ["Cannot be scheduled (no qualified teacher or big-enough lab)", result.violations.unplaceable || 0],
-          ["Faculty overload (hours; a warning, not a conflict)", result.violations.overload],
+          ["Over the maximum hours (teachers)", result.violations.overloaded || 0],
           ["Unscheduled (manually removed)", result.violations.unscheduled || 0],
-          ["Waiting to be placed (new subjects)", waitingCount(result, sections)],
+          ["Waiting to be placed (new subjects, or no teacher with room)", waitingCount(result, sections)],
         ])}>
         <div className="text-sm text-slate-600">
           Total hard-constraint violations: <span className={"font-semibold " + (result.violations.total ? "text-rose-700" : "text-emerald-700")}>{result.violations.total}</span>
@@ -8810,7 +8833,7 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
                 <div className="text-xs text-slate-600 mb-2">Conflicts in the current schedule: <span className={"font-semibold " + (violationsTotal ? "text-rose-700" : "text-emerald-700")}>{violationsTotal}</span></div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {TEST_CONFLICT_KINDS.map(([k, label]) => (
-                    <button key={k} className={btn} disabled={!!lockedWhy} onClick={() => onCreateTestConflict(k)}>{label}{k === "overload" ? " (not a conflict)" : ""}</button>
+                    <button key={k} className={btn} disabled={!!lockedWhy} onClick={() => onCreateTestConflict(k)}>{label}</button>
                   ))}
                   <button className="sm:col-span-2 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-semibold text-sm py-2 rounded-lg disabled:opacity-50" disabled={!!lockedWhy} onClick={() => onCreateTestConflict("all")}>Create all of them</button>
                 </div>

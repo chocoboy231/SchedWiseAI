@@ -91,7 +91,7 @@ flowchart TD
 flowchart TD
     A([Start: one candidate schedule]) --> B[F1. Count hard-rule violations]
     B --> C["F2. Hard penalty = violations x 1000"]
-    C --> C2["F2b. Overload: units given above teachers'<br/>maximums, x 300 (subtract)"]
+    C --> C2["F2b. Overload: hours given above teachers'<br/>maximums, x 300 (subtract)"]
     C2 --> D["F3. Workload balance: variance of teaching units<br/>between teachers, x 2 (subtract)"]
     D --> E["F4. Preferred days: share of classes on the<br/>teacher's preferred days, x 50 (add)"]
     E --> F["F5. Requested times: share of classes in times a teacher<br/>asked for in an approved request, x 60 (add)"]
@@ -106,7 +106,7 @@ flowchart TD
 | Step | Term | Effect on the score |
 |---|---|---|
 | F1–F2 | **Hard rules.** Each violation of: teacher qualified for the subject; teacher not double-booked; teacher not in an unavailable time and not outside their teaching time (Morning, Afternoon and/or Evening); room not double-booked (online classes need no room); section not double-booked (the same program, section name, semester and school year never has two classes at once, online or not); laboratory class in a laboratory, online class with no room; enough seats; fixed day/period respected; and every subject can be placed at all (it has a qualified teacher and, for a laboratory class, a lab big enough). | −1000 each |
-| F2b | **Overload**: every unit a teacher is given above their maximum units. | −300 per unit |
+| F2b | **Overload**: every hour a teacher is given above their maximum (Full-time 24, Part-time 12; a laboratory unit counts 3 hours). | −300 per hour |
 | F3 | **Workload balance**: variance of total teaching units per teacher (0 = perfectly even). | −2 × variance |
 | F4 | **Preferred days**: share of classes on the teacher's preferred days (0 to 1). | +50 × share |
 | F5 | **Requested times**: share of classes placed in times a teacher asked for in an approved "prefer instead" request. It is 0 when no teacher has such times. | +60 × share |
@@ -115,7 +115,7 @@ flowchart TD
 
 Because −1000 is far larger than every other term, any schedule with a hard-rule violation scores below every conflict-free schedule. The GA therefore removes conflicts first, then improves fairness, preferences and room use.
 
-**Overload** (a teacher going over their maximum units) is not a hard rule, so it never stops a schedule from being called conflict-free; it is reported on the Workload, Faculty, Departments and Schedules pages. But each unit over costs 300, more than all the preference terms together, so the GA only leaves a teacher over their maximum when the subject's other teachers have no room left.
+**Over the maximum** is a hard rule: a teacher's maximum comes from their employment status (Full-time 24 hours a week, Part-time 12), and a teacher over it is a conflict on Conflict Detection. During the search it is scored by the hour (300 each, more than all the preference terms together) instead of 1000, so the GA can bring the hours down step by step. When the GA ends, a class that would still leave its teacher over the maximum waits for a teacher instead, and Conflict Detection lists it under *Classes waiting for a teacher with room*.
 
 ---
 

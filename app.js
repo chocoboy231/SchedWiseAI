@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-12T18:02:55.465Z with Babel 7.23.5. source-hash: 2102e08bd8ba2 */
+   Built 2026-12-12T23:22:20.385Z with Babel 7.23.5. source-hash: 1e18b9b908e9c2 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -54,7 +54,7 @@ function _extends() { _extends = Object.assign ? Object.assign.bind() : function
                                        YourAccountCard, NotificationPanel
      8. Charts & cards ............... StatCard, ConvergenceChart, ConvergenceCard, BarChart
      9. App(), SchoolApp() ........... who is signed in; the main component: all state + page switching
-    10. Overview pages ............... one per role (Admin, Chair, Faculty, IT)
+    10. Overview pages ............... one per role (Admin, Chair, Faculty)
     11. Other pages .................. Faculty, Subjects, Rooms, Departments,
                                        Workload, Schedules, History,
                                        Conflicts, Reports, Settings
@@ -468,7 +468,7 @@ const IconThumbsDown = p => /*#__PURE__*/React.createElement(Icon, _extends({}, 
    This is the Role-Based Access Control (RBAC): if a role isn't listed
    for a page, that page never appears in that role's sidebar.
    --------------------------------------------------------------------- */
-// The labels are accounts.js's (SA.ROLE_LABELS): Super Admin, Dean, Program Chair, Faculty Member, IT Professional/Staff.
+// The labels are accounts.js's (SA.ROLE_LABELS): Super Admin, Dean, Program Chair, Faculty Member.
 const ROLES = SA.ROLE_KEYS.map(key => ({
   key,
   label: SA.ROLE_LABELS[key]
@@ -523,7 +523,7 @@ const NAV_ITEMS = [{
 // browser download it. CSV files open directly in Excel or Google Sheets.
 // Values containing commas, quotes, or line breaks are wrapped in quotes
 // (the standard CSV escaping rule). After downloading, it announces a
-// "schedwise:export" event so the IT overview can log the export.
+// "schedwise:export" event so the export is written in the activity log.
 // Text that starts with = + - @ (or a tab / carriage return) would be run as a FORMULA by
 // Excel or Google Sheets (for example a teacher named =HYPERLINK(...)). Such text gets a
 // leading apostrophe, which spreadsheets hide and which makes them show it as plain text.
@@ -1155,9 +1155,9 @@ function makeTestConflict(kind, data) {
 /* ---------------------------------------------------------------------
    4. SAVING & LOADING
    The school's data is kept by the SchedWiseAI server (GET and PUT
-   /api/data; see SchoolLoader and SchoolApp). The Super Admin and IT
-   staff, who edit, upload, reset or restore it, receive all of it and save
-   it back whole. A Dean or Program Chair receives and saves their department's
+   /api/data; see SchoolLoader and SchoolApp). The Super Admin, who edits,
+   uploads, resets or restores it, receives all of it and saves it back
+   whole. A Dean or Program Chair receives and saves their department's
    copy, which the server merges (departments.js). A Faculty Member receives
    their own part.
    --------------------------------------------------------------------- */
@@ -1287,7 +1287,7 @@ async function openBackupText(text, password) {
    --------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------
-   4c. EXCEL WORKBOOKS (the Excel importer card: Class Schedules; Settings for IT)
+   4c. EXCEL WORKBOOKS (the Excel importer card on Class Schedules)
    These only turn an .xlsx file into plain rows and back; importer.js
    (window.SchedImport) does all the checking. The spreadsheet library
    (vendor/xlsx.full.min.js, about 1 MB) is loaded the first time one of
@@ -1516,7 +1516,7 @@ function freshData(kind) {
 
 // canGenerateFrom(datasetKind, sampleChosen) -> may a schedule be generated from the current data?
 // Only from data someone put in: the school's own (an uploaded workbook, datasetKind "school"),
-// or a sample a Super Admin or IT staff member loaded on purpose (Testing tools or Reset
+// or a sample a Super Admin loaded on purpose (Testing tools or Reset
 // Data set sampleChosen). The sample a first visit starts with is for looking around.
 function canGenerateFrom(datasetKind, sampleChosen) {
   return datasetKind === "school" || sampleChosen === true;
@@ -3415,10 +3415,10 @@ function CSVImportModal({
    time, when there are no accounts yet, SetupScreen creates the first
    Super Admin. Someone whose password was set by another person (a new
    account or a reset) must choose their own before going on. Super Admins
-   and IT staff manage everyone's accounts on the Accounts page.
+   manage everyone's accounts on the Accounts page.
    --------------------------------------------------------------------- */
 
-const roleLabelOf = key => (ROLES.find(r => r.key === key) || {}).label || key;
+const roleLabelOf = SA.roleLabel; // names a removed role too: an old account says "IT Professional/Staff (removed)"
 const authBtn = "w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2 disabled:opacity-60";
 
 // AuthCard: the centred card the sign-in screens share.
@@ -3475,11 +3475,11 @@ function PrivacyNotice({
     className: h
   }, "Where it is kept"), /*#__PURE__*/React.createElement("p", {
     className: p
-  }, "In SchedWiseAI's database file on this computer, which is locked with a password. The SchedWiseAI server on this computer reads it and answers this computer only; nothing is sent over the internet. Backups are files that a Super Admin or IT staff member downloads, and each one is locked with a password."), /*#__PURE__*/React.createElement("h4", {
+  }, "In SchedWiseAI's database file on this computer, which is locked with a password. The SchedWiseAI server on this computer reads it and answers this computer only; nothing is sent over the internet. Backups are files that a Super Admin downloads, and each one is locked with a password."), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "Who can see it"), /*#__PURE__*/React.createElement("p", {
     className: p
-  }, "Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean or Program Chair that of their own department (and when a teacher they share with another department, or a laboratory, is taken there). A Faculty Member sees their own classes, details and requests. IT staff manage the accounts, the school's data files, backups and the security log, but not the timetable or people's records."), /*#__PURE__*/React.createElement("h4", {
+  }, "Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean or Program Chair that of their own department (and when a teacher they share with another department, or a laboratory, is taken there). A Faculty Member sees their own classes, details and requests."), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "How long it is kept"), /*#__PURE__*/React.createElement("p", {
     className: p
@@ -3722,11 +3722,11 @@ function SignInScreen({
       className: "w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1"
     }, "Use a different account"), /*#__PURE__*/React.createElement("p", {
       className: "text-xs text-slate-400 mt-3 text-center"
-    }, "Lost your phone? Ask a Super Admin or IT staff member to turn off two-step sign-in for your account."));
+    }, "Lost your phone? Ask a Super Admin to turn off two-step sign-in for your account."));
   }
   return /*#__PURE__*/React.createElement(AuthCard, {
     title: "Sign in",
-    subtitle: "Use the account your Super Admin or IT staff made for you."
+    subtitle: "Use the account your Super Admin made for you."
   }, notice && /*#__PURE__*/React.createElement("div", {
     role: "status",
     className: "text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3"
@@ -3758,7 +3758,7 @@ function SignInScreen({
     disabled: busy
   }, busy ? "Checking…" : "Sign In")), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 mt-4 text-center"
-  }, "Forgot your password? Ask a Super Admin or IT staff member to reset it."), /*#__PURE__*/React.createElement("div", {
+  }, "Forgot your password? Ask a Super Admin to reset it."), /*#__PURE__*/React.createElement("div", {
     className: "text-center mt-2"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
@@ -4050,7 +4050,9 @@ function AccountModal({
   }, ROLES.filter(r => r.key === role || SA.canGiveRole(me.role, r.key)).map(r => /*#__PURE__*/React.createElement("option", {
     key: r.key,
     value: r.key
-  }, r.label)))), role === "faculty" && /*#__PURE__*/React.createElement(Field, {
+  }, r.label)), !SA.ROLE_KEYS.includes(role) && /*#__PURE__*/React.createElement("option", {
+    value: role
+  }, roleLabelOf(role)))), role === "faculty" && /*#__PURE__*/React.createElement(Field, {
     label: "Teacher (from the Faculty list)"
   }, /*#__PURE__*/React.createElement("select", {
     className: inputCls,
@@ -4577,7 +4579,7 @@ function DepartmentsModal({
   }, busy ? "Saving…" : "Save departments"))));
 }
 
-// AccountsPage (Super Admin and IT): everyone who can sign in. Add, edit, reset a
+// AccountsPage (Super Admin): everyone who can sign in. Add, edit, reset a
 // password, turn an account off or on, or delete it. The accounts are the server's (GET
 // /api/accounts), and every change is made there, which checks the rules again and logs it.
 // The rules that keep the school from being locked out (always one active Super Admin;
@@ -4815,7 +4817,7 @@ function AccountsPage({
   }, SA.managerCount(accounts) <= 1 && /*#__PURE__*/React.createElement("div", {
     role: "note",
     className: note + " bg-amber-50 border-amber-200 text-amber-900"
-  }, "Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin or IT staff account."), unlinked.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin account."), unlinked.length > 0 && /*#__PURE__*/React.createElement("div", {
     role: "note",
     className: note + " bg-amber-50 border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
   }, /*#__PURE__*/React.createElement("span", null, countOf(unlinked.length, "teacher account"), " ", unlinked.length === 1 ? "is" : "are", " not linked to anyone in the Faculty list (", unlinked.slice(0, 12).map(a => a.username).join(", "), unlinked.length > 12 ? ", and " + (unlinked.length - 12) + " more" : "", ").", " ", unlinked.length === 1 ? "That person sees" : "They see", " no schedule until you edit the account and choose the teacher. If ", unlinked.length === 1 ? "that person has" : "they have", " left, delete ", unlinked.length === 1 ? "it" : "them", "."), /*#__PURE__*/React.createElement("button", {
@@ -5078,7 +5080,7 @@ const NO_TEACHERS = []; // the Faculty list is only the first visit's sample
 const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup", "Privacy"];
 const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k === "Refused" ? "bg-rose-50 text-rose-700" : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
-// SecurityLogCard (Accounts page, Super Admin and IT): who signed in, who failed and why, who was
+// SecurityLogCard (Accounts page, Super Admin): who signed in, who failed and why, who was
 // locked out, and who changed accounts, approved things or replaced the data. Kept by the server
 // apart from the school's data, newest first, the newest 500.
 function SecurityLogCard({
@@ -5518,7 +5520,7 @@ function TwoStepSection({
     className: "text-xs font-medium px-2 py-0.5 rounded-full " + (on ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")
   }, on ? "On" + (me.twoStepSince ? " since " + new Date(me.twoStepSince).toLocaleDateString() : "") : "Off")), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-500 mt-1 leading-relaxed"
-  }, on ? "Signing in asks for your password and the 6-digit code from the authenticator app on your phone. If you lose your phone, a Super Admin or IT staff member can turn it off for you." : "Add a second step after your password: a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), which changes every 30 seconds. Someone who learns your password still cannot sign in without your phone."), msg && /*#__PURE__*/React.createElement("div", {
+  }, on ? "Signing in asks for your password and the 6-digit code from the authenticator app on your phone. If you lose your phone, a Super Admin can turn it off for you." : "Add a second step after your password: a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), which changes every 30 seconds. Someone who learns your password still cannot sign in without your phone."), msg && /*#__PURE__*/React.createElement("div", {
     role: msg.ok ? "status" : "alert",
     className: "text-sm rounded-lg px-3 py-2 mt-3 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")
   }, msg.text), !on && !mode && /*#__PURE__*/React.createElement("button", {
@@ -6393,7 +6395,7 @@ function SchoolLoader(props) {
   if (SA.isScoped(props.me.role) && (!loaded.initial.department || !loaded.version)) {
     return /*#__PURE__*/React.createElement(AuthCard, {
       title: loaded.initial.department ? "There is no school data yet" : "Your account has no department yet",
-      subtitle: loaded.initial.department ? "A Super Admin or IT staff member uploads the school's workbook first." : "Ask a Super Admin or IT staff member to choose it on the Accounts page. Until then there is nothing to show."
+      subtitle: loaded.initial.department ? "A Super Admin uploads the school's workbook first." : "Ask a Super Admin to choose it on the Accounts page. Until then there is nothing to show."
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: authBtn,
@@ -6439,7 +6441,7 @@ function SchoolApp({
   // The data as loaded from the server (SchoolLoader; normalizeData upgraded anything older).
   const init = initial;
   const role = me.role; // the account decides the role
-  // Whether this account saves the data it has: the whole of it (Super Admin, IT), or their department's copy, which the
+  // Whether this account saves the data it has: the whole of it (Super Admin), or their department's copy, which the
   // server merges (a Dean or Program Chair). A Faculty Member's copy holds only their own teacher record, requests and notices.
   const canSave = canSaveData(role);
 
@@ -6524,7 +6526,7 @@ function SchoolApp({
   const [change, setChange] = useState(null);
   const [givePrompt, setGivePrompt] = useState(null); // the teacher just added: "Give them classes now?"
   const [codesOpen, setCodesOpen] = useState(false); // the Class codes window (ClassCodesModal)
-  const [activityLog, setActivityLog] = useState(init.activityLog || []); // imports, exports, uploads and backups (IT overview); account changes are in the security log
+  const [activityLog, setActivityLog] = useState(init.activityLog || []); // imports, exports, uploads and backups, kept with the data (only the removed IT overview showed them); account changes are in the security log
   const [chairDept, setChairDept] = useState(init.chairDept || "All"); // department filter (Chair overview)
   const [leaveRequestLockedTo, setLeaveRequestLockedTo] = useState(null); // faculty id a request form is locked to
 
@@ -6847,7 +6849,7 @@ function SchoolApp({
   //     before the heavy calculation blocks the browser).
   //  2. Runs E.runGA and times it with performance.now().
   //  3. Stamps the result with an id, timestamp, "Pending Review" status,
-  //     run time, and settings — these feed Approval, History, and IT views.
+  //     run time, and settings — these feed Approval and History.
   //  4. Saves it as the current schedule AND at the top of history (max 20).
   // ------------------------------------------------------------------
   function handleGenerate() {
@@ -7758,13 +7760,8 @@ function SchoolApp({
     pushNotification("Uploaded school data from " + fileName + ": " + counts + ".");
     logActivity("Upload", fileName + " (" + counts + ")");
     audit("Data", "Uploaded the school's data from " + fileName + " (" + counts + ")");
-    if (SA.can(role, "editSchedule")) {
-      setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
-      goToPage("schedules");
-    } else {
-      // IT staff upload from Settings; the academic staff schedule it
-      setToast("Your school's data is in: " + counts + ". A Super Admin can now generate the schedule.");
-    }
+    setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
+    goToPage("schedules");
   }
 
   // Backup: everything as a .json file, locked with the password the person typed (section 4b,
@@ -7963,7 +7960,7 @@ function SchoolApp({
   const myFaculty = role === "faculty" ? SA.linkedFaculty(me, faculty) : null;
   const currentUserName = me ? me.name : "";
   // The notifications this person may see (SA.canSeeNotification): a Faculty Member gets
-  // schedule news and their own requests; IT staff schedule news and data notices; the Super Admin
+  // schedule news and their own requests; the Super Admin
   // all of them, a Chair those the server gave them (their department's). Read marks are per account.
   const myFacultyId = myFaculty ? myFaculty.id : null;
   const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
@@ -8046,11 +8043,10 @@ function SchoolApp({
     setPage(key);
     setSidebarOpen(false);
   }
-  // Brings the person to the Excel importer, with the focus on it: on Class Schedules for those who also build the
-  // schedule, in Settings for IT staff (who upload the data but do not see the schedule).
+  // Brings the person to the Excel importer on Class Schedules, with the focus on it.
   function openSchoolData() {
     setImporterWanted(true);
-    goToPage(SA.canSeePage(role, "schedules") ? "schedules" : "settings");
+    goToPage("schedules");
   }
   // The page shown: the chosen one if this role may see it, otherwise the Overview.
   const shownPage = SA.canSeePage(role, page) ? page : "dashboard";
@@ -8371,7 +8367,6 @@ function SchoolApp({
     hasSchedule: !!result,
     datasetKind: datasetKind,
     lockedWhy: lockedWhy,
-    schoolData: SA.can(role, "uploadData") && !SA.canSeePage(role, "schedules") ? schoolDataCard : null,
     onSession: onSession,
     onSignedOut: onSignedOut,
     violationsTotal: result ? result.violations.total : 0,
@@ -8571,8 +8566,6 @@ function SchoolApp({
      Chair   -> approval queue with quick actions, leave decisions inline,
                 department-level workload (filterable by department)
      Faculty -> my classes this week, my load, my requests, preference match
-     IT      -> AI engine performance, data health, room utilization,
-                recent activity (imports, exports, account changes)
 
    DashboardPage below is only a "dispatcher": it looks at the current
    role and renders the matching overview component.
@@ -8596,35 +8589,9 @@ function computeLoadBuckets(faculty, sections, result) {
   return buckets;
 }
 
-// Scans the raw data (before any schedule is generated) for records that would make
-// scheduling impossible or unreliable. This is what the IT overview calls "data health".
-function computeDataHealth(faculty, rooms, sections) {
-  const problems = [];
-  sections.forEach(s => {
-    // A section nobody is qualified to teach can never be scheduled correctly.
-    if (E.qualifiedFaculty(faculty, s).length === 0) problems.push(s.subjectCode + " (" + s.sectionName + ") has no qualified faculty for " + s.requiredSpecialization + ".");
-    // A section with no room of the right type and size can never be placed.
-    if (E.validRooms(rooms, s).length === 0) problems.push(s.subjectCode + " (" + s.sectionName + ") has no " + s.roomTypeRequired + " room that fits " + s.enrolledStudents + " students.");
-  });
-  faculty.forEach(f => {
-    if (!f.specializations || f.specializations.length === 0) problems.push(f.name + " has no specializations listed.");
-    if (!f.preferredDays || f.preferredDays.length === 0) problems.push(f.name + " has no preferred days set.");
-  });
-  // A fixed time that no qualified teacher is available for can never be met.
-  const slotsById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
-  sections.forEach(s => {
-    if (s.fixedSlotId == null) return;
-    const canTeach = faculty.filter(f => f.specializations.includes(s.requiredSpecialization) && !(f.unavailableSlotIds || []).includes(s.fixedSlotId));
-    if (canTeach.length === 0) problems.push(s.subjectCode + " (" + s.sectionName + ") is fixed to " + describeSlots([s.fixedSlotId], slotsById) + ", but no qualified teacher is available then.");
-  });
-  // Prerequisite ordering problems (same check the Subjects page uses).
-  validateCurriculumSequence(sections).forEach(iss => problems.push(iss.text));
-  return problems;
-}
+// ---------- Small shared building blocks used by all three overviews ----------
 
-// ---------- Small shared building blocks used by all four overviews ----------
-
-// SampleDataBanner: on the Super Admin and IT overviews while sample data is loaded,
+// SampleDataBanner: on the Super Admin's Overview while sample data is loaded,
 // a reminder that the real data can be set up; the link opens the card on Class Schedules
 // (see SchoolDataCard).
 function SampleDataBanner({
@@ -9737,7 +9704,7 @@ function FacultyOverview(props) {
   }, []);
   if (!myFaculty) return /*#__PURE__*/React.createElement(OverviewNote, {
     userName: props.userName
-  }, "Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin or IT staff member to check your account on the Accounts page.");
+  }, "Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin to check your account on the Accounts page.");
   const status = loadStatusFor(myFaculty, sections, result, props.faculty, props.averageUnits);
   const roomById = Object.fromEntries((props.rooms || []).map(r => [r.id, r]));
   // This teacher's scheduled classes (skipping manually removed ones).
@@ -9799,120 +9766,6 @@ function FacultyOverview(props) {
   }));
 }
 
-// ---------- IT PROFESSIONAL / STAFF OVERVIEW ----------
-// Focus: whether the school's data can be scheduled (Data health, said in a sentence), then the AI engine's last run and
-// the recent imports, exports, uploads and backups. IT staff run the system (the permission table): the school's data,
-// accounts and backups. Building, approving and reading the timetable is the academic staff's work.
-const msText = ms => Math.round(ms).toLocaleString("en-US") + " ms";
-function ITOverview(props) {
-  const {
-    userName,
-    faculty,
-    rooms,
-    sections,
-    result,
-    canGenerate,
-    scheduleHistory,
-    activityLog,
-    onNavigate,
-    datasetKind,
-    onOpenSetup
-  } = props;
-  const health = computeDataHealth(faculty, rooms, sections);
-  const records = countOf(faculty.length, "teacher") + ", " + countOf(sections.length, "class", "classes") + " and " + countOf(rooms.length, "room");
-  // The last run's time, and the average over every saved version that recorded one.
-  const timed = scheduleHistory.filter(h => typeof h.elapsedMs === "number");
-  const avgMs = timed.length ? timed.reduce((s, h) => s + h.elapsedMs, 0) / timed.length : null;
-  const runSentence = !result ? "" : typeof result.elapsedMs !== "number" ? "The last run's time was not recorded." : "The last run took " + msText(result.elapsedMs) + (timed.length > 1 ? ", and " + msText(avgMs) + " on average over " + countOf(timed.length, "run") : "") + ".";
-  // The rest of the last run: [label, value].
-  const engineRows = result ? [["Generations run", result.convergence.length + (result.settings ? " of " + result.settings.generations + " at most" : "")], ["Population size", result.settings ? result.settings.popSize : "—"], ["Final fitness", result.fitness.toFixed(1)], ["Hard-constraint violations", result.violations.total], ["Saved versions", scheduleHistory.length]] : [];
-  const now = new Date();
-  return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-5"
-  }, /*#__PURE__*/React.createElement(OverviewHeading, {
-    title: "Welcome back, " + firstName(userName),
-    sub: todayText()
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: onOpenSetup,
-    className: OV_MAIN_BTN
-  }, /*#__PURE__*/React.createElement(IconUpload, {
-    size: 16
-  }), "School data"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => onNavigate("accounts"),
-    className: OV_BTN
-  }, /*#__PURE__*/React.createElement(IconKey, {
-    size: 16
-  }), "Accounts")), datasetKind !== "school" && /*#__PURE__*/React.createElement(SampleDataBanner, {
-    onSetup: onOpenSetup,
-    canGenerate: canGenerate
-  }), /*#__PURE__*/React.createElement(Panel, {
-    title: "Data health",
-    count: health.length
-  }, /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI
-  }, health.length ? /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconAlert, {
-    size: 19
-  })) : /*#__PURE__*/React.createElement(TodoIcon, {
-    ok: true
-  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
-    size: 19
-  })), /*#__PURE__*/React.createElement(TodoText, {
-    title: health.length ? countOf(health.length, "problem") + " to fix before scheduling" : "All records are valid for scheduling"
-  }, health.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE + " mb-2"
-  }, "Checked ", records, "."), /*#__PURE__*/React.createElement(IssueLines, {
-    issues: health.map(t => ({
-      severity: "high",
-      text: t
-    })),
-    max: 6
-  }), /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE + " mt-2"
-  }, "Fix them in the school's workbook, then upload it again with School data.")) : /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, "Checked ", records, "."))))), /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-1 lg:grid-cols-2 gap-5 items-start"
-  }, /*#__PURE__*/React.createElement(Panel, {
-    title: "Last AI engine run"
-  }, !result ? /*#__PURE__*/React.createElement("p", {
-    className: "text-base text-[#1A2340]"
-  }, "The engine has not been run yet.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
-    className: "text-base text-[#1A2340] mb-2"
-  }, runSentence), /*#__PURE__*/React.createElement("dl", null, engineRows.map(([k, v]) => /*#__PURE__*/React.createElement("div", {
-    key: k,
-    className: "flex items-baseline justify-between gap-4 py-2 border-t border-[#E3E8F0] text-sm"
-  }, /*#__PURE__*/React.createElement("dt", {
-    className: "text-slate-500"
-  }, k), /*#__PURE__*/React.createElement("dd", {
-    className: "font-semibold text-[#0B1D4A] tabular-nums text-right"
-  }, v)))))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Recent activity"
-  }, activityLog.length === 0 ? /*#__PURE__*/React.createElement("p", {
-    className: "text-base text-[#1A2340]"
-  }, "No imports, exports, uploads or backups yet. Account changes are in the security log (Accounts page).") : /*#__PURE__*/React.createElement("ul", null, activityLog.slice(0, 8).map(a => /*#__PURE__*/React.createElement("li", {
-    key: a.id,
-    className: "flex items-start gap-3 py-2.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "mt-[3px] shrink-0"
-  }, a.kind === "Account" ? /*#__PURE__*/React.createElement(IconKey, {
-    size: 16,
-    className: "text-slate-600"
-  }) : a.kind === "Import" || a.kind === "Upload" ? /*#__PURE__*/React.createElement(IconUpload, {
-    size: 16,
-    className: "text-blue-600"
-  }) : /*#__PURE__*/React.createElement(IconDownload, {
-    size: 16,
-    className: "text-amber-700"
-  })), /*#__PURE__*/React.createElement("span", {
-    className: "flex-1 min-w-0 text-[15px] text-[#1A2340] break-words"
-  }, /*#__PURE__*/React.createElement("b", {
-    className: "font-semibold text-[#0B1D4A]"
-  }, a.kind), " ", a.detail), /*#__PURE__*/React.createElement("time", {
-    dateTime: a.timestamp,
-    className: "text-[13px] text-slate-500 whitespace-nowrap tabular-nums"
-  }, E.shortWhen(a.timestamp, now))))))));
-}
-
 // Dispatcher: picks the overview that matches the signed-in role. A Dean and a Program Chair (SA.isScoped) get the same one.
 function DashboardPage(props) {
   if (props.role === "admin") return /*#__PURE__*/React.createElement(AdminOverview, props);
@@ -9920,7 +9773,7 @@ function DashboardPage(props) {
     userName: props.userName
   }, DEP.NO_DEPARTMENT);
   if (props.role === "faculty") return /*#__PURE__*/React.createElement(FacultyOverview, props);
-  return /*#__PURE__*/React.createElement(ITOverview, props);
+  return null; // no other role signs in
 }
 
 /* =====================================================================
@@ -13093,7 +12946,7 @@ function RestorePasswordModal({
   }, busy ? "Opening…" : "Open backup"))));
 }
 
-// SchoolDataCard: the Excel importer (Class Schedules' right column; Settings for IT staff). A workbook dropped on it
+// SchoolDataCard: the Excel importer (Class Schedules' right column). A workbook dropped on it
 // or chosen is checked in a pop-up, then "Replace your data?" asks before anything changes.
 // wanted: someone pressed "Upload school data" elsewhere; the card comes into view with the focus, then calls onShown.
 // With canMakeAccounts (a role that manages accounts), "Replace your data?" also says what the upload means for the
@@ -13582,8 +13435,7 @@ function PrivacyCard({
 }
 
 // SettingsPage: "Your account" and "About this prototype", plus what the permission table
-// allows: School data (`schoolData`: the upload card, for IT staff, who do not see Class
-// Schedules), Backup and restore, and Testing tools:
+// allows: Backup and restore, and Testing tools:
 //   • Sample data: load the standard or the expanded multi-program sample.
 //   • Create test conflicts (Super Admin): break one rule on purpose (see makeTestConflict),
 //     then check Conflict Detection and try "Update affected classes".
@@ -13602,7 +13454,6 @@ function SettingsPage({
   testLog,
   onGoTo,
   onOpenSchoolData,
-  schoolData,
   privacy,
   onSavePrivacy,
   lockedWhy
@@ -13674,7 +13525,7 @@ function SettingsPage({
     className: "text-sm text-slate-500 leading-relaxed mb-3"
   }, "This is a working prototype of SchedWiseAI built for respondent testing as part of a capstone research study. The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs in your browser. Everything is kept by the SchedWiseAI server on this computer, in its database (data\\schedwiseai.db); nothing is sent over the internet, and no other device can reach the server."), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-500 leading-relaxed"
-  }, "Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair, Faculty Member or IT Professional/Staff) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against that role, so a page cannot be talked into showing or changing more. Super Admins and IT staff create accounts and reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account. Anyone who can open this computer's files could still copy the database file: protect the computer with a password (and Windows BitLocker).")), schoolData, canBackup && /*#__PURE__*/React.createElement("div", {
+  }, "Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair or Faculty Member) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against that role, so a page cannot be talked into showing or changing more. Super Admins create accounts and reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account. Anyone who can open this computer's files could still copy the database file: protect the computer with a password (and Windows BitLocker).")), canBackup && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100 space-y-4"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
     className: "font-semibold text-slate-900"
@@ -13723,7 +13574,7 @@ function SettingsPage({
     className: "font-semibold text-slate-900"
   }, "Testing tools"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mt-1"
-  }, "For Admin and IT testers. These change the school's data in SchedWiseAI, for everyone.")), /*#__PURE__*/React.createElement(LockedNote, {
+  }, "For testers. These change the school's data in SchedWiseAI, for everyone.")), /*#__PURE__*/React.createElement(LockedNote, {
     why: lockedWhy
   }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
     className: "text-sm font-semibold text-slate-800 mb-1"
@@ -13736,7 +13587,7 @@ function SettingsPage({
   }, "To use your school's own teachers, subjects and rooms instead, use", " ", /*#__PURE__*/React.createElement("button", {
     className: "text-blue-800 hover:underline font-medium",
     onClick: onOpenSchoolData
-  }, "Set up with your school's data"), schoolData ? " above." : " on the Class Schedules page."), /*#__PURE__*/React.createElement("div", {
+  }, "Set up with your school's data"), " on the Class Schedules page."), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 sm:grid-cols-2 gap-2"
   }, /*#__PURE__*/React.createElement("button", {
     className: btn,

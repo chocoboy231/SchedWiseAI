@@ -67,7 +67,7 @@ function readSession(db, cookies, now) {
   const session = DB.findSession(db, token);
   if (!session) return { token, ended: null };
   const account = DB.findAccountById(db, session.accountId);
-  if (!account || account.disabled) { DB.deleteSession(db, token); return { token, ended: null }; }
+  if (!account || account.disabled || !SA.ROLE_KEYS.includes(account.role)) { DB.deleteSession(db, token); return { token, ended: null }; }   // a removed role too
   if (now - session.lastSeenAt > IDLE_MS) {
     DB.deleteSession(db, token);
     if (session.stage === "signed-in") logEvent(db, now, "Sign-out", account.username, "After 15 minutes without activity");

@@ -1,7 +1,7 @@
 /* =====================================================================
    SchedWiseAI — managing accounts  (server/api-accounts.js)
    ---------------------------------------------------------------------
-   For the Administrator and IT staff (permission manageAccounts):
+   For the Administrator (permission manageAccounts):
      GET    /api/accounts                     everyone who can sign in (never a hash, salt or two-step key)
      POST   /api/accounts                     add one, with a temporary password
      PUT    /api/accounts/:id                 name, role, teacher; a Dean's or Program Chair's department and employee number
@@ -26,7 +26,7 @@ const DB = require("./db.js");
 const A = require("./auth.js");
 const { departmentsOf } = require("./api-departments.js");
 
-const ROLE_LABELS = SA.ROLE_LABELS;                    // Super Admin, Dean, Program Chair, Faculty Member, IT Professional/Staff
+const ROLE_LABELS = SA.ROLE_LABELS;                    // Super Admin, Dean, Program Chair, Faculty Member
 
 function register({ db, route, HttpError }) {
   const list = () => DB.listAccounts(db).map(A.publicAccount);
@@ -69,6 +69,7 @@ function register({ db, route, HttpError }) {
 
   route("POST", "/api/accounts", async ctx => {
     const s = manager(ctx), b = ctx.body;
+    if (!SA.ROLE_KEYS.includes(b.role)) throw new HttpError(400, "That role does not exist.");
     if (!SA.canGiveRole(s.account.role, b.role)) throw new HttpError(403, "Only a Super Admin can make someone a Super Admin.");
     const facultyName = b.role === "faculty" ? String(b.facultyName || "").trim() : "";
     if (b.role === "faculty") {

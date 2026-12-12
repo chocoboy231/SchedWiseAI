@@ -168,7 +168,7 @@
   //                                                              does not give is no difference)
   //   errors  { row, message }                                   what is wrong, the first thing only
   // teachers: the Faculty list; its ID numbers are those of other people, unless the name is the same (a dean who teaches).
-  const ROLE_NAMES = SA.ROLE_LABELS;                    // Super Admin, Dean, Program Chair, Faculty Member, IT Professional/Staff
+  const ROLE_NAMES = SA.ROLE_LABELS;                    // Super Admin, Dean, Program Chair, Faculty Member
   // The Position column: "dean" or "chair" (a Program Chair), in the words schools use, or null for anything else. Empty is
   // a Program Chair: a file without the column, from before Deans and Program Chairs were two kinds of account, means them.
   const POSITIONS = Object.freeze({ dean: "dean", "college dean": "dean", "program chair": "chair", "program head": "chair", chair: "chair",
@@ -304,7 +304,7 @@
   }
 
   // dataFor(account, data, departments): a chair gets their department's copy; whoever backs the school's data up (the
-  // Administrator, IT staff) gets all of it; anyone else gets nothing here (a Faculty Member's copy: server/api-data.js).
+  // Administrator) gets all of it; anyone else gets nothing here (a Faculty Member's copy: server/api-data.js).
   function dataFor(account, data, departments) {
     if (SA.isScoped(account.role)) return forChair(data, departments, account.department);
     return SA.can(account.role, "backup") ? data : null;

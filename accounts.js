@@ -4,9 +4,9 @@
    Exposed as window.SchedAccounts. Plain JavaScript, no libraries.
 
    Every person signs in with their own username and password. The account
-   decides the role (Super Admin, Dean, Program Chair, Faculty Member or IT
-   staff); a Faculty Member account is linked to one teacher by name, and a
-   Dean's or Program Chair's account has exactly one department (departments.js).
+   decides the role (Super Admin, Dean, Program Chair or Faculty Member); a
+   Faculty Member account is linked to one teacher by name, and a Dean's or
+   Program Chair's account has exactly one department (departments.js).
 
    WHERE ACCOUNTS ARE KEPT: by the server (server/db.js), apart from the
    school's data. Reset Data, uploading a school's workbook and
@@ -28,16 +28,18 @@
 (function () {
   "use strict";
 
-  const ROLE_KEYS = ["admin", "dean", "chair", "faculty", "it"];
+  // The IT Professional/Staff role (stored name it) was removed on 2026-12-13: an account that still has it cannot sign in,
+  // and the Super Admin gives it another role or deletes it. Its label stays so the Accounts page can say what it was.
+  const ROLE_KEYS = ["admin", "dean", "chair", "faculty"];
   // What a person reads for each role. The stored names (admin, chair, ...) never change, so older databases and
   // sessions keep working; since 2026-12-03 the Administrator is the Super Admin. Since 2026-12-04 a Dean and a Program
   // Chair are two kinds of account with the same access (one row of the table below); the older "Dean/Program Head"
   // accounts have the stored name chair, so they are Program Chairs now (the Super Admin makes a Dean one a Dean).
-  const ROLE_LABELS = Object.freeze({ admin: "Super Admin", dean: "Dean", chair: "Program Chair", faculty: "Faculty Member", it: "IT Professional/Staff" });
+  const ROLE_LABELS = Object.freeze({ admin: "Super Admin", dean: "Dean", chair: "Program Chair", faculty: "Faculty Member", it: "IT Professional/Staff (removed)" });
   const roleLabel = key => (Object.prototype.hasOwnProperty.call(ROLE_LABELS, key) ? ROLE_LABELS[key] : key);
   // How many people of each role, in words, in the table's order: ["chair", "dean", "chair"] -> "1 Dean and 2 Program
   // Chairs"; [] -> "". Unknown roles are left out.
-  const ROLE_PLURALS = Object.freeze({ admin: "Super Admins", dean: "Deans", chair: "Program Chairs", faculty: "Faculty Members", it: "IT Professionals/Staff" });
+  const ROLE_PLURALS = Object.freeze({ admin: "Super Admins", dean: "Deans", chair: "Program Chairs", faculty: "Faculty Members" });
   function roleCount(roles) {
     const list = Array.isArray(roles) ? roles : [];
     const parts = ROLE_KEYS.map(r => [r, list.filter(x => x === r).length]).filter(([, n]) => n > 0).map(([r, n]) => n + " " + (n === 1 ? ROLE_LABELS[r] : ROLE_PLURALS[r]));
@@ -57,8 +59,6 @@
   //                           approving stay with the Super Admin. Both roles are given the very same row, so what a
   //                           Dean may do and what a Program Chair may do can never differ.
   //   Faculty Member          their own classes, requests and details.
-  //   IT Professional/Staff   running the system: accounts, the school's data file, backups
-  //                           and testing tools; not the academic work or people's records.
   const PAGES = Object.freeze(["dashboard", "faculty", "subjects", "schedules", "rooms",
     "departments", "conflicts", "reports", "accounts", "settings"]);
   const DEPARTMENT_ROW = {
@@ -78,10 +78,6 @@
     faculty: {
       pages: ["dashboard", "settings"],           // their schedule is a window on the Overview (My Full Schedule)
       actions: ["search"],                        // their own classes only
-    },
-    it: {
-      pages: ["dashboard", "accounts", "settings"],
-      actions: ["uploadData", "backup", "testingTools", "resetData", "manageAccounts", "viewSecurityLog"],
     },
   });
   function deepFreeze(o) { Object.values(o).forEach(v => { if (v && typeof v === "object") deepFreeze(v); }); return Object.freeze(o); }
@@ -416,9 +412,8 @@
   const activeAdmins = accounts => accounts.filter(a => a.role === "admin" && !a.disabled).length;
   const managerCount = accounts => accounts.filter(a => MANAGER_ROLES.includes(a.role) && !a.disabled).length;
 
-  // Administrators and IT staff manage accounts, but only an Administrator may give the
-  // Administrator role or change an Administrator's account. (Otherwise IT staff could make
-  // themselves an Administrator, or reset an Administrator's password and sign in as them.)
+  // Account managers (manageAccounts: the Super Admin) manage accounts, but only a role with manageAdmins may give the
+  // Super Admin role or change a Super Admin's account.
   function canGiveRole(actorRole, role) {
     return can(actorRole, "manageAccounts") && ROLE_KEYS.includes(role) && (role !== "admin" || can(actorRole, "manageAdmins"));
   }
@@ -436,13 +431,13 @@
     if (!target) return "That account no longer exists.";
     const actor = accounts.find(a => a.id === actorId);
     const actorRole = actor ? actor.role : null;
-    const askOther = "Ask another " + (target.role === "admin" ? "Super Admin." : "Super Admin or IT staff member.");
+    const askOther = target.role === "admin" ? "Ask another Super Admin." : "Ask a Super Admin.";
     if (actorId === targetId) {
       if (change.kind === "delete") return "You cannot delete your own account. " + askOther;
       if (change.kind === "disable") return "You cannot turn off your own account.";
       if (change.kind === "role" && change.role !== target.role) return "You cannot change your own role. " + askOther;
     }
-    if (!can(actorRole, "manageAccounts")) return "Only a Super Admin or IT staff member can change accounts.";
+    if (!can(actorRole, "manageAccounts")) return "Only a Super Admin can change accounts.";
     if (!canManageAccount(actorRole, target.role)) return "Only a Super Admin can change a Super Admin's account.";
     if (change.kind === "role" && change.role === "admin" && !can(actorRole, "manageAdmins")) return "Only a Super Admin can make someone a Super Admin.";
     const removesAdmin = target.role === "admin" && !target.disabled &&
@@ -610,7 +605,7 @@
   // oldAccounts(accounts, after, deanNumbers, meId): the accounts a new school workbook deletes ("Delete the accounts of ...
   // who are not in this file", ticked): a Faculty Member's that belongs to no teacher of the new list (turned off or not)
   // and, when the file lists some Deans and Program Chairs, one of theirs whose employee number is not among them. Never a
-  // Super Admin's or IT's, never the person's own. accounts: after the renames the upload makes (uploadAccountsPlan relinks them).
+  // Super Admin's, never the person's own. accounts: after the renames the upload makes (uploadAccountsPlan relinks them).
   function oldAccounts(accounts, after, deanNumbers, meId) {
     const listed = new Set((deanNumbers || []).map(usernameFromId).filter(Boolean));
     return (accounts || []).filter(a => a.id !== meId && ((a.role === "faculty" && !linkedFaculty(a, after))
@@ -630,17 +625,13 @@
   // The school's data has one list for everyone, so each notification says who it is for:
   //   audience: "all" -> schedule news (generated, updated, approved, restored): everyone;
   //   facultyId: N    -> about teacher N's own request: Administrator, Chair and that teacher;
-  //   request: true   -> was about a teacher's request (see forStaffOnly): Administrator, Chair;
-  //   none of these   -> data and system notices (uploads, imports, samples, test conflicts).
+  //   neither         -> data and system notices (uploads, imports, samples, test conflicts): Administrator, Chair.
   // Administrators and Chairs (seeRequestNotices) see every notification. A Faculty Member
-  // sees schedule news and their own requests. IT staff see schedule news and data and
-  // system notices, never a teacher's request. Notifications saved before notices said who
-  // they are for (they have no readBy list) may be about anyone: Administrator and Chair only.
+  // sees schedule news and their own requests.
   function canSeeNotification(n, role, facultyId) {
     if (!n || !ROLE_KEYS.includes(role)) return false;
     if (can(role, "seeRequestNotices")) return true;
-    if (role === "faculty") return n.audience === "all" || (facultyId != null && n.facultyId === facultyId);
-    return n.facultyId == null && !n.request && Array.isArray(n.readBy);
+    return n.audience === "all" || (facultyId != null && n.facultyId === facultyId);   // a Faculty Member
   }
   // Each person has their own read marks: readBy lists the accounts that have read it.
   // (Older notifications had one "read" flag for everybody; read: true still counts.)
@@ -657,7 +648,6 @@
   // must not see notifications about whoever had their number before.
   function forStaffOnly(n) {
     const copy = Object.assign({}, n);
-    if (copy.facultyId != null) copy.request = true;   // still about someone's request: never for IT staff
     delete copy.audience; delete copy.facultyId;
     return copy;
   }

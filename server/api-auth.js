@@ -13,7 +13,7 @@
      POST /api/me/two-step/off        turn two-step off (password)
      GET  /api/privacy                the privacy notice's details (anyone)
      PUT  /api/privacy                the Data Protection Officer (Administrator)
-     GET  /api/security-log           the newest 500 entries (Administrator, IT)
+     GET  /api/security-log           the newest 500 entries (Administrator)
      POST /api/audit                  one log line for an action done in the browser
    The messages are the ones the screens have always shown.
    ===================================================================== */
@@ -25,6 +25,8 @@ const A = require("./auth.js");
 function register({ db, route, HttpError }) {
   const signedIn = (account, ctx, stage) => {
     if (ctx.cookies[A.COOKIE]) DB.deleteSession(db, ctx.cookies[A.COOKIE]);          // this browser's old session, if any
+    // Every session ends within 12 hours, so one idle that long has ended; younger ones stay, to tell their browser why.
+    DB.deleteStaleSessions(db, ctx.now - A.MAX_SESSION_MS);
     const token = DB.createSession(db, account.id, stage, ctx.now);
     return { body: A.sessionPayload(db, account, stage), headers: { "Set-Cookie": A.sessionCookie(token) } };
   };
@@ -72,7 +74,11 @@ function register({ db, route, HttpError }) {
     }
     if (account.disabled) {
       A.logEvent(db, ctx.now, "Failed sign-in", account.username, "The account is turned off");
-      throw new HttpError(403, "This account is turned off. Ask a Super Admin or IT staff member.");
+      throw new HttpError(403, "This account is turned off. Ask a Super Admin.");
+    }
+    if (!SA.ROLE_KEYS.includes(account.role)) {                                              // IT Professional/Staff, removed 2026-12-13
+      A.logEvent(db, ctx.now, "Failed sign-in", account.username, "The account's role was removed");
+      throw new HttpError(403, "This account's role was removed. Ask a Super Admin to give it another role.");
     }
     if (account.totpSecret) return signedIn(account, ctx, "code");
     A.clearFailures(db, account.username);

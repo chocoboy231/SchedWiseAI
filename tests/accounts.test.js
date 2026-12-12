@@ -34,13 +34,13 @@
   const text = s => new TextEncoder().encode(s);
 
   // Two existing accounts made once (hashing takes a moment) and reused.
-  let ADMIN, IT;
+  let ADMIN, TEACHER;
   async function base() {
     if (!ADMIN) {
       ADMIN = (await A.makeAccount({ name: "Maria Santos", username: "msantos", role: "admin", password: "first-admin-pass" }, [])).account;
-      IT = (await A.makeAccount({ name: "Jun Reyes", username: "jreyes", role: "it", password: "it-staff-pass" }, [ADMIN])).account;
+      TEACHER = (await A.makeAccount({ name: "Jun Reyes", username: "jreyes", role: "faculty", facultyName: "Jun Reyes", password: "teacher-pass-12" }, [ADMIN])).account;
     }
-    return [ADMIN, IT];
+    return [ADMIN, TEACHER];
   }
 
   // ====================================================================
@@ -129,26 +129,25 @@
   });
 
   test("findByUsername ignores capitals and spaces around", async () => {
-    const [admin, it] = await base();
-    eq(A.findByUsername([admin, it], "  JReyes "), it);
-    eq(A.findByUsername([admin, it], "nobody"), null);
+    const [admin, teacher] = await base();
+    eq(A.findByUsername([admin, teacher], "  JReyes "), teacher);
+    eq(A.findByUsername([admin, teacher], "nobody"), null);
   });
 
   test("there is always an active Administrator, and nobody can lock themselves out", async () => {
-    const [admin, it] = await base();
-    const list = [admin, it];
+    const [admin, teacher] = await base();
+    const off = Object.assign({}, admin, { id: "acc-second", username: "admin2", disabled: true });
+    const list = [admin, teacher, off];
     assert(A.checkChange(list, admin.id, admin.id, { kind: "delete" }), "cannot delete your own account");
     assert(A.checkChange(list, admin.id, admin.id, { kind: "disable" }), "cannot turn off your own account");
-    assert(A.checkChange(list, admin.id, admin.id, { kind: "role", role: "it" }), "cannot change your own role");
-    assert(A.checkChange(list, it.id, admin.id, { kind: "delete" }), "the only Administrator cannot be deleted");
-    assert(A.checkChange(list, it.id, admin.id, { kind: "disable" }), "the only Administrator cannot be turned off");
-    assert(A.checkChange(list, it.id, admin.id, { kind: "role", role: "chair" }), "the only Administrator keeps the role");
-    eq(A.checkChange(list, admin.id, it.id, { kind: "delete" }), null, "another account can be deleted");
-    const second = Object.assign({}, admin, { id: "acc-second", username: "admin2", disabled: false });
-    eq(A.checkChange([admin, it, second], second.id, admin.id, { kind: "delete" }), null, "with two Administrators one may go");
-    const off = Object.assign({}, second, { disabled: true });
-    assert(A.checkChange([admin, it, off], off.id, admin.id, { kind: "disable" }), "a turned-off Administrator does not count");
-    eq(A.managerCount([admin, it, off]), 2, "active Administrator and IT accounts");
+    assert(A.checkChange(list, admin.id, admin.id, { kind: "role", role: "dean" }), "cannot change your own role");
+    const last = "SchedWiseAI needs at least one active Super Admin account. Add or turn on another Super Admin first.";
+    for (const change of [{ kind: "delete" }, { kind: "disable" }, { kind: "role", role: "chair" }])
+      eq(A.checkChange(list, off.id, admin.id, change), last, "the only active Administrator (a turned-off one does not count): " + change.kind);
+    eq(A.checkChange(list, admin.id, teacher.id, { kind: "delete" }), null, "another account can be deleted");
+    const second = Object.assign({}, off, { disabled: false });
+    eq(A.checkChange([admin, teacher, second], second.id, admin.id, { kind: "delete" }), null, "with two Administrators one may go");
+    eq(A.managerCount([admin, teacher, off]), 1, "only the active Super Admins manage accounts");
   });
 
   // ====================================================================
@@ -173,7 +172,7 @@
   const FILTER_TEACHERS = [{ id: 3, name: "Ana Cruz", idNumber: "90000101" }, { id: 4, name: "Ben Lim", idNumber: "90000102" }];
   const FILTER_LIST = [
     { id: "a1", name: "Maria Santos", username: "msantos", role: "admin" },
-    { id: "a2", name: "Jun Reyes", username: "jreyes", role: "it", twoStep: true },
+    { id: "a2", name: "Jun Reyes", username: "jreyes", role: "it", twoStep: true },        // of the removed IT role, kept until a Super Admin changes it
     { id: "a3", name: "Dina Dean", username: "90000201", role: "dean", department: "nursing" },
     { id: "a4", name: "Carl Chair", username: "90000202", role: "chair", department: "it", mustChangePassword: true },
     { id: "a5", name: "Old Chair", username: "90000203", role: "chair", department: null, disabled: true, mustChangePassword: true },
@@ -189,19 +188,20 @@
     eq(shownFor({}), EVERYONE); eq(shownFor(null), EVERYONE); eq(shownFor({ text: "", role: "", department: "", status: "" }), EVERYONE, "empty means any");
     eq(shownFor({ text: "   ", role: null }), EVERYONE, "spaces only, or null, is no filter");
     eq(FILTER_LIST[0].name, "Maria Santos", "the list itself is not sorted");
-    eq(A.filterAccounts([{ name: "Same", username: "b", role: "it" }, { name: "Same", username: "a", role: "it" }], {}, {}).map(a => a.username).join(), "a,b", "the same name: by username");
+    eq(A.filterAccounts([{ name: "Same", username: "b", role: "admin" }, { name: "Same", username: "a", role: "admin" }], {}, {}).map(a => a.username).join(), "a,b", "the same name: by username");
   });
 
   test("filterAccounts: the role filter", () => {
     eq(shownFor({ role: "dean" }), "Dina Dean, Lost Dean");
     eq(shownFor({ role: "chair" }), "Carl Chair, Old Chair", "the Program Chairs only");
     eq(shownFor({ role: "faculty" }), "Ana Cruz, Ben Lim, Gone Teacher");
-    eq(shownFor({ role: "admin" }) + " | " + shownFor({ role: "it" }), "Maria Santos | Jun Reyes");
+    eq(shownFor({ role: "admin" }), "Maria Santos");
+    eq(shownFor({ role: "it" }), "", "the removed IT role is no filter: such an account shows under any role");
   });
 
   test("filterAccounts: the department is a Dean's or Program Chair's; none is a missing or removed one", () => {
     eq(shownFor({ department: "nursing" }), "Dina Dean");
-    eq(shownFor({ department: "it" }), "Carl Chair", "not the IT staff, and not teachers (their account has no department)");
+    eq(shownFor({ department: "it" }), "Carl Chair", "not Jun Reyes, and not teachers (their accounts have no department)");
     eq(shownFor({ department: "none" }), "Lost Dean, Old Chair", "the page says No department for both");
   });
 
@@ -215,7 +215,7 @@
 
   test("filterAccounts: the search finds a name, username, ID number or department, in any capitals", () => {
     eq(shownFor({ text: "  NURS " }), "Dina Dean", "a Dean's department");
-    eq(shownFor({ text: "information" }), "Carl Chair", "not Jun Reyes: IT staff have no department");
+    eq(shownFor({ text: "information" }), "Carl Chair", "not Jun Reyes: only a Dean's or Program Chair's account has a department");
     eq(shownFor({ text: "9000010" }), "Ana Cruz, Ben Lim", "Ben Lim's username is blim: found by the teacher's ID number");
     eq(shownFor({ text: "blim" }), "Ben Lim");
     eq(shownFor({ text: "zzz" }), "");
@@ -237,9 +237,10 @@
   });
 
   test("damaged saved accounts are dropped, good ones kept", async () => {
-    const [admin, it] = await base();
-    const kept = A.normalizeAccounts([admin, null, { username: 5 }, Object.assign({}, it, { role: "boss" }), Object.assign({}, it, { hash: "xyz" }), it]);
-    eq(kept.length, 2); eq(kept[0].id, admin.id); eq(kept[1].id, it.id);
+    const [admin, teacher] = await base();
+    const kept = A.normalizeAccounts([admin, null, { username: 5 }, Object.assign({}, teacher, { role: "boss" }), Object.assign({}, teacher, { role: "it" }),
+      Object.assign({}, teacher, { hash: "xyz" }), teacher]);
+    eq(kept.length, 2); eq(kept[0].id, admin.id); eq(kept[1].id, teacher.id);
     eq(A.normalizeAccounts("not a list").length, 0);
     eq(A.normalizeAccounts([admin, admin]).length, 1, "a repeated id is kept once");
   });
@@ -286,7 +287,6 @@
     eq(after[0].readBy.join(), "acc-ana", "read marks are kept");
     eq(after[1].message, before[1].message, "the message is kept");
     eq(before[1].facultyId, 0, "the old list is not changed");
-    eq(after.filter(n => A.canSeeNotification(n, "it", null)).map(n => n.id).join(), "1", "IT staff keep the old schedule news, never the old request");
   });
 
   // ====================================================================
@@ -298,7 +298,7 @@
     eq(pages("chair"), "dashboard faculty subjects schedules rooms conflicts reports settings");
     eq(pages("dean"), pages("chair"), "a Dean sees the pages a Program Chair sees");
     eq(pages("faculty"), "dashboard settings", "a teacher's schedule opens from the Overview (My Full Schedule), not a page");
-    eq(pages("it"), "dashboard accounts settings");
+    eq(pages("it"), "", "the IT Professional/Staff role was removed (2026-12-13)");
     eq(pages(null), "", "nobody signed in sees no page");
     eq(A.canSeePage("admin", "no-such-page"), false, "an unknown page is never shown");
   });
@@ -310,7 +310,8 @@
   });
 
   test("the roles are called Super Admin, Dean and Program Chair", () => {
-    eq(JSON.stringify(A.ROLE_KEYS.map(A.roleLabel)), JSON.stringify(["Super Admin", "Dean", "Program Chair", "Faculty Member", "IT Professional/Staff"]));
+    eq(JSON.stringify(A.ROLE_KEYS.map(A.roleLabel)), JSON.stringify(["Super Admin", "Dean", "Program Chair", "Faculty Member"]));
+    eq(A.roleLabel("it"), "IT Professional/Staff (removed)", "an account of the removed role still says what it was");
     eq(A.ROLE_LABELS.admin, "Super Admin"); eq(A.ROLE_LABELS.dean, "Dean"); eq(A.ROLE_LABELS.chair, "Program Chair", "the stored key of the older Dean/Program Head accounts");
     eq(A.roleLabel("nobody"), "nobody", "an unknown role is shown as it is");
   });
@@ -318,7 +319,7 @@
   test("how many of each role, in words: 1 Dean and 2 Program Chairs", () => {
     eq(A.roleCount(["chair", "dean", "chair"]), "1 Dean and 2 Program Chairs", "in the table's order");
     eq(A.roleCount(["chair"]), "1 Program Chair"); eq(A.roleCount(["dean", "dean"]), "2 Deans");
-    eq(A.roleCount(["it", "admin", "faculty", "faculty", "dean"]), "1 Super Admin, 1 Dean, 2 Faculty Members and 1 IT Professional/Staff");
+    eq(A.roleCount(["it", "admin", "faculty", "faculty", "dean"]), "1 Super Admin, 1 Dean and 2 Faculty Members", "the removed IT role is left out");
     eq(A.roleCount([]), ""); eq(A.roleCount(null), ""); eq(A.roleCount(["nobody", "chair"]), "1 Program Chair", "an unknown role is left out");
   });
 
@@ -334,21 +335,19 @@
   });
 
   test("the account rules speak of Super Admins, Deans and Program Chairs", async () => {
-    const [admin, it] = await base();
-    const chair = Object.assign({}, it, { id: "acc-chair", username: "chairz", role: "chair", department: "it" });
+    const [admin, teacher] = await base();
+    const chair = Object.assign({}, teacher, { id: "acc-chair", username: "chairz", role: "chair", facultyName: null, department: "it" });
     const off = Object.assign({}, admin, { id: "acc-off", username: "admin-off", disabled: true });
-    const list = [admin, it, chair, off];
+    const list = [admin, teacher, chair, off];
     eq(A.checkChange(list, admin.id, admin.id, { kind: "delete" }), "You cannot delete your own account. Ask another Super Admin.");
-    eq(A.checkChange(list, it.id, it.id, { kind: "delete" }), "You cannot delete your own account. Ask another Super Admin or IT staff member.");
-    eq(A.checkChange(list, chair.id, it.id, { kind: "password" }), "Only a Super Admin or IT staff member can change accounts.");
-    eq(A.checkChange(list, it.id, admin.id, { kind: "password" }), "Only a Super Admin can change a Super Admin's account.");
-    eq(A.checkChange(list, it.id, chair.id, { kind: "role", role: "admin" }), "Only a Super Admin can make someone a Super Admin.");
+    eq(A.checkChange(list, chair.id, chair.id, { kind: "delete" }), "You cannot delete your own account. Ask a Super Admin.");
+    eq(A.checkChange(list, chair.id, teacher.id, { kind: "password" }), "Only a Super Admin can change accounts.");
     eq(A.checkChange(list, off.id, admin.id, { kind: "delete" }), "SchedWiseAI needs at least one active Super Admin account. Add or turn on another Super Admin first.");
     eq(A.checkDepartment(undefined, [{ id: "it", name: "Information Technology", programs: [] }]), "Choose the one department this Dean or Program Chair belongs to.");
     const dean = Object.assign({}, chair, { id: "acc-dean", username: "deanz", role: "dean" });
-    eq(A.checkChange(list.concat(dean), dean.id, it.id, { kind: "password" }), "Only a Super Admin or IT staff member can change accounts.", "a Dean does not manage accounts either");
-    eq(A.checkChange(list.concat(dean), it.id, dean.id, { kind: "role", role: "chair" }), null, "IT staff can make a Dean a Program Chair");
-    eq(A.checkChange(list.concat(dean), it.id, chair.id, { kind: "role", role: "dean" }), null, "and a Program Chair a Dean");
+    eq(A.checkChange(list.concat(dean), dean.id, teacher.id, { kind: "password" }), "Only a Super Admin can change accounts.", "a Dean does not manage accounts either");
+    eq(A.checkChange(list.concat(dean), admin.id, dean.id, { kind: "role", role: "chair" }), null, "a Super Admin makes a Dean a Program Chair");
+    eq(A.checkChange(list.concat(dean), admin.id, chair.id, { kind: "role", role: "dean" }), null, "and a Program Chair a Dean");
   });
 
   test("each role may do only what it needs", () => {
@@ -358,44 +357,41 @@
     eq(who("approveSchedule"), "admin", "one approval locks the whole timetable");
     eq(who("editRooms"), "admin", "rooms are everybody's");
     eq(who("editDepartments"), "admin");
-    eq(who("decideRequests"), "admin dean chair", "IT staff do not decide teachers' requests");
+    eq(who("decideRequests"), "admin dean chair");
     eq(who("seeRequestNotices"), "admin dean chair", "notices about teachers' requests");
     eq(who("seeWholeTimetable"), "admin dean chair", "a Faculty Member sees only their own classes");
     eq(who("search"), "admin dean chair faculty");
-    eq(who("uploadData"), "admin it");
-    eq(who("backup"), "admin it");
-    eq(who("testingTools"), "admin it");
+    eq(who("uploadData"), "admin");
+    eq(who("backup"), "admin");
+    eq(who("testingTools"), "admin");
     eq(who("makeTestConflicts"), "admin", "breaking the schedule on purpose: only for those who see Conflict Detection");
-    eq(who("resetData"), "admin it");
-    eq(who("manageAccounts"), "admin it");
+    eq(who("resetData"), "admin");
+    eq(who("manageAccounts"), "admin");
     eq(who("manageAdmins"), "admin");
-    eq(who("viewSecurityLog"), "admin it", "the security log is for the Administrator and IT staff");
+    eq(who("viewSecurityLog"), "admin", "the security log is the Super Admin's");
     eq(who("editPrivacyNotice"), "admin", "only the Administrator names the school's Data Protection Officer");
     eq(A.can("admin", "no-such-action"), false, "an unknown action is never allowed");
     eq(A.can(undefined, "search"), false, "nobody signed in may do nothing");
   });
 
   test("only an Administrator can create, change or remove an Administrator account", async () => {
-    const [admin, it] = await base();
+    const [admin, teacher] = await base();
     const admin2 = Object.assign({}, admin, { id: "acc-admin2", username: "admin2" });
-    const chair = Object.assign({}, it, { id: "acc-chair", username: "chair1", role: "chair" });
-    const list = [admin, admin2, it, chair];
-    for (const kind of ["edit", "password", "disable", "delete"]) assert(A.checkChange(list, it.id, admin.id, { kind }), "IT staff cannot " + kind + " an Administrator account");
-    assert(A.checkChange(list, it.id, admin.id, { kind: "role", role: "chair" }), "IT staff cannot change an Administrator's role");
-    assert(A.checkChange(list, it.id, chair.id, { kind: "role", role: "admin" }), "IT staff cannot make someone an Administrator");
-    eq(A.checkChange(list, it.id, chair.id, { kind: "role", role: "faculty" }), null, "IT staff can change other roles");
-    eq(A.checkChange(list, it.id, chair.id, { kind: "password" }), null, "IT staff can reset other passwords");
+    const chair = Object.assign({}, teacher, { id: "acc-chair", username: "chair1", role: "chair", facultyName: null });
+    const list = [admin, admin2, teacher, chair];
+    for (const kind of ["edit", "password", "disable", "delete"]) assert(A.checkChange(list, chair.id, admin.id, { kind }), "a Program Chair cannot " + kind + " an Administrator account");
+    eq(A.checkChange(list, admin.id, chair.id, { kind: "role", role: "faculty" }), null, "an Administrator can change other roles");
     eq(A.checkChange(list, admin.id, admin2.id, { kind: "password" }), null, "an Administrator can reset another Administrator's password");
     eq(A.checkChange(list, admin.id, chair.id, { kind: "role", role: "admin" }), null, "an Administrator can make someone an Administrator");
-    assert(A.checkChange(list, chair.id, it.id, { kind: "password" }), "a Department Chair does not manage accounts");
-    eq(A.canGiveRole("it", "admin"), false); eq(A.canGiveRole("it", "chair"), true); eq(A.canGiveRole("it", "dean"), true); eq(A.canGiveRole("dean", "faculty"), false);
-    eq(A.canManageAccount("it", "dean"), true); eq(A.canManageAccount("dean", "faculty"), false);
+    assert(A.checkChange(list, chair.id, teacher.id, { kind: "password" }), "a Department Chair does not manage accounts");
+    eq(A.canGiveRole("dean", "faculty"), false); eq(A.canManageAccount("dean", "faculty"), false);
     eq(A.canGiveRole("admin", "admin"), true); eq(A.canGiveRole("chair", "faculty"), false);
-    eq(A.canManageAccount("it", "admin"), false); eq(A.canManageAccount("it", "faculty"), true);
+    eq(A.canGiveRole("admin", "it"), false, "nobody gives the removed IT role"); eq(A.canGiveRole("it", "faculty"), false); eq(A.canManageAccount("it", "faculty"), false);
+    eq(A.canManageAccount("admin", "it"), true, "a Super Admin changes or deletes an account of the removed role");
     eq(A.canManageAccount("admin", "admin"), true); eq(A.canManageAccount("faculty", "faculty"), false);
   });
 
-  test("IT staff see schedule news and data notices, never a teacher's request", () => {
+  test("the Super Admin, Deans and Program Chairs see every notice; the removed IT role none", () => {
     const list = [
       { id: 1, message: "New schedule generated — no rule conflicts, awaiting approval.", audience: "all", readBy: [] },
       { id: 2, message: "New leave request from Ana Cruz: Mon 7:00-8:30 AM.", facultyId: 3, readBy: [] },
@@ -404,7 +400,7 @@
       A.forStaffOnly({ id: 5, message: "Leave Request for Ana Cruz was approved.", facultyId: 3, readBy: [] }),   // after the data was replaced
     ];
     const seen = role => list.filter(n => A.canSeeNotification(n, role, null)).map(n => n.id).join(",");
-    eq(seen("it"), "1,3", "IT staff: the schedule news and the upload only");
+    eq(seen("it"), "", "the removed IT role sees none"); eq(seen("faculty"), "1", "a teacher (of none of them): the schedule news");
     eq(seen("admin"), "1,2,3,4,5"); eq(seen("chair"), "1,2,3,4,5"); eq(seen("dean"), "1,2,3,4,5", "a Dean sees what a Program Chair sees");
   });
 
@@ -592,7 +588,7 @@
     eq(names(A.oldAccounts(withDean, after, ["2026-c1", "2026 c2", "2026/D3"], "acc-boss")), "a1,a3,a4,a5", "every Dean and Program Chair listed");
     eq(names(A.oldAccounts(withDean, after, [], "acc-boss")), "a1,a3,a4,a5", "a file that lists none keeps them all");
     eq(names(A.oldAccounts(accounts, [], ["X-1"], "acc-a3")), "a1,a2,a4,a5,2026-c1,2026-c2", "never the person uploading");
-    eq(names(A.oldAccounts(accounts, [], ["X-1"], "acc-boss").filter(a => a.role === "admin" || a.role === "it")), "", "never a Super Admin or IT account");
+    eq(names(A.oldAccounts(accounts, [], ["X-1"], "acc-boss").filter(a => a.role === "admin" || a.role === "it")), "", "never a Super Admin's, nor one of the removed IT role");
     eq(accounts.length, 10, "the list given is not changed");
   });
 
@@ -694,8 +690,8 @@
       c.sections.forEach(s => { assert(!seen.has(s.id), "a class in two departments"); seen.add(s.id); });
     }
     eq(seen.size, 60); eq(data.sections.length, 62, "and two in none");
-    for (const role of ["admin", "it"]) eq(JSON.stringify(D.dataFor({ role }, data, depts)), JSON.stringify(data), role + " gets everything");
-    for (const role of ["faculty", "other", null]) eq(D.dataFor({ role, department: depts[0].id }, data, depts), null, "nobody else does");
+    eq(JSON.stringify(D.dataFor({ role: "admin" }, data, depts)), JSON.stringify(data), "the Super Admin gets everything");
+    for (const role of ["faculty", "it", "other", null]) eq(D.dataFor({ role, department: depts[0].id }, data, depts), null, "nobody else does");
     eq(JSON.stringify(D.dataFor({ role: "chair", department: depts[3].id }, data, depts)), JSON.stringify(D.forChair(data, depts, depts[3].id)));
     // no department, an unknown one, or somebody else's kind of value: no data at all
     for (const x of [null, undefined, "", "nothing", "IT", ["it"], { id: "it" }, "__proto__"]) { const c = D.dataFor({ role: "chair", department: x }, data, depts);

@@ -39,7 +39,9 @@ CREATE TABLE IF NOT EXISTS time_slots (
 
 CREATE TABLE IF NOT EXISTS faculty (
   id INTEGER PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL, max_units REAL NOT NULL,
-  employment_status TEXT, academic_rank TEXT, extra TEXT, id_number TEXT);
+  employment_status TEXT, academic_rank TEXT, extra TEXT, id_number TEXT, last_name TEXT, first_name TEXT, middle_name TEXT);
+  -- max_units: the most hours a week; academic_rank: always empty; name: First Middle Last, made of the three parts when
+  -- they are there (a teacher named before 2026-12-12 has only the whole name)
 CREATE TABLE IF NOT EXISTS faculty_subject_areas (
   faculty_id INTEGER NOT NULL REFERENCES faculty(id) ON DELETE CASCADE, position INTEGER NOT NULL, area TEXT NOT NULL,
   PRIMARY KEY (faculty_id, position));
@@ -111,7 +113,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
 // before gets them when it is opened (its rows have no value there), and keeps everything it holds.
 const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"], ["faculty", "id_number", "TEXT"],
   ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"],
-  ["accounts", "department", "TEXT"]];
+  ["accounts", "department", "TEXT"], ["faculty", "last_name", "TEXT"], ["faculty", "first_name", "TEXT"], ["faculty", "middle_name", "TEXT"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -149,7 +151,8 @@ function groupRows(rows, key) {
   return out;
 }
 
-const FACULTY_FIELDS = ["id", "name", "idNumber", "specializations", "maxUnits", "preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds", "employmentStatus", "academicRank"];
+const FACULTY_FIELDS = ["id", "name", "lastName", "firstName", "middleName", "idNumber", "specializations", "maxUnits", "preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds", "employmentStatus",
+  "academicRank"];   // no longer kept (panel revision, 2026-12-12), but named here so it never goes into `extra`
 const ROOM_FIELDS = ["id", "name", "type", "capacity"];
 const SUBJECT_FIELDS = ["id", "subjectCode", "subjectName", "sectionName", "program", "requiredSpecialization", "roomTypeRequired", "units", "enrolledStudents",
   "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode", "orangeAppsCode", "classInCode"];
@@ -222,13 +225,14 @@ function saveSchoolData(db, d) {
   }
   return transaction(db, () => {
     db.exec("DELETE FROM faculty; DELETE FROM rooms; DELETE FROM subjects; DELETE FROM schedules; DELETE FROM requests; DELETE FROM activity_log;");
-    const addF = db.prepare("INSERT INTO faculty (id, position, name, max_units, employment_status, academic_rank, extra, id_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    const addF = db.prepare("INSERT INTO faculty (id, position, name, max_units, employment_status, academic_rank, extra, id_number, last_name, first_name, middle_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     const addArea = db.prepare("INSERT INTO faculty_subject_areas (faculty_id, position, area) VALUES (?, ?, ?)");
     const addDay = db.prepare("INSERT INTO faculty_days (faculty_id, position, day) VALUES (?, ?, ?)");
     const addTime = db.prepare("INSERT INTO faculty_teaching_times (faculty_id, position, time) VALUES (?, ?, ?)");
     const addSlot = db.prepare("INSERT INTO faculty_slots (faculty_id, kind, position, slot_id) VALUES (?, ?, ?, ?)");
     (d.faculty || []).forEach((f, i) => {
-      addF.run(f.id, i, f.name, f.maxUnits, f.employmentStatus ?? null, f.academicRank ?? null, extraOf(f, FACULTY_FIELDS), f.idNumber || null);
+      addF.run(f.id, i, f.name, f.maxUnits, f.employmentStatus ?? null, null, extraOf(f, FACULTY_FIELDS), f.idNumber || null,   // academic_rank: always empty
+        f.lastName || null, f.firstName || null, f.middleName || null);
       (f.specializations || []).forEach((a, k) => addArea.run(f.id, k, a));
       (f.preferredDays || []).forEach((x, k) => addDay.run(f.id, k, x));
       (f.teachingTimes || []).forEach((x, k) => addTime.run(f.id, k, x));
@@ -320,7 +324,7 @@ function loadSchoolData(db, options) {
   const times = lists("SELECT * FROM faculty_teaching_times ORDER BY faculty_id, position", "faculty_id");
   const slots = lists("SELECT * FROM faculty_slots ORDER BY faculty_id, kind, position", "faculty_id");
   const slotsOf = (id, kind) => (slots.get(id) || []).filter(r => r.kind === kind).map(r => r.slot_id);
-  const faculty = db.prepare("SELECT * FROM faculty ORDER BY position").all().map(f => withExtra(put(put(put({
+  const faculty = db.prepare("SELECT * FROM faculty ORDER BY position").all().map(f => withExtra(put(put(put(put(put({
     id: f.id, name: f.name,
     specializations: (areas.get(f.id) || []).map(r => r.area),
     maxUnits: f.max_units,
@@ -328,7 +332,8 @@ function loadSchoolData(db, options) {
     teachingTimes: (times.get(f.id) || []).map(r => r.time),
     unavailableSlotIds: slotsOf(f.id, "unavailable"),
     preferredSlotIds: slotsOf(f.id, "preferred"),
-  }, "employmentStatus", SD.employmentStatusOf(f.employment_status)), "academicRank", f.academic_rank), "idNumber", f.id_number), f.extra));
+  }, "employmentStatus", SD.employmentStatusOf(f.employment_status)), "idNumber", f.id_number),
+    "lastName", f.last_name), "firstName", f.first_name), "middleName", f.middle_name), f.extra));
   const rooms = db.prepare("SELECT * FROM rooms ORDER BY position").all()
     .map(r => withExtra({ id: r.id, name: r.name, type: r.type, capacity: r.capacity }, r.extra));
   const sections = db.prepare("SELECT * FROM subjects ORDER BY position").all().map(s => {

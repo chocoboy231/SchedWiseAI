@@ -42,8 +42,9 @@
   function mini() {
     return {
       faculty: [
-        { id: 0, name: "A", specializations: ["Programming"], maxUnits: 6, unavailableSlotIds: [], preferredDays: [] },
-        { id: 1, name: "B", specializations: ["Networking"], maxUnits: 6, unavailableSlotIds: [], preferredDays: [] },
+        // maxUnits is in hours: a 3-unit laboratory class is 9 hours, a 3-unit online class 3 (E.hoursOf).
+        { id: 0, name: "A", specializations: ["Programming"], maxUnits: 12, unavailableSlotIds: [], preferredDays: [] },
+        { id: 1, name: "B", specializations: ["Networking"], maxUnits: 12, unavailableSlotIds: [], preferredDays: [] },
       ],
       rooms: [{ id: 0, name: "Lab 1", type: "laboratory", capacity: 40 }, { id: 1, name: "Lab 2", type: "laboratory", capacity: 20 }],
       sections: [sec(), sec({ requiredSpecialization: "Networking" }), sec({ roomTypeRequired: "online" })],
@@ -320,9 +321,24 @@
   });
 
   test("countViolations: overload is reported but not added to total", () => {
-    const d = mini(); d.faculty[0].maxUnits = 3;                                           // teacher 0 has 6 units
+    const d = mini(); d.faculty[0].maxUnits = 9;                                           // teacher 0 has 12 hours
     const v = count(d, CLEAN);
     eq(v.overload, 3); eq(v.total, 0);
+  });
+
+  // Load in hours since the panel revisions (2026-12-12): a laboratory unit is 3 hours a week, an online unit 1. A teacher's
+  // maximum (still the field maxUnits, so saved data needs no change) is in hours.
+  test("hoursOf: a laboratory unit is 3 hours, an online unit 1", () => {
+    eq(E.LAB_HOURS_PER_UNIT, 3);
+    eq(E.hoursOf(sec()), 9, "a 3-unit laboratory class"); eq(E.hoursOf(sec({ units: 5 })), 15);
+    eq(E.hoursOf(sec({ roomTypeRequired: "online" })), 3, "a 3-unit online class");
+    eq(E.hoursOf(sec({ roomTypeRequired: "lecture", units: 2 })), 2, "only laboratory counts triple");
+  });
+
+  test("a teacher's load is in hours: overload and the average load count a laboratory class triple", () => {
+    const d = mini(); d.faculty[0].maxUnits = 9;          // teacher 0 has a laboratory class (9 hours) and an online one (3)
+    eq(count(d, CLEAN).overload, 3, "12 hours against a maximum of 9");
+    eq(E.averageUnits(d.faculty, d.sections, CLEAN), 10.5, "(12 + 9) hours over 2 teachers");
   });
 
   test("countViolations follows edits to faculty (the app recounts live)", () => {
@@ -371,11 +387,45 @@
   test("the employment statuses are Full-time and Part-time; the samples are otherwise the same as before", () => {
     eq(JSON.stringify(E.EMPLOYMENT_STATUSES), JSON.stringify(["Full-time", "Part-time"]));
     const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
-    const blank = d => JSON.stringify(d, (k, v) => (k === "employmentStatus" ? undefined : v));
+    const blank = d => JSON.stringify(d, (k, v) => (["employmentStatus", "academicRank", "lastName", "firstName"].includes(k) ? undefined : v));   // no rank, names in parts since 2026-12-12
     const a = E.generateSyntheticData(9, 18, 6, 11), b = E.generateExpandedData(7);
     [a, b].forEach(d => assert(d.faculty.every(f => E.EMPLOYMENT_STATUSES.includes(f.employmentStatus)), "only the two statuses"));
-    eq(fnv(blank(a)), "86fedcf0", "the standard sample is the same as before (taken on 2026-12-03), apart from the statuses");
-    eq(fnv(blank(b)), "e8e34a09", "the expanded sample is the same as before (taken on 2026-12-03), apart from the statuses");
+    eq(fnv(blank(a)), "305e86c5", "the standard sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers), apart from the statuses");
+    eq(fnv(blank(b)), "7c7a0e9d", "the expanded sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers), apart from the statuses");
+  });
+
+  test("the samples' teachers have no academic rank (panel revision, 2026-12-12)", () => {
+    [E.generateSyntheticData(9, 18, 6, 11), E.generateExpandedData(7)].forEach(d => assert(d.faculty.every(f => !("academicRank" in f)), "no academic rank"));
+    assert(!("ACADEMIC_RANKS" in E), "no list of ranks");
+  });
+
+  test("fullName: a teacher's name parts joined as First Middle Last, without extra spaces (panel revision, 2026-12-12)", () => {
+    eq(E.fullName({ firstName: " Juan ", middleName: "Santos", lastName: "Dela Cruz" }), "Juan Santos Dela Cruz");
+    eq(E.fullName({ firstName: "Juan", lastName: "Dela  Cruz" }), "Juan Dela Cruz", "no middle name");
+    eq(E.fullName({ firstName: "Juan", middleName: "  ", lastName: "Cruz" }), "Juan Cruz", "a blank middle name");
+  });
+
+  test("the samples' teachers have their name in parts, and their name is made of them, also when a name was taken twice", () => {
+    let renamed = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      [E.generateSyntheticData(9, 18, 6, seed), E.generateExpandedData(seed)].forEach(d => d.faculty.forEach(f => {
+        assert(f.lastName && f.firstName && !("middleName" in f), f.name + ": not in parts"); eq(f.name, E.fullName(f));
+      }));
+      const d = E.generateSyntheticData(9, 18, 6, seed); renamed += d.faculty.length - new Set(d.faculty.map(f => f.firstName)).size;
+    }
+    assert(renamed > 0, "some seeds have two teachers with one first name, where a last name may have been changed");
+  });
+
+  test("the samples give a subject area teachers enough for its hours (a laboratory unit is 3 hours), so nobody is overloaded", () => {
+    // Seeds whose Programming teachers could not take all its laboratory classes before (2026-12-12).
+    for (const d of [E.generateSyntheticData(9, 18, 6, 370), E.generateExpandedData(190)]) {
+      Array.from(new Set(d.sections.map(s => s.requiredSpecialization))).forEach(a => {
+        const need = d.sections.filter(s => s.requiredSpecialization === a).reduce((t, s) => t + E.hoursOf(s), 0);
+        const cap = d.faculty.filter(f => f.specializations.includes(a)).reduce((t, f) => t + f.maxUnits, 0);
+        assert(cap >= 2 * need, a + ": " + cap + " hours of maximums for " + need + " hours of classes");
+      });
+      eq(E.runGA(d.faculty, d.rooms, d.sections, SLOTS, { generations: 140, popSize: 50 }).violations.overload, 0, "overload after generating");
+    }
   });
 
   test("generateSyntheticData is repeatable for a seed and different for other seeds", () => {
@@ -399,9 +449,10 @@
   test("the samples' teachers each have an ID number and their classes two codes, and nothing else in the samples changed", () => {
     const fnv = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x; };
     const plain = s => { const c = Object.assign({}, s, { schoolYear: "" }); E.PLATFORMS.forEach(p => { delete c[p.key]; }); return c; };
-    // The employment status is left out: Contractual became Part-time on 2026-12-03 (the values are main's engine.js then).
-    const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; delete c.employmentStatus; return c; }), r: d.rooms, s: d.sections.map(plain) });
-    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 4281424967], [E.generateExpandedData(7), 2714774800]]) {
+    // The employment status is left out: Contractual became Part-time on 2026-12-03; so is the academic rank, gone since 2026-12-12
+    // (the values are main's engine.js on 2026-12-12 without it, and with coverHours: busy areas get more teachers).
+    const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; delete c.employmentStatus; delete c.academicRank; delete c.lastName; delete c.firstName; return c; }), r: d.rooms, s: d.sections.map(plain) });
+    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 1633489102], [E.generateExpandedData(7), 1993641964]]) {
       eq(new Set(d.faculty.map(f => E.idNumberKey(f.idNumber))).size, d.faculty.length, "all different");
       d.faculty.forEach(f => { assert(f.idNumber, "no ID number"); eq(E.checkIdNumber(f.idNumber), null); });
       eq(fnv(rest(d)), before, "the rest of the sample");
@@ -562,22 +613,22 @@
   // first teachers on the list used to get a class in almost every period, and evening out
   // the units alone puts 6 units on each part-timer.
   function loadsData() {
-    const faculty = [3, 3, 12, 12].map((max, i) => ({ id: i, name: "T" + i, specializations: ["Programming"], maxUnits: max, unavailableSlotIds: [], preferredDays: [] }));
+    const faculty = [9, 9, 36, 36].map((max, i) => ({ id: i, name: "T" + i, specializations: ["Programming"], maxUnits: max, unavailableSlotIds: [], preferredDays: [] }));
     const rooms = [{ id: 0, name: "Lab 1", type: "laboratory", capacity: 40 }, { id: 1, name: "Lab 2", type: "laboratory", capacity: 40 }];
     return { faculty, rooms, sections: Array.from({ length: 8 }, (_, i) => sec({ id: i })) };
   }
-  const unitsByTeacher = (d, genes) => {
+  const hoursByTeacher = (d, genes) => {
     const u = {}; d.faculty.forEach(f => { u[f.id] = 0; });
-    genes.forEach((g, i) => { if (g.facultyId >= 0) u[g.facultyId] += d.sections[i].units; });
+    genes.forEach((g, i) => { if (g.facultyId >= 0) u[g.facultyId] += E.hoursOf(d.sections[i]); });
     return u;
   };
 
-  test("runGA: nobody is given more than their maximum units while other qualified teachers have room", () => {
+  test("runGA: nobody is given more than their maximum hours while other qualified teachers have room", () => {
     const d = loadsData();
     for (let run = 0; run < 3; run++) {
       const r = E.runGA(d.faculty, d.rooms, d.sections, SLOTS, { generations: 140, popSize: 50 });
       eq(brokenRules(d, r.genes).length, 0, "broke a rule");
-      const units = unitsByTeacher(d, r.genes);
+      const units = hoursByTeacher(d, r.genes);
       const over = d.faculty.filter(f => units[f.id] > f.maxUnits).map(f => f.name + " has " + units[f.id] + " of " + f.maxUnits);
       eq(over.length, 0, "over their maximum: " + over.join(", "));
       eq(r.violations.overload, 0, "overload reported");
@@ -976,13 +1027,58 @@
       const genes = E.runGA(d.faculty, d.rooms, d.sections, SLOTS, GA).genes;
       const me = teach(5000, [E.SPECIALIZATIONS[seed % 8], E.SPECIALIZATIONS[(seed + 3) % 8]], 18), faculty = d.faculty.concat(me);
       const r = E.giveClasses(faculty, d.rooms, d.sections, SLOTS, genes, me.id), after = E.withPicks(genes, d.sections, r.picks);
-      const units = (g, id) => g.reduce((t, x, i) => t + (x.facultyId === id ? d.sections[i].units : 0), 0);
+      const units = (g, id) => g.reduce((t, x, i) => t + (x.facultyId === id ? E.hoursOf(d.sections[i]) : 0), 0);   // hours
       assert(units(after, me.id) <= me.maxUnits);
       eq(brokenRules({ faculty, rooms: d.rooms, sections: d.sections }, after).length, brokenRules({ faculty, rooms: d.rooms, sections: d.sections }, genes).length, "seed " + seed);
       const share = units(after, me.id) / me.maxUnits;
       r.picks.filter(p => p.why === "share").forEach(p => { const t = d.faculty.find(f => f.id === p.from.facultyId); assert(units(after, t.id) / t.maxUnits >= share - 1e-9, "seed " + seed + ": " + t.name + " ends below the newcomer"); });
       after.forEach((g, i) => { if (!r.picks.some(p => p.index === i)) assert(sameGene(g, genes[i])); });
     }
+  });
+
+  // engine.js and app.jsx run as plain page scripts, so their top-level names share one scope: a const, let or class
+  // name declared in both stops the app from starting ("Identifier ... has already been declared"), a blank page.
+  // shortcut: reads only the first name of a line like "const a = 1, b = 2"; parse the files if that style appears.
+  if (inNode) test("engine.js and app.jsx never both declare a top-level name that one of them declares with const, let or class", () => {
+    const fs = require("fs"), path = require("path");
+    const top = (file, kinds) => new Set([...fs.readFileSync(path.join(__dirname, "..", file), "utf8")
+      .matchAll(new RegExp("^(?:" + kinds + ")\\s*(?:([A-Za-z_$][\\w$]*)|\\{([^}]*)\\})", "gm"))]
+      .flatMap(m => m[1] ? [m[1]] : m[2].split(",").map(p => p.split(":").pop().split("=")[0].trim()).filter(Boolean)));
+    const ALL = "const|let|var|class|function\\*?|async function", LEXICAL = "const|let|class";
+    const clash = (a, b) => [...top(a, LEXICAL)].filter(n => top(b, ALL).has(n));
+    eq(clash("engine.js", "app.jsx").concat(clash("app.jsx", "engine.js")).join(", "), "", "declared in both");
+    assert(top("app.jsx", LEXICAL).has("useState") && top("engine.js", LEXICAL).has("DAY_NAMES"), "the names are read (destructuring too)");
+  });
+
+  // ---- the AI's suggestions in Edit Assignment (suggestTeachers, panel revision 2026-12-12) ----
+  const mon1 = () => SLOTS.find(s => s.id === slotAt("Mon", 1)), order = list => list.map(x => x.id).join();
+  test("suggestTeachers: free before busy, under the maximum before over it, then a preferred day, then the lighter share", () => {
+    const sections = [0, 1, 2, 3, 4, 5].map(n => cls(n));            // online, 3 units: 3 hours each
+    // Class 0 is edited, at Mon P1. T1 teaches class 1 then; T2 has classes 2 and 3 on other days (6 of 21 hours); T3 class 4
+    // (3 of 21) and prefers Monday; T4 class 5 (3 of 9) and prefers Monday too; T5 nothing, but a maximum of 2; T6 another area.
+    const faculty = [teach(1, ["Programming"], 21), teach(2, ["Programming"], 21), teach(3, ["Programming"], 21, { preferredDays: ["Mon"] }),
+      teach(4, ["Programming"], 9, { preferredDays: ["Mon"] }), teach(5, ["Programming"], 2), teach(6, ["Arts"], 21)];
+    const genes = [at(1, "Mon", 1), at(1, "Mon", 1), at(2, "Tue", 1), at(2, "Wed", 1), at(3, "Thu", 1), at(4, "Fri", 1)];
+    const s = E.suggestTeachers(faculty, sections, genes, 0, mon1());
+    eq(order(s), "3,4,2,5,1", "only the qualified, best first");
+    eq(order(s.filter(x => x.ok)), "3,4,2", "free and under the maximum");
+    eq(s[0].reason, "Free at this time · 3 of 21 hours · prefers Monday");
+    eq(s[3].reason, "Free at this time · 0 of 2 hours · over the maximum with this class");
+    eq(s[4].reason, "Teaches another class at this time"); eq(s[4].hours, 3);
+  });
+
+  test("suggestTeachers: what stops a teacher is said; the class being edited is neither busy nor counted", () => {
+    const sections = [cls(0), cls(1)], slot = mon1();
+    const faculty = [teach(1, ["Programming"], 21), teach(2, ["Programming"], 21, { unavailableSlotIds: [slot.id] }),
+      teach(3, ["Programming"], 21, { teachingTimes: ["Evening"] }), teach(4, ["Programming"], 21), teach(5, ["Programming"], 21, { unitsElsewhere: 6, preferredSlotIds: [slot.id] })];
+    const genes = [at(1, "Mon", 1), at(4, "Tue", 2)];
+    const s = E.suggestTeachers(faculty, sections, genes, 0, slot, [{ facultyId: 4, roomId: -2, slotId: slot.id, units: 3 }]), by = id => s.find(x => x.id === id);
+    eq(by(1).reason, "Free at this time · 0 of 21 hours", "its own class: not busy, not counted");
+    eq(by(2).problem, "Can't teach at this time"); eq(by(3).problem, "Teaches only in the Evening");
+    eq(by(4).problem, "Teaches for another department at this time"); eq(by(4).hours, 3);
+    eq(by(5).reason, "Free at this time · 6 of 21 hours · prefers this time", "a shared teacher's hours elsewhere count");
+    eq(order(s.filter(x => x.ok)), "5,1");
+    eq(E.suggestTeachers(faculty, sections, genes, 0, null)[0].reason, "0 of 21 hours", "no time chosen: nothing is said about one");
   });
 
   test("when no class can be given, the reason is said", () => {
@@ -1056,8 +1152,8 @@
     const b = over => Object.assign({ "Overloaded": 0, "Near capacity": 0, "Balanced": 0, "Light load": 0, "Underloaded": 0, "No assignment yet": 0 }, over);
     eq(E.loadSentence(b({}), 0), "There are no teachers yet.");
     eq(E.loadSentence(b({ "No assignment yet": 5 }), 5), "No teacher has classes yet.");
-    eq(E.loadSentence(b({ "Overloaded": 1, "Balanced": 9 }), 10), "1 teacher is over their maximum units.");
-    eq(E.loadSentence(b({ "Overloaded": 3, "Balanced": 7 }), 10), "3 teachers are over their maximum units.");
+    eq(E.loadSentence(b({ "Overloaded": 1, "Balanced": 9 }), 10), "1 teacher is over their maximum hours.");
+    eq(E.loadSentence(b({ "Overloaded": 3, "Balanced": 7 }), 10), "3 teachers are over their maximum hours.");
     eq(E.loadSentence(b({ "Balanced": 18, "Near capacity": 1, "Light load": 3 }), 22), "Most teachers have a balanced load.");
     eq(E.loadSentence(b({ "Balanced": 5, "Light load": 5 }), 10), "5 of 10 teachers have a balanced load.", "exactly half is not most");
     eq(E.loadSentence(b({ "Balanced": 1 }), 1), "Most teachers have a balanced load.");

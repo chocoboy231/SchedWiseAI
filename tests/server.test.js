@@ -112,6 +112,31 @@ test("the school's data round-trips through the tables", () => {
   assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes"), d.sections.length * 3, "the classes of the current schedule and of both versions are rows");
 });
 
+test("an academic rank is never kept (panel revision, 2026-12-12): not in its old column, not in extra, not read back", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  d.faculty[0] = { ...d.faculty[0], academicRank: "Professor" };            // from an old backup or an old browser tab
+  DB.saveSchoolData(db, d);
+  assert.ok(!("academicRank" in DB.loadSchoolData(db).data.faculty[0]));
+  assert.deepEqual({ ...db.prepare("SELECT academic_rank, extra FROM faculty WHERE position = 0").get() }, { academic_rank: null, extra: null });
+  db.prepare("UPDATE faculty SET academic_rank = 'Instructor I' WHERE position = 1").run();     // saved by an older version
+  assert.ok(!("academicRank" in DB.loadSchoolData(db).data.faculty[1]), "a rank already in the database is not read");
+});
+
+test("a teacher's name parts are kept in their own columns and read back; a teacher with a whole name has none (2026-12-12)", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  d.faculty[0] = { ...d.faculty[0], lastName: "Dela Cruz", firstName: "Juan", middleName: "Santos", name: "Juan Santos Dela Cruz" };
+  d.faculty[1] = { ...d.faculty[1], lastName: "Reyes", firstName: "Ana", name: "Ana Reyes" };
+  const { lastName, firstName, ...named } = d.faculty[2]; d.faculty[2] = { ...named, name: "Whole Name Only" };   // named before 2026-12-12
+  DB.saveSchoolData(db, d);
+  const back = DB.loadSchoolData(db).data.faculty;
+  assert.deepEqual([back[0].name, back[0].lastName, back[0].firstName, back[0].middleName], ["Juan Santos Dela Cruz", "Dela Cruz", "Juan", "Santos"]);
+  assert.ok(!("middleName" in back[1]), "no middle name: left out");
+  assert.deepEqual([back[2].name, "lastName" in back[2], "firstName" in back[2], "middleName" in back[2]], ["Whole Name Only", false, false, false], "a whole name only");
+  assert.deepEqual(canon(DB.loadSchoolData(db).data), canon(d), "the rest as it was");
+  assert.deepEqual({ ...db.prepare("SELECT last_name, first_name, middle_name, extra FROM faculty WHERE position = 0").get() },
+    { last_name: "Dela Cruz", first_name: "Juan", middle_name: "Santos", extra: null }, "in their own columns, not in extra");
+});
+
 test("a class that still waits to be placed keeps its mark through a save and a load, also in an older database", () => {
   const { DatabaseSync } = require("node:sqlite");
   const old = new DatabaseSync(":memory:");
@@ -142,7 +167,7 @@ test("a database from before teachers had ID numbers gets the column and keeps i
     INSERT INTO faculty (id, position, name, max_units) VALUES (4, 0, 'Ana Cruz', 21);`);
   DB.prepareDatabase(db);
   const f = DB.loadSchoolData(db).data.faculty[0];
-  assert.deepEqual([f.id, f.name, "idNumber" in f], [4, "Ana Cruz", false]);
+  assert.deepEqual([f.id, f.name, "idNumber" in f, "lastName" in f, "firstName" in f], [4, "Ana Cruz", false, false, false], "a whole name, from before names had parts");
   const d = richData();
   DB.saveSchoolData(db, d);
   assert.deepEqual(canon(DB.loadSchoolData(db).data), canon(d));

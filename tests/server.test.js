@@ -158,6 +158,18 @@ test("a class that still waits to be placed keeps its mark through a save and a 
   }
 });
 
+test("the database itself refuses a second teacher for one class: one row per class in each schedule, also in an older database", () => {
+  const db = DB.openDatabase(":memory:");
+  DB.saveSchoolData(db, richData());
+  const row = db.prepare("SELECT schedule_row_id, subject_id FROM schedule_classes ORDER BY schedule_row_id, position").get();
+  const again = () => db.prepare("INSERT INTO schedule_classes (schedule_row_id, position, subject_id, faculty_id, room_id, slot_id) VALUES (?, 9999, ?, 1, 1, 1)")
+    .run(row.schedule_row_id, row.subject_id);
+  assert.throws(again, /UNIQUE constraint failed/);
+  db.exec("DROP INDEX one_teacher_per_class");
+  DB.prepareDatabase(db);                                   // a database made before the rule gets it when it is opened
+  assert.throws(again, /UNIQUE constraint failed/);
+});
+
 test("a database from before teachers had ID numbers gets the column and keeps its teachers", () => {
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(":memory:");
@@ -1414,6 +1426,44 @@ test("a locked schedule: the lock itself knows that a Chair neither unlocks nor 
   assert.deepEqual(["admin", "chair", "it"].map(role => checkLock(open, d, null, role) === null), [true, false, false]);
   assert.deepEqual(["admin", "chair", "it"].map(role => checkLock(d, moved, lock, role) === null), [true, true, false]);
   assert.deepEqual(["admin", "chair", "it"].map(role => checkLock(d, moved, null, role) === null), [false, false, false]);
+});
+
+// keptClass(data) -> the position of a class with a teacher who can keep it (no rule broken), and another teacher's id.
+function keptClass(data) {
+  const broken = new Set(E.listConflicts(data.faculty, data.rooms, data.sections, E.buildTimeSlots(), data.result.genes).flatMap(c => c.indices));
+  const k = data.result.genes.findIndex((g, i) => g.facultyId !== -1 && g.slotId !== -1 && !broken.has(i));
+  return { k, other: data.faculty.find(f => f.id !== data.result.genes[k].facultyId).id };
+}
+
+test("a locked schedule: a class keeps its teacher, unless it has none, its teacher has left, or its teacher can no longer teach it then", () => {
+  const { checkLock, NEW_TEACHER } = require("../server/lock.js"), d = richData(); d.result.approvalStatus = "Approved";
+  const { k, other } = keptClass(d), g = d.result.genes[k], id = d.sections[k].id, lock = { kind: "change", subjects: [id] };
+  const given = c => { c.result.genes[k] = Object.assign({}, g, { facultyId: other }); return c; };
+  for (const role of ["admin", "chair"]) {
+    assert.equal(checkLock(d, given(clone(d)), lock, role), NEW_TEACHER, role + ": taken from a teacher who can keep it");
+    const left = given(clone(d)); left.faculty = left.faculty.filter(f => f.id !== g.facultyId);
+    assert.equal(checkLock(d, left, lock, role), null, role + ": its teacher left the list");
+    const busy = given(clone(d)), t = busy.faculty.find(f => f.id === g.facultyId); t.unavailableSlotIds = (t.unavailableSlotIds || []).concat(g.slotId);
+    assert.equal(checkLock(d, busy, lock, role), null, role + ": its teacher can no longer teach then");
+    const added = clone(d); added.sections.push(Object.assign({}, added.sections[k], { id: 99999, sectionName: "New" })); added.result.genes.push(Object.assign({}, g, { facultyId: other }));
+    assert.equal(checkLock(d, added, { kind: "change", subjects: [99999] }, role), null, role + ": a new class gets its first teacher");
+    const moved = clone(d); moved.result.genes[k] = Object.assign({}, g, { slotId: (g.slotId + 1) % 54 });
+    assert.equal(checkLock(d, moved, lock, role), null, role + ": the same teacher at another time (a leave that ends)");
+  }
+  assert.equal(checkLock(d, given(clone(d)), { kind: "unlock" }, "admin"), null, "unlocking first is still the way to change it");
+});
+
+test("a locked schedule: a declared change that gives a class to another teacher while its own can keep it is refused, for every role", async () => {
+  const { s, copy, put, refused } = await lockedServer();
+  try {
+    const { NEW_TEACHER } = require("../server/lock.js"), was = JSON.stringify(copy());
+    for (const role of ["admin", "chair"]) {
+      const x = copy(), { k, other } = keptClass(x);
+      x.result.genes[k] = Object.assign({}, x.result.genes[k], { facultyId: other });
+      await refused(role, await put(role, x, { lock: { kind: "change", subjects: [x.sections[k].id] } }), NEW_TEACHER);
+    }
+    assert.equal(JSON.stringify(copy()), was, "nothing was saved");
+  } finally { await s.close(); }
 });
 
 test("a locked schedule: unlocking and approving are for an Administrator, and unlocking can carry an edit made right after it", async () => {

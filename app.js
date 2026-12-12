@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-12T09:51:50.050Z with Babel 7.23.5. source-hash: 1c93d75591d054 */
+   Built 2026-12-12T15:21:15.509Z with Babel 7.23.5. source-hash: 1f70d89f742395 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -2572,7 +2572,8 @@ function GiveClassesModal({
     area: "No other class needs their subject areas (" + areas + ").",
     full: teacher.name + " teaches " + load + " of at most " + max + " hours, so there is no room for another class.",
     time: teacher.name + " is not free at the time of any class in their subject areas (already teaching, unavailable, or outside their teaching time).",
-    even: "The loads are about even already: nobody who teaches these subjects carries enough more than " + teacher.name + " to give a class away."
+    even: "The loads are about even already: nobody who teaches these subjects carries enough more than " + teacher.name + " to give a class away.",
+    locked: "The schedule is approved and locked, so a class keeps its teacher. Only a class without a teacher, or whose teacher has left the list, can be given, and none of those fits " + teacher.name + " now."
   }[give.none];
   return /*#__PURE__*/React.createElement(Modal, {
     title: "Give classes to " + teacher.name,
@@ -2582,7 +2583,7 @@ function GiveClassesModal({
     className: "text-sm text-slate-700"
   }, areas, " \xB7 maximum ", max, " hours \xB7 now ", load, elsewhere > 0 ? " (" + elsewhere + " for other departments)" : ""), none ? /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 bg-slate-100 rounded-lg px-4 py-3 my-4"
-  }, none) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+  }, none) : /*#__PURE__*/React.createElement(React.Fragment, null, !locked && /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 mb-3"
   }, "Fair share: about ", countOf(give.target + elsewhere, "hour"), ", like the others who teach these subjects"), /*#__PURE__*/React.createElement("ul", {
     className: "border border-slate-200 rounded-xl divide-y divide-slate-100 mb-2"
@@ -2604,7 +2605,7 @@ function GiveClassesModal({
     className: "text-xs text-slate-600 col-start-2 sm:col-start-auto"
   }, fromText(p)))))), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mb-3"
-  }, "First classes that nobody teaches, then those of teachers over their maximum, then those of the busiest, until the loads are about even. A class that somebody teaches keeps its day, time and room. Untick a line to leave that class as it is."), /*#__PURE__*/React.createElement("p", {
+  }, locked ? "The schedule is approved, so only classes that nobody teaches, or whose teacher has left the list, can be given: a class keeps a teacher who can keep it." : "First classes that nobody teaches, then those of teachers over their maximum, then those of the busiest, until the loads are about even.", " ", "A class that somebody teaches keeps its day, time and room. Untick a line to leave that class as it is."), /*#__PURE__*/React.createElement("p", {
     className: "text-sm font-medium text-slate-900 mb-1"
   }, teacher.name, ": ", load, " \u2192 ", total, " hours. ", countOf(n, "class", "classes"), " ", n === 1 ? "goes" : "go", " to ", teacher.name, ". ", rest, " ", rest === 1 ? "does" : "do", " not change."), locked && /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500"
@@ -7088,7 +7089,9 @@ function SchoolApp({
       kind: "give",
       teacherId,
       off: [],
-      give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId),
+      give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId, {
+        locked
+      }),
       inputs: changeInputs
     });
   }
@@ -8462,7 +8465,7 @@ function SchoolApp({
     onClose: () => setGivePrompt(null)
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 mb-4"
-  }, "Give them classes now? You see the list first, and only the classes you leave ticked get a new teacher", locked ? "; the schedule stays approved" : "", ". You can also do it later: Faculty \u2192 Give classes."), /*#__PURE__*/React.createElement("div", {
+  }, "Give them classes now? ", locked ? "The schedule is approved, so only classes without a teacher, or whose teacher has left the list, can be theirs. " : "", "You see the list first, and only the classes you leave ticked get a new teacher", locked ? "; the schedule stays approved" : "", ". You can also do it later: Faculty \u2192 Give classes."), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2 justify-end"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => setGivePrompt(null),
@@ -11086,7 +11089,7 @@ function DepartmentsPage({
     className: "space-y-4"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h4", {
     className: "text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2"
-  }, "Workload Distribution"), /*#__PURE__*/React.createElement(BarChart, {
+  }, "Assigned Hours per Teacher"), /*#__PURE__*/React.createElement(BarChart, {
     data: stats.facultyStats.map(fs => ({
       label: fs.faculty.name,
       value: fs.assigned

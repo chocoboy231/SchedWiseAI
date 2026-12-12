@@ -10,16 +10,34 @@
      { kind: "unlock" }                    the schedule goes back to Pending Review
                                            (whoever approves it)
      { kind: "restore" }                   a backup replaces everything
+   A declared change still keeps each class with its teacher: a class gets another teacher only when it has
+   none, its teacher has left the list, or its teacher can no longer teach it there (takenFromTeacher).
    ===================================================================== */
 "use strict";
 const { E, SA } = require("./shared.js");
 
 const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
 const NOT_APPROVER = "Only a Super Admin can approve a schedule.";
+const NEW_TEACHER = "The schedule is approved and locked, so a class keeps its teacher. It gets another teacher only when it has none, its teacher has left the list, or its teacher can no longer teach it then. Unlock it first (Class Schedules → Unlock).";
 const NO_CLASS = { facultyId: -1, roomId: -1, slotId: -1 };          // a subject without a class yet
+const SLOTS = E.buildTimeSlots();
 
 const classesById = data => new Map(data.sections.map((s, i) => [s.id, data.result.genes[i] || NO_CLASS]));
 const same = (a, b) => a.facultyId === b.facultyId && a.roomId === b.roomId && a.slotId === b.slotId;
+const placed = g => g.facultyId !== -1 && g.roomId !== -1 && g.slotId !== -1;
+
+// takenFromTeacher(before, after) -> the ids of the subjects whose class has another teacher in `after` although its teacher
+// in `before` could keep it: the class had a place, that teacher is still in the list, and with the new data (new times,
+// subject areas, rooms) it breaks no rule where it was. Both classes of a double-booking count as breaking one.
+function takenFromTeacher(before, after) {
+  const was = classesById(before), now = classesById(after), old = after.sections.map(s => was.get(s.id) || NO_CLASS);
+  const breaks = new Set(E.listConflicts(after.faculty, after.rooms, after.sections, SLOTS, old).flatMap(c => c.indices));
+  const here = new Set(after.faculty.map(f => f.id));
+  return after.sections.filter((s, i) => {
+    const from = old[i], to = now.get(s.id);
+    return placed(from) && here.has(from.facultyId) && !breaks.has(i) && to.facultyId !== -1 && to.facultyId !== from.facultyId;
+  }).map(s => s.id);
+}
 
 // changedSubjects(before, after) -> the ids of the subjects in both whose class has another teacher, room or time.
 // By id, not by position: a subject that is deleted moves the ones after it up. A new subject counts as one whose
@@ -41,7 +59,8 @@ function checkLock(before, after, lock, role) {
   const changed = changedSubjects(before, after);
   if (!changed.length) return null;
   const declared = new Set(kind === "change" && editor && Array.isArray(lock.subjects) ? lock.subjects : []);
-  return changed.every(id => declared.has(id)) ? null : LOCKED;
+  if (!changed.every(id => declared.has(id))) return LOCKED;
+  return takenFromTeacher(before, after).length ? NEW_TEACHER : null;
 }
 
 // lockEvent(before, after, lock) -> what a save that may go ahead does to the lock, in the security log's words, or
@@ -56,4 +75,4 @@ function lockEvent(before, after, lock) {
   return n ? "Changed the locked schedule: " + n + (n === 1 ? " class" : " classes") : null;
 }
 
-module.exports = { checkLock, lockEvent, changedSubjects, LOCKED, NOT_APPROVER };
+module.exports = { checkLock, lockEvent, changedSubjects, LOCKED, NOT_APPROVER, NEW_TEACHER };

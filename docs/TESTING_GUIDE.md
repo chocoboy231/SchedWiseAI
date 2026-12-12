@@ -476,10 +476,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **B17. A new teacher: Give classes** *(approved and locked)*
 1. **Faculty → Add Faculty**: a new name, subject area **General Education**; untick *Make a sign-in account*; **Save**. Read the question and press **Not now**.
-2. In that teacher's row press **Give classes** (the calendar with a plus). Untick a line, look at the numbers, untick them all, then tick them again and press **Apply**.
-3. Look at Class Schedules, **By Faculty** for that teacher, the **Schedule history** window, the bell and the security log. Press **Give classes** for the same teacher again.
+2. In that teacher's row press **Give classes** (the calendar with a plus), read the window and close it.
+3. **Delete** another teacher who teaches General Education. Press **Give classes** for the new teacher again. Untick a line, look at the numbers, untick them all, then tick them again and press **Apply**.
+4. Look at Class Schedules, **By Faculty** for that teacher, the **Schedule history** window, the bell and the security log. Press **Give classes** for the same teacher again.
 
-*Expected:* (1) "… was added. Give them classes now?"; Not now changes nothing. (2) The window names the teacher's areas, maximum and fair share, and lists classes with their day, time, room and whom they come from, with that teacher's units before → after. The numbers below follow every tick, no other line appears, and Apply is off when nothing is ticked. (3) Exactly the ticked classes have the new teacher, at the same day, time and room; nothing else changed, and it is still **Approved · locked** with no conflicts. "Classes given to …" is at the top, the cards say **New teacher**, the history has "Gave classes (…)", and the new teacher and each teacher who gave a class have their own notification, which names nobody else. The log has "Changed the locked schedule: gave … to …". The list for the same teacher no longer has the classes they were given.
+*Expected:* (1) "… was added. Give them classes now? The schedule is approved, so only classes without a teacher, or whose teacher has left the list, can be theirs. …"; Not now changes nothing. (2) "The schedule is approved and locked, so a class keeps its teacher. …" and no Apply: no class is taken from a teacher who can keep it. (3) The window names the teacher's areas and maximum (no fair share) and lists only classes of the deleted teacher, "its teacher is no longer in the list", with their day, time and room, and the new teacher's hours before → after. The numbers below follow every tick, no other line appears, and Apply is off when nothing is ticked. (4) Exactly the ticked classes have the new teacher, at the same day, time and room; nothing else changed, and it is still **Approved · locked**. "Classes given to …" is at the top, the cards say **New teacher**, the history has "Gave classes (…)", and the new teacher has their own notification, which names nobody else. The log has "Changed the locked schedule: gave … to …". The list for the same teacher no longer has the classes they were given.
 ☐ Pass ☐ Fail
 
 **B18. Give classes: nothing to give, and a schedule that is not locked**
@@ -487,7 +488,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Press **Give classes** for a teacher whose load is at their maximum, and for a busy one.
 3. **Unlock…** the schedule. On **Class Schedules → By Faculty** choose a teacher with few classes, press **Give classes…** and, if there is a list, **Apply**.
 
-*Expected:* (1) "No other class needs their subject areas (…)." and no Apply. (2) The window says why there is nothing to give: no room for another class, never free when those classes are, or the loads are about even. (3) The same window; after Apply the status stays **Pending Review**.
+*Expected:* (1) "No other class needs their subject areas (…)." and no Apply. (2) The window says why there is nothing to give: no room for another class, or that the schedule is approved and a class keeps its teacher. (3) Now the list can also take classes from teachers over their maximum and from the busiest ones, up to a fair share; after Apply the status stays **Pending Review**.
 ☐ Pass ☐ Fail
 
 **B19. The server keeps the lock too** *(developer test: needs the browser's developer tools; the schedule is approved)*

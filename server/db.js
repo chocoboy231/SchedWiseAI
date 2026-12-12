@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS schedule_classes (
   schedule_row_id INTEGER NOT NULL REFERENCES schedules(row_id) ON DELETE CASCADE, position INTEGER NOT NULL,
   subject_id INTEGER, faculty_id INTEGER NOT NULL, room_id INTEGER NOT NULL, slot_id INTEGER NOT NULL, is_new INTEGER,
   PRIMARY KEY (schedule_row_id, position));
+-- One row per class in a schedule, so a class can never have a second teacher.
+CREATE UNIQUE INDEX IF NOT EXISTS one_teacher_per_class ON schedule_classes (schedule_row_id, subject_id);
 
 CREATE TABLE IF NOT EXISTS requests (
   id TEXT PRIMARY KEY, position INTEGER NOT NULL, faculty_id INTEGER NOT NULL, type TEXT NOT NULL, status TEXT NOT NULL,

@@ -1008,6 +1008,21 @@
     eq(brokenRules({ faculty: f2, rooms, sections: many }, E.withPicks(g2, many, r2.picks)).filter(x => !/left|unqualified 3$/.test(x)).length, 0);
   });
 
+  test("on an approved schedule a new teacher gets only classes nobody teaches or whose teacher left: a class keeps its teacher", () => {
+    const rooms = [{ id: 0, name: "Small", type: "laboratory", capacity: 20 }, { id: 1, name: "Lab", type: "laboratory", capacity: 40 }];
+    const faculty = [teach(1, ["Programming"], 6), teach(2, ["Programming"], 21), teach(9, ["Programming", "Arts"], 21, { preferredDays: ["Wed"] })];
+    const sections = [cls(0), cls(1), cls(2), cls(3), cls(4, { requiredSpecialization: "Arts", roomTypeRequired: "laboratory", enrolledStudents: 30 }), cls(5), cls(6)];
+    const none = { facultyId: -1, roomId: -1, slotId: -1 };
+    const genes = [at(1, "Mon", 1), at(1, "Mon", 2), at(1, "Mon", 3), at(77, "Tue", 1), none, none, at(2, "Thu", 1)];
+    const r = E.giveClasses(faculty, rooms, sections, SLOTS, genes, 9, { locked: true });
+    eq(r.picks.map(p => p.index + ":" + p.why).join(" "), "4:noTeacher 3:left", "teacher 1 stays over their maximum: nothing is taken from them");
+    const f2 = [teach(1, ["Programming"], 12), teach(2, ["Programming"], 12), teach(9, ["Programming"], 12)];
+    const s2 = [0, 1, 2, 3].map(n => cls(n)), g2 = [at(1, "Mon", 1), at(1, "Mon", 2), at(1, "Mon", 3), at(2, "Tue", 1)];
+    assert(give(f2, s2, g2, 9).picks.length > 0, "not approved: a fair share");
+    const locked = E.giveClasses(f2, [], s2, SLOTS, g2, 9, { locked: true });
+    eq(locked.picks.length, 0); eq(locked.none, "locked", "every class here has a teacher who keeps it");
+  });
+
   test("a new teacher never gets more than their maximum, a time they cannot teach, or two classes at once", () => {
     const base = [teach(1, ["Programming"], 21)], sections = [0, 1, 2, 3, 4, 5].map(n => cls(n));
     const genes = [at(1, "Mon", 1), at(1, "Mon", 2), at(1, "Mon", 3), at(1, "Mon", 4), at(1, "Mon", 5), at(1, "Mon", 8)];

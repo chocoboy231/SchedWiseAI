@@ -12,9 +12,10 @@
      { kind: "restore" }                   a backup replaces everything
    A declared change still keeps each class with its teacher: a class gets another teacher only when it has
    none, its teacher has left the list, or its teacher can no longer teach it there (takenFromTeacher).
+   Whatever the lock, no save gives a class to a teacher who has no room for it (overMaximum).
    ===================================================================== */
 "use strict";
-const { E, SA } = require("./shared.js");
+const { E, SA, SD } = require("./shared.js");
 
 const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
 const NOT_APPROVER = "Only a Super Admin can approve a schedule.";
@@ -63,6 +64,19 @@ function checkLock(before, after, lock, role) {
   return takenFromTeacher(before, after).length ? NEW_TEACHER : null;
 }
 
+// overMaximum(before, after) -> null when the save may go ahead, otherwise why not: it gives a class (one that had another
+// teacher, or none, in `before`) to a teacher whose classes then add up to more hours a week than their employment status
+// allows (E.maxHoursOf: not the maximum the save brings). A teacher already over keeps their classes, for example after
+// their status changed: Conflict Detection shows it, and "Update affected classes" gives the extra ones to others.
+function overMaximum(before, after) {
+  if (!after.result) return null;
+  const was = before && before.result ? classesById(before) : new Map(), now = after.sections.map((s, i) => after.result.genes[i] || NO_CLASS);
+  const hours = E.hoursByTeacher(after.faculty, after.sections, now), maxOf = f => E.maxHoursOf(SD.employmentStatusOf(f.employmentStatus));
+  const given = new Set(now.filter((g, i) => placed(g) && (was.get(after.sections[i].id) || NO_CLASS).facultyId !== g.facultyId).map(g => g.facultyId));
+  const f = after.faculty.find(t => given.has(t.id) && hours[t.id] > maxOf(t));
+  return f ? f.name + " would teach " + hours[f.id] + " hours a week, more than their maximum of " + maxOf(f) + ". Give the class to a teacher with room." : null;
+}
+
 // lockEvent(before, after, lock) -> what a save that may go ahead does to the lock, in the security log's words, or
 // null. The page sends its own line, with more detail; the server writes this one when a save brings none.
 function lockEvent(before, after, lock) {
@@ -75,4 +89,4 @@ function lockEvent(before, after, lock) {
   return n ? "Changed the locked schedule: " + n + (n === 1 ? " class" : " classes") : null;
 }
 
-module.exports = { checkLock, lockEvent, changedSubjects, LOCKED, NOT_APPROVER, NEW_TEACHER };
+module.exports = { checkLock, lockEvent, changedSubjects, overMaximum, LOCKED, NOT_APPROVER, NEW_TEACHER };

@@ -82,6 +82,11 @@
         if (sb[sk]) out.push("section-clash " + i); sb[sk] = true;
       }
     });
+    // Nobody teaches more hours than their maximum (a rule since 2026-12-12).
+    d.faculty.forEach(f => {
+      const hours = genes.reduce((t, g, i) => (g.facultyId === f.id && g.roomId !== -1 && g.slotId !== -1 && f.specializations.includes(d.sections[i].requiredSpecialization) ? t + E.hoursOf(d.sections[i]) : t), 0);
+      if (hours > f.maxUnits) out.push("over-maximum " + f.id);
+    });
     return out;
   }
   const GA = { generations: 60, popSize: 30 };
@@ -274,11 +279,12 @@
   });
 
   // listConflicts: the conflicts countViolations counts, one entry each, so Conflict Detection can name them.
-  const RULES = ["facultyConflicts", "roomConflicts", "sectionConflicts", "unqualified", "unavailable", "roomTypeMismatch", "capacityViol", "fixedSlot", "unplaceable"];
+  const RULES = ["facultyConflicts", "roomConflicts", "sectionConflicts", "unqualified", "unavailable", "roomTypeMismatch", "capacityViol", "fixedSlot", "unplaceable", "overloaded"];
   const sumsOf = list => RULES.map(r => r + " " + list.filter(e => e.rule === r).reduce((n, e) => n + e.count, 0)).join(", ");
   const countsOf = v => RULES.map(r => r + " " + v[r]).join(", ");
   test("listConflicts names each conflict countViolations counts", () => {
     const d = mini(), at = slotAt, online = { roomTypeRequired: "online" }, net = { requiredSpecialization: "Networking" };
+    d.faculty.forEach(f => { f.maxUnits = 60; });                                    // each teaches 27 hours here; over the maximum is tested on its own
     d.faculty[0] = Object.assign({}, d.faculty[0], { teachingTimes: ["Morning"], unavailableSlotIds: [at("Tue", 1)] });
     const S = (name, over) => sec(Object.assign({ sectionName: name }, over));
     d.sections = [S("1A", online), S("1B", online), S("1C", online),                // 0-2: A teaches all three on Mon P1
@@ -320,10 +326,53 @@
     }
   });
 
-  test("countViolations: overload is reported but not added to total", () => {
-    const d = mini(); d.faculty[0].maxUnits = 9;                                           // teacher 0 has 12 hours
+  // A teacher's maximum is a rule since 2026-12-12 (panel: "prevent faculty members from exceeding their allowed teaching units").
+  test("a teacher over their maximum is a conflict: counted in total, named by listConflicts, and its extra classes are what an update moves", () => {
+    const d = mini(); d.faculty[0].maxUnits = 9;                                           // teacher 0 has 12 hours: a laboratory class (9) and an online one (3)
     const v = count(d, CLEAN);
-    eq(v.overload, 3); eq(v.total, 0);
+    eq(v.overload, 3, "hours over"); eq(v.overloaded, 1, "one teacher"); eq(v.total, 1);
+    const list = E.listConflicts(d.faculty, d.rooms, d.sections, SLOTS, CLEAN).filter(e => e.rule === "overloaded");
+    eq(JSON.stringify(list), JSON.stringify([{ rule: "overloaded", indices: [2], count: 1, facultyId: 0, hours: 3 }]), "the 3-hour class is enough");
+    eq(JSON.stringify(Array.from(E.findConflictingIndices(d.faculty, d.rooms, d.sections, SLOTS, CLEAN))), "[2]", "only that class moves");
+    d.faculty[0].maxUnits = 12;
+    eq(count(d, CLEAN).total, 0, "within the maximum: no conflict");
+  });
+
+  test("maximum hours come from the employment status: Full-time 24, Part-time 12, an empty status is read as Full-time", () => {
+    eq(JSON.stringify(E.MAX_HOURS), JSON.stringify({ "Full-time": 24, "Part-time": 12 }));
+    eq(E.maxHoursOf("Full-time"), 24); eq(E.maxHoursOf("Part-time"), 12);
+    [undefined, null, ""].forEach(s => eq(E.maxHoursOf(s), 24, JSON.stringify(s)));
+  });
+
+  test("overMaximum: the classes that bring a teacher back within the maximum, as few hours as possible, the later class first", () => {
+    const online = units => sec({ roomTypeRequired: "online", units });
+    const faculty = [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 12 }, { id: 1, name: "B", specializations: ["Programming"], maxUnits: 4 }];
+    const at = (facultyId, slotId, roomId) => ({ facultyId, roomId: roomId === undefined ? E.ONLINE_ROOM_ID : roomId, slotId });
+    // A: 9 + 3 + 3 + 2 = 17 hours, 5 over: the 9-hour class alone is enough. B: 3 + 3 + 3 = 9, 5 over: no class alone is
+    // enough, so the biggest goes (the later of equals), then the smallest that is enough.
+    const sections = [sec(), online(3), online(3), online(2), online(3), online(3), online(3)];
+    const genes = [at(0, 0, 0), at(0, 1), at(0, 2), at(0, 3), at(1, 4), at(1, 5), at(1, 6)];
+    eq(JSON.stringify(E.overMaximum(faculty, sections, genes)), JSON.stringify([{ facultyId: 0, over: 5, indices: [0] }, { facultyId: 1, over: 5, indices: [6, 5] }]));
+    eq(JSON.stringify(E.overMaximum(faculty, sections, genes, i => i !== 6)), JSON.stringify([{ facultyId: 0, over: 5, indices: [0] }, { facultyId: 1, over: 5, indices: [5, 4] }]), "only classes that may move");
+    // A class with no place, a removed teacher's (9) and an unqualified one (Networking) count in nobody's hours: B has 6.
+    const none = { facultyId: -1, roomId: -1, slotId: -1 };
+    const more = sections.concat([online(9), online(9), sec({ requiredSpecialization: "Networking", roomTypeRequired: "online", units: 9 })]);
+    const G = genes.slice(0, 5).concat([none, at(1, 6), none, at(9, 8), at(1, 9)]);
+    eq(JSON.stringify(E.overMaximum(faculty, more, G)), JSON.stringify([{ facultyId: 0, over: 5, indices: [0] }, { facultyId: 1, over: 2, indices: [6] }]));
+    eq(JSON.stringify(E.overMaximum(faculty, sections, genes.slice(0, 4))), JSON.stringify([{ facultyId: 0, over: 5, indices: [0] }]), "B has no class");
+  });
+
+  test("withinMaximums: the classes taken off a teacher wait for a teacher, as a new subject does; nothing else changes", () => {
+    const d = mini(); d.faculty[0].maxUnits = 9;
+    const out = E.withinMaximums(d.faculty, d.sections, CLEAN);
+    eq(JSON.stringify(out), JSON.stringify([CLEAN[0], CLEAN[1], { facultyId: -1, roomId: -1, slotId: -1, isNew: true }]));
+    assert(out[0] === CLEAN[0] && out[1] === CLEAN[1], "the other classes are the same objects");
+    const v = count(d, out);
+    eq(v.overloaded, 0); eq(v.waiting, 1); eq(v.total, 0);
+    d.faculty[0].maxUnits = 12;
+    assert(E.withinMaximums(d.faculty, d.sections, CLEAN) === CLEAN, "nobody over: the same list");
+    d.faculty[0].maxUnits = 9;
+    assert(E.withinMaximums(d.faculty, d.sections, CLEAN, i => i === 0)[2] === CLEAN[2], "only classes that may move");
   });
 
   // Load in hours since the panel revisions (2026-12-12): a laboratory unit is 3 hours a week, an online unit 1. A teacher's
@@ -390,8 +439,8 @@
     const blank = d => JSON.stringify(d, (k, v) => (["employmentStatus", "academicRank", "lastName", "firstName"].includes(k) ? undefined : v));   // no rank, names in parts since 2026-12-12
     const a = E.generateSyntheticData(9, 18, 6, 11), b = E.generateExpandedData(7);
     [a, b].forEach(d => assert(d.faculty.every(f => E.EMPLOYMENT_STATUSES.includes(f.employmentStatus)), "only the two statuses"));
-    eq(fnv(blank(a)), "305e86c5", "the standard sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers), apart from the statuses");
-    eq(fnv(blank(b)), "7c7a0e9d", "the expanded sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers), apart from the statuses");
+    eq(fnv(blank(a)), "8196fde3", "the standard sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers, maximum hours from the status), apart from the statuses");
+    eq(fnv(blank(b)), "e0f1838f", "the expanded sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers, maximum hours from the status), apart from the statuses");
   });
 
   test("the samples' teachers have no academic rank (panel revision, 2026-12-12)", () => {
@@ -450,9 +499,10 @@
     const fnv = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x; };
     const plain = s => { const c = Object.assign({}, s, { schoolYear: "" }); E.PLATFORMS.forEach(p => { delete c[p.key]; }); return c; };
     // The employment status is left out: Contractual became Part-time on 2026-12-03; so is the academic rank, gone since 2026-12-12
-    // (the values are main's engine.js on 2026-12-12 without it, and with coverHours: busy areas get more teachers).
+    // (the values are main's engine.js on 2026-12-12 without it, and with coverHours: busy areas get more teachers; the maximum
+    // hours come from the status since 2026-12-12, and coverHours follows them).
     const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; delete c.employmentStatus; delete c.academicRank; delete c.lastName; delete c.firstName; return c; }), r: d.rooms, s: d.sections.map(plain) });
-    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 1633489102], [E.generateExpandedData(7), 1993641964]]) {
+    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 2687654716], [E.generateExpandedData(7), 2170971062]]) {
       eq(new Set(d.faculty.map(f => E.idNumberKey(f.idNumber))).size, d.faculty.length, "all different");
       d.faculty.forEach(f => { assert(f.idNumber, "no ID number"); eq(E.checkIdNumber(f.idNumber), null); });
       eq(fnv(rest(d)), before, "the rest of the sample");
@@ -632,7 +682,48 @@
       const over = d.faculty.filter(f => units[f.id] > f.maxUnits).map(f => f.name + " has " + units[f.id] + " of " + f.maxUnits);
       eq(over.length, 0, "over their maximum: " + over.join(", "));
       eq(r.violations.overload, 0, "overload reported");
+      eq(r.violations.waiting, 0, "there are hours enough: no class waits for a teacher");
     }
+  });
+
+  // Too few teacher hours: one Programming teacher with a maximum of 6 and three 3-hour classes.
+  const shortData = () => ({ faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 6, unavailableSlotIds: [], preferredDays: [] }], rooms: [],
+    sections: [0, 1, 2].map(i => sec({ id: i, roomTypeRequired: "online", sectionName: "S" + i })) });
+  test("runGA never leaves a teacher over their maximum: a class nobody has hours for waits for a teacher", () => {
+    const d = shortData(), r = E.runGA(d.faculty, d.rooms, d.sections, SLOTS, GA);
+    eq(hoursByTeacher(d, r.genes)[0], 6, "the teacher is at the maximum, not over it");
+    eq(JSON.stringify(r.genes.filter(g => g.facultyId === -1)), JSON.stringify([{ facultyId: -1, roomId: -1, slotId: -1, isNew: true }]), "one class waits");
+    eq(r.violations.waiting, 1); eq(r.violations.overloaded, 0); eq(r.violations.overload, 0); assert(r.feasible, "no rule is broken");
+    eq(JSON.stringify(E.noRoomFor(d.faculty, d.sections, r.genes)), JSON.stringify([r.genes.findIndex(g => g.facultyId === -1)]), "nobody has hours for it");
+    eq(E.findConflictingIndices(d.faculty, d.rooms, d.sections, SLOTS, r.genes).size, 0, "an update cannot place it, so it is not one to update");
+    const more = d.faculty.concat([{ id: 1, name: "B", specializations: ["Programming"], maxUnits: 12, unavailableSlotIds: [], preferredDays: [] }]);
+    eq(E.noRoomFor(more, d.sections, r.genes).length, 0, "a teacher with hours: it can be placed");
+    eq(E.findConflictingIndices(more, d.rooms, d.sections, SLOTS, r.genes).size, 1, "and an update places it");
+  });
+
+  test("an update gives a teacher's extra classes to teachers with hours left; when nobody has any, they wait for a teacher", () => {
+    // A had 12 hours (four 3-hour classes) and B 3, both with a maximum of 12; A becomes Part-time with a maximum of 6.
+    const online = i => sec({ id: i, roomTypeRequired: "online", sectionName: "S" + i });
+    const teacher = (id, maxUnits) => ({ id, name: "T" + id, specializations: ["Programming"], maxUnits, unavailableSlotIds: [], preferredDays: [] });
+    const sections = [0, 1, 2, 3, 4].map(online), rooms = [];
+    const genes = [[0, 0], [0, 1], [0, 2], [0, 3], [1, 4]].map(([f, s]) => ({ facultyId: f, roomId: E.ONLINE_ROOM_ID, slotId: s }));
+    [false, true].forEach(keepOthers => {
+      let faculty = [teacher(0, 6), teacher(1, 12)];
+      let r = E.repairSchedule(faculty, rooms, sections, SLOTS, genes, Object.assign({ keepOthers }, GA));
+      eq(JSON.stringify(r.changes.map(c => [c.index, c.to.facultyId])), "[[2,1],[3,1]]", "the two later classes go to B");
+      const h = hoursByTeacher({ faculty, sections }, r.genes);
+      eq(h[0] + " " + h[1], "6 9"); eq(r.violations.total, 0); eq(brokenRules({ faculty, rooms, sections }, r.genes).length, 0);
+      faculty = [teacher(0, 6), teacher(1, 3)];                                     // B has no hours left
+      r = E.repairSchedule(faculty, rooms, sections, SLOTS, genes, Object.assign({ keepOthers }, GA));
+      eq(JSON.stringify(r.changes.map(c => [c.index, c.to.facultyId, !!c.to.isNew])), "[[2,-1,true],[3,-1,true]]", "keepOthers " + keepOthers + ": they wait");
+      eq(JSON.stringify(r.unplaced), "[2,3]"); eq(r.violations.overloaded, 0); eq(r.violations.waiting, 2);
+      eq(E.repairSchedule(faculty, rooms, sections, SLOTS, r.genes, Object.assign({ keepOthers }, GA)).changes.length, 0, "the next update changes nothing");
+    });
+  });
+
+  test("the samples' maximum hours come from the employment status", () => {
+    for (let seed = 1; seed <= 20; seed++) [E.generateSyntheticData(9, 18, 6, seed), E.generateExpandedData(seed)].forEach(d =>
+      d.faculty.forEach(f => eq(f.maxUnits, E.maxHoursOf(f.employmentStatus), "seed " + seed + ", " + f.name)));
   });
 
   // ====================================================================
@@ -1005,7 +1096,8 @@
     const g2 = genes.slice(0, 4).concat([at(9, "Fri", 9, 1), none, genes[6]], busyLab.map(g => ({ ...g, facultyId: 2000 })));
     const r2 = give(f2, many, g2, 9, rooms), w = r2.picks.find(p => p.index === many.length - 1);
     assert(w && w.why === "noTeacher", "the waiting class: " + brief(r2)); assert(SLOTS[w.to.slotId].day !== "Wed", "the only big enough lab is taken all Wednesday");
-    eq(brokenRules({ faculty: f2, rooms, sections: many }, E.withPicks(g2, many, r2.picks)).filter(x => !/left|unqualified 3$/.test(x)).length, 0);
+    // Teacher 1 (9 hours of 6) and 2000 (the Wednesday lab, 81 of 40) were over before; the newcomer, full, cannot relieve them.
+    eq(brokenRules({ faculty: f2, rooms, sections: many }, E.withPicks(g2, many, r2.picks)).filter(x => !/left|unqualified 3$|over-maximum (1|2000)$/.test(x)).length, 0);
   });
 
   test("on an approved schedule a new teacher gets only classes nobody teaches or whose teacher left: a class keeps its teacher", () => {

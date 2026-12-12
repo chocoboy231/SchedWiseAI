@@ -122,6 +122,19 @@ test("an academic rank is never kept (panel revision, 2026-12-12): not in its ol
   assert.ok(!("academicRank" in DB.loadSchoolData(db).data.faculty[1]), "a rank already in the database is not read");
 });
 
+test("a teacher's maximum hours come from the employment status (panel revision, 2026-12-13): Full-time 24, Part-time 12, whatever was saved", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  [["Part-time", 40], ["Full-time", 3], ["Contractual", 99], [null, 7]].forEach(([status, max], i) => {
+    const { employmentStatus, ...rest } = d.faculty[i];
+    d.faculty[i] = Object.assign(rest, { maxUnits: max }, status ? { employmentStatus: status } : {});
+  });
+  DB.saveSchoolData(db, d);
+  assert.deepEqual(DB.loadSchoolData(db).data.faculty.slice(0, 4).map(f => f.maxUnits), [12, 24, 12, 24], "no status: Full-time; Contractual: Part-time");
+  assert.deepEqual(db.prepare("SELECT max_units FROM faculty WHERE position < 4 ORDER BY position").all().map(r => r.max_units), [12, 24, 12, 24], "and so in the database");
+  db.prepare("UPDATE faculty SET max_units = 50 WHERE position = 0").run();          // saved by an older version
+  assert.equal(DB.loadSchoolData(db).data.faculty[0].maxUnits, 12, "a number already in the database is not read");
+});
+
 test("a teacher's name parts are kept in their own columns and read back; a teacher with a whole name has none (2026-12-12)", () => {
   const db = DB.openDatabase(":memory:"), d = richData();
   d.faculty[0] = { ...d.faculty[0], lastName: "Dela Cruz", firstName: "Juan", middleName: "Santos", name: "Juan Santos Dela Cruz" };
@@ -1314,8 +1327,58 @@ test("renaming a teacher moves their account with them", async () => {
   } finally { await s.close(); }
 });
 
+// The teachers' maximum hours (2026-12-13): a teacher with room for a class (roomy) and one without (full), each with such a
+// class of someone else's that they are qualified for; give(data, pick) gives it to them.
+function maximumPicks(d) {
+  const hours = E.hoursByTeacher(d.faculty, d.sections, d.result.genes), maxOf = f => E.maxHoursOf(f.employmentStatus);
+  const pick = fits => {
+    for (const f of d.faculty) {
+      const k = d.result.genes.findIndex((g, i) => g.facultyId !== -1 && g.slotId !== -1 && g.facultyId !== f.id && f.specializations.includes(d.sections[i].requiredSpecialization)
+        && fits(hours[f.id] + E.hoursOf(d.sections[i]), maxOf(f)));
+      if (k !== -1) return { f, k, total: hours[f.id] + E.hoursOf(d.sections[k]), max: maxOf(f) };
+    }
+    throw new Error("no such teacher in the sample");
+  };
+  const give = (data, p) => { const c = clone(data); c.result.genes[p.k] = Object.assign({}, c.result.genes[p.k], { facultyId: p.f.id }); return c; };
+  return { hours, roomy: pick((total, max) => total <= max), full: pick((total, max) => total > max), give };
+}
+
+test("a teacher's maximum hours: a save that gives a class to a teacher with no room for it is refused; one that leaves a teacher over is not", () => {
+  const { overMaximum } = require("../server/lock.js"), d = richData(), { hours, roomy, full, give } = maximumPicks(d);
+  assert.equal(overMaximum(d, give(d, roomy)), null, "a teacher with room");
+  const why = full.f.name + " would teach " + full.total + " hours a week, more than their maximum of " + full.max + ". Give the class to a teacher with room.";
+  assert.equal(overMaximum(d, give(d, full)), why);
+  const sneaky = give(d, full); sneaky.faculty.find(f => f.id === full.f.id).maxUnits = 60;
+  assert.equal(overMaximum(d, sneaky), why, "the maximum comes from the employment status, not from the save");
+  const added = clone(d); added.sections.push(Object.assign({}, d.sections[full.k], { id: 99999, sectionName: "New" })); added.result.genes.push(Object.assign({}, d.result.genes[full.k], { facultyId: full.f.id }));
+  assert.match(overMaximum(d, added) || "", /would teach/, "a new subject's class counts as given");
+  // A teacher already over keeps their classes: Conflict Detection shows it, and Update affected classes gives the extra ones to others.
+  const busy = d.faculty.find(f => f.employmentStatus === "Full-time" && hours[f.id] > E.MAX_HOURS["Part-time"]);
+  const partTime = clone(d); partTime.faculty.find(f => f.id === busy.id).employmentStatus = "Part-time";
+  assert.equal(overMaximum(d, partTime), null, "a teacher made Part-time");
+  const k = partTime.result.genes.findIndex(g => g.facultyId === busy.id), later = clone(partTime); later.result.genes[k] = Object.assign({}, later.result.genes[k], { slotId: (later.result.genes[k].slotId + 1) % 54 });
+  assert.equal(overMaximum(partTime, later), null, "and one of their classes at another time");
+  assert.equal(overMaximum(null, give(d, full)), why, "the first save is checked too");
+  assert.equal(overMaximum(d, Object.assign(clone(d), { result: null })), null, "no schedule");
+});
+
+test("a teacher's maximum hours: the server refuses giving a class to a teacher with no room for it, but a backup may bring one", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData(), { roomy, full, give } = maximumPicks(d);
+    DB.saveSchoolData(s.db, d);
+    let r = await admin.put("/api/data", { data: give(d, full), baseVersion: DB.dataVersion(s.db) });
+    assert.deepEqual([r.status, r.body.overMaximum], [403, true]); assert.match(r.body.error, /would teach .* more than their maximum of/);
+    assert.equal(DB.loadSchoolData(s.db).data.result.genes[full.k].facultyId, d.result.genes[full.k].facultyId, "nothing saved");
+    r = await admin.put("/api/data", { data: give(d, roomy), baseVersion: DB.dataVersion(s.db) });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await admin.put("/api/data", { data: give(d, full), baseVersion: DB.dataVersion(s.db), lock: { kind: "restore" } });
+    assert.equal(r.status, 200, "a backup replaces everything: " + JSON.stringify(r.body));
+  } finally { await s.close(); }
+});
+
 // ---------------- 5a. A locked schedule (server/lock.js) ----------------
-const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
+const LOCKED ="The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
 // A server with an approved schedule saved, and someone of each role signed in. The Chair is Information Technology's, whose
 // classes all of these are: what another department's would be, see 5d.
 async function lockedServer() {
@@ -2496,14 +2559,14 @@ test("EVERY DEPARTMENT: PUT /api/data merges what its chair changes into the ful
   try {
     for (const d of w.depts) {
       const before = w.stored(), x = await w.copyOf(d.id), [t1, t2] = w.of(d.id).teachers, first = x.sections[0].id, at = before.sections.findIndex(y => y.id === first);
-      x.sections[0].subjectName = "New name of " + d.id; x.faculty.find(f => f.id === t1.id).maxUnits = 18; x.leaveRequests[0].status = "Denied";
+      x.sections[0].subjectName = "New name of " + d.id; Object.assign(x.faculty.find(f => f.id === t1.id), { employmentStatus: "Part-time", maxUnits: E.MAX_HOURS["Part-time"] }); x.leaveRequests[0].status = "Denied";
       x.sections.push(Object.assign({}, x.sections[0], { id: 90000 + at, subjectCode: "NEW_" + d.id })); x.faculty.push(Object.assign({}, x.faculty.find(f => f.id === t2.id), { id: 91000 + at, name: "New teacher of " + d.id, idNumber: "NEW_" + d.id }));
       x.notifications.unshift({ id: "note-" + d.id, message: "News of " + d.id, timestamp: new Date(0).toISOString(), readBy: [], audience: "all" }); x.activityLog.unshift({ id: "act-" + d.id, kind: "Export", detail: "x", timestamp: new Date(0).toISOString() });
       const free = E.buildTimeSlots().find(t => !before.result.genes.some((g, i) => g.slotId === t.id && (g.facultyId === x.result.genes[0].facultyId || before.sections[i].sectionName === x.sections[0].sectionName))).id; x.result.genes[0] = Object.assign({}, x.result.genes[0], { slotId: free });
       const r = await w.put(d.id, x, { audit: { kind: "Schedule", detail: "Moved a class" } });
       assert.equal(r.status, 200, d.id + " " + JSON.stringify(r.body)); assert.equal(r.body.version, w.version()); assert.deepEqual(Object.keys(r.body), ["version"]);
       const want = clone(before), after = w.stored();
-      Object.assign(want.sections[at], { subjectName: "New name of " + d.id }); want.faculty.find(f => f.id === t1.id).maxUnits = 18; want.leaveRequests.find(q => q.facultyId === t1.id).status = "Denied";
+      Object.assign(want.sections[at], { subjectName: "New name of " + d.id }); Object.assign(want.faculty.find(f => f.id === t1.id), { employmentStatus: "Part-time", maxUnits: E.MAX_HOURS["Part-time"] }); want.leaveRequests.find(q => q.facultyId === t1.id).status = "Denied";
       want.sections.push(x.sections[6]); want.faculty.push(x.faculty[x.faculty.length - 1]); want.notifications.unshift(x.notifications[0]); want.activityLog.unshift(x.activityLog[0]); want.result.genes[at] = x.result.genes[0];
       Object.assign(want.result, { approvalStatus: "Pending Review", violations: E.countViolations(want.faculty, want.rooms, want.sections, E.buildTimeSlots(), want.result.genes), fitness: E.fitness(want.faculty, want.rooms, want.sections, E.buildTimeSlots(), want.result.genes) });
       want.result.feasible = want.result.violations.total === 0; want.scheduleHistory[0] = want.result;

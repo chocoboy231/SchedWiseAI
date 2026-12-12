@@ -45,7 +45,7 @@
       // The name in parts (2026-12-12). An older file has one Name column instead (OLD_COLUMNS), so these two are not
       // required when it is there ("or").
       column("Last name *", "lastName", { or: "name" }), column("First name *", "firstName", { or: "name" }), column("Middle name", "middleName"),
-      column("ID number", "idNumber"), column("Subject areas *", "subjectAreas"), column("Max hours *", "maxUnits"),
+      column("ID number", "idNumber"), column("Subject areas *", "subjectAreas"),
       column("Employment status", "employmentStatus"),
       column("Preferred days", "preferredDays"), column("Not available", "notAvailable"), column("Teaching time", "teachingTime"),
     ],
@@ -60,12 +60,14 @@
     // Position (Dean or Program Chair) is last and optional: an older sheet is the first three columns.
     Chairs: [column("Employee No. *", "employeeNo"), column("Name *", "name"), column("Department *", "department"), column("Position", "position")],
   };
-  // Columns of a workbook made before the panel revisions (2026-12-12), still read but not in the template: Name is the
-  // teacher's whole name, and Max units is read as Max hours (the same number). An error in such a column names it as
-  // the file does.
+  // Columns of an older workbook, not in the template: Name (before 2026-12-12) is still read, as the teacher's whole name;
+  // an error in it names it as the file does. Max units and Max hours are not read: the Employment status sets a teacher's
+  // maximum (E.maxHoursOf), and no one may type another; the note says so.
+  const notRead = h => column(h, "maxHours", { note: "The column '" + h + "' is not read: a teacher's maximum hours come from the Employment status (Full-time "
+    + E.MAX_HOURS["Full-time"] + ", Part-time " + E.MAX_HOURS["Part-time"] + ")." });
   const OLD_COLUMNS = { Faculty: [
     column("Name", "name", { note: "The column 'Name' is read as the whole name (the template now has Last name, First name and Middle name)." }),
-    column("Max units", "maxUnits", { note: "The column 'Max units' is read as Max hours." })] };
+    notRead("Max units"), notRead("Max hours")] };
   const allColumns = sheet => COLUMNS[sheet].concat(OLD_COLUMNS[sheet] || []);
 
   // ---------------------------------------------------------------------
@@ -233,7 +235,7 @@
   // ---------------------------------------------------------------------
   const isBlank = v => v == null || (typeof v === "string" && v.trim() === "");
   const cellText = v => (v == null ? "" : String(v).replace(/\s+/g, " ").trim());   // 101 -> "101"
-  const label = c => c.header.replace(/\s*\*\s*$/, "");                               // "Max hours *" -> "Max hours"
+  const label = c => c.header.replace(/\s*\*\s*$/, "");                               // "Subject areas *" -> "Subject areas"
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
   const EMPLOYMENT = dict({ fulltime: "Full-time", parttime: "Part-time" });   // Contractual, no longer used, is read as Part-time
 
@@ -400,7 +402,6 @@
         });
         if (!areas.length) x.fail("subjectAreas", "This cell is required.");
       }
-      const maxUnits = x.number("maxUnits", 1, 60);                 // hours a week (a laboratory unit is 3 hours)
       let employmentStatus = "Full-time";
       const status = cellText(r.get("employmentStatus"));
       const statusKey = canonical(status).replace(/[\s-]/g, "");
@@ -414,7 +415,7 @@
       const teaching = x.parsed("teachingTime", parseTeachingTime, false);
       if (teaching === null || (teaching && !teaching.times.length)) defaults.teachingTime++;
       faculty.push({
-        id: faculty.length, name, ...parts, ...(teacherId ? { idNumber: teacherId } : {}), specializations: areas, maxUnits,
+        id: faculty.length, name, ...parts, ...(teacherId ? { idNumber: teacherId } : {}), specializations: areas, maxUnits: E.maxHoursOf(employmentStatus),
         preferredDays: days && days.days.length ? days.days : E.DAYS.slice(),
         unavailableSlotIds: away ? away.ids : [], preferredSlotIds: [], employmentStatus,
         teachingTimes: teaching ? teaching.times : [],
@@ -579,7 +580,7 @@
       warn("Subjects", null, "School year", "The Subjects sheet has subjects for more than one school year (" + years.join(", ") + "). SchedWiseAI puts every subject in the file into one weekly timetable, so upload one school year at a time.");
     const hours = sections.reduce((t, s) => t + E.hoursOf(s), 0), capacity = faculty.reduce((t, f) => t + f.maxUnits, 0);
     if (hours > capacity)
-      warn(null, null, null, "The subjects add up to " + hours + " hours a week, but the teachers' maximum hours add up to " + capacity + ", so some teachers will be overloaded.");
+      warn(null, null, null, "The subjects add up to " + hours + " hours a week, but the teachers' maximum hours add up to " + capacity + ", so some classes will wait for a teacher.");
     faculty.forEach((f, i) => {
       if (!f.specializations.some(a => neededAreas.has(a)))
         warn("Faculty", facultyRows[i], "Subject areas", f.name + " has no subject to teach: no subject needs " + f.specializations.join("; ") + ".");
@@ -615,8 +616,8 @@
       "ID number: the school's number for the teacher: letters, numbers, spaces and - . / _, at most 30 characters. Every teacher needs a different one. May be empty."
         + " It becomes the username of the teacher's account, if accounts are made when you upload. If Excel changes your numbers (into dates, or without their first zeros), format the column as Text and type them again.",
       "Subject areas *: what the teacher can teach, separated by ; (for example: Programming; Databases). Spell each area exactly as in the Subjects sheet.",
-      "Max hours *: the most hours a week the teacher may teach, a whole number from 1 to 60. A class counts its units as hours, and a Laboratory class 3 hours for each unit (3 units: 9 hours).",
-      "Employment status: Full-time or Part-time. If empty: Full-time.",
+      "Employment status: Full-time or Part-time. If empty: Full-time. It sets the most hours a week the teacher may teach: Full-time " + E.MAX_HOURS["Full-time"]
+        + ", Part-time " + E.MAX_HOURS["Part-time"] + ". A class counts its units as hours, and a Laboratory class 3 hours for each unit (3 units: 9 hours).",
       "Preferred days: days separated by ; (for example: Mon; Wed; Fri). If empty: no preference (all days).",
       "Not available: times the teacher cannot teach, separated by ; — a whole day (Sat), one period (Mon P1) or a range (Fri P4-P6). If empty: available all week.",
       "Teaching time: the part of the day the teacher teaches in: " + E.TEACHING_TIMES.map(t => {
@@ -674,8 +675,8 @@
     return {
       Instructions: instructionRows(departments),
       Faculty: [headerRow("Faculty"),
-        toRow("Faculty", { lastName: "EXAMPLE Santos", firstName: "Maria", middleName: "Lopez", idNumber: "2026-0001", subjectAreas: "Programming; Databases", maxUnits: 21, employmentStatus: "Full-time", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
-        toRow("Faculty", { lastName: "EXAMPLE Reyes", firstName: "Jose", idNumber: "2026-0002", subjectAreas: "Accounting", maxUnits: 12, employmentStatus: "Part-time", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
+        toRow("Faculty", { lastName: "EXAMPLE Santos", firstName: "Maria", middleName: "Lopez", idNumber: "2026-0001", subjectAreas: "Programming; Databases", employmentStatus: "Full-time", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
+        toRow("Faculty", { lastName: "EXAMPLE Reyes", firstName: "Jose", idNumber: "2026-0002", subjectAreas: "Accounting", employmentStatus: "Part-time", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
       Subjects: [headerRow("Subjects"),
         toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", units: 3, subjectArea: "Programming", classType: "Laboratory", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", orangeAppsCode: "10000001", classInCode: "200000001" }),
         toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", units: 3, subjectArea: "Accounting", classType: "Online", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
@@ -693,7 +694,7 @@
     const whole = (data.faculty || []).some(f => !f.lastName);           // teachers named before names had parts
     return {
       Faculty: [headerRow("Faculty").concat(whole ? ["Name"] : [])].concat((data.faculty || []).map(f => toRow("Faculty", {
-        lastName: f.lastName, firstName: f.firstName, middleName: f.middleName, idNumber: f.idNumber, subjectAreas: (f.specializations || []).join("; "), maxUnits: f.maxUnits, employmentStatus: f.employmentStatus,
+        lastName: f.lastName, firstName: f.firstName, middleName: f.middleName, idNumber: f.idNumber, subjectAreas: (f.specializations || []).join("; "), employmentStatus: f.employmentStatus,
         preferredDays: allDays(f.preferredDays) ? "" : E.DAYS.filter(d => (f.preferredDays || []).includes(d)).join("; "),
         notAvailable: formatSlotList(f.unavailableSlotIds), teachingTime: formatTeachingTime(f.teachingTimes),
       }).concat(whole ? [f.lastName ? "" : f.name] : []))),

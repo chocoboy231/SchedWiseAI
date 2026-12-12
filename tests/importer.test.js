@@ -107,7 +107,7 @@
     const r = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT);
     assert(r.ok, r.errors.map(e => e.message).join("; ")); eq(JSON.stringify(r.counts), '{"faculty":2,"sections":2,"rooms":1}');
     const [m, j] = r.data.faculty, [it, acc] = r.data.sections;
-    eq(JSON.stringify(m), JSON.stringify({ id: 0, name: "Maria Santos", specializations: ["Programming", "Databases"], maxUnits: 21, preferredDays: ["Mon", "Wed"],
+    eq(JSON.stringify(m), JSON.stringify({ id: 0, name: "Maria Santos", specializations: ["Programming", "Databases"], maxUnits: 24, preferredDays: ["Mon", "Wed"],
       unavailableSlotIds: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(p => id("Sat", p)), preferredSlotIds: [], employmentStatus: "Full-time",
       teachingTimes: ["Morning", "Afternoon"] }));
     eq(j.preferredDays.join(","), E.DAYS.join(",")); eq(JSON.stringify(j.teachingTimes), "[]", "blank: any time");
@@ -211,14 +211,16 @@
     const withStatus = list => { const f = cp(F); list.forEach((s, i) => { f[i][3] = s; }); return I.parseWorkbook(book({ Faculty: f, Subjects: SUB, Rooms: R }), OPT); };
     const one = withStatus(["Contractual"]);
     assert(one.ok, JSON.stringify(one.errors));
-    eq(one.data.faculty[0].employmentStatus, "Part-time");
+    eq(one.data.faculty[0].employmentStatus, "Part-time"); eq(one.data.faculty[0].maxUnits, 12, "and a Part-time maximum");
     assert(one.notes.some(n => n.sheet === "Faculty" && n.message === "1 teacher was Contractual: Part-time used."), JSON.stringify(one.notes));
     const two = withStatus(["contractual", " CONTRACTUAL "]);
     assert(two.notes.some(n => n.message === "2 teachers were Contractual: Part-time used."), JSON.stringify(two.notes));
     const bad = withStatus(["Temporary"]);
     eq(bad.errors[0].message, "Use Full-time or Part-time.");
     assert(!withStatus(["Part-time"]).notes.some(n => /Contractual/.test(n.message)), "nothing is said when there is none");
-    assert(I.templateRows().Instructions.some(r => r[0] === "Employment status: Full-time or Part-time. If empty: Full-time."), "the instructions");
+    assert(I.templateRows().Instructions.some(r => r[0] === "Employment status: Full-time or Part-time. If empty: Full-time. It sets the most hours a week the teacher may teach:"
+      + " Full-time 24, Part-time 12. A class counts its units as hours, and a Laboratory class 3 hours for each unit (3 units: 9 hours)."), "the instructions");
+    assert(!I.templateRows().Instructions.some(r => /^Max (hours|units)/.test(r[0])), "no Max hours line");
   });
 
   test("notes list every default and spelling change", () => {
@@ -234,16 +236,16 @@
   });
 
   test("blank rows and EXAMPLE rows are skipped; row numbers match Excel", () => {
-    const r = I.parseWorkbook(book({ Faculty: [["EXAMPLE Ana", "Programming", 21], [], F[0], ["Ben Cruz", "Programming", 0]], Subjects: SUB, Rooms: R }), OPT);
+    const r = I.parseWorkbook(book({ Faculty: [["EXAMPLE Ana", "Programming", 21], [], F[0], ["Ben Cruz", "", 21]], Subjects: SUB, Rooms: R }), OPT);
     assert(!r.ok); eq(r.data, null);
-    const e = r.errors[0]; eq(e.sheet, "Faculty"); eq(e.row, 5); eq(e.column, "Max units");
+    const e = r.errors[0]; eq(e.sheet, "Faculty"); eq(e.row, 5); eq(e.column, "Subject areas");
     assert(r.notes.some(x => /1 example row/.test(x.message)), r.notes.map(x => x.message).join(" | "));
   });
 
   test("numbers typed as text and codes that look like numbers", () => {
-    const s = cp(SUB); s[0][0] = 101; s[0][4] = "3"; s[0][7] = "35 "; const f = cp(F); f[0][2] = 21.0;
-    const r = I.parseWorkbook(book({ Faculty: f, Subjects: s, Rooms: R }), OPT); assert(r.ok, r.errors.map(e => e.message).join("; "));
-    eq(r.data.sections[0].subjectCode, "101"); eq(r.data.sections[0].units, 3); eq(r.data.sections[0].enrolledStudents, 35); eq(r.data.faculty[0].maxUnits, 21);
+    const s = cp(SUB); s[0][0] = 101; s[0][4] = "3"; s[0][7] = "35 ";
+    const r = I.parseWorkbook(book({ Faculty: F, Subjects: s, Rooms: R }), OPT); assert(r.ok, r.errors.map(e => e.message).join("; "));
+    eq(r.data.sections[0].subjectCode, "101"); eq(r.data.sections[0].units, 3); eq(r.data.sections[0].enrolledStudents, 35);
   });
 
   test("formula-looking text stays plain text", () => {
@@ -289,7 +291,7 @@
       ["subject area no teacher has", book({ Faculty: F, Subjects: SUB.concat([nursing]), Rooms: R }), ["Subjects", 4], /Nursing/],
       ["lab bigger than every room", (() => { const s = cp(SUB); s[0][7] = 60; return book({ Faculty: F, Subjects: s, Rooms: [["Lab 101", 40]] }); })(), ["Subjects", 2], /60/],
       ["laboratory subjects but no rooms", book({ Faculty: F, Subjects: SUB, Rooms: null }), [null, null], /no rooms/i],
-      ["more units than teachers can take", (() => { const f = cp(F); f[0][2] = 1; f[1][2] = 1; return book({ Faculty: f, Subjects: SUB, Rooms: R }); })(), [null, null], /overloaded/],
+      ["more hours than the teachers' maximums", (() => { const f = cp(F); f[0][3] = "Part-time"; return book({ Faculty: f, Subjects: SUB.concat([["IT102", "BSIT", "Programming 2", "BSIT-1B", 5, "Programming", "Laboratory", 35, 1, "1st", "2026-2027", "Major", "", "", ""]]), Rooms: R }); })(), [null, null], /wait for a teacher/],
       ["prerequisite not in the sheet", (() => { const s = cp(SUB); s[0][14] = "IT999"; return book({ Faculty: F, Subjects: s, Rooms: R }); })(), ["Subjects", 2], /IT999/],
       ["teacher whose areas no subject needs", book({ Faculty: F.concat([["Ana Lim", "Nursing", 18]]), Subjects: SUB, Rooms: R }), ["Faculty", 4], /Ana Lim/],
       ["fixed time when every qualified teacher is away", (() => { const f = cp(F); f[1][6] = "Sat"; return book({ Faculty: f, Subjects: SUB, Rooms: R }); })(), ["Subjects", 3], /fixed time/],
@@ -350,19 +352,22 @@
   // tBook([{ key: value }]): a workbook whose Faculty sheet has the template's columns (I.COLUMNS), one row per object.
   const tBook = list => Object.assign(book({ Faculty: [], Subjects: SUB, Rooms: R }),
     { Faculty: [I.COLUMNS.Faculty.map(c => c.header)].concat(list.map(o => I.COLUMNS.Faculty.map(c => (o[c.key] == null ? "" : o[c.key])))) });
-  const T1 = { lastName: "Santos", firstName: "Maria", subjectAreas: "Programming; Databases", maxUnits: 30 }, T2 = { lastName: "Reyes", firstName: "Jose", subjectAreas: "Accounting", maxUnits: 12 };
+  const T1 = { lastName: "Santos", firstName: "Maria", subjectAreas: "Programming; Databases" }, T2 = { lastName: "Reyes", firstName: "Jose", subjectAreas: "Accounting", employmentStatus: "Part-time" };
   const tParse = list => I.parseWorkbook(tBook(list), OPT);
 
-  test("Max hours: a whole number from 1 to 60; an older workbook's Max units is read as hours, with a note", () => {
-    eq(I.COLUMNS.Faculty.find(c => c.key === "maxUnits").header, "Max hours *");
-    const r = tParse([Object.assign({}, T1, { maxUnits: 60 }), T2]); assert(r.ok, r.errors.map(e => e.message).join("; "));
-    eq(r.data.faculty[0].maxUnits, 60); assert(!r.notes.some(n => /Max units/.test(n.message)), "no note for the template's own column");
-    eq(problem(tParse([Object.assign({}, T1, { maxUnits: 61 }), T2])), "Faculty | 2 | Max hours | Use a whole number from 1 to 60.");
-    const old = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT);
-    eq(old.data.faculty[0].maxUnits, 21, "the same number, now hours");
-    assert(old.notes.some(n => n.sheet === "Faculty" && n.row === 1 && n.message === "The column 'Max units' is read as Max hours."), JSON.stringify(old.notes));
-    eq(problem(I.parseWorkbook(book({ Faculty: [F[0], ["Ben Cruz", "Programming", 0]], Subjects: SUB, Rooms: R }), OPT)), "Faculty | 3 | Max units | Use a whole number from 1 to 60.",
-      "an old file's error names its own column");
+  test("the maximum hours come from the Employment status (Full-time 24, Part-time 12); a Max units or Max hours column is not read, with a note", () => {
+    assert(!I.COLUMNS.Faculty.some(c => /^max/i.test(c.header) || c.key === "maxUnits"), "not in the template");
+    const r = tParse([T1, T2, Object.assign({}, T1, { firstName: "Ana", employmentStatus: "Contractual" })]); assert(r.ok, r.errors.map(e => e.message).join("; "));
+    eq(JSON.stringify(r.data.faculty.map(f => f.maxUnits)), "[24,12,12]", "no status: Full-time; Contractual: Part-time");
+    assert(!r.notes.some(n => /Max/.test(n.message)), "no note without the column");
+    const why = h => "The column '" + h + "' is not read: a teacher's maximum hours come from the Employment status (Full-time 24, Part-time 12).";
+    const old = I.parseWorkbook(book({ Faculty: [F[0], ["Ben Cruz", "Programming", 0, "Part-time"]], Subjects: SUB, Rooms: R }), OPT);
+    assert(old.ok, "an older file's number is not checked: " + old.errors.map(e => e.message).join("; "));
+    eq(JSON.stringify(old.data.faculty.map(f => f.maxUnits)), "[24,12]", "its own numbers (21 and 0) are not used");
+    assert(old.notes.some(n => n.sheet === "Faculty" && n.row === 1 && n.column === "Max units *" && n.message === why("Max units")), JSON.stringify(old.notes));
+    const mid = tBook([T1, T2]); mid.Faculty = mid.Faculty.map((row, i) => row.concat([i ? 60 : "Max hours *"]));   // a file from 2026-12-12 to 2026-12-13
+    const m = I.parseWorkbook(mid, OPT); assert(m.ok, m.errors.map(e => e.message).join("; "));
+    eq(JSON.stringify(m.data.faculty.map(f => f.maxUnits)), "[24,12]"); assert(m.notes.some(n => n.message === why("Max hours")), JSON.stringify(m.notes));
   });
 
   const nameOf = f => JSON.stringify(["name", "lastName", "firstName", "middleName"].filter(k => k in f).map(k => k + "=" + f[k]));
@@ -392,11 +397,12 @@
   });
 
   test("the subjects' hours against the teachers' maximum hours: a laboratory unit counts 3", () => {
-    // Maria (Programming) and Jose (Accounting): a 3-unit laboratory class (9 hours) and a 3-unit online class (3 hours).
-    const w = list => tParse(list).warnings.map(x => x.message).filter(m => /overloaded/.test(m)).join(" | ");
-    assert(!/overloaded/.test(w([T1, T2])), "42 hours of maximums for 12 hours of classes");
-    eq(w([Object.assign({}, T1, { maxUnits: 6 }), Object.assign({}, T2, { maxUnits: 5 })]),
-      "The subjects add up to 12 hours a week, but the teachers' maximum hours add up to 11, so some teachers will be overloaded.");
+    // Maria (Programming, Full-time: 24) and Jose (Accounting, Part-time: 12): a 3-unit laboratory class (9 hours) and a 3-unit
+    // online class (3 hours); then three more 3-unit laboratory classes (27 hours).
+    const w = (list, more) => { const b = tBook(list); if (more) b.Subjects = b.Subjects.concat(more); return I.parseWorkbook(b, OPT).warnings.map(x => x.message).filter(m => /maximum hours/.test(m)).join(" | "); };
+    eq(w([T1, T2]), "", "36 hours of maximums for 12 hours of classes");
+    const labs = ["B", "C", "D"].map(x => ["IT102", "BSIT", "Programming 2", "BSIT-1" + x, 3, "Programming", "Laboratory", 35, 1, "1st", "2026-2027", "Major", "", "", ""]);
+    eq(w([T1, T2], labs), "The subjects add up to 39 hours a week, but the teachers' maximum hours add up to 36, so some classes will wait for a teacher.");
   });
 
   // ====================================================================

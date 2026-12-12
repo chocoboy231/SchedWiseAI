@@ -158,7 +158,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. In **My week** press **View My Full Schedule**, then **My Schedule**, then close the window (× or Esc). In the search box at the top, type the code of one of the teacher's subjects and pick it.
 3. Send requests with **Request Availability Change / Leave** until **My requests** has more than three (or use a teacher who has), then press **See more…** under them.
 
-*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button, the only one on the page; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week**, to the left of the next class, gives the number of classes, the units out of the teacher's maximum, the load and how many classes fall on preferred days. **My requests** (the three newest, newest first) and **My details** follow, with no request buttons of their own, and **My week** comes last. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum units, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) A window **My Full Schedule** opens on the Weekly Grid with only this teacher's classes, in one column: the *Schedule status* card (the approval status), then the tabs with **Export CSV** and **Print / Save PDF** on their right (on paper only the grid, landscape); **My Schedule** lists each class with its OrangeApps and ClassIn codes and **Copy** buttons. The search result opens the same window on **My Schedule**. The sidebar has no Class Schedules page. (3) **See more…** appears only when there are more than three requests. It opens a window **My requests** with all of them, newest first, 10 a page (**Previous**, the page numbers, **Next**).
+*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button, the only one on the page; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week**, to the left of the next class, gives the number of classes, the hours out of the teacher's maximum, the load and how many classes fall on preferred days. **My requests** (the three newest, newest first) and **My details** follow, with no request buttons of their own, and **My week** comes last. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum hours, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) A window **My Full Schedule** opens on the Weekly Grid with only this teacher's classes, in one column: the *Schedule status* card (the approval status), then the tabs with **Export CSV** and **Print / Save PDF** on their right (on paper only the grid, landscape); **My Schedule** lists each class with its OrangeApps and ClassIn codes and **Copy** buttons. The search result opens the same window on **My Schedule**. The sidebar has no Class Schedules page. (3) **See more…** appears only when there are more than three requests. It opens a window **My requests** with all of them, newest first, 10 a page (**Previous**, the page numbers, **Next**).
 ☐ Pass ☐ Fail
 
 **A13. Each role sees only what its work needs** *(with a generated schedule, and a pending request from `teacher1`)*
@@ -526,10 +526,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* The header changes to **⚠ 1 conflicts remaining** straight away, with no regenerate needed. The Conflict Detection page and the sidebar badge show the same number.
 ☐ Pass 
 
-**C3. Test conflicts (all eight kinds)**
+**C3. Test conflicts (all nine kinds)**
 1. Open **Settings → Testing tools**. Under "Create test conflicts" press each button one at a time, then **Create all of them**.
 
-*Expected:* Each button says exactly what it changed (for example, **Section double-booking** moves a class to a time when its section already has another class). After each one, Conflict Detection shows that kind counted, and only that kind goes up. The "Teacher overload" button is labelled *(not a conflict)* and does not add to the conflict total. Earlier test conflicts are not undone by later ones.
+*Expected:* Each button says exactly what it changed (for example, **Section double-booking** moves a class to a time when its section already has another class). After each one, Conflict Detection shows that kind counted, and only that kind goes up. **Teacher over the maximum** makes a Full-time teacher who teaches more than 12 hours Part-time, so their extra hours count under *Over the maximum hours*. Earlier test conflicts are not undone by later ones.
 ☐ Pass
 
 **C4. Update affected classes**
@@ -545,12 +545,12 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* A banner "Conflicts found in this schedule" appears with the violation count and an **Update affected classes** button.
 ☐ Pass
 
-**C6. Overload warning**
-1. In **Faculty**, edit a teacher who has classes and set **Maximum Teaching Units** to 1. Save.
-2. Open **Class Schedules**.
-3. Press **Full Regenerate**.
+**C6. Maximum hours come from the employment status**
+1. In **Faculty**, edit a Full-time teacher who teaches more than 12 hours a week. Look at **Maximum Teaching Hours (a week)**, then choose **Part-time** as the employment status and look again. Save.
+2. Open **Conflict Detection**.
+3. Open **Class Schedules** and press **Update affected classes** in the banner.
 
-*Expected:* (2) An orange badge "⚠ 1 teacher over maximum units" appears next to **✓ Conflict-free** (overload is a warning, not a conflict). Hover the badge to see the teacher's name. The Workload page shows that teacher as **Overloaded**. (3) If another teacher of that subject area has room, the new schedule gives that teacher's classes to others and the badge disappears; the teacher keeps at most 1 unit's worth (with 3-unit subjects, no classes).
+*Expected:* (1) The maximum is not a box to type in: it reads "24, set by the employment status", and "12, set by the employment status" after choosing Part-time, with an orange note saying how many hours over 12 the teacher teaches. (2) *Over the maximum hours* counts 1: "… is N hours over their maximum of 12 a week: … needs another teacher." (3) Only that teacher's extra classes move, to teachers with room. If no teacher of that subject area has room, the class waits instead: the banner says "1 class waits for a teacher with room", and Conflict Detection lists it under *Classes waiting for a teacher with room* with what to change. No teacher is given more hours than their maximum.
 ☐ Pass
 
 **C7. A subject that cannot be scheduled**
@@ -631,14 +631,14 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **E5. Profile and schedule links**
 1. In the Faculty list, press **View Profile**, then **View Schedule** for a teacher.
 
-*Expected:* The profile shows employment status, rank, maximum units, current load, specializations, preferred days, teaching time, unavailable times and requested preferred times. View Schedule opens Class Schedules on that teacher.
+*Expected:* The profile shows employment status, rank, maximum hours (Full-time 24, Part-time 12), current load, specializations, preferred days, teaching time, unavailable times and requested preferred times. View Schedule opens Class Schedules on that teacher.
 ☐ Pass ☐ Fail
 
 **E6. Form messages and limits**
-1. Open **Add Faculty** and press **Save** after each of these: (a) leave the name empty; (b) type the name of an existing teacher in different capitals; (c) untick every subject area; (d) set **Maximum Teaching Units** to `0`, then `-5`, then leave it empty.
+1. Open **Add Faculty** and press **Save** after each of these: (a) leave the name empty; (b) type the name of an existing teacher in different capitals; (c) untick every subject area. (d) Look for a box to type the maximum teaching hours in.
 2. Finally enter valid values and save.
 
-*Expected:* Each time a red message says what is wrong and nothing is saved: "Enter the teacher's full name.", "Another teacher is already called … Names must be different, because a teacher's sign-in account is linked by name.", "Tick or add at least one subject area.", "Maximum teaching units must be between 1 and 40." or "… must be a whole number." With valid values the teacher is saved and the dialog closes.
+*Expected:* Each time a red message says what is wrong and nothing is saved: "Enter the teacher's full name.", "Another teacher is already called … Names must be different, because a teacher's sign-in account is linked by name.", "Tick or add at least one subject area." (d) There is none: **Maximum Teaching Hours (a week)** reads 24 or 12 from the employment status and cannot be changed by hand. With valid values the teacher is saved and the dialog closes.
 ☐ Pass ☐ Fail
 
 **E7. Teaching time**
@@ -653,7 +653,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. On the *Teaching time* card click **Evening**, then click it again.
 3. Type part of a subject area in the search box (for example `math`), then press **Clear filters**.
 4. Choose **Part-time** under employment, then **Sort: Most loaded first**. Press **Export CSV**.
-5. In **Settings → Testing tools** press **Teacher overload**, come back to **Faculty** and click the number on the *Overloaded* card.
+5. In **Settings → Testing tools** press **Teacher over the maximum**, come back to **Faculty** and click the number on the *Overloaded* card.
 
 *Expected:* (1) *Teachers* shows the total and a chip per employment status; *Teaching time* shows Morning, Afternoon, Evening and Any time counts; *Overloaded* and *Without classes* show counts (a dash before any schedule exists). (2) Only teachers whose teaching time includes the evening are listed, "Showing N of M" agrees, and the chip is highlighted; the second click shows everyone again. (3) Teachers whose name or subject area contains the text are listed; Clear filters empties the box and shows everyone. (4) Only part-time teachers, the busiest (largest share of their maximum) first; the CSV holds exactly the teachers shown. (5) The list shows just the overloaded teacher and the load status filter reads *Overloaded*. With a school-sized list (153 teachers) the page opens and filters without a noticeable delay.
 ☐ Pass ☐ Fail
@@ -807,7 +807,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. Open **Faculty** and look at **Current Load**. Hover a bar.
 2. Look at the sidebar.
 
-*Expected:* (1) Each teacher's row has "N/M units" and a bar: as wide as their load % of their own maximum (full at 100% and over), coloured by their status (Overloaded red, Near capacity orange, Balanced green, Light load blue, Underloaded grey), with a dark mark at 80%, and the % beside it; hovering says the load status and why (for example "Balanced: …"). The **Status** column says Full-time or Part-time (E10). A shared teacher of a Dean or Program Chair also has "… for other departments". (2) There is no Workload Management page.
+*Expected:* (1) Each teacher's row has "N/M hours" and a bar: as wide as their load % of their own maximum (full at 100% and over), coloured by their status (Overloaded red, Near capacity orange, Balanced green, Light load blue, Underloaded grey), with a dark mark at 80%, and the % beside it; hovering says the load status and why (for example "Balanced: …"). The **Status** column says Full-time or Part-time (E10). A shared teacher of a Dean or Program Chair also has "… for other departments". (2) There is no Workload Management page.
 ☐ Pass ☐ Fail
 
 **H2. The statuses agree**
@@ -1115,16 +1115,16 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **N2. A workbook with mistakes is refused**
-1. In the template's **Faculty** sheet, copy the first `EXAMPLE` row to the row under the examples, remove the word `EXAMPLE` from its name, and change **Max units** to `50`. In the **Subjects** sheet, copy the second `EXAMPLE` row the same way, remove `EXAMPLE` from its code, and empty its **Section** cell. Save it as an Excel workbook (`.xlsx`).
+1. In the template's **Faculty** sheet, copy the first `EXAMPLE` row to the row under the examples, remove the word `EXAMPLE` from its name, and change **Employment status** to `Volunteer`. In the **Subjects** sheet, copy the second `EXAMPLE` row the same way, remove `EXAMPLE` from its code, and empty its **Section** cell. Save it as an Excel workbook (`.xlsx`).
 2. Drop the file on the card (or click the card and choose it).
 3. Then drop a photo on the card, first as it is (`photo.jpg`), then renamed to `photo.xlsx`.
 
-*Expected:* For the workbook, a window **Check the result: …** opens; the result starts with ✗ and says "fix the errors in the file, save it, and choose it again". The **Errors** list is grouped by sheet and shows "Row N, Max units: Use a whole number from 1 to 40." and "Row N, Section: This cell is required.", where N is the row number Excel shows. **Replace my data with this file** cannot be pressed. For the photo, a red message in the card says "This is not an Excel workbook (.xlsx). Save it as .xlsx in Excel, then drop or choose it again."; renamed, the message ends "This file could not be read as an Excel workbook (.xlsx)." Nothing changes in any case: the Faculty page still shows the sample teachers.
+*Expected:* For the workbook, a window **Check the result: …** opens; the result starts with ✗ and says "fix the errors in the file, save it, and choose it again". The **Errors** list is grouped by sheet and shows "Row N, Employment status: Use Full-time or Part-time." and "Row N, Section: This cell is required.", where N is the row number Excel shows. **Replace my data with this file** cannot be pressed. For the photo, a red message in the card says "This is not an Excel workbook (.xlsx). Save it as .xlsx in Excel, then drop or choose it again."; renamed, the message ends "This file could not be read as an Excel workbook (.xlsx)." Nothing changes in any case: the Faculty page still shows the sample teachers.
 ☐ Pass ☐ Fail
 
 **N3. Warnings explain but do not block**
 1. Make a new copy of the template and fill it with this school (delete the `EXAMPLE` rows or leave them; they are skipped):
-   - **Faculty:** `Ana Cruz` · Subject areas `Accounting` · Max units `18` · Employment status `Contractual` · Academic rank `Dean`; and `Ben Lim` · `Programming` · `21` (leave status and rank empty).
+   - **Faculty:** `Ana Cruz` · Subject areas `Accounting` · Employment status `Contractual` · Academic rank `Dean`; and `Ben Lim` · `Programming` (leave status and rank empty).
    - **Subjects:** `ACC101` · Program `BSA` · `Financial Accounting` · Section `BSA-1A` · Units `3` · Subject area `Accounting` · Class type `Online` · Students `40` · Year level `1` · Semester `1st`; `IT101` · `BSIT` · `Introduction to Computing` · `BSIT-1A` · `3` · `Programming` · `Laboratory` · `35` · `1` · `1st`; `NUR101` · `BSN` · `Nursing Care 1` · `BSN-1A` · `3` · `Nursing` · `Online` · `30` · `1` · `1st`.
    - **Rooms:** `Lab 101` · Capacity `40`.
 2. Save it as `Our-School.xlsx` and choose it in the card.
@@ -1149,9 +1149,9 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **N6. Edit the data in Excel and upload it again**
 1. In the **Excel importer** card on Class Schedules press **Download current data**, and open the file.
-2. Change Ana Cruz's **Max units** from `18` to `15`. Save, choose the file in the card, and replace (N4).
+2. Change Ana Cruz's **Employment status** from `Part-time` to `Full-time`. Save, choose the file in the card, and replace (N4).
 
-*Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same sheets with the current teachers, subjects and room (and the Deans and Program Chairs, with their employee numbers and positions), in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz has 15 maximum units and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
+*Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same sheets with the current teachers, subjects and room (and the Deans and Program Chairs, with their employee numbers and positions), in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz is Full-time with a maximum of 24 hours (12 before) and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
 ☐ Pass ☐ Fail
 
 **N7. The forms use the school's subject areas**
@@ -1238,7 +1238,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **O2. A workbook that names its Deans and Program Chairs**
 1. Download the blank template (N1) and fill it with this school, as in N3:
-   - **Faculty:** `Ben Lim` · Subject areas `Programming` · Max units `21`; `Nina Reyes` · `Nursing` · `21`; `Gina Santos` · `General Education` · `21`; `Ana Cruz` · `Accounting` · `18`.
+   - **Faculty:** `Ben Lim` · Subject areas `Programming`; `Nina Reyes` · `Nursing`; `Gina Santos` · `General Education`; `Ana Cruz` · `Accounting` (leave Employment status empty: Full-time).
    - **Subjects** (all 3 units, year level 1, semester 1st): `IT101` · Program `BSIT` · Section `BSIT-1A` · `Programming` · `Laboratory` · 35 students; `IT102` · `BSIT` · `BSIT-1A` · `Programming` · `Online` · 35; `GE101` · `BSIT` · `BSIT-1A` · `General Education` · `Online` · 35; `NUR101` · `BSN` · `BSN-1A` · `Nursing` · `Laboratory` · 30; `NUR102` · `BSN` · `BSN-1A` · `Nursing` · `Online` · 30; `GE101` · `BSN` · `BSN-1A` · `General Education` · `Online` · 30; `ACC101` · `BSA` · `BSA-1A` · `Accounting` · `Online` · 40.
    - **Rooms:** `Lab 101` · Capacity `40`.
    - **Deans and Program Chairs:** `2001-15` · `Ines Tan` · `Information Technology` · Position `Dean`; `2003-08` · `Nora Diaz` · `Nursing` · Position empty (a Program Chair).

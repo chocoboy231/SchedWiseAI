@@ -153,6 +153,8 @@ function groupRows(rows, key) {
   return out;
 }
 
+// A teacher's maximum hours a week come from their employment status (E.maxHoursOf), whatever a save or an older database says.
+const maxHours = status => E.maxHoursOf(SD.employmentStatusOf(status));
 const FACULTY_FIELDS = ["id", "name", "lastName", "firstName", "middleName", "idNumber", "specializations", "maxUnits", "preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds", "employmentStatus",
   "academicRank"];   // no longer kept (panel revision, 2026-12-12), but named here so it never goes into `extra`
 const ROOM_FIELDS = ["id", "name", "type", "capacity"];
@@ -233,7 +235,7 @@ function saveSchoolData(db, d) {
     const addTime = db.prepare("INSERT INTO faculty_teaching_times (faculty_id, position, time) VALUES (?, ?, ?)");
     const addSlot = db.prepare("INSERT INTO faculty_slots (faculty_id, kind, position, slot_id) VALUES (?, ?, ?, ?)");
     (d.faculty || []).forEach((f, i) => {
-      addF.run(f.id, i, f.name, f.maxUnits, f.employmentStatus ?? null, null, extraOf(f, FACULTY_FIELDS), f.idNumber || null,   // academic_rank: always empty
+      addF.run(f.id, i, f.name, maxHours(f.employmentStatus), f.employmentStatus ?? null, null, extraOf(f, FACULTY_FIELDS), f.idNumber || null,   // academic_rank: always empty
         f.lastName || null, f.firstName || null, f.middleName || null);
       (f.specializations || []).forEach((a, k) => addArea.run(f.id, k, a));
       (f.preferredDays || []).forEach((x, k) => addDay.run(f.id, k, x));
@@ -329,7 +331,7 @@ function loadSchoolData(db, options) {
   const faculty = db.prepare("SELECT * FROM faculty ORDER BY position").all().map(f => withExtra(put(put(put(put(put({
     id: f.id, name: f.name,
     specializations: (areas.get(f.id) || []).map(r => r.area),
-    maxUnits: f.max_units,
+    maxUnits: maxHours(f.employment_status),
     preferredDays: (days.get(f.id) || []).map(r => r.day),
     teachingTimes: (times.get(f.id) || []).map(r => r.time),
     unavailableSlotIds: slotsOf(f.id, "unavailable"),

@@ -1100,7 +1100,7 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
 function isLocked(schedule) { return !!schedule && schedule.approvalStatus === "Approved"; }
 
 // ---------------------------------------------------------------------
-// giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId)
+// giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId, opts)
 // Which classes a teacher (a new one, usually) should take over, by a fixed rule: the same situation always
 // gives the same list. Only classes of their subject areas, at times they are free and teach, never past their
 // maximum hours, in this order:
@@ -1114,11 +1114,15 @@ function isLocked(schedule) { return !!schedule && schedule.approvalStatus === "
 //                   share one of these areas, this one included / all their maximums), as nearly as whole classes
 //                   allow. Nobody gives so much that they end below the one who receives.
 // In 2 to 4 only the teacher changes. Ties: the teacher's preferred days, then the earlier time.
+// opts.locked (an approved schedule): only 1 and 2. A class keeps a teacher who can keep it (server/lock.js refuses
+// anything else).
 // Returns { picks: [{ index, from, to, why }], load, max, target, none }: load is what the teacher has now;
 // none says why the list is empty: "area" (no class needs these areas), "full" (no room for one more class),
-// "time" (never free when those classes are), "even" (nobody carries more).
+// "time" (never free when those classes are), "even" (nobody carries more), "locked" (approved: every class that
+// could be theirs has a teacher who keeps it, or does not fit them).
 // ---------------------------------------------------------------------
-function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId) {
+function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId, opts) {
+  const locked = !!(opts && opts.locked);
   const me = faculty.find(f => f.id === teacherId), others = faculty.filter(f => f.id !== teacherId);
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f])), slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
   const capacity = Object.fromEntries(rooms.map(r => [r.id, r.capacity]));
@@ -1176,7 +1180,7 @@ function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId) {
   const classesOf = f => index.filter(i => placed(all[i]) && all[i].facultyId === f.id && open(i) && fits(i) && free(all[i].slotId)).sort(byTime);
   const busiest = list => list.slice().sort((a, b) => share(b) - share(a));   // ties keep the list's order
   for (;;) {
-    const from = busiest(others.filter(f => load[f.id] > f.maxUnits)).map(classesOf).find(list => list.length);
+    const from = !locked && busiest(others.filter(f => load[f.id] > f.maxUnits)).map(classesOf).find(list => list.length);
     if (!from) break;
     take(from[0], keepPlace(from[0]), "over");
   }
@@ -1187,7 +1191,7 @@ function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId) {
   // class, of other hours, would otherwise lift this teacher above them).
   const gave = new Set(), lowest = () => Math.min(Infinity, ...Array.from(gave, id => share(facultyById[id])));
   const after = i => (mine + hoursOf(sections[i])) / max;
-  while (mine / max < fair() - even) {
+  while (!locked && mine / max < fair() - even) {
     const from = busiest(others).map(f => classesOf(f).filter(i => closer(i) && (load[f.id] - hoursOf(sections[i])) / Math.max(1, f.maxUnits) >= after(i) - even
       && after(i) <= lowest() + even)).find(list => list.length);
     if (!from) break;
@@ -1197,7 +1201,8 @@ function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId) {
   let none = null;
   if (!picks.length) {
     const inArea = index.filter(i => open(i) && (placed(all[i]) || waits(i)));
-    none = !inArea.length ? "area" : !inArea.some(fits) ? "full" : !inArea.some(i => fits(i) && (!placed(all[i]) || free(all[i].slotId))) ? "time" : "even";
+    none = !inArea.length ? "area" : !inArea.some(fits) ? "full" : locked ? "locked"
+      : !inArea.some(i => fits(i) && (!placed(all[i]) || free(all[i].slotId))) ? "time" : "even";
   }
   return { picks, load: before, max: me.maxUnits, target: Math.round(fair() * me.maxUnits * 10) / 10, none };
 }

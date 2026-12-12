@@ -1527,13 +1527,14 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
   const none = { area: "No other class needs their subject areas (" + areas + ").",
     full: teacher.name + " teaches " + load + " of at most " + max + " hours, so there is no room for another class.",
     time: teacher.name + " is not free at the time of any class in their subject areas (already teaching, unavailable, or outside their teaching time).",
-    even: "The loads are about even already: nobody who teaches these subjects carries enough more than " + teacher.name + " to give a class away." }[give.none];
+    even: "The loads are about even already: nobody who teaches these subjects carries enough more than " + teacher.name + " to give a class away.",
+    locked: "The schedule is approved and locked, so a class keeps its teacher. Only a class without a teacher, or whose teacher has left the list, can be given, and none of those fits " + teacher.name + " now." }[give.none];
   return (
     <Modal title={"Give classes to " + teacher.name} onClose={onClose} wide>
       <p className="text-sm text-slate-700">{areas} · maximum {max} hours · now {load}{elsewhere > 0 ? " (" + elsewhere + " for other departments)" : ""}</p>
       {none ? <p className="text-sm text-slate-700 bg-slate-100 rounded-lg px-4 py-3 my-4">{none}</p> : (
         <>
-          <p className="text-sm text-slate-700 mb-3">Fair share: about {countOf(give.target + elsewhere, "hour")}, like the others who teach these subjects</p>
+          {!locked && <p className="text-sm text-slate-700 mb-3">Fair share: about {countOf(give.target + elsewhere, "hour")}, like the others who teach these subjects</p>}
           <ul className="border border-slate-200 rounded-xl divide-y divide-slate-100 mb-2">
             {give.picks.map(p => (
               <li key={p.index} data-class={sections[p.index].id}>
@@ -1546,8 +1547,9 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
               </li>
             ))}
           </ul>
-          <p className="text-xs text-slate-500 mb-3">First classes that nobody teaches, then those of teachers over their maximum, then those of the busiest, until the loads are about even.
-            A class that somebody teaches keeps its day, time and room. Untick a line to leave that class as it is.</p>
+          <p className="text-xs text-slate-500 mb-3">{locked ? "The schedule is approved, so only classes that nobody teaches, or whose teacher has left the list, can be given: a class keeps a teacher who can keep it."
+            : "First classes that nobody teaches, then those of teachers over their maximum, then those of the busiest, until the loads are about even."}
+            {" "}A class that somebody teaches keeps its day, time and room. Untick a line to leave that class as it is.</p>
           <p className="text-sm font-medium text-slate-900 mb-1">{teacher.name}: {load} → {total} hours. {countOf(n, "class", "classes")} {n === 1 ? "goes" : "go"} to {teacher.name}. {rest} {rest === 1 ? "does" : "do"} not change.</p>
           {locked && <p className="text-xs text-slate-500">The schedule stays approved and locked.</p>}
         </>
@@ -4347,7 +4349,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     if (!result || !SA.can(role, "editSchedule")) return;
     setGivePrompt(null);
     const v = DEP.engineView(dataNow);
-    setChange({ kind: "give", teacherId, off: [], give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId), inputs: changeInputs });
+    setChange({ kind: "give", teacherId, off: [], give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId, { locked }), inputs: changeInputs });
   }
   function toggleGive(index) {
     setChange(c => ({ ...c, off: c.off.includes(index) ? c.off.filter(i => i !== index) : c.off.concat(index) }));
@@ -5227,7 +5229,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       )}
       {givePrompt !== null && result && facultyById[givePrompt] && (
         <Modal title={facultyById[givePrompt].name + " was added"} onClose={() => setGivePrompt(null)}>
-          <p className="text-sm text-slate-700 mb-4">Give them classes now? You see the list first, and only the classes you leave ticked get a new teacher{locked ? "; the schedule stays approved" : ""}.
+          <p className="text-sm text-slate-700 mb-4">Give them classes now? {locked ? "The schedule is approved, so only classes without a teacher, or whose teacher has left the list, can be theirs. " : ""}You see the list first, and only the classes you leave ticked get a new teacher{locked ? "; the schedule stays approved" : ""}.
             You can also do it later: Faculty → Give classes.</p>
           <div className="flex gap-2 justify-end">
             <button onClick={() => setGivePrompt(null)} className="border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg">Not now</button>
@@ -6971,7 +6973,7 @@ function DepartmentsPage({ faculty, sections, result }) {
                         ) : (
                           <div className="space-y-4">
                             <div>
-                              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Workload Distribution</h4>
+                              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Assigned Hours per Teacher</h4>
                               <BarChart
                                 data={stats.facultyStats.map(fs => ({ label: fs.faculty.name, value: fs.assigned }))}
                                 colorFn={(d, i) => "#1e3a8a"}

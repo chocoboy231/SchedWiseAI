@@ -1,7 +1,7 @@
 /* =====================================================================
    SchedWiseAI — accounts for Deans and Program Chairs, several at a time  (server/chair-accounts.js)
    ---------------------------------------------------------------------
-   For the Administrator and IT staff (permission manageAccounts):
+   For the Administrator (permission manageAccounts):
      POST /api/chair-accounts   { rows: [{ employeeNo, name, department, position }] }, from an Excel list
    A save of the data can bring the same rows (PUT /api/data in api-data.js,
    with makeChairs): then the data and the accounts are one step.

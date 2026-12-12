@@ -7,7 +7,7 @@
      PUT  /api/data                  replace it, with the version it was based on
      POST /api/requests              file a leave or availability request
      POST /api/notifications/read    mark notifications read, for this account only
-   The Administrator and IT staff replace the whole data when they save
+   The Administrator replaces the whole data when they save
    (they edit, upload, reset or restore it), so they receive all of it.
    A Dean or Program Chair receives and sends only their department's copy
    (departments.js; both are SA.isScoped): their changes are merged into the
@@ -32,7 +32,7 @@ const NOTIFICATIONS_KEPT = 100;                       // as in the app: newest f
 const AUDIT_MAX = 20, RENAMES_MAX = 50, FOLLOW_MAX = 2000;   // log lines, renamed teachers and names an upload changes, in one save
 const SLOT_BY_ID = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
 const STALE = "Someone else saved changes after you loaded the data, so this change was not saved.";
-const NOT_LINKED = "Your account is not linked to a teacher in the Faculty list. Ask a Super Admin or IT staff member to check your account on the Accounts page.";
+const NOT_LINKED = "Your account is not linked to a teacher in the Faculty list. Ask a Super Admin to check your account on the Accounts page.";
 
 const canReplace = role => SAVE_ACTIONS.some(action => SA.can(role, action));      // a chair too, for their own department's part
 
@@ -112,14 +112,14 @@ function freeId(start, list) {
 }
 
 // deleteAccounts as sent: null (none), or { ids, deans }. Refused when it is not that, or when it names an account an upload
-// never deletes: a Super Admin's, IT staff's, or the person's own.
+// never deletes: a Super Admin's, or the person's own.
 const DELETE_MAX = 2500, ACCOUNTS_CHANGED = "Accounts were changed meanwhile, so nothing was saved. Try again.";
 function deletionAsked(x, me, accounts, HttpError) {
   if (x == null) return null;
   const strings = (list, max) => Array.isArray(list) && list.length <= max && list.every(v => typeof v === "string");
   if (!x || typeof x !== "object" || !strings(x.ids, DELETE_MAX) || !strings(x.deans, DELETE_MAX)) throw new HttpError(400, "Say which accounts the upload deletes.");
   const roleOf = new Map(accounts.map(a => [a.id, a.role]));
-  if (x.ids.some(id => id === me.id || roleOf.get(id) === "admin" || roleOf.get(id) === "it")) throw new HttpError(400, "These accounts cannot be deleted by an upload.");
+  if (x.ids.some(id => id === me.id || roleOf.get(id) === "admin")) throw new HttpError(400, "These accounts cannot be deleted by an upload.");
   return { ids: Array.from(new Set(x.ids)), deans: x.deans };
 }
 
@@ -156,7 +156,7 @@ function register({ db, route, HttpError, LIMITS }) {
   //   deleteAccounts: { ids, deans }: the accounts "Replace your data?" showed as not in the new file (SA.uploadAccountsPlan's
   //          old) and the employee numbers of the file's Deans and Program Chairs. The server works the list out again from the
   //          accounts and the data being saved (SA.oldAccounts) and deletes them in the same step; when it is another list by
-  //          then, nothing is saved (409). Never a Super Admin's or IT's account, nor the person's own (400). Needs
+  //          then, nothing is saved (409). Never a Super Admin's account, nor the person's own (400). Needs
   //          manageAccounts. The answer then has deletedAccounts, their usernames.
   //   lock: what a save does to an approved, and so locked, schedule (see lock.js); refused (403) when it
   //          changes more than it says, or when the role may not. What happens to the lock is always in the

@@ -2,7 +2,7 @@
    SchedWiseAI — the list of departments  (server/api-departments.js)
    ---------------------------------------------------------------------
      GET  /api/departments    the list, and the programs the classes have
-                              (Administrator and IT staff: manageAccounts)
+                              (Administrator: manageAccounts)
      PUT  /api/departments    change it (Administrator: editDepartments)
    The list says which programs (BSIT, BSN, ...) are a department's, and so
    what its Dean and Program Chairs see (departments.js). It is kept with the

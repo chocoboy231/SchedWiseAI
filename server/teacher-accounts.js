@@ -1,7 +1,7 @@
 /* =====================================================================
    SchedWiseAI — accounts for teachers, several at a time  (server/teacher-accounts.js)
    ---------------------------------------------------------------------
-   For the Administrator and IT staff (permission manageAccounts):
+   For the Administrator (permission manageAccounts):
      POST /api/teacher-accounts                    an account for every teacher in the list without one
                                                    (or { names }: for those teachers)
      POST /api/teacher-accounts/passwords          new temporary passwords for those who have not chosen theirs
@@ -118,7 +118,7 @@ function register({ db, route, HttpError }) {
     return answer({ newAccounts: listOf(changed) });
   });
 
-  // Faculty Member accounts only (turned off or not): Super Admin, Dean, Program Chair and IT accounts never belong to a teacher.
+  // Faculty Member accounts only (turned off or not): Super Admin, Dean and Program Chair accounts never belong to a teacher.
   route("POST", "/api/teacher-accounts/delete-unlinked", ctx => {
     const s = manager(ctx), faculty = facultyList();
     const gone = DB.listAccounts(db).filter(a => a.role === "faculty" && !SA.linkedFaculty(a, faculty));

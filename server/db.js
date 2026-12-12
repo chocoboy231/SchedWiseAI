@@ -431,6 +431,8 @@ function updateSession(db, token, fields) {
 }
 function deleteSession(db, token) { db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token)); }
 function deleteSessionsOf(db, accountId) { db.prepare("DELETE FROM sessions WHERE account_id = ?").run(accountId); }
+// Sessions without activity since `before` (a browser that never came back); each sign-in clears them.
+function deleteStaleSessions(db, before) { db.prepare("DELETE FROM sessions WHERE last_seen_at < ?").run(before); }
 
 // ---------------------------------------------------------------------
 // The sign-in lockout record (the object accounts.js works with)
@@ -469,6 +471,6 @@ const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM not
 module.exports = {
   LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, scheduleStatus, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
-  createSession, findSession, hasNewerSignIn, touchSession, updateSession, deleteSession, deleteSessionsOf,
+  createSession, findSession, hasNewerSignIn, touchSession, updateSession, deleteSession, deleteSessionsOf, deleteStaleSessions,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,
 };

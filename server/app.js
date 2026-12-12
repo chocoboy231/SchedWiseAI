@@ -103,11 +103,13 @@ async function readJson(req, limit) {
   if (!text.trim()) return {};
   try { return JSON.parse(text); } catch (e) { throw new HttpError(400, "The request is not valid JSON."); }
 }
+// Values are kept as sent, not URL-decoded: the only cookie read is sid (hex), and another localhost app's cookie
+// such as progress=50% would make decoding throw on every request.
 function parseCookies(req) {
   const out = {};
   String(req.headers.cookie || "").split(";").forEach(part => {
     const i = part.indexOf("=");
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
   });
   return out;
 }

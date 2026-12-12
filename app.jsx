@@ -51,7 +51,7 @@
                                        YourAccountCard, NotificationPanel
      8. Charts & cards ............... StatCard, ConvergenceChart, ConvergenceCard, BarChart
      9. App(), SchoolApp() ........... who is signed in; the main component: all state + page switching
-    10. Overview pages ............... one per role (Admin, Chair, Faculty, IT)
+    10. Overview pages ............... one per role (Admin, Chair, Faculty)
     11. Other pages .................. Faculty, Subjects, Rooms, Departments,
                                        Workload, Schedules, History,
                                        Conflicts, Reports, Settings
@@ -168,7 +168,7 @@ const IconThumbsDown = (p) => <Icon {...p} d={<path d="M17 2v11M22 11V4a2 2 0 0 
    This is the Role-Based Access Control (RBAC): if a role isn't listed
    for a page, that page never appears in that role's sidebar.
    --------------------------------------------------------------------- */
-// The labels are accounts.js's (SA.ROLE_LABELS): Super Admin, Dean, Program Chair, Faculty Member, IT Professional/Staff.
+// The labels are accounts.js's (SA.ROLE_LABELS): Super Admin, Dean, Program Chair, Faculty Member.
 const ROLES = SA.ROLE_KEYS.map(key => ({ key, label: SA.ROLE_LABELS[key] }));
 
 // The sidebar's pages. WHO sees each one is not decided here: the permission table in
@@ -194,7 +194,7 @@ const NAV_ITEMS = [
 // browser download it. CSV files open directly in Excel or Google Sheets.
 // Values containing commas, quotes, or line breaks are wrapped in quotes
 // (the standard CSV escaping rule). After downloading, it announces a
-// "schedwise:export" event so the IT overview can log the export.
+// "schedwise:export" event so the export is written in the activity log.
 // Text that starts with = + - @ (or a tab / carriage return) would be run as a FORMULA by
 // Excel or Google Sheets (for example a teacher named =HYPERLINK(...)). Such text gets a
 // leading apostrophe, which spreadsheets hide and which makes them show it as plain text.
@@ -621,9 +621,9 @@ function makeTestConflict(kind, data) {
 /* ---------------------------------------------------------------------
    4. SAVING & LOADING
    The school's data is kept by the SchedWiseAI server (GET and PUT
-   /api/data; see SchoolLoader and SchoolApp). The Super Admin and IT
-   staff, who edit, upload, reset or restore it, receive all of it and save
-   it back whole. A Dean or Program Chair receives and saves their department's
+   /api/data; see SchoolLoader and SchoolApp). The Super Admin, who edits,
+   uploads, resets or restores it, receives all of it and saves it back
+   whole. A Dean or Program Chair receives and saves their department's
    copy, which the server merges (departments.js). A Faculty Member receives
    their own part.
    --------------------------------------------------------------------- */
@@ -707,7 +707,7 @@ async function openBackupText(text, password) {
    --------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------
-   4c. EXCEL WORKBOOKS (the Excel importer card: Class Schedules; Settings for IT)
+   4c. EXCEL WORKBOOKS (the Excel importer card on Class Schedules)
    These only turn an .xlsx file into plain rows and back; importer.js
    (window.SchedImport) does all the checking. The spreadsheet library
    (vendor/xlsx.full.min.js, about 1 MB) is loaded the first time one of
@@ -854,7 +854,7 @@ function freshData(kind) {
 
 // canGenerateFrom(datasetKind, sampleChosen) -> may a schedule be generated from the current data?
 // Only from data someone put in: the school's own (an uploaded workbook, datasetKind "school"),
-// or a sample a Super Admin or IT staff member loaded on purpose (Testing tools or Reset
+// or a sample a Super Admin loaded on purpose (Testing tools or Reset
 // Data set sampleChosen). The sample a first visit starts with is for looking around.
 function canGenerateFrom(datasetKind, sampleChosen) {
   return datasetKind === "school" || sampleChosen === true;
@@ -2128,10 +2128,10 @@ function CSVImportModal({ kind, faculty, onImportFaculty, onImportSections, onIm
    time, when there are no accounts yet, SetupScreen creates the first
    Super Admin. Someone whose password was set by another person (a new
    account or a reset) must choose their own before going on. Super Admins
-   and IT staff manage everyone's accounts on the Accounts page.
+   manage everyone's accounts on the Accounts page.
    --------------------------------------------------------------------- */
 
-const roleLabelOf = key => (ROLES.find(r => r.key === key) || {}).label || key;
+const roleLabelOf = SA.roleLabel;                 // names a removed role too: an old account says "IT Professional/Staff (removed)"
 const authBtn = "w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2 disabled:opacity-60";
 
 // AuthCard: the centred card the sign-in screens share.
@@ -2195,15 +2195,14 @@ function PrivacyNotice({ privacy }) {
         {HOSTED
           ? "In SchedWiseAI's database file on its online server, hosted for the school on Railway (a cloud service). The file is locked with a password, and browsers reach the server only over an encrypted connection (https)."
           : "In SchedWiseAI's database file on this computer, which is locked with a password. The SchedWiseAI server on this computer reads it and answers this computer only; nothing is sent over the internet."}
-        {" "}Backups are files that a Super Admin or IT
-        staff member downloads, and each one is locked with a password.
+        {" "}Backups are files that a Super Admin
+        downloads, and each one is locked with a password.
       </p>
       <h4 className={h}>Who can see it</h4>
       <p className={p}>
         Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean or Program Chair that of
         their own department (and when a teacher they share with another department, or a laboratory, is taken there). A
-        Faculty Member sees their own classes, details and requests. IT staff manage the accounts, the school's data files, backups
-        and the security log, but not the timetable or people's records.
+        Faculty Member sees their own classes, details and requests.
       </p>
       <h4 className={h}>How long it is kept</h4>
       <p className={p}>
@@ -2329,12 +2328,12 @@ function SignInScreen({ notice, privacy, codeFor, onSession, onCancelCode }) {
         </form>
         <button type="button" onClick={() => { setCode(""); setError(""); onCancelCode(); }}
           className="w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1">Use a different account</button>
-        <p className="text-xs text-slate-400 mt-3 text-center">Lost your phone? Ask a Super Admin or IT staff member to turn off two-step sign-in for your account.</p>
+        <p className="text-xs text-slate-400 mt-3 text-center">Lost your phone? Ask a Super Admin to turn off two-step sign-in for your account.</p>
       </AuthCard>
     );
   }
   return (
-    <AuthCard title="Sign in" subtitle="Use the account your Super Admin or IT staff made for you.">
+    <AuthCard title="Sign in" subtitle="Use the account your Super Admin made for you.">
       {notice && <div role="status" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">{notice}</div>}
       <form onSubmit={submit} noValidate>
         <Field label="Username"><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} /></Field>
@@ -2342,7 +2341,7 @@ function SignInScreen({ notice, privacy, codeFor, onSession, onCancelCode }) {
         <FormError message={error} />
         <button type="submit" className={authBtn} disabled={busy}>{busy ? "Checking…" : "Sign In"}</button>
       </form>
-      <p className="text-xs text-slate-400 mt-4 text-center">Forgot your password? Ask a Super Admin or IT staff member to reset it.</p>
+      <p className="text-xs text-slate-400 mt-4 text-center">Forgot your password? Ask a Super Admin to reset it.</p>
       <div className="text-center mt-2">
         <button type="button" onClick={() => setNoticeOpen(true)} className="text-xs text-slate-500 hover:text-slate-800 underline">Privacy notice</button>
       </div>
@@ -2511,6 +2510,7 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
           <select className={inputCls} value={role} onChange={e => setRole(e.target.value)} disabled={self}>
             {/* Only the roles this person may give (only a Super Admin gives the Super Admin role). */}
             {ROLES.filter(r => r.key === role || SA.canGiveRole(me.role, r.key)).map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+            {!SA.ROLE_KEYS.includes(role) && <option value={role}>{roleLabelOf(role)}</option>}
           </select>
         </Field>
         {role === "faculty" && (
@@ -2821,7 +2821,7 @@ function DepartmentsModal({ departments, programs, accounts, onSave, onClose }) 
   );
 }
 
-// AccountsPage (Super Admin and IT): everyone who can sign in. Add, edit, reset a
+// AccountsPage (Super Admin): everyone who can sign in. Add, edit, reset a
 // password, turn an account off or on, or delete it. The accounts are the server's (GET
 // /api/accounts), and every change is made there, which checks the rules again and logs it.
 // The rules that keep the school from being locked out (always one active Super Admin;
@@ -2946,7 +2946,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
     <div className="space-y-4">
       {SA.managerCount(accounts) <= 1 && (
         <div role="note" className={note + " bg-amber-50 border-amber-200 text-amber-900"}>
-          Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin or IT staff account.
+          Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin account.
         </div>
       )}
       {unlinked.length > 0 && (
@@ -3116,7 +3116,7 @@ const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "S
 const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k === "Refused" ? "bg-rose-50 text-rose-700"
   : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
-// SecurityLogCard (Accounts page, Super Admin and IT): who signed in, who failed and why, who was
+// SecurityLogCard (Accounts page, Super Admin): who signed in, who failed and why, who was
 // locked out, and who changed accounts, approved things or replaced the data. Kept by the server
 // apart from the school's data, newest first, the newest 500.
 function SecurityLogCard({ log }) {
@@ -3377,7 +3377,7 @@ function TwoStepSection({ me, onSession, onSignedOut }) {
         </span>
       </div>
       <p className="text-sm text-slate-500 mt-1 leading-relaxed">
-        {on ? "Signing in asks for your password and the 6-digit code from the authenticator app on your phone. If you lose your phone, a Super Admin or IT staff member can turn it off for you."
+        {on ? "Signing in asks for your password and the 6-digit code from the authenticator app on your phone. If you lose your phone, a Super Admin can turn it off for you."
           : "Add a second step after your password: a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), which changes every 30 seconds. Someone who learns your password still cannot sign in without your phone."}
       </p>
       {msg && <div role={msg.ok ? "status" : "alert"} className={"text-sm rounded-lg px-3 py-2 mt-3 " + (msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800")}>{msg.text}</div>}
@@ -3927,7 +3927,7 @@ function SchoolLoader(props) {
   if (SA.isScoped(props.me.role) && (!loaded.initial.department || !loaded.version)) {
     return (
       <AuthCard title={loaded.initial.department ? "There is no school data yet" : "Your account has no department yet"}
-        subtitle={loaded.initial.department ? "A Super Admin or IT staff member uploads the school's workbook first." : "Ask a Super Admin or IT staff member to choose it on the Accounts page. Until then there is nothing to show."}>
+        subtitle={loaded.initial.department ? "A Super Admin uploads the school's workbook first." : "Ask a Super Admin to choose it on the Accounts page. Until then there is nothing to show."}>
         <button type="button" className={authBtn} onClick={load}>Try again</button>
         <button type="button" onClick={props.onSignOut} className="w-full text-xs text-slate-500 hover:text-slate-800 mt-3 py-1">Sign out</button>
       </AuthCard>
@@ -3951,7 +3951,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // The data as loaded from the server (SchoolLoader; normalizeData upgraded anything older).
   const init = initial;
   const role = me.role;                                   // the account decides the role
-  // Whether this account saves the data it has: the whole of it (Super Admin, IT), or their department's copy, which the
+  // Whether this account saves the data it has: the whole of it (Super Admin), or their department's copy, which the
   // server merges (a Dean or Program Chair). A Faculty Member's copy holds only their own teacher record, requests and notices.
   const canSave = canSaveData(role);
 
@@ -4022,7 +4022,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [change, setChange] = useState(null);
   const [givePrompt, setGivePrompt] = useState(null);  // the teacher just added: "Give them classes now?"
   const [codesOpen, setCodesOpen] = useState(false);   // the Class codes window (ClassCodesModal)
-  const [activityLog, setActivityLog] = useState(init.activityLog || []);   // imports, exports, uploads and backups (IT overview); account changes are in the security log
+  const [activityLog, setActivityLog] = useState(init.activityLog || []);   // imports, exports, uploads and backups, kept with the data (only the removed IT overview showed them); account changes are in the security log
   const [chairDept, setChairDept] = useState(init.chairDept || "All");       // department filter (Chair overview)
   const [leaveRequestLockedTo, setLeaveRequestLockedTo] = useState(null);    // faculty id a request form is locked to
 
@@ -4222,7 +4222,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   //     before the heavy calculation blocks the browser).
   //  2. Runs E.runGA and times it with performance.now().
   //  3. Stamps the result with an id, timestamp, "Pending Review" status,
-  //     run time, and settings — these feed Approval, History, and IT views.
+  //     run time, and settings — these feed Approval and History.
   //  4. Saves it as the current schedule AND at the top of history (max 20).
   // ------------------------------------------------------------------
   function handleGenerate() {
@@ -4797,12 +4797,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     pushNotification("Uploaded school data from " + fileName + ": " + counts + ".");
     logActivity("Upload", fileName + " (" + counts + ")");
     audit("Data", "Uploaded the school's data from " + fileName + " (" + counts + ")");
-    if (SA.can(role, "editSchedule")) {
-      setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
-      goToPage("schedules");
-    } else {                                        // IT staff upload from Settings; the academic staff schedule it
-      setToast("Your school's data is in: " + counts + ". A Super Admin can now generate the schedule.");
-    }
+    setToast("Your school's data is in: " + counts + ". Press Generate Schedule to build their timetable.");
+    goToPage("schedules");
   }
 
   // Backup: everything as a .json file, locked with the password the person typed (section 4b,
@@ -4903,7 +4899,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const myFaculty = role === "faculty" ? SA.linkedFaculty(me, faculty) : null;
   const currentUserName = me ? me.name : "";
   // The notifications this person may see (SA.canSeeNotification): a Faculty Member gets
-  // schedule news and their own requests; IT staff schedule news and data notices; the Super Admin
+  // schedule news and their own requests; the Super Admin
   // all of them, a Chair those the server gave them (their department's). Read marks are per account.
   const myFacultyId = myFaculty ? myFaculty.id : null;
   const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
@@ -4965,11 +4961,10 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     setPage(key);
     setSidebarOpen(false);
   }
-  // Brings the person to the Excel importer, with the focus on it: on Class Schedules for those who also build the
-  // schedule, in Settings for IT staff (who upload the data but do not see the schedule).
+  // Brings the person to the Excel importer on Class Schedules, with the focus on it.
   function openSchoolData() {
     setImporterWanted(true);
-    goToPage(SA.canSeePage(role, "schedules") ? "schedules" : "settings");
+    goToPage("schedules");
   }
   // The page shown: the chosen one if this role may see it, otherwise the Overview.
   const shownPage = SA.canSeePage(role, page) ? page : "dashboard";
@@ -5171,7 +5166,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           {onPage("departments") && <DepartmentsPage faculty={faculty} sections={sections} result={result} />}
 
           {/* Super Admins set up the school's data right where they generate the schedule: the Excel importer is
-              in Class Schedules' right column (IT staff, who do not see Class Schedules, have it in Settings). */}
+              in Class Schedules' right column. */}
           {onPage("schedules") && schedulesPage}
 
           {onPage("conflicts") && <ConflictsPage result={result} sections={sections} faculty={faculty} rooms={rooms} timeSlots={timeSlots} onGenerate={handleGenerate} generating={generating}
@@ -5188,7 +5183,6 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
           {onPage("settings") && (
             <SettingsPage role={role} me={me} hasSchedule={!!result} datasetKind={datasetKind} lockedWhy={lockedWhy}
-              schoolData={SA.can(role, "uploadData") && !SA.canSeePage(role, "schedules") ? schoolDataCard : null}
               onSession={onSession} onSignedOut={onSignedOut}
               violationsTotal={result ? result.violations.total : 0}
               onLoadDataset={resetDemoData} onCreateTestConflict={handleCreateTestConflict}
@@ -5305,8 +5299,6 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
      Chair   -> approval queue with quick actions, leave decisions inline,
                 department-level workload (filterable by department)
      Faculty -> my classes this week, my load, my requests, preference match
-     IT      -> AI engine performance, data health, room utilization,
-                recent activity (imports, exports, account changes)
 
    DashboardPage below is only a "dispatcher": it looks at the current
    role and renders the matching overview component.
@@ -5323,38 +5315,9 @@ function computeLoadBuckets(faculty, sections, result) {
   return buckets;
 }
 
-// Scans the raw data (before any schedule is generated) for records that would make
-// scheduling impossible or unreliable. This is what the IT overview calls "data health".
-function computeDataHealth(faculty, rooms, sections) {
-  const problems = [];
-  sections.forEach(s => {
-    // A section nobody is qualified to teach can never be scheduled correctly.
-    if (E.qualifiedFaculty(faculty, s).length === 0)
-      problems.push(s.subjectCode + " (" + s.sectionName + ") has no qualified faculty for " + s.requiredSpecialization + ".");
-    // A section with no room of the right type and size can never be placed.
-    if (E.validRooms(rooms, s).length === 0)
-      problems.push(s.subjectCode + " (" + s.sectionName + ") has no " + s.roomTypeRequired + " room that fits " + s.enrolledStudents + " students.");
-  });
-  faculty.forEach(f => {
-    if (!f.specializations || f.specializations.length === 0) problems.push(f.name + " has no specializations listed.");
-    if (!f.preferredDays || f.preferredDays.length === 0) problems.push(f.name + " has no preferred days set.");
-  });
-  // A fixed time that no qualified teacher is available for can never be met.
-  const slotsById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
-  sections.forEach(s => {
-    if (s.fixedSlotId == null) return;
-    const canTeach = faculty.filter(f => f.specializations.includes(s.requiredSpecialization) && !(f.unavailableSlotIds || []).includes(s.fixedSlotId));
-    if (canTeach.length === 0)
-      problems.push(s.subjectCode + " (" + s.sectionName + ") is fixed to " + describeSlots([s.fixedSlotId], slotsById) + ", but no qualified teacher is available then.");
-  });
-  // Prerequisite ordering problems (same check the Subjects page uses).
-  validateCurriculumSequence(sections).forEach(iss => problems.push(iss.text));
-  return problems;
-}
+// ---------- Small shared building blocks used by all three overviews ----------
 
-// ---------- Small shared building blocks used by all four overviews ----------
-
-// SampleDataBanner: on the Super Admin and IT overviews while sample data is loaded,
+// SampleDataBanner: on the Super Admin's Overview while sample data is loaded,
 // a reminder that the real data can be set up; the link opens the card on Class Schedules
 // (see SchoolDataCard).
 function SampleDataBanner({ onSetup, canGenerate }) {
@@ -6130,7 +6093,7 @@ function FacultyOverview(props) {
   // page is open.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 60 * 1000); return () => clearInterval(t); }, []);
-  if (!myFaculty) return <OverviewNote userName={props.userName}>Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin or IT staff member to check your account on the Accounts page.</OverviewNote>;
+  if (!myFaculty) return <OverviewNote userName={props.userName}>Your account is not linked to a teacher in the Faculty list, so there is no schedule to show yet. Ask a Super Admin to check your account on the Accounts page.</OverviewNote>;
 
   const status = loadStatusFor(myFaculty, sections, result, props.faculty, props.averageUnits);
   const roomById = Object.fromEntries((props.rooms || []).map(r => [r.id, r]));
@@ -6171,99 +6134,12 @@ function FacultyOverview(props) {
   );
 }
 
-// ---------- IT PROFESSIONAL / STAFF OVERVIEW ----------
-// Focus: whether the school's data can be scheduled (Data health, said in a sentence), then the AI engine's last run and
-// the recent imports, exports, uploads and backups. IT staff run the system (the permission table): the school's data,
-// accounts and backups. Building, approving and reading the timetable is the academic staff's work.
-const msText = ms => Math.round(ms).toLocaleString("en-US") + " ms";
-function ITOverview(props) {
-  const { userName, faculty, rooms, sections, result, canGenerate, scheduleHistory, activityLog, onNavigate, datasetKind, onOpenSetup } = props;
-  const health = computeDataHealth(faculty, rooms, sections);
-  const records = countOf(faculty.length, "teacher") + ", " + countOf(sections.length, "class", "classes") + " and " + countOf(rooms.length, "room");
-  // The last run's time, and the average over every saved version that recorded one.
-  const timed = scheduleHistory.filter(h => typeof h.elapsedMs === "number");
-  const avgMs = timed.length ? timed.reduce((s, h) => s + h.elapsedMs, 0) / timed.length : null;
-  const runSentence = !result ? "" : typeof result.elapsedMs !== "number" ? "The last run's time was not recorded."
-    : "The last run took " + msText(result.elapsedMs) + (timed.length > 1 ? ", and " + msText(avgMs) + " on average over " + countOf(timed.length, "run") : "") + ".";
-  // The rest of the last run: [label, value].
-  const engineRows = result ? [
-    ["Generations run", result.convergence.length + (result.settings ? " of " + result.settings.generations + " at most" : "")],
-    ["Population size", result.settings ? result.settings.popSize : "—"],
-    ["Final fitness", result.fitness.toFixed(1)],
-    ["Hard-constraint violations", result.violations.total],
-    ["Saved versions", scheduleHistory.length],
-  ] : [];
-  const now = new Date();
-
-  return (
-    <div className="space-y-5">
-      <OverviewHeading title={"Welcome back, " + firstName(userName)} sub={todayText()}>
-        <button onClick={onOpenSetup} className={OV_MAIN_BTN}><IconUpload size={16} />School data</button>
-        <button onClick={() => onNavigate("accounts")} className={OV_BTN}><IconKey size={16} />Accounts</button>
-      </OverviewHeading>
-      {datasetKind !== "school" && <SampleDataBanner onSetup={onOpenSetup} canGenerate={canGenerate} />}
-
-      <Panel title="Data health" count={health.length}>
-        <ul>
-          <li className={TODO_LI}>
-            {health.length ? <TodoIcon><IconAlert size={19} /></TodoIcon> : <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>}
-            <TodoText title={health.length ? countOf(health.length, "problem") + " to fix before scheduling" : "All records are valid for scheduling"}>
-              {health.length ? (
-                <>
-                  <span className={TODO_LINE + " mb-2"}>Checked {records}.</span>
-                  <IssueLines issues={health.map(t => ({ severity: "high", text: t }))} max={6} />
-                  <span className={TODO_LINE + " mt-2"}>Fix them in the school's workbook, then upload it again with School data.</span>
-                </>
-              ) : <span className={TODO_LINE}>Checked {records}.</span>}
-            </TodoText>
-          </li>
-        </ul>
-      </Panel>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        <Panel title="Last AI engine run">
-          {!result ? <p className="text-base text-[#1A2340]">The engine has not been run yet.</p> : (
-            <>
-              <p className="text-base text-[#1A2340] mb-2">{runSentence}</p>
-              <dl>
-                {engineRows.map(([k, v]) => (
-                  <div key={k} className="flex items-baseline justify-between gap-4 py-2 border-t border-[#E3E8F0] text-sm">
-                    <dt className="text-slate-500">{k}</dt>
-                    <dd className="font-semibold text-[#0B1D4A] tabular-nums text-right">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </>
-          )}
-        </Panel>
-
-        <Panel title="Recent activity">
-          {activityLog.length === 0 ? <p className="text-base text-[#1A2340]">No imports, exports, uploads or backups yet. Account changes are in the security log (Accounts page).</p> : (
-            <ul>
-              {activityLog.slice(0, 8).map(a => (
-                <li key={a.id} className="flex items-start gap-3 py-2.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0">
-                  <span className="mt-[3px] shrink-0">
-                    {a.kind === "Account" ? <IconKey size={16} className="text-slate-600" />
-                      : a.kind === "Import" || a.kind === "Upload" ? <IconUpload size={16} className="text-blue-600" /> : <IconDownload size={16} className="text-amber-700" />}
-                  </span>
-                  <span className="flex-1 min-w-0 text-[15px] text-[#1A2340] break-words"><b className="font-semibold text-[#0B1D4A]">{a.kind}</b> {a.detail}</span>
-                  <time dateTime={a.timestamp} className="text-[13px] text-slate-500 whitespace-nowrap tabular-nums">{E.shortWhen(a.timestamp, now)}</time>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
 // Dispatcher: picks the overview that matches the signed-in role. A Dean and a Program Chair (SA.isScoped) get the same one.
 function DashboardPage(props) {
   if (props.role === "admin") return <AdminOverview {...props} />;
   if (SA.isScoped(props.role)) return props.department ? <ChairOverview {...props} /> : <OverviewNote userName={props.userName}>{DEP.NO_DEPARTMENT}</OverviewNote>;
   if (props.role === "faculty") return <FacultyOverview {...props} />;
-  return <ITOverview {...props} />;
+  return null;                                    // no other role signs in
 }
 
 /* =====================================================================
@@ -8415,7 +8291,7 @@ function RestorePasswordModal({ fileName, onOpen, onClose }) {
   );
 }
 
-// SchoolDataCard: the Excel importer (Class Schedules' right column; Settings for IT staff). A workbook dropped on it
+// SchoolDataCard: the Excel importer (Class Schedules' right column). A workbook dropped on it
 // or chosen is checked in a pop-up, then "Replace your data?" asks before anything changes.
 // wanted: someone pressed "Upload school data" elsewhere; the card comes into view with the focus, then calls onShown.
 // With canMakeAccounts (a role that manages accounts), "Replace your data?" also says what the upload means for the
@@ -8691,13 +8567,12 @@ function PrivacyCard({ privacy, canEdit, onSave }) {
 }
 
 // SettingsPage: "Your account" and "About this prototype", plus what the permission table
-// allows: School data (`schoolData`: the upload card, for IT staff, who do not see Class
-// Schedules), Backup and restore, and Testing tools:
+// allows: Backup and restore, and Testing tools:
 //   • Sample data: load the standard or the expanded multi-program sample.
 //   • Create test conflicts (Super Admin): break one rule on purpose (see makeTestConflict),
 //     then check Conflict Detection and try "Update affected classes".
 function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKind, violationsTotal, onLoadDataset, onCreateTestConflict, onDownloadBackup, onRestoreBackup,
-  testLog, onGoTo, onOpenSchoolData, schoolData, privacy, onSavePrivacy, lockedWhy }) {
+  testLog, onGoTo, onOpenSchoolData, privacy, onSavePrivacy, lockedWhy }) {
   const canBackup = SA.can(role, "backup"), canTest = SA.can(role, "testingTools"), canTestConflicts = SA.can(role, "makeTestConflicts");
   const [backupMsg, setBackupMsg] = useState(null);     // { ok, message } shown under the backup buttons
   const [downloading, setDownloading] = useState(false);   // the backup password form is open
@@ -8745,17 +8620,15 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
             : "Everything is kept by the SchedWiseAI server on this computer, in its database (data\\schedwiseai.db); nothing is sent over the internet, and no other device can reach the server."}
         </p>
         <p className="text-sm text-slate-500 leading-relaxed">
-          Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair,
-          Faculty Member or IT Professional/Staff) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against
-          that role, so a page cannot be talked into showing or changing more. Super Admins and IT staff create accounts and
+          Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair
+          or Faculty Member) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against
+          that role, so a page cannot be talked into showing or changing more. Super Admins create accounts and
           reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account.{" "}
           {HOSTED
             ? "Anyone who can sign in to the Railway account that hosts it could reach the database and its password: protect that account with a strong password and two-step sign-in."
             : "Anyone who can open this computer's files could still copy the database file: protect the computer with a password (and Windows BitLocker)."}
         </p>
       </div>
-
-      {schoolData}
 
       {canBackup && (
         <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100 space-y-4">
@@ -8795,7 +8668,7 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
         <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100 space-y-6">
           <div>
             <h2 className="font-semibold text-slate-900">Testing tools</h2>
-            <p className="text-xs text-slate-500 mt-1">For Admin and IT testers. These change the school's data in SchedWiseAI, for everyone.</p>
+            <p className="text-xs text-slate-500 mt-1">For testers. These change the school's data in SchedWiseAI, for everyone.</p>
           </div>
           <LockedNote why={lockedWhy} />
 
@@ -8804,7 +8677,7 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
             <p className="text-xs text-slate-500 mb-2">Currently loaded: <span className="font-medium text-slate-700">{datasetKind === "school" ? "your school's data (not a sample)" : datasetKind === "expanded" ? "expanded multi-program sample" : "standard sample"}</span>. Loading replaces all data. {datasetKind === "school" ? "The sidebar's Reset Data loads the standard sample." : "The sidebar's Reset Data reloads whichever sample is current."}</p>
             <p className="text-xs text-slate-500 mb-2">To use your school's own teachers, subjects and rooms instead, use{" "}
               <button className="text-blue-800 hover:underline font-medium" onClick={onOpenSchoolData}>Set up with your school's data</button>
-              {schoolData ? " above." : " on the Class Schedules page."}</p>
+              {" on the Class Schedules page."}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button className={btn} disabled={!!lockedWhy} onClick={() => onLoadDataset("standard")}>
                 <div className="font-medium">Standard sample</div>

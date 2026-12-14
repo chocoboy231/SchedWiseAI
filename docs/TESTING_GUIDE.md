@@ -517,6 +517,21 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 ---
 
+**B22. A lower employment maximum previews a schedule repair** *(generated schedule; a Full-time teacher has more than 12 assigned hours)*
+1. In **Faculty**, edit that teacher, choose **Part-time**, and press **Save**.
+2. Read the employment-status and schedule preview. Press **Cancel**, then repeat and press **Apply status and schedule changes**.
+3. Check the teacher's status and hours in **Faculty**, the moved classes in **Class Schedules**, and **Conflict Detection**.
+
+*Expected:* Save opens a preview that names the current hours, the 12-hour maximum, the proposed remaining hours, and every affected class. Cancel leaves the old status and schedule intact. Apply saves the status and the exact displayed repair together; the teacher is at or below 12 hours and the repaired schedule has no new conflicts. If the whole schedule or a department is approved, its existing lock and exception rules still apply.
+â˜ Pass â˜ Fail
+
+**B23. An impossible workload repair is not applied** *(a status change whose excess classes have no legal replacement)*
+1. Use a test schedule where all qualified alternatives are at their caps or unavailable for the affected class. Edit an over-12-hour Full-time teacher to **Part-time** and press **Save**.
+2. Review the classes marked as unable to be placed. Close the preview and check the teacher's form and the schedule again.
+
+*Expected:* The preview explains which class cannot be placed and disables **Apply status and schedule changes**. Closing it leaves the Full-time status and original assignments unchanged. The server also refuses a direct status-only save, so the limit cannot be bypassed through another role or browser request.
+â˜ Pass â˜ Fail
+
 ## C. Conflicts
 
 *Start with a generated, conflict-free schedule.*
@@ -524,7 +539,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **C1. A clean schedule**
 1. Open **Conflict Detection**.
 
-*Expected:* The page lists nine rule categories (teacher double-booking, room double-booking, section double-booking, unqualified teacher, teacher unavailable, room-type mismatch, fixed time not respected, room capacity, cannot be scheduled) and the total is 0.
+*Expected:* The page lists ten rule categories (teacher double-booking, room double-booking, section double-booking, unqualified teacher, teacher unavailable, room-type mismatch, fixed time not respected, room capacity, over the maximum hours, cannot be scheduled) and the total is 0.
 ☐ Pass
 
 **C2. Create a conflict by hand and watch the count update**
@@ -534,10 +549,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* The header changes to **⚠ 1 conflicts remaining** straight away, with no regenerate needed. The Conflict Detection page and the sidebar badge show the same number.
 ☐ Pass 
 
-**C3. Test conflicts (all nine kinds)**
+**C3. Test conflicts (eight kinds)**
 1. Open **Settings → Testing tools**. Under "Create test conflicts" press each button one at a time, then **Create all of them**.
 
-*Expected:* Each button says exactly what it changed (for example, **Section double-booking** moves a class to a time when its section already has another class). After each one, Conflict Detection shows that kind counted, and only that kind goes up. **Teacher over the maximum** makes a Full-time teacher who teaches more than 12 hours Part-time, so their extra hours count under *Over the maximum hours*. Earlier test conflicts are not undone by later ones.
+*Expected:* Each button says exactly what it changed (for example, **Section double-booking** moves a class to a time when its section already has another class). After each one, Conflict Detection shows that kind counted, and only that kind goes up. The tool does not create an over-maximum conflict: the server now refuses any save that would leave a teacher above the maximum for their employment status. Earlier test conflicts are not undone by later ones.
 ☐ Pass
 
 **C4. Update affected classes**
@@ -554,11 +569,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass
 
 **C6. Maximum hours come from the employment status**
-1. In **Faculty**, edit a Full-time teacher who teaches more than 12 hours a week. Look at **Maximum Teaching Hours (a week)**, then choose **Part-time** as the employment status and look again. Save.
-2. Open **Conflict Detection**.
-3. Open **Class Schedules** and press **Update affected classes** in the banner.
+1. In **Faculty**, edit a teacher whose load is below 12 hours. Look at **Maximum Teaching Hours (a week)**, choose **Part-time**, and look again. Save.
+2. Reopen that teacher's form and choose **Full-time**. Save.
 
-*Expected:* (1) The maximum is not a box to type in: it reads "24, set by the employment status", and "12, set by the employment status" after choosing Part-time, with an orange note saying how many hours over 12 the teacher teaches. (2) *Over the maximum hours* counts 1: "… is N hours over their maximum of 12 a week: … needs another teacher." (3) Only that teacher's extra classes move, to teachers with room. If no teacher of that subject area has room, the class waits instead: the banner says "1 class waits for a teacher with room", and Conflict Detection lists it under *Classes waiting for a teacher with room* with what to change. No teacher is given more hours than their maximum.
+*Expected:* The maximum is not a box to type in: it reads "24, set by the employment status" and "12, set by the employment status". Both status changes save because the teacher remains within the applicable maximum. A status change that would put a teacher over the new maximum is covered in B22; it requires a repair preview and cannot save by itself.
 ☐ Pass
 
 **C7. A subject that cannot be scheduled**
@@ -998,6 +1012,14 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 ---
 
+**K9. A backup cannot restore an over-limit schedule** *(developer test: needs the browser's developer tools and a generated schedule)*
+1. As Super Admin, open the Console and run the following. It asks the server for the current schedule, changes one Full-time teacher who teaches more than 12 hours to Part-time, and submits that data as a restore. It does not print the teacher's name.
+   `fetch("/api/data").then(r=>r.json()).then(d=>{const E=window.SchedEngine,h=E.hoursByTeacher(d.data.faculty,d.data.sections,d.data.result.genes),f=d.data.faculty.find(x=>x.employmentStatus==="Full-time"&&h[x.id]>12);if(!f)throw Error("Need a Full-time teacher above 12 hours");const copy=structuredClone(d.data);copy.faculty.find(x=>x.id===f.id).employmentStatus="Part-time";return fetch("/api/data",{method:"PUT",headers:{"X-SchedWiseAI":"1","Content-Type":"application/json"},body:JSON.stringify({data:copy,baseVersion:d.version,lock:{kind:"restore"}})});}).then(r=>r.json()).then(x=>console.log(x.error,x.overMaximum))`
+2. Reload the page.
+
+*Expected:* The server answers with an over-maximum error and `true`; the current status and schedule remain unchanged. A protected backup restore is one transaction, so it cannot replace the current data with a schedule above the employment-based limit.
+â˜ Pass â˜ Fail
+
 ## L. Devices, browsers and performance
 
 These must be checked by hand in real browsers.
@@ -1370,13 +1392,13 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | H. Teaching load and departments | 3 | | | |
 | I. Unavailable times | 1 | | | |
 | J. History, reports, notifications, search | 11 | | | |
-| K. Saving, backup, reset | 8 | | | |
+| K. Saving, backup, reset | 9 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 15 | | | |
 | O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **156** | | | |
+| **Total** | **159** | | | |
 
 **Defect log**
 

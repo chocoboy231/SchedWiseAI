@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-14T07:46:18.469Z with Babel 7.23.5. source-hash: fdefc32f5db62 */
+   Built 2026-12-14T16:17:41.131Z with Babel 7.23.5. source-hash: 3bff6f170ca46 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -872,10 +872,8 @@ function normalizeData(d, options) {
      capacity     a laboratory class put in a lab that is too small
      roomType     an online class given a physical lab
      fixed        a subject pinned to a day/period it is not scheduled at
-     overload     a Full-time teacher who teaches more than a Part-time teacher may is made Part-time, so their
-                  extra hours are over their maximum (the maximum comes from the status)
    --------------------------------------------------------------------- */
-const TEST_CONFLICT_KINDS = [["teacher", "Teacher double-booking"], ["room", "Room double-booking"], ["section", "Section double-booking"], ["unqualified", "Unqualified teacher"], ["unavailable", "Teacher unavailable"], ["capacity", "Room too small"], ["roomType", "Online class given a room"], ["fixed", "Fixed time not respected"], ["overload", "Teacher over the maximum"]];
+const TEST_CONFLICT_KINDS = [["teacher", "Teacher double-booking"], ["room", "Room double-booking"], ["section", "Section double-booking"], ["unqualified", "Unqualified teacher"], ["unavailable", "Teacher unavailable"], ["capacity", "Room too small"], ["roomType", "Online class given a room"], ["fixed", "Fixed time not respected"]];
 function makeTestConflict(kind, data) {
   const {
     faculty,
@@ -932,7 +930,6 @@ function makeTestConflict(kind, data) {
   const secBusy = (j, sid) => secKey(j) !== null && genes.some((g, k) => k !== j && sections[k] && scheduled(k) && g.slotId === sid && secKey(k) === secKey(j));
   const qualified = (f, i) => f.specializations.includes(sections[i].requiredSpecialization);
   const free = (f, sid) => !(f.unavailableSlotIds || []).includes(sid);
-  const load = id => genes.reduce((a, g, k) => g.facultyId === id && sections[k] ? a + E.hoursOf(sections[k]) : a, 0); // a teacher's hours a week
   const out = (msg, extra) => ({
     genes,
     sections: extra && extra.sections || sections,
@@ -1094,22 +1091,6 @@ function makeTestConflict(kind, data) {
     return {
       error: "No class could be pinned to another time."
     };
-  }
-  if (kind === "overload") {
-    // A status change is allowed: the extra classes are a conflict until "Update affected classes" gives them to others.
-    const part = E.MAX_HOURS["Part-time"],
-      f = faculty.find(x => x.employmentStatus !== "Part-time" && load(x.id) > part);
-    if (!f) return {
-      error: "No Full-time teacher teaches more than " + part + " hours."
-    };
-    const fac2 = faculty.map(x => x.id === f.id ? {
-      ...x,
-      employmentStatus: "Part-time",
-      maxUnits: part
-    } : x);
-    return out(f.name + " is now Part-time: they teach " + load(f.id) + " hours a week, more than the " + part + " a Part-time teacher may.", {
-      faculty: fac2
-    });
   }
   return {
     error: "Unknown conflict type: " + kind
@@ -1930,7 +1911,7 @@ function FacultyModal({
     className: "text-sm text-slate-700 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50"
   }, E.maxHoursOf(employmentStatus), ", set by the employment status"))), over > 0 && /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-orange-700 -mt-1 mb-3"
-  }, "They teach ", hours, " hours a week: ", countOf(over, "hour"), " over the ", employmentStatus, " maximum. Their extra classes show on Conflict Detection until Update affected classes gives them to other teachers."), canMakeAccount && /*#__PURE__*/React.createElement("label", {
+  }, "They teach ", hours, " hours a week: ", countOf(over, "hour"), " over the ", employmentStatus, " maximum. Saving opens a schedule-repair preview; the status and assignments save together only when the repair meets every rule."), canMakeAccount && /*#__PURE__*/React.createElement("label", {
     className: "flex items-start gap-2 text-sm text-slate-700 mb-3"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
@@ -2515,6 +2496,7 @@ function ChangePreviewModal({
   tables,
   locked,
   department,
+  statusChange,
   onApply,
   onClose
 }) {
@@ -2524,7 +2506,13 @@ function ChangePreviewModal({
     title: locked ? "Changes to the locked schedule" : "Changes to the schedule",
     onClose: onClose,
     wide: true
-  }, reasons.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, statusChange && /*#__PURE__*/React.createElement("div", {
+    className: "bg-amber-50 border border-amber-200 text-amber-950 rounded-xl px-4 py-3 text-sm mb-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "font-semibold"
+  }, "Employment status and schedule will save together"), /*#__PURE__*/React.createElement("p", {
+    className: "mt-1"
+  }, statusChange.name, ": ", statusChange.from, " to ", statusChange.to, ". Their current assigned load is ", statusChange.currentHours, " hours; the new maximum is ", statusChange.maximum, " hours. The proposed load is ", statusChange.remainingHours, " hours. Review the changes below. If the repair leaves an overload, an unplaced class, or any schedule conflict, the status will stay unchanged.")), reasons.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "text-sm text-slate-700 mb-3"
   }, /*#__PURE__*/React.createElement("span", {
     className: "font-medium"
@@ -2570,8 +2558,9 @@ function ChangePreviewModal({
     className: "border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg"
   }, n > 0 ? "Cancel" : "Close"), n > 0 && /*#__PURE__*/React.createElement("button", {
     onClick: onApply,
-    className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-semibold px-5 py-2 rounded-lg"
-  }, "Apply")));
+    disabled: !!(statusChange && statusChange.blocked),
+    className: "bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-semibold px-5 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+  }, statusChange ? "Apply status and schedule changes" : "Apply")));
 }
 
 // GiveClassesModal: the classes E.giveClasses would give a teacher, before anything is changed. Each line can be unticked
@@ -6481,7 +6470,7 @@ function SchoolApp({
         onSignedOut(e.message);
         return;
       }
-      const refused = !!(e.body && (e.body.scheduleLocked || e.body.outsideDepartment || e.body.overMaximum)); // the lock, outside a chair's department, or a teacher with no room
+      const refused = !!(e.body && (e.body.scheduleLocked || e.body.outsideDepartment || e.body.overMaximum || e.body.statusRepairInvalid)); // the lock, department scope, workload cap, or an invalid status repair
       if (e.status === 409 || refused) {
         // The log lines, renames and accounts belonged to the change that was refused: they are dropped with it.
         try {
@@ -6866,7 +6855,127 @@ function SchoolApp({
   function applyUpdate() {
     const n = change.changes.length,
       rest = change.version.genes.length - n;
+    if (change.facultyUpdate) {
+      setFaculty(change.facultyUpdate);
+    }
     commitChange(change.version, change.changes, scheduleUpdated + n + " class(es) moved, " + rest + " unchanged.", (locked ? "Changed the locked schedule: " : "Updated the schedule: ") + countOf(n, "class", "classes"));
+  }
+
+  // A lower employment maximum and the classes needed to meet it are reviewed and saved together.
+  function handleSaveFaculty(f, makeAccount) {
+    if (makeAccount) wantAccounts({
+      make: [f.name]
+    });
+    const old = facultyModal !== "new" && faculty.find(x => x.id === f.id);
+    const nextFaculty = facultyModal === "new" ? [...faculty, f] : faculty.map(x => x.id === f.id ? f : x);
+    const oldMaximum = old ? E.maxHoursOf(old.employmentStatus) : f.maxUnits;
+    const newMaximum = E.maxHoursOf(f.employmentStatus);
+    const assigned = old && result ? (E.hoursByTeacher(faculty, sections, result.genes)[f.id] || 0) + (old.unitsElsewhere || 0) : 0;
+    if (old && result && oldMaximum !== newMaximum && assigned > newMaximum) {
+      setGenerating(true);
+      setTimeout(() => {
+        const proposed = {
+          ...dataNow,
+          faculty: nextFaculty
+        };
+        const {
+          unplaced: cannot,
+          ...r
+        } = DEP.repair(proposed, result.genes, {
+          generations: 100,
+          popSize: 40,
+          keepOthers: locked || anyApproved
+        });
+        const remainingHours = (E.hoursByTeacher(nextFaculty, sections, r.genes)[f.id] || 0) + (f.unitsElsewhere || 0);
+        const statusChange = {
+          name: f.name,
+          from: old.employmentStatus || "Full-time",
+          to: f.employmentStatus,
+          currentHours: assigned,
+          maximum: newMaximum,
+          remainingHours,
+          overLimit: remainingHours > newMaximum
+        };
+        const failures = (cannot || []).map(index => ({
+          index,
+          why: whyUnplaced(index, {
+            ...proposed,
+            timeSlots,
+            genes: r.genes
+          })
+        }));
+        if (statusChange.overLimit && failures.length === 0) {
+          const index = r.genes.findIndex(g => g.facultyId === f.id);
+          if (index >= 0) failures.push({
+            index,
+            why: f.name + " would still teach " + remainingHours + " hours, above the new " + newMaximum + "-hour maximum."
+          });
+        }
+        E.findConflictingIndices(proposed.faculty, proposed.rooms, proposed.sections, timeSlots, r.genes).forEach(index => {
+          if (!failures.some(x => x.index === index)) failures.push({
+            index,
+            why: "This class still breaks a schedule rule after the proposed repair. Resolve the conflict before changing the employment status."
+          });
+        });
+        if (r.violations.total > 0 && failures.length === 0) {
+          const index = r.genes.findIndex(g => g.facultyId === f.id);
+          if (index >= 0) failures.push({
+            index,
+            why: "The schedule still has unresolved conflicts after the proposed repair. Resolve them before changing the employment status."
+          });
+        }
+        statusChange.blocked = statusChange.overLimit || failures.length > 0 || r.violations.total > 0;
+        const stamped = {
+          ...r,
+          id: Date.now(),
+          generatedAt: new Date().toISOString(),
+          approvalStatus: "Pending Review",
+          approvalComment: "",
+          settings: {
+            generations: 100,
+            popSize: 40
+          },
+          kind: "update",
+          updateSummary: {
+            changes: r.changes,
+            moved: r.changes.length,
+            unchanged: r.genes.length - r.changes.length,
+            shifted: r.shiftedToMakeRoom || 0,
+            reasons: []
+          }
+        };
+        const version = locked ? {
+          ...stamped,
+          approvalStatus: result.approvalStatus,
+          approvalComment: result.approvalComment,
+          approvedAt: result.approvedAt,
+          approvedBy: result.approvedBy
+        } : stamped;
+        const reason = f.name + "'s new maximum is lower than the current assigned load; review the proposed class changes before saving the status.";
+        setGenerating(false);
+        if (old && !sameText(old.name, f.name)) pendingRenamesRef.current.push({
+          from: old.name,
+          to: f.name
+        });
+        setChange({
+          kind: "update",
+          version,
+          changes: r.changes,
+          unplaced: failures,
+          reasons: [reason],
+          inputs: changeInputs,
+          facultyUpdate: nextFaculty,
+          statusChange
+        });
+      }, 60);
+      return;
+    }
+    if (old && !sameText(old.name, f.name)) pendingRenamesRef.current.push({
+      from: old.name,
+      to: f.name
+    });
+    setFaculty(nextFaculty);
+    if (facultyModal === "new" && result && SA.can(role, "editSchedule")) setGivePrompt(f.id);
   }
 
   // Give classes: which classes a teacher (a new one, usually) should take over, by E.giveClasses' fixed rule. The list
@@ -7926,20 +8035,7 @@ function SchoolApp({
     timeSlots: timeSlots,
     sections: sections,
     result: result,
-    onSave: (f, makeAccount) => {
-      if (makeAccount) wantAccounts({
-        make: [f.name]
-      });
-      // A renamed teacher keeps their sign-in account: accounts are linked by name, so the
-      // server relinks them when it saves the new name (PUT /api/data, `renamed`).
-      const old = facultyModal !== "new" && faculty.find(x => x.id === f.id);
-      if (old && !sameText(old.name, f.name)) pendingRenamesRef.current.push({
-        from: old.name,
-        to: f.name
-      });
-      setFaculty(facultyModal === "new" ? [...faculty, f] : faculty.map(x => x.id === f.id ? f : x));
-      if (facultyModal === "new" && result && SA.can(role, "editSchedule")) setGivePrompt(f.id);
-    },
+    onSave: handleSaveFaculty,
     onClose: () => setFacultyModal(null)
   }), sectionModal && /*#__PURE__*/React.createElement(SectionModal, {
     initial: sectionModal === "new" ? null : sectionModal,
@@ -7995,6 +8091,7 @@ function SchoolApp({
     },
     locked: locked,
     department: chair ? chair.department.name : null,
+    statusChange: change.statusChange,
     onApply: applyUpdate,
     onClose: () => setChange(null)
   }), change && change.kind === "give" && facultyById[change.teacherId] && /*#__PURE__*/React.createElement(GiveClassesModal, {

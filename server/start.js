@@ -67,11 +67,14 @@ async function askNewPassword(ask, say) {
   throw failure("TOO_MANY_TRIES", "No database password was set, so SchedWiseAI did not start.");
 }
 
+// Says where the database from before is, when opening it removed an old timetable (server/store.js).
+const tellKept = (store, say) => { if (store.keptCopy) say("The saved timetable had the old 1.5-hour classes, so it was removed. A copy of the database from before is at " + store.keptCopy); };
+
 async function unlock(dbFile, ask, say) {
   for (let wrong = 0; wrong < TRIES; wrong++) {
     const password = await ask("Database password: ");
     if (password == null) throw noInput();
-    try { return { store: ST.openStore(dbFile, password), wrong }; }
+    try { const store = ST.openStore(dbFile, password); tellKept(store, say); return { store, wrong }; }
     catch (e) {
       if (e.code !== "WRONG_PASSWORD") throw e;
       say("That password is not right" + (wrong < TRIES - 1 ? ". Try again." : "."));
@@ -131,6 +134,7 @@ async function start(options) {
       : "This is a new SchedWiseAI database. Choose a password for it; SchedWiseAI will ask for it every time it starts.");
     say("If this password is forgotten, the data cannot be recovered. Write it down and keep it away from this computer.");
     store = ST.createStore(dbFile, await askNewPassword(ask, say));
+    tellKept(store, say);
     detail = "Locked the database file with a password";
   }
   A.logEvent(store.db, now(), "Data", "", detail);

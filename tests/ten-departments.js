@@ -19,9 +19,25 @@
       teachingTimes: [], unavailableSlotIds: [], preferredSlotIds: [], employmentStatus: "Full-time" }, more)); return faculty[faculty.length - 1]; };
     const used = new Set(), rooms = [1, 2, 3].map(n => ({ id: n, name: "Lab " + n, type: "laboratory", capacity: 50 }));
     let turn = 0;
-    const place = (t, s) => { for (let k = 0; k < 54; k++) { const slot = (turn + k) % 54, room = E.isOnline(s) ? E.ONLINE_ROOM_ID : rooms.find(r => !used.has("r" + r.id + "@" + slot)); const rid = typeof room === "object" ? room.id : room;
-      if (room === undefined || used.has("t" + t.id + "@" + slot) || used.has("s" + s.sectionName + "@" + slot)) continue;
-      used.add("t" + t.id + "@" + slot); used.add("s" + s.sectionName + "@" + slot); if (rid !== E.ONLINE_ROOM_ID) used.add("r" + rid + "@" + slot); turn += 7; return { facultyId: t.id, roomId: rid, slotId: slot }; } throw new Error("no place"); };
+    // the first half-hour start, from a point that turns through the week, where the teacher, the students and, for a
+    // lab, a laboratory are free for the whole meeting
+    const find = (t, s, need) => {
+      const week = E.DAYS.length * E.HALVES;
+      for (let k = 0; k < week; k++) {
+        const start = (turn + k) % week, at = Array.from({ length: need.halves }, (_, n) => start + n);
+        if (!E.fits(start, need.halves) || at.some(x => used.has("t" + t.id + "@" + x) || used.has("s" + s.sectionName + "@" + x))) continue;
+        const room = need.kind === "lab" ? rooms.find(r => !at.some(x => used.has("r" + r.id + "@" + x))) : null;
+        if (room === undefined) continue;
+        at.forEach(x => { used.add("t" + t.id + "@" + x); used.add("s" + s.sectionName + "@" + x); if (room) used.add("r" + room.id + "@" + x); });
+        turn += 21;
+        return { start, roomId: room ? room.id : E.ONLINE_ROOM_ID };
+      }
+      throw new Error("no place");
+    };
+    const place = (t, s) => {
+      const needs = E.needsOf(s), found = needs.map(n => find(t, s, n)), main = found[found.length - 1];
+      return Object.assign({ facultyId: t.id, roomId: main.roomId, slotId: main.start }, needs.length > 1 ? { lectureSlotId: found[0].start } : {});
+    };
     const ge = ["A", "B", "C"].map(x => teacher("Shared GE " + x, ["General Education"]));
     const both = teacher("Shared Two", ["Area_" + depts[0].id, "Area_" + depts[1].id], { firstName: "Shared", lastName: "Two" });   // a name in parts
     const add = (over, t) => { const s = Object.assign({ id: 500 + sections.length, subjectName: "Subject_x", units: 3, roomTypeRequired: "online", enrolledStudents: 30, yearLevel: 1, semester: "1st Semester", schoolYear: "2026–2027",
@@ -31,7 +47,7 @@
       ["1A", "2A"].forEach((sec, j) => {
         const base = { program: d.programs[j % d.programs.length], sectionName: "Sec_" + d.id + "_" + sec, subjectName: "Subject_" + d.id + "_" + sec };
         add(Object.assign({ subjectCode: "C_" + d.id + "_1", requiredSpecialization: "Area_" + d.id }, base), own[0]);
-        add(Object.assign({ subjectCode: "C_" + d.id + "_2", requiredSpecialization: "Area_" + d.id }, base, { roomTypeRequired: "laboratory" }), k < 2 && j === 1 ? both : own[1]);
+        add(Object.assign({ subjectCode: "C_" + d.id + "_2", requiredSpecialization: "Area_" + d.id }, base, { roomTypeRequired: "laboratory", labUnits: 1 }), k < 2 && j === 1 ? both : own[1]);
         add(Object.assign({ subjectCode: "G_" + d.id + "_3", requiredSpecialization: "General Education" }, base), ge[(k + j) % 3]);
       });
       notes.push({ id: 7000 + k, message: "Notice_" + d.id, timestamp: "2026-12-01T00:00:00.000Z", readBy: [], facultyId: own[0].id });

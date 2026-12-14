@@ -26,7 +26,7 @@ const NO_CLASS = { facultyId: -1, roomId: -1, slotId: -1 };          // a subjec
 const SLOTS = E.buildTimeSlots();
 
 const classesById = data => new Map(data.sections.map((s, i) => [s.id, data.result.genes[i] || NO_CLASS]));
-const same = (a, b) => a.facultyId === b.facultyId && a.roomId === b.roomId && a.slotId === b.slotId;
+const same = (a, b) => a.facultyId === b.facultyId && a.roomId === b.roomId && a.slotId === b.slotId && (a.lectureSlotId ?? -1) === (b.lectureSlotId ?? -1);
 const placed = g => g.facultyId !== -1 && g.roomId !== -1 && g.slotId !== -1;
 
 // takenFromTeacher(before, after) -> the ids of the subjects whose class has another teacher in `after` although its teacher

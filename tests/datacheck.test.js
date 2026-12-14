@@ -105,6 +105,11 @@
     [4, -1, 0.5, "1"].forEach(lab => eq(D.checkData(damaged(d => { Object.assign(d.sections[0], { units: 3, labUnits: lab }); })), "Entry 1 of the subject list in the data is damaged.", "labUnits " + JSON.stringify(lab)));
   });
 
+  test("class lengths: a class's lecture time may be there, as a number", () => {
+    const set = v => D.checkData(damaged(d => { d.result.genes[0].lectureSlotId = v; }));
+    eq(set(30), null); eq(set("x"), "The saved schedule in the data does not match its subject list, or is damaged.");
+  });
+
   test("each kind of damage is named", () => {
     const cases = [
       [d => { d.faculty[0].name = 5; }, "Entry 1 of the faculty list in the data is damaged."],

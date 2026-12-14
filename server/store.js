@@ -47,6 +47,17 @@ function inMemory(bytes) {
   return DB.prepareDatabase(db);
 }
 
+// A timetable saved before classes had their real lengths is removed (db.useHalfHourTimes). The database as it was is
+// kept beside the file, locked, under a name that is not taken: store.keptCopy. The file itself is not written before.
+function convert(file, store, lockedBefore) {
+  if (!DB.useHalfHourTimes(store.db)) return store;
+  let copy = file + ".before-class-lengths";
+  for (let n = 2; fs.existsSync(copy); n++) copy = file + ".before-class-lengths-" + n;
+  writeAtomically(copy, lockedBefore());
+  store.flush();
+  return Object.assign(store, { keptCopy: copy });
+}
+
 // options: onWriteError(error), called when a delayed write fails (it is then tried again after
 // retryMs, 2 seconds unless set); the server prints it in its window, and keeps running.
 function makeStore(file, db, key, salt, iterations, options) {
@@ -97,7 +108,7 @@ function openStore(file, password, options) {
   const opened = LF.unlock(bytes, password);                   // WRONG_PASSWORD or DAMAGED
   let db;
   try { db = inMemory(opened.bytes); } catch (e) { throw failure("DAMAGED", "The database inside the locked file is damaged."); }
-  return makeStore(file, db, opened.key, opened.salt, opened.iterations, options);
+  return convert(file, makeStore(file, db, opened.key, opened.salt, opened.iterations, options), () => bytes);
 }
 
 function createStore(file, password, options) {
@@ -118,8 +129,9 @@ function createStore(file, password, options) {
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   }
   const db = inMemory(bytes);
-  const salt = LF.newSalt();
-  const store = makeStore(file, db, LF.deriveKey(password, salt), salt, LF.ITERATIONS, options);
+  const salt = LF.newSalt(), key = LF.deriveKey(password, salt);
+  const store = makeStore(file, db, key, salt, LF.ITERATIONS, options);
+  convert(file, store, () => LF.lock(bytes, key, salt, LF.ITERATIONS));   // bytes: a plain database's, as it was
   store.flush();                                                // the locked file replaces any unlocked one
   for (const side of ["-journal", "-wal", "-shm"]) {
     try { fs.unlinkSync(file + side); } catch (e) { /* not there */ }

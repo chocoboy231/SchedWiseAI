@@ -144,6 +144,8 @@ function register({ db, route, HttpError, LIMITS }) {
     const lines = (Array.isArray(b.audit) ? b.audit.slice(0, AUDIT_MAX) : [b.audit]).map(a => A.checkAudit(s.account, a, HttpError)).filter(Boolean);
     if (b.renamed != null && !SA.can(s.account.role, "editSchedule")) throw new HttpError(403, "Your role cannot do that.");
     if (b.makeAccounts != null || b.followNames != null || b.makeChairs != null || b.deleteAccounts != null) A.requirePermission(s.account, "manageAccounts", HttpError);
+    // A page loaded before classes had their real lengths would save times numbered by period.
+    if (b.data && (b.data.result || (b.data.scheduleHistory || []).length) && b.data.timeGrid !== 30) throw new HttpError(409, "SchedWiseAI was updated. Reload this page, then do it again.");
     const asked = TA.teachersAsked(b.makeAccounts, HttpError), chairRows = CA.rowsAsked(b.makeChairs, HttpError), deletion = deletionAsked(b.deleteAccounts, s.account, DB.listAccounts(db), HttpError);
     const current = DB.dataVersion(db);
     if (b.baseVersion !== current) throw new HttpError(409, STALE, { changed: true, version: current });

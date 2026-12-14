@@ -368,7 +368,7 @@ function upgradeSlots(d) {
       needsRegeneration: n && Array.isArray(n.triggers) ? { ...n, triggers: n.triggers.map(t => ({ ...t, slotIds: list(t.slotIds), preferredSlotIds: list(t.preferredSlotIds) })) } : n };
   };
   return { ...d, periodsPerDay: E.PERIODS,
-    faculty: Array.isArray(d.faculty) ? d.faculty.map(f => ({ ...f, unavailableSlotIds: list(f.unavailableSlotIds), preferredSlotIds: list(f.preferredSlotIds) })) : d.faculty,
+    faculty: Array.isArray(d.faculty) ? d.faculty.map(f => ({ ...f, unavailableSlotIds: list(f.unavailableSlotIds), preferredSlotIds: list(f.preferredSlotIds), preferredTimeSlotIds: list(f.preferredTimeSlotIds) })) : d.faculty,
     sections: Array.isArray(d.sections) ? d.sections.map(s => (s.fixedSlotId == null ? s : { ...s, fixedSlotId: one(s.fixedSlotId) })) : d.sections,
     result: schedule(d.result),
     scheduleHistory: Array.isArray(d.scheduleHistory) ? d.scheduleHistory.map(schedule) : d.scheduleHistory };
@@ -405,7 +405,7 @@ function normalizeData(d, options) {
   }));
   const rooms = (d.rooms || []).map(r => r.type === "lecture" ? { ...r, type: "laboratory" } : r);
   // ({ academicRank, ...f }): no academic rank since the panel revisions (2026-12-12), so older data loses it.
-  const faculty = (d.faculty || []).map(({ academicRank, ...f }) => ({ ...f, unavailableSlotIds: f.unavailableSlotIds || [], preferredSlotIds: f.preferredSlotIds || [],
+  const faculty = (d.faculty || []).map(({ academicRank, ...f }) => ({ ...f, unavailableSlotIds: f.unavailableSlotIds || [], preferredSlotIds: f.preferredSlotIds || [], preferredTimeSlotIds: f.preferredTimeSlotIds || [],
     teachingTimes: teachingTimesOrAny(f.teachingTimes),     // older data has no teaching time: any time
     employmentStatus: SchedData.employmentStatusOf(f.employmentStatus),   // Contractual is Part-time now (datacheck.js)
     maxUnits: f.shared ? f.maxUnits : E.maxHoursOf(SchedData.employmentStatusOf(f.employmentStatus)) }));
@@ -1042,6 +1042,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   // Only Full-time and Part-time (panel revision, 2026-12-13): no status, or an older one, is Full-time here.
   const [employmentStatus, setEmploymentStatus] = useState(initial && E.EMPLOYMENT_STATUSES.includes(initial.employmentStatus) ? initial.employmentStatus : E.EMPLOYMENT_STATUSES[0]);
   const [blocked, setBlocked] = useState(initial ? initial.unavailableSlotIds || [] : []);   // times they can't teach
+  const [preferredSlots, setPreferredSlots] = useState(initial ? initial.preferredTimeSlotIds || [] : []);
   const slotById = Object.fromEntries(timeSlots.map(s => [s.id, s]));
   const classSlots = {};                                   // their classes, by time
   const atBlocked = new Set();                             // their classes meeting at a time they can't teach
@@ -1074,6 +1075,11 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   function toggleBlockedDay(day) {
     const ids = timeSlots.filter(s => s.day === day).map(s => s.id), all = ids.every(id => blocked.includes(id));
     setBlocked(prev => all ? prev.filter(id => !ids.includes(id)) : Array.from(new Set(prev.concat(ids))));
+  }
+  const togglePreferred = id => setPreferredSlots(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  function togglePreferredDay(day) {
+    const ids = timeSlots.filter(s => s.day === day).map(s => s.id), all = ids.every(id => preferredSlots.includes(id));
+    setPreferredSlots(prev => all ? prev.filter(id => !ids.includes(id)) : Array.from(new Set(prev.concat(ids))));
   }
   // "Add subject area": a name that matches an existing one (ignoring capitals) ticks that one instead.
   function addArea() {
@@ -1123,9 +1129,13 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
         <p className="text-xs text-slate-500 mt-1">{teachingTimeHint()} None ticked: any time. Classes are never scheduled outside the ticked times.</p>
       </Field>
       <Field label="Times they can't teach (click cells, or a day name for the whole day)">
-        <SlotPicker timeSlots={timeSlots} selected={blocked} onToggle={toggleBlocked} onToggleDay={toggleBlockedDay} classSlots={classSlots} />
+        <SlotPicker timeSlots={timeSlots} selected={blocked} onToggle={toggleBlocked} onToggleDay={toggleBlockedDay} classSlots={classSlots} selectedLabel="Can't teach" tone="rose" />
         <p className="text-xs text-slate-500 mt-1">Can't teach: {blocked.length ? describeSlots(blocked, slotById) : "none, so any time within their teaching time"}.</p>
         {hit > 0 && <p className="text-xs text-orange-700 mt-1">{countOf(hit, "of their classes is", "of their classes are")} at these times: {hit === 1 ? "it shows" : "they show"} on Conflict Detection until moved.</p>}
+      </Field>
+      <Field label="Preferred time slots (optional; click cells, or a day name for the whole day)">
+        <SlotPicker timeSlots={timeSlots} selected={preferredSlots} onToggle={togglePreferred} onToggleDay={togglePreferredDay} selectedLabel="Preferred" tone="blue" />
+        <p className="text-xs text-slate-500 mt-1">Preferred times are a soft scheduling preference. Other legal times may be used when needed. Preferred: {preferredSlots.length ? describeSlots(preferredSlots, slotById) : "none"}.</p>
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Employment Status">
@@ -1174,6 +1184,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
             teachingTimes: teachingTimesOrAny(teachingTimes),
             employmentStatus,
             unavailableSlotIds: blocked.slice().sort((a, b) => a - b),
+            preferredTimeSlotIds: preferredSlots.slice().sort((a, b) => a - b),
           }, !!canMakeAccount && makeAccount);
           onClose();
         }}
@@ -1232,6 +1243,7 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
   const uniqueSubjectCodes = Array.from(new Set((allSections || [])
     .map(s => s.subjectCode)
     .filter(code => !initial || code !== initial.subjectCode)));
+  const subjectNames = choicesOf((allSections || []).map(s => s.subjectName).filter(Boolean), initial && initial.subjectName ? [initial.subjectName] : []);
   const nameOfCode = Object.fromEntries((allSections || []).map(s => [s.subjectCode, s.subjectName]));
   // A subject from the data brings its details from one of its classes, so its classes keep the same hours (all stay editable).
   function pickSubject(value) {
@@ -1272,7 +1284,10 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
         </select>
       </Field>
       {typingCode && <Field label="New subject code"><input className={inputCls} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="IT101" /></Field>}
-      <Field label="Subject Name"><input className={inputCls} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Introduction to Computing" /></Field>
+      <Field label="Subject Name">
+        <input className={inputCls} list="schedwise-subject-names" value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Introduction to Computing" />
+        <datalist id="schedwise-subject-names">{subjectNames.map(n => <option key={n} value={n} />)}</datalist>
+      </Field>
       <Field label="Section Name">
         <select className={inputCls} value={typingSection ? "__new__" : sectionName}
           onChange={e => { const v = e.target.value; setTypingSection(v === "__new__"); setSectionName(v === "__new__" ? "" : v); }}>
@@ -1780,8 +1795,11 @@ function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
 //   • a blue subject code — the teacher currently has a class at that time
 // Clicking a day's name selects/clears that whole day.
 // ---------------------------------------------------------------------
-function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, classSlots }) {
-  const selLabel = "Can't teach";
+function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, classSlots, selectedLabel = "Can't teach", tone = "rose" }) {
+  const selLabel = selectedLabel;
+  const classesBySlot = classSlots || {};
+  const selectedLook = tone === "blue" ? "bg-blue-700 border-blue-700 text-white cursor-pointer" : "bg-rose-600 border-rose-600 text-white cursor-pointer";
+  const selectedLegend = tone === "blue" ? "bg-blue-700" : "bg-rose-600";
   const periods = Array.from({ length: E.PERIODS }, (_, i) => i + 1);
   // slotAt["Fri"][4] -> the slot object for Friday period 4
   const slotAt = {};
@@ -1811,8 +1829,8 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, classSlots }) 
                   if (d === "Sun") return <td key={d} className="p-0.5"><div className="h-10 rounded bg-slate-100" title="No classes on Sunday" /></td>;
                   const t = slotAt[d][p];
                   const isSel = selected.includes(t.id);
-                  const cls = classSlots[t.id];
-                  const look = isSel ? "bg-rose-600 border-rose-600 text-white cursor-pointer" : "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
+                  const cls = classesBySlot[t.id];
+                  const look = isSel ? selectedLook : "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
                   return (
                     <td key={d} className="p-0.5">
                       <button type="button" onClick={() => onToggle(t.id)}
@@ -1830,7 +1848,7 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, classSlots }) 
         </tbody>
       </table>
       <div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-500">
-        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-rose-600 inline-block" /> {selLabel}</span>
+        <span className="flex items-center gap-1"><span className={"w-3 h-3 rounded inline-block " + selectedLegend} /> {selLabel}</span>
         <span className="flex items-center gap-1"><span className="text-blue-800 font-semibold">IT101</span> Current class</span>
       </div>
     </div>
@@ -5683,6 +5701,7 @@ function MyDetailsPanel({ myFaculty, slotById }) {
     ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"],
     ["Maximum hours", myFaculty.maxUnits],
     ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")],
+    ["Preferred time slots", (myFaculty.preferredTimeSlotIds || []).length ? describeSlots(myFaculty.preferredTimeSlotIds, slotById) : "None"],
     ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)],
     ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true],
   ];
@@ -5999,6 +6018,7 @@ function FacultyPage({ faculty, sections, result, onImport, onAdd, onEdit, onDel
   const filtered = ["text", "area", "time", "employment", "status"].some(k => filter[k]);
   const areas = Array.from(new Set(faculty.flatMap(f => f.specializations))).sort((a, b) => a.localeCompare(b));
   const employment = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(Boolean);
+  const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
   const set = (key, value) => setFilter({ ...filter, [key]: value });
   return (
     <div className="space-y-4">
@@ -6014,8 +6034,8 @@ function FacultyPage({ faculty, sections, result, onImport, onAdd, onEdit, onDel
 
       <TableShell title={"Faculty (" + faculty.length + ")"} onAdd={onAdd} addLabel="Add Faculty" onImport={onImport}
         onExport={() => downloadCSV("faculty.csv",
-          ["Name","ID Number","Specializations","Max Hours","Current Load (hours)","Load Status","Preferred Days","Teaching Time","Employment Status"],
-          shown.map(f => { const st = statusById[f.id]; return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""]; }))}>
+          ["Name","ID Number","Specializations","Max Hours","Current Load (hours)","Load Status","Preferred Days","Preferred Time Slots","Teaching Time","Employment Status"],
+          shown.map(f => { const st = statusById[f.id]; return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), describeSlots(f.preferredTimeSlotIds || [], slotById), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""]; }))}>
         {/* Search, filters and sort. Export CSV exports the teachers shown. */}
         <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print">
           <input type="search" className={filterCls + " w-full sm:w-56"} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
@@ -6051,11 +6071,11 @@ function FacultyPage({ faculty, sections, result, onImport, onAdd, onEdit, onDel
             <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
               <th className="px-6 py-3 font-medium">Name</th><th className="px-6 py-3 font-medium whitespace-nowrap">ID Number</th><th className="px-6 py-3 font-medium">Specializations</th>
               <th className="px-6 py-3 font-medium">Current Load</th><th className="px-6 py-3 font-medium">Status</th>
-              <th className="px-6 py-3 font-medium">Preferred Days</th><th className="px-6 py-3 font-medium">Teaching Time</th><th className="px-6 py-3 font-medium"></th>
+              <th className="px-6 py-3 font-medium">Preferred Days</th><th className="px-6 py-3 font-medium">Preferred Times</th><th className="px-6 py-3 font-medium">Teaching Time</th><th className="px-6 py-3 font-medium"></th>
             </tr></thead>
             <tbody>
               {shown.length === 0 && (
-                <tr><td colSpan={8} className="px-6 py-10 text-center text-sm text-slate-400">
+                <tr><td colSpan={9} className="px-6 py-10 text-center text-sm text-slate-400">
                   {faculty.length === 0 ? (department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules.") : "No teacher matches these filters."}
                   {filtered && <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="ml-2 text-blue-800 hover:underline">Clear filters</button>}
                 </td></tr>
@@ -6070,6 +6090,7 @@ function FacultyPage({ faculty, sections, result, onImport, onAdd, onEdit, onDel
                     <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} hours{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} /></td>
                     <td className="px-6 py-3"><EmploymentPill status={f.employmentStatus} /></td>
                     <td className="px-6 py-3 text-slate-500">{f.preferredDays.join(", ")}</td>
+                    <td className="px-6 py-3 text-slate-500">{(f.preferredTimeSlotIds || []).length ? describeSlots(f.preferredTimeSlotIds, slotById) : "None"}</td>
                     <td className="px-6 py-3 text-slate-500">{teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"}</td>
                     <td className="px-6 py-3 text-right whitespace-nowrap">
                       <button onClick={()=>onViewProfile(f)} title="View Profile" className="text-slate-400 hover:text-blue-800 p-1"><IconEye size={15}/></button>

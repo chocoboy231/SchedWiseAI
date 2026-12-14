@@ -684,7 +684,7 @@
       eq(JSON.stringify(c.faculty.filter(f => !f.shared)), JSON.stringify(mine.teachers), "its own teachers, whole");
       eq(c.faculty.filter(f => f.shared).map(f => f.name).join(), D.scopeOf(data, depts, d.id).shared.map(f => f.name).join());
       const NAME_PARTS = ["lastName", "firstName", "middleName"];
-      c.faculty.filter(f => f.shared).forEach(f => { eq(Object.keys(f).filter(k => !NAME_PARTS.includes(k)).sort().join(), "id,maxUnits,name,preferredDays,preferredSlotIds,shared,specializations,teachingTimes,unavailableSlotIds,unitsElsewhere", "a shared teacher: only what scheduling needs");
+      c.faculty.filter(f => f.shared).forEach(f => { eq(Object.keys(f).filter(k => !NAME_PARTS.includes(k)).sort().join(), "id,maxUnits,name,preferredDays,preferredSlotIds,preferredTimeSlotIds,shared,specializations,teachingTimes,unavailableSlotIds,unitsElsewhere", "a shared teacher: only what scheduling needs");
         NAME_PARTS.forEach(k => eq(f[k], data.faculty.find(x => x.id === f.id)[k], "and the parts of the name, for the Faculty list: " + k));
         assert(f.specializations.every(a => a === "General Education" || a === "Area_" + d.id), "only the areas these classes need: " + f.specializations);
         eq(f.unitsElsewhere, data.result.genes.reduce((t, g, i) => t + (g.facultyId === f.id && D.departmentOf(data.sections[i], depts) !== d.id ? E.hoursOf(data.sections[i]) : 0), 0)); });   // hours (2026-12-12)

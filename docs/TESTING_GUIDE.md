@@ -1038,7 +1038,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 ---
 
-**K9. A backup cannot restore an over-limit schedule** *(developer test: needs the browser's developer tools and a generated schedule)*
+**K10. A backup cannot restore an over-limit schedule** *(developer test: needs the browser's developer tools and a generated schedule)*
 1. As Super Admin, open the Console and run the following. It asks the server for the current schedule, changes one Full-time teacher who teaches more than 12 hours to Part-time, and submits that data as a restore. It does not print the teacher's name.
    `fetch("/api/data").then(r=>r.json()).then(d=>{const E=window.SchedEngine,h=E.hoursByTeacher(d.data.faculty,d.data.sections,d.data.result.genes),f=d.data.faculty.find(x=>x.employmentStatus==="Full-time"&&h[x.id]>12);if(!f)throw Error("Need a Full-time teacher above 12 hours");const copy=structuredClone(d.data);copy.faculty.find(x=>x.id===f.id).employmentStatus="Part-time";return fetch("/api/data",{method:"PUT",headers:{"X-SchedWiseAI":"1","Content-Type":"application/json"},body:JSON.stringify({data:copy,baseVersion:d.version,lock:{kind:"restore"}})});}).then(r=>r.json()).then(x=>console.log(x.error,x.overMaximum))`
 2. Reload the page.

@@ -3069,6 +3069,157 @@ test("a marker left by a stopped server, or answered by another server, does not
   } finally { removeDir(dir); }
 });
 
+// ---------------- department approval ----------------
+const DEPT_LOCKED = "Some of these classes are approved by their department and locked. Reopen that department first (Class Schedules).";
+const answer = (w, client, department, a, comment) => client.post("/api/signoff", { department, answer: a, comment, version: w.version() });
+const storedCopy = w => JSON.parse(JSON.stringify(w.stored()));
+const classAt = (data, w, id) => data.sections.findIndex(s => s.id === w.of(id).classes[0].id);
+// A slot where class k's teacher, room and section are all free, so that only the department's lock can refuse a move.
+function freeSlot(data, k) {
+  const g = data.result.genes[k], section = data.sections[k].sectionName;
+  for (let slot = 0; slot < 54; slot++) {
+    if (!data.result.genes.some((x, j) => x.slotId === slot && (x.facultyId === g.facultyId || (g.roomId >= 0 && x.roomId === g.roomId) || data.sections[j].sectionName === section))) return slot;
+  }
+  throw new Error("no free slot");
+}
+
+test("department approval: a chair answers its own, the Super Admin only a part without a head", async () => {
+  const w = await schoolServer();
+  try {
+    const status = async (client, id) => { const r = await answer(w, client, id, "approved"); return [r.status, r.body.error]; };
+    assert.deepEqual(await status(w.chairs.it, "it"), [200, undefined]);
+    const mine = w.stored().result.signoffs.it;
+    assert.deepEqual([mine.status, mine.by, typeof mine.at], ["approved", "Zz chair", "string"]);
+    assert.deepEqual(await status(w.chairs.it, "nursing"), [403, "You can answer only for your own department."]);
+    assert.deepEqual(await status(w.admin, "nursing"), [403, "A Dean or Program Chair answers for that department."]);
+    assert.deepEqual(await status(w.admin, DEP.OTHER), [200, undefined]);
+    assert.deepEqual(await status(w.admin, "zzz"), [400, "That department has no classes in this schedule."]);
+    await addAccount(w.s, "faculty", { facultyName: "Own_it_1" });
+    assert.equal((await status(await signIn(w.s, "zz-faculty", PW.faculty), "it"))[0], 403);
+    assert.equal(w.stored().result.approvalStatus, "Pending Review");
+  } finally { await w.s.close(); }
+});
+
+test("department approval: a reason for Not yet, at most 200; an old version is refused", async () => {
+  const w = await schoolServer();
+  try {
+    const ask = async comment => { const r = await answer(w, w.chairs.nursing, "nursing", "notyet", comment); return [r.status, r.body.error]; };
+    assert.deepEqual(await ask("   "), [400, "Say why it is not okay yet."]);
+    assert.deepEqual(await ask("x".repeat(201)), [400, "The reason can have at most 200 characters."]);
+    const old = w.version();
+    assert.deepEqual(await ask("  Two labs overlap  "), [200, undefined]);
+    assert.equal(w.stored().result.signoffs.nursing.comment, "Two labs overlap");
+    const r = await w.chairs.nursing.post("/api/signoff", { department: "nursing", answer: "approved", version: old });
+    assert.deepEqual([r.status, r.body.changed], [409, true]);
+    assert.equal(w.stored().result.signoffs.nursing.status, "notyet");
+  } finally { await w.s.close(); }
+});
+
+test("department approval: Approved and locked only when every part has approved; Reopen brings one back", async () => {
+  const w = await schoolServer();
+  try {
+    for (const d of w.depts) assert.equal((await answer(w, w.chairs[d.id], d.id, "approved")).status, 200, d.id);
+    assert.equal(w.stored().result.approvalStatus, "Pending Review", "Other classes has not answered");
+    assert.equal((await answer(w, w.admin, DEP.OTHER, "approved")).status, 200);
+    let r = w.stored().result;
+    assert.deepEqual([r.approvalStatus, r.approvedBy, typeof r.approvedAt], ["Approved", "All departments", "string"]);
+    const news = w.stored().notifications[0];
+    assert.deepEqual([news.message, news.audience], ["Schedule approved: every department agreed.", "all"]);
+    assert.ok(logOf(w.s).some(e => e.kind === "Schedule" && /approved the schedule$/.test(e.detail)));
+    let x = await answer(w, w.chairs.it, "it", "notyet", "changed my mind");
+    assert.deepEqual([x.status, x.body.error], [403, "Your department's classes are approved and final. Ask a Super Admin to reopen them."]);
+    x = await answer(w, w.chairs.it, "it", "reopen");
+    assert.deepEqual([x.status, x.body.error], [403, "Only a Super Admin can reopen a department."]);
+    assert.equal((await answer(w, w.admin, "it", "reopen")).status, 200);
+    r = w.stored().result;
+    assert.deepEqual([r.approvalStatus, r.signoffs.it, r.signoffs.nursing.status, r.approvedBy], ["Pending Review", undefined, "approved", undefined]);
+  } finally { await w.s.close(); }
+});
+
+test("department approval: an approved department's classes cannot be moved by a save, another's can", async () => {
+  const w = await schoolServer();
+  try {
+    assert.equal((await answer(w, w.chairs.it, "it", "approved")).status, 200);
+    const moved = id => { const d = storedCopy(w), k = classAt(d, w, id); d.result.genes[k].slotId = freeSlot(d, k); return { d, k, id: d.sections[k].id }; };
+    const refused = r => assert.deepEqual([r.status, r.body.error, r.body.scheduleLocked], [403, DEPT_LOCKED, true]);
+    const it = moved("it");
+    refused(await w.admin.put("/api/data", { data: it.d, baseVersion: w.version() }));
+    const copy = await w.copyOf("it");
+    copy.result.genes[copy.sections.findIndex(s => s.id === it.id)] = it.d.result.genes[it.k];
+    refused(await w.put("it", copy));
+    assert.equal((await w.admin.put("/api/data", { data: moved("nursing").d, baseVersion: w.version() })).status, 200);
+    const declared = moved("it");
+    const r = await w.admin.put("/api/data", { data: declared.d, baseVersion: w.version(), lock: { kind: "change", subjects: [declared.id] } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(w.stored().result.signoffs.it.status, "approved");
+  } finally { await w.s.close(); }
+});
+
+test("department approval: the schedule cannot be removed while a department has approved; deleting one subject can", async () => {
+  const w = await schoolServer();
+  try {
+    assert.equal((await answer(w, w.chairs.it, "it", "approved")).status, 200);
+    let r = await w.admin.put("/api/data", { data: Object.assign(storedCopy(w), { result: null, scheduleHistory: [] }), baseVersion: w.version() });
+    assert.deepEqual([r.status, r.body.error], [403, DEPT_LOCKED]);
+    const less = storedCopy(w), k = classAt(less, w, "it");
+    less.sections.splice(k, 1); less.result.genes.splice(k, 1); less.scheduleHistory.forEach(v => v.genes.splice(k, 1));
+    r = await w.admin.put("/api/data", { data: less, baseVersion: w.version() });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(w.stored().result.signoffs.it.status, "approved");
+  } finally { await w.s.close(); }
+});
+
+test("department approval: a save cannot make answers, and a chair's unlock does not clear them", async () => {
+  const w = await schoolServer();
+  try {
+    const forged = storedCopy(w);
+    forged.result.signoffs = { nursing: { status: "approved", by: "x", at: "2026-12-14T00:00:00.000Z" } };
+    assert.equal((await w.admin.put("/api/data", { data: forged, baseVersion: w.version() })).status, 200);
+    assert.equal(w.stored().result.signoffs, undefined);
+    assert.equal((await answer(w, w.chairs.it, "it", "approved")).status, 200);
+    assert.equal((await w.put("nursing", await w.copyOf("nursing"), { lock: { kind: "unlock" } })).status, 200);
+    assert.equal(w.stored().result.signoffs.it.status, "approved");
+  } finally { await w.s.close(); }
+});
+
+test("department approval: Not yet goes when its department's classes change", async () => {
+  const w = await schoolServer();
+  try {
+    assert.equal((await answer(w, w.chairs.nursing, "nursing", "notyet", "Two labs overlap")).status, 200);
+    const d = storedCopy(w), k = classAt(d, w, "nursing");
+    d.result.genes[k].slotId = freeSlot(d, k);
+    assert.equal((await w.admin.put("/api/data", { data: d, baseVersion: w.version() })).status, 200);
+    assert.equal((w.stored().result.signoffs || {}).nursing, undefined);
+  } finally { await w.s.close(); }
+});
+
+test("department approval: another department's reason and name are not sent; a teacher gets no list", async () => {
+  const w = await schoolServer();
+  try {
+    assert.equal((await answer(w, w.chairs.nursing, "nursing", "notyet", "SECRET reason")).status, 200);
+    const got = (await w.chairs.it.get("/api/data")).body, entry = got.approvals.find(a => a.id === "nursing");
+    assert.deepEqual([entry.status, entry.comment, entry.by, entry.canAnswer], ["notyet", undefined, undefined, false]);
+    assert.ok(got.approvals.find(a => a.id === "it").canAnswer);
+    assert.equal(got.data.result.signoffs, undefined);
+    assert.ok(!JSON.stringify(got).includes("SECRET"));
+    await addAccount(w.s, "faculty", { facultyName: "Own_it_1" });
+    const mine = (await (await signIn(w.s, "zz-faculty", PW.faculty)).get("/api/data")).body;
+    assert.equal(mine.approvals, undefined);
+    assert.equal(mine.data.result.signoffs, undefined);
+    assert.ok(!JSON.stringify(mine).includes("SECRET"));
+    assert.equal((await w.admin.get("/api/data")).body.approvals.find(a => a.id === "nursing").comment, "SECRET reason");
+  } finally { await w.s.close(); }
+});
+
+test("department approval: a department whose head account is deleted is answered by the Super Admin", async () => {
+  const w = await schoolServer();
+  try {
+    DB.deleteAccount(w.s.db, DB.listAccounts(w.s.db).find(a => a.username === "zz-chair-nursing").id);
+    const r = await answer(w, w.admin, "nursing", "approved");
+    assert.deepEqual([r.status, r.body.error], [200, undefined]);
+  } finally { await w.s.close(); }
+});
+
 // ---------------- run ----------------
 (async () => {
   console.log("\nServer and database tests");

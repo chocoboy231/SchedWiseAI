@@ -1071,6 +1071,75 @@
     for (const no of ["", "12", "??", "日本", "EMP#12", "a@b.c", "2026,1"]) assert(/employee number/i.test(A.checkEmployeeNumber(no, [admin])), no); eq(A.checkEmployeeNumber("EMP 12", [admin]), null); assert(/already/.test(A.checkEmployeeNumber("MSANTOS", [admin])));
   });
 
+  // ---------------- department approval (who answers, what is locked) ----------------
+  test("approvals: one part per department that has subjects, then Other classes; a disabled account is no head", () => {
+    const { data, depts } = school();
+    const accounts = [{ role: "chair", department: depts[0].id, disabled: false }, { role: "dean", department: depts[1].id, disabled: true }];
+    const list = D.approvals(data, depts, accounts);
+    eq(list.map(x => x.id).join(), depts.map(d => d.id).concat(D.OTHER).join());
+    eq(list[list.length - 1].name, "Other classes");
+    eq([list[0].hasHead, list[1].hasHead].join(), "true,false");
+    assert(list.every(x => x.status === null), "nobody has answered");
+    eq(D.approvals(Object.assign({}, data, { result: null }), depts, accounts).length, 0);
+    const placed = data.sections.filter(s => D.departmentOf(s, depts));
+    assert(!D.approvals(Object.assign({}, data, { sections: placed }), depts, accounts).some(x => x.id === D.OTHER), "no Other classes without such subjects");
+    assert(!depts.some(d => d.id === D.OTHER) && D.newDepartmentId("_other", depts) !== D.OTHER, "no department can have the id of Other classes");
+  });
+
+  test("approvalsFor: the Super Admin answers parts without a head, a chair sees only its own reasons, a teacher nothing", () => {
+    const { data, depts } = school();
+    const [a, b] = depts, at = "2026-12-14T00:00:00.000Z";
+    data.result.signoffs = { [a.id]: { status: "notyet", by: "Ana", at, comment: "Two labs overlap" }, [b.id]: { status: "approved", by: "Ben", at, comment: "" } };
+    const list = D.approvals(data, depts, [{ role: "chair", department: a.id }, { role: "chair", department: b.id }]);
+    const admin = D.approvalsFor(list, { role: "admin" });
+    eq(admin.map(x => x.canAnswer).join(), list.map(x => !x.hasHead).join());
+    eq(admin[0].comment, "Two labs overlap");
+    const chair = D.approvalsFor(list, { role: "chair", department: b.id });
+    eq([chair[0].status, chair[0].comment, chair[0].by, chair[0].at].join(), "notyet,,,", "another department's reason, name and time are left out");
+    eq([chair[1].by, chair[1].canAnswer, chair[0].canAnswer, chair[0].programs.length].join(), "Ben,true,false,0", "nor another department's programs");
+    eq(D.approvalsFor(list, { role: "faculty" }).length, 0);
+  });
+
+  test("lockedSubjects: the subjects of approved parts, whatever the capitals and spaces of their program", () => {
+    const { data, depts } = school();
+    const a = depts[0];
+    const first = data.sections.find(s => s.program === a.programs[0]);
+    first.program = "  " + a.programs[0].toLowerCase() + " ";
+    data.result.signoffs = { [a.id]: { status: "approved" } };
+    const locked = D.lockedSubjects(D.approvals(data, depts, []), data.sections);
+    eq(Array.from(locked).sort().join(), data.sections.filter(s => D.departmentOf(s, depts) === a.id).map(s => s.id).sort().join());
+    assert(locked.has(first.id), "also the one written another way");
+    data.result.signoffs = { [D.OTHER]: { status: "approved" } };
+    const rest = D.lockedSubjects(D.approvals(data, depts, []), data.sections);
+    eq(Array.from(rest).sort().join(), data.sections.filter(s => !D.departmentOf(s, depts)).map(s => s.id).sort().join());
+    assert(rest.size > 1, "the NONE class and the one without a program");
+  });
+
+  test("keptSignoffs: approved stays, Not yet goes when its own classes change, unlock clears, restore brings its own", () => {
+    const { data, depts } = school();
+    const [a, b] = depts, before = clone(data);
+    before.result.signoffs = { [a.id]: { status: "approved" }, [b.id]: { status: "notyet", comment: "x" } };
+    const move = (d, id) => { const k = d.sections.findIndex(s => D.departmentOf(s, depts) === id), g = d.result.genes[k]; d.result.genes[k] = Object.assign({}, g, { slotId: (g.slotId + 1) % 54 }); };
+    const kept = (after, kind) => D.keptSignoffs(before, after, depts, kind);
+    const inA = clone(before); move(inA, a.id);
+    eq(Object.keys(kept(inA)).sort().join(), [a.id, b.id].sort().join(), "approved survives its own change, and Not yet one elsewhere");
+    const inB = clone(before); move(inB, b.id);
+    inB.result.signoffs[D.OTHER] = { status: "approved" };       // what a browser sends is not looked at
+    eq(Object.keys(kept(inB)).join(), a.id);
+    eq(Object.keys(kept(clone(before), "unlock")).length, 0);
+    const restored = clone(before); restored.result.signoffs = { [b.id]: { status: "approved" } };
+    eq(Object.keys(kept(restored, "restore")).join(), b.id);
+    eq(kept(Object.assign(clone(before), { result: null })), undefined);
+  });
+
+  test("a schedule approved before department answers has none and locks no department", () => {
+    const { data, depts } = school();
+    data.result.approvalStatus = "Approved";
+    const list = D.approvals(data, depts, []);
+    assert(list.every(x => x.status === null));
+    eq(D.lockedSubjects(list, data.sections).size, 0);
+  });
+
   // ---------------- run ----------------
   (async () => {
     show("\nAccounts tests");

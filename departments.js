@@ -209,6 +209,59 @@
   }
 
   // ---------------------------------------------------------------------
+  // Department approval: who answers for the current schedule, and what an approval locks
+  // ---------------------------------------------------------------------
+  // result.signoffs = { "<department id>" | OTHER: { status: "approved" | "notyet", by, at, comment } }
+  const OTHER = "_other";               // the classes in no department; no department's id can start with "_"
+  // approvals(data, departments, accounts) -> one entry per part that answers: [{ id, name, programs, hasHead, status,
+  // by, at, comment }], in the list's order, OTHER last; status null while nobody has answered. Nothing without a schedule.
+  function approvals(data, departments, accounts) {
+    if (!data || !data.result) return [];
+    const map = programMap(departments), programs = new Map();        // part -> the programs of its subjects, as written
+    data.sections.forEach(s => {
+      const id = departmentIn(map, s) || OTHER;
+      if (!programs.has(id)) programs.set(id, new Set());
+      programs.get(id).add(s.program || "");
+    });
+    const signoffs = data.result.signoffs || {};
+    const headed = id => (accounts || []).some(a => SA.isScoped(a.role) && a.department === id && !a.disabled);
+    return (departments || []).concat({ id: OTHER, name: "Other classes" }).filter(d => programs.has(d.id)).map(d => {
+      const x = signoffs[d.id] || {};
+      return { id: d.id, name: d.name, programs: Array.from(programs.get(d.id)), hasHead: headed(d.id), status: x.status || null, by: x.by, at: x.at, comment: x.comment };
+    });
+  }
+  // approvalsFor(list, account) -> the list as this account sees it, with canAnswer. The Super Admin answers for the
+  // parts without a Dean or Program Chair; a Dean or Program Chair answers for their own, and sees no one else's reason
+  // or programs.
+  function approvalsFor(list, account) {
+    if (SA.can(account.role, "approveSchedule")) return list.map(d => Object.assign({}, d, { canAnswer: !d.hasHead }));
+    if (!SA.isScoped(account.role)) return [];
+    return list.map(d => (d.id === account.department ? Object.assign({}, d, { canAnswer: true })
+      : { id: d.id, name: d.name, programs: [], hasHead: d.hasHead, status: d.status, canAnswer: false }));
+  }
+  // lockedSubjects(list, sections) -> the ids of the subjects in the parts that have approved.
+  function lockedSubjects(list, sections) {
+    const approved = new Set(list.filter(d => d.status === "approved").flatMap(d => d.programs.map(keyOf)));
+    return new Set(sections.filter(s => approved.has(keyOf(s.program || ""))).map(s => s.id));
+  }
+  // keptSignoffs(before, after, departments, kind) -> the answers a save keeps (the server decides them, not the browser),
+  // or undefined without a schedule. "approved" stays; "notyet" only while that part's classes are the same.
+  // kind: "restore" (a backup brings its own), "unlock" (all cleared), or nothing.
+  function keptSignoffs(before, after, departments, kind) {
+    if (!after || !after.result) return undefined;
+    if (kind === "restore") return after.result.signoffs;
+    if (kind === "unlock") return {};
+    const stored = (before && before.result && before.result.signoffs) || {}, map = programMap(departments);
+    const classesOf = (data, part) => data.sections.map((s, i) => {
+      const g = data.result.genes[i] || {};
+      return (departmentIn(map, s) || OTHER) === part ? s.id + ":" + [g.facultyId, g.roomId, g.slotId].join() : "";
+    }).filter(Boolean).sort().join(";");
+    const out = {};
+    Object.keys(stored).forEach(part => { if (stored[part].status === "approved" || classesOf(before, part) === classesOf(after, part)) out[part] = stored[part]; });
+    return out;
+  }
+
+  // ---------------------------------------------------------------------
   // What a chair receives
   // ---------------------------------------------------------------------
   const emptyCopy = department => ({ faculty: [], rooms: [], sections: [], result: null, notifications: [], scheduleHistory: [], activityLog: [],
@@ -687,6 +740,6 @@
   window.SchedDepartments = {
     DEFAULT_DEPARTMENTS, checkDepartments, cleanDepartments, newDepartmentId, findDepartment, departmentByName,
     departmentOf, programsOf, teacherDepartments, scopeOf, POSITIONS, positionRole, chairPlan, forChair, dataFor, mergeChair, sameTeachers, NO_DEPARTMENT,
-    engineView, conflicts, affected, repair,
+    engineView, conflicts, affected, repair, OTHER, approvals, approvalsFor, lockedSubjects, keptSignoffs,
   };
 })();

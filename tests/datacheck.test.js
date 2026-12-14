@@ -66,6 +66,14 @@
     eq(given("Juan Cruz"), null); eq(given(undefined), null); eq(given({ name: "x" }), bad);
   });
 
+  test("department answers are checked: each is approved or notyet, with text for who, when and why", () => {
+    const set = signoffs => D.checkData(damaged(d => { d.result.signoffs = signoffs; }));
+    eq(set({ it: { status: "approved", by: "A", at: "2026-12-14T00:00:00.000Z", comment: "" }, _other: { status: "notyet", comment: "Labs overlap" } }), null);
+    eq(set(undefined), null); eq(set({}), null);
+    const bad = "The saved schedule in the data does not match its subject list, or is damaged.";
+    for (const x of [[], "x", { it: "approved" }, { it: { status: "maybe" } }, { it: { status: "approved", comment: 5 } }, { it: null }]) eq(set(x), bad);
+  });
+
   test("leave and availability requests are gone (2026-12-14): an old backup's list of them is not looked at, even a damaged one", () => {
     eq(D.checkData(damaged(d => { d.leaveRequests = [{ id: 5, facultyId: "x", type: "Leave Request", status: "Pending", slotIds: ["x"] }]; })), null);
     eq(D.checkData(damaged(d => { d.leaveRequests = "damaged"; })), null);

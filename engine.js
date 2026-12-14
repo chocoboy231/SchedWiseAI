@@ -407,8 +407,9 @@ function randomGene(faculty, rooms, timeSlots, section) {
 // Online classes never compete for rooms, so only the teacher is checked.
 // If a section cannot be placed without a clash, it falls back to a
 // random gene and lets the GA repair it later.
+// keep[i] (optional): a gene that stays as it is; its teacher, room, time and hours are taken before any other class.
 // ---------------------------------------------------------------------
-function greedySeed(faculty, rooms, timeSlots, sections) {
+function greedySeed(faculty, rooms, timeSlots, sections, keep) {
   // "facultyId-slotId", "roomId-slotId" and "sectionKey@slotId" strings already taken, used to avoid double-booking.
   const facultySlotUsed = new Set();
   const roomSlotUsed = new Set();
@@ -423,7 +424,20 @@ function greedySeed(faculty, rooms, timeSlots, sections) {
   // 15-hour laboratory only a few full-timers can teach is not left until every one of them is full (2026-12-12).
   const can = sec => qualifiedFaculty(faculty, sec).filter(id => facultyById[id].maxUnits >= hoursOf(sec)).length;
   const order = sections.map((sec, i) => ({ i, can: can(sec), hours: hoursOf(sec) })).sort((a, b) => a.can - b.can || b.hours - a.hours || a.i - b.i);
+  // Records class `sec` at `g` as taken, for the classes placed after it.
+  const occupy = (sec, g) => {
+    const { day, period } = timeSlots.find(t => t.id === g.slotId), skey = keyOf(sec);
+    placedCount["p" + period] = count("p" + period) + 1;
+    facultySlotUsed.add(g.facultyId + "-" + g.slotId);
+    roomSlotUsed.add(g.roomId + "-" + g.slotId);
+    if (skey !== null) { sectionSlotUsed.add(skey + "@" + g.slotId); placedCount["s" + skey + "|" + day] = count("s" + skey + "|" + day) + 1; }
+    placedCount["f" + g.facultyId + "|" + day] = count("f" + g.facultyId + "|" + day) + 1;
+    placedCount["t" + g.slotId] = count("t" + g.slotId) + 1;
+    load[g.facultyId] = (load[g.facultyId] || 0) + hoursOf(sec);
+  };
+  (keep || []).forEach((g, i) => { if (g) { genes[i] = g; if (g.facultyId !== -1 && g.slotId !== -1) occupy(sections[i], g); } });
   for (const { i } of order) {
+    if (genes[i]) continue;                            // kept
     const sec = sections[i];
     const teachers = qualifiedFaculty(faculty, sec).sort(byRoomForUnits(load, facultyById, hoursOf(sec)));
     const qr = validRooms(rooms, sec);
@@ -448,15 +462,8 @@ function greedySeed(faculty, rooms, timeSlots, sections) {
       if (placed) break;
     }
     if (placed) {
-      const { day, period } = timeSlots.find(t => t.id === placed.slotId);
       genes[i] = placed;
-      placedCount["p" + period] = count("p" + period) + 1;
-      facultySlotUsed.add(placed.facultyId + "-" + placed.slotId);
-      roomSlotUsed.add(placed.roomId + "-" + placed.slotId);
-      if (skey !== null) { sectionSlotUsed.add(skey + "@" + placed.slotId); placedCount["s" + skey + "|" + day] = count("s" + skey + "|" + day) + 1; }
-      placedCount["f" + placed.facultyId + "|" + day] = count("f" + placed.facultyId + "|" + day) + 1;
-      placedCount["t" + placed.slotId] = count("t" + placed.slotId) + 1;
-      load[placed.facultyId] = (load[placed.facultyId] || 0) + hoursOf(sec);
+      occupy(sec, placed);
     } else genes[i] = randomGene(faculty, rooms, timeSlots, sec);
   }
   return genes;
@@ -723,6 +730,8 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
 //   seedGenes / mutableIndices / anchorGenes   (UPDATE mode, set by repairSchedule)
 //                  start from seedGenes and only ever change the genes listed
 //                  in mutableIndices; every other class stays exactly as it is.
+//   keepGenes      (Full Regenerate while some departments have approved) a gene for each class that stays,
+//                  null for each to build again: the start is built around the kept ones.
 //
 // Steps:
 //   1. INITIAL POPULATION: 1 greedy-seeded schedule + (popSize-1) random ones.
@@ -748,8 +757,9 @@ function runGA(faculty, rooms, sections, timeSlots, opts) {
   const generations = opts.generations || 120;
   const popSize = opts.popSize || 40;
   const baseMutation = opts.baseMutation || 0.08;
-  // UPDATE mode: only these gene positions may change (null = all may change).
-  const mutable = opts.mutableIndices || null;
+  // UPDATE mode, or keepGenes: only these gene positions may change (null = all may change).
+  const kept = opts.keepGenes || null;
+  const mutable = kept ? sections.map((_, i) => i).filter(i => !kept[i]) : opts.mutableIndices || null;
   const mutableSet = mutable ? new Set(mutable) : null;
   const allIdx = sections.map((_, i) => i);
   const fitOpts = { anchorGenes: opts.anchorGenes, mutableIndices: mutable };
@@ -759,7 +769,7 @@ function runGA(faculty, rooms, sections, timeSlots, opts) {
   // --- Step 1: initial population ---
   // Each "individual" is { genes: [...], fit: score }.
   let population = [];
-  const seedGenes = opts.seedGenes ? opts.seedGenes.slice() : greedySeed(faculty, rooms, timeSlots, sections);
+  const seedGenes = opts.seedGenes ? opts.seedGenes.slice() : greedySeed(faculty, rooms, timeSlots, sections, kept);
   population.push({ genes: seedGenes, fit: fitness(faculty, rooms, sections, timeSlots, seedGenes, fitOpts) });
   while (population.length < popSize) {
     // Full mode: every gene random. Update mode: copy the seed, randomise only the mutable genes.

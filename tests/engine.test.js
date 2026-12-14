@@ -1255,6 +1255,18 @@
     eq(r.other, 1, "on another day");
   });
 
+  // Department approval: Full Regenerate keeps the approved departments' classes and builds the others again around them.
+  test("keepGenes: the kept classes stay, the others are built again around them without conflicts", () => {
+    const s = E.generateSyntheticData(20, 48, 12, 1), settings = { generations: 140, popSize: 50 };
+    const first = E.runGA(s.faculty, s.rooms, s.sections, s.timeSlots, settings);
+    const keepGenes = first.genes.map((g, i) => (i % 2 === 0 ? g : null));
+    const again = E.runGA(s.faculty, s.rooms, s.sections, s.timeSlots, Object.assign({ keepGenes }, settings));
+    keepGenes.forEach((g, i) => { if (g) eq(JSON.stringify(again.genes[i]), JSON.stringify(g), "class " + i + " moved"); });
+    const rebuilt = again.genes.filter((g, i) => !keepGenes[i] && JSON.stringify(g) !== JSON.stringify(first.genes[i])).length;
+    assert(rebuilt > 0, "nothing was built again");
+    assert(again.violations.total <= first.violations.total, "conflicts went up: " + first.violations.total + " → " + again.violations.total);
+  });
+
   // ---------------- run everything ----------------
   const t0 = Date.now();
   let passed = 0, failed = 0;

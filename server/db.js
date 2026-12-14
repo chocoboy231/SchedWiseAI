@@ -291,11 +291,6 @@ const dataVersion = db => getSetting(db, "data.version", 0);
 function outdateCopies(db) { if (dataVersion(db)) setSetting(db, "data.version", dataVersion(db) + 1); }
 // The program of every subject, in order: [{ program }].
 const subjectPrograms = db => db.prepare("SELECT program FROM subjects ORDER BY position").all().map(r => ({ program: r.program }));
-// The approval status of the saved schedule, or null when there is none.
-function scheduleStatus(db) {
-  const row = db.prepare("SELECT approval_status FROM schedules WHERE role = 'current'").get();
-  return row ? row.approval_status : null;
-}
 
 // loadSchoolData(db, { readerId }) -> { data, version }; data is null when nothing has been saved yet.
 // Each notification's readBy is [readerId] when that account has read it, otherwise []. A notification
@@ -444,7 +439,7 @@ function markRead(db, accountId, ids) {
 const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(accountId).map(r => idValue(r.notification_id));
 
 module.exports = {
-  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, scheduleStatus, loadSchoolData,
+  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
   createSession, findSession, hasNewerSignIn, touchSession, updateSession, deleteSession, deleteSessionsOf, deleteStaleSessions,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,

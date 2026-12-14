@@ -6,6 +6,7 @@
                                      GET /api/data answers (live notifications); asking is not activity
      PUT  /api/data                  replace it, with the version it was based on
      POST /api/notifications/read    mark notifications read, for this account only
+     POST /api/signoff               a department's answer for the current schedule, or a Super Admin reopening one
    The Administrator replaces the whole data when they save
    (they edit, upload, reset or restore it), so they receive all of it.
    A Dean or Program Chair receives and sends only their department's copy
@@ -27,6 +28,7 @@ const { checkLock, lockEvent, overMaximum } = require("./lock.js");
 const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];   // roles that replace the data
 const AUDIT_MAX = 20, RENAMES_MAX = 50, FOLLOW_MAX = 2000;   // log lines, renamed teachers and names an upload changes, in one save
 const STALE = "Someone else saved changes after you loaded the data, so this change was not saved.";
+const NOTICES_MAX = 100, REASON_MAX = 200;   // as in the app: the newest notices are kept; a Not yet's reason
 
 const canReplace = role => SAVE_ACTIONS.some(action => SA.can(role, action));      // a chair too, for their own department's part
 
@@ -46,6 +48,7 @@ function refuseOutside(db, ctx, account, what, why, HttpError) {
 function scheduleFor(schedule, mine) {
   const out = Object.assign({}, schedule);
   delete out.approvedBy;
+  delete out.signoffs;       // the departments' answers name who gave them and why
   const own = c => mine(c.from) || mine(c.to);
   const flag = schedule.needsRegeneration;
   if (flag) out.needsRegeneration = { at: flag.at, triggers: (flag.triggers || []).filter(t => t && t.kind === "blocked" && mine(t))
@@ -92,11 +95,14 @@ function deletionAsked(x, me, accounts, HttpError) {
 }
 
 function register({ db, route, HttpError, LIMITS }) {
-  // The data and its version as this account may see it.
+  // Who answers for this data's schedule, and what each has answered.
+  const approvalsOf = data => DEP.approvals(data, departmentsOf(db), DB.listAccounts(db));
+  // The data, its version and who has answered (left out when nobody is asked), as this account may see them.
   function dataFor(account) {
     const { data, version } = DB.loadSchoolData(db, { readerId: account.id }), role = account.role;
-    if (SA.isScoped(role)) return { data: DEP.forChair(data, departmentsOf(db), account.department), version };   // without a department: an empty copy
-    return { data: data && !canReplace(role) ? forFaculty(data, account) : data, version };
+    const approvals = DEP.approvalsFor(approvalsOf(data), account), asked = approvals.length ? { approvals } : {};
+    if (SA.isScoped(role)) return Object.assign({ data: DEP.forChair(data, departmentsOf(db), account.department), version }, asked);   // without a department: an empty copy
+    return Object.assign({ data: data && !canReplace(role) ? forFaculty(data, account) : data, version }, asked);
   }
   route("GET", "/api/data", ctx => ({ body: dataFor(A.requireAccount(db, ctx, HttpError).account) }));
   // Passive, so a page left open still signs out after 15 minutes without the person doing anything.
@@ -144,10 +150,10 @@ function register({ db, route, HttpError, LIMITS }) {
     const problem = SD.checkData(b.data, { where: "the data" });
     if (problem) throw new HttpError(400, problem);
     const pairs = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []).filter(y => y && typeof y.from === "string" && typeof y.to === "string");
-    const departments = departmentsOf(db), chair = SA.isScoped(s.account.role);
-    let data = b.data, renamed = pairs(b.renamed, RENAMES_MAX), before = null;
+    const departments = departmentsOf(db), chair = SA.isScoped(s.account.role), role = s.account.role;
+    const before = DB.loadSchoolData(db).data;      // null before the first save
+    let data = b.data, renamed = pairs(b.renamed, RENAMES_MAX);
     if (chair) {
-      before = DB.loadSchoolData(db).data;
       const merged = DEP.mergeChair(before, b.data, departments, s.account.department, { removed: b.removed, renamed });
       if (merged.refused) refuseOutside(db, ctx, s.account, "A save", merged.refused, HttpError);
       if (merged.stale) throw new HttpError(409, STALE, { changed: true, version: current });
@@ -155,17 +161,23 @@ function register({ db, route, HttpError, LIMITS }) {
       if (damaged) throw new HttpError(400, damaged);
       data = merged.data; renamed = merged.renamed;
     }
-    if (E.isLocked(data.result) || E.isLocked({ approvalStatus: DB.scheduleStatus(db) })) {
-      before = before || DB.loadSchoolData(db).data;
-      const refused = checkLock(before, data, b.lock, s.account.role);
+    // An approved department's classes are locked like an approved schedule, whoever saves.
+    const answered = approvalsOf(before), held = before ? DEP.lockedSubjects(answered, before.sections) : new Set();
+    if (E.isLocked(data.result) || (before && E.isLocked(before.result)) || held.size) {
+      const refused = checkLock(before, data, b.lock, role, held);
       if (refused) throw new HttpError(403, refused, { scheduleLocked: true });
       const event = lockEvent(before, data, b.lock);
       if (event && !lines.some(l => l.kind === "Schedule" || l.kind === "Backup")) lines.push({ kind: "Schedule", detail: event });
     }
     if (data.result && !(b.lock && b.lock.kind === "restore" && SA.can(s.account.role, "backup"))) {
-      before = before || DB.loadSchoolData(db).data;
       const over = overMaximum(before, data);
       if (over) throw new HttpError(403, over, { overMaximum: true });
+    }
+    // The answers are the server's: what a save brings is replaced, except a backup's own (departments.js keptSignoffs).
+    const kind = b.lock && ((b.lock.kind === "unlock" && SA.can(role, "approveSchedule")) || (b.lock.kind === "restore" && SA.can(role, "backup"))) ? b.lock.kind : null;
+    if (data.result) {
+      const kept = DEP.keptSignoffs(before, data, departments, kind);
+      data = Object.assign({}, data, { result: Object.assign({}, data.result, { signoffs: kept && Object.keys(kept).length ? kept : undefined }) });
     }
     const names = new Set(data.faculty.map(f => SA.canonicalName(f.name)));
     const renames = renamed.map(x => ({ from: x.from, to: x.to, options: {} }))
@@ -211,10 +223,54 @@ function register({ db, route, HttpError, LIMITS }) {
         return saved;
       });
     } catch (e) { if (e.badData) throw new HttpError(400, e.message); throw e; }
-    const refresh = chair && !DEP.sameTeachers(DEP.forChair(data, departments, s.account.department), b.data);
+    // The browser shows who has answered, and a Super Admin's holds the answers: when a save changes either, it loads again.
+    const answersChanged = JSON.stringify(answered) !== JSON.stringify(approvalsOf(data))
+      || (!chair && JSON.stringify((data.result && data.result.signoffs) || null) !== JSON.stringify((b.data.result && b.data.result.signoffs) || null));
+    const refresh = answersChanged || (chair && !DEP.sameTeachers(DEP.forChair(data, departments, s.account.department), b.data));
     return { body: Object.assign({ version }, refresh ? { refresh } : {}, asked || chairRows ? { newAccounts: CA.listOf(preparedChairs).concat(TA.listOf(prepared)) } : {},
       deletion ? { deletedAccounts: deleted } : {}) };
   }, { limit: LIMITS.data });
+
+  // A department's answer for the current schedule: { department, answer: "approved" | "notyet" | "reopen", comment,
+  // version }. When every part has approved, the schedule is Approved, and so locked; only a Super Admin reopens a part.
+  // version: the data the person is looking at, so nobody answers what they have not seen.
+  route("POST", "/api/signoff", ctx => {
+    const s = A.requireAccount(db, ctx, HttpError), b = ctx.body, account = s.account, approver = SA.can(account.role, "approveSchedule");
+    if (!approver && !SA.isScoped(account.role)) throw new HttpError(403, "Your role cannot do that.");
+    if (typeof b.department !== "string" || !["approved", "notyet", "reopen"].includes(b.answer)) throw new HttpError(400, "Say which department, and the answer.");
+    if (b.version !== DB.dataVersion(db)) throw new HttpError(409, STALE, { changed: true, version: DB.dataVersion(db) });
+    const { data } = DB.loadSchoolData(db);
+    if (!data || !data.result) throw new HttpError(400, "There is no schedule to answer yet.");
+    const reopen = b.answer === "reopen";
+    if (reopen && !approver) throw new HttpError(403, "Only a Super Admin can reopen a department.");
+    if (!approver && b.department !== account.department) refuseOutside(db, ctx, account, "An answer", "You can answer only for your own department.", HttpError);
+    const list = approvalsOf(data), part = DEP.approvalsFor(list, account).find(d => d.id === b.department);
+    if (!part) throw new HttpError(400, "That department has no classes in this schedule.");
+    const result = Object.assign({}, data.result), signoffs = Object.assign({}, result.signoffs), at = new Date(ctx.now).toISOString();
+    let comment = "";
+    if (reopen) {
+      if (part.status !== "approved") throw new HttpError(400, "That department has not approved.");
+      delete signoffs[part.id];
+    } else {
+      if (!part.canAnswer) throw new HttpError(403, "A Dean or Program Chair answers for that department.");
+      if (E.isLocked(result)) throw new HttpError(403, "Your department's classes are approved and final. Ask a Super Admin to reopen them.");
+      comment = String(b.comment || "").trim();
+      if (b.answer === "notyet" && !comment) throw new HttpError(400, "Say why it is not okay yet.");
+      if (comment.length > REASON_MAX) throw new HttpError(400, "The reason can have at most " + REASON_MAX + " characters.");
+      signoffs[part.id] = { status: b.answer, by: account.name, at, comment };
+    }
+    result.signoffs = Object.keys(signoffs).length ? signoffs : undefined;
+    const final = !reopen && list.every(d => (d.id === part.id ? b.answer : d.status) === "approved");
+    if (final) Object.assign(result, { approvalStatus: "Approved", approvedAt: at, approvedBy: "All departments" });
+    if (reopen) { result.approvalStatus = "Pending Review"; delete result.approvedAt; delete result.approvedBy; }
+    const news = final ? [{ id: ctx.now + Math.random(), message: "Schedule approved: every department agreed.", timestamp: at, audience: "all", readBy: [] }] : [];
+    DB.transaction(db, () => {
+      DB.saveSchoolData(db, Object.assign({}, data, { result, notifications: news.concat(data.notifications).slice(0, NOTICES_MAX),
+        scheduleHistory: data.scheduleHistory.map(h => (h.id === result.id ? result : h)) }));
+      A.logEvent(db, ctx.now, "Schedule", account.username, reopen ? "Reopened " + part.name : b.answer === "approved" ? part.name + " approved the schedule" : part.name + ": Not yet — " + comment);
+    });
+    return { body: { version: DB.dataVersion(db) } };
+  });
 
   // Read marks belong to the account; they are not part of the data, so its version does not change.
   // Only notifications this person may see are marked.

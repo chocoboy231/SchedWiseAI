@@ -68,13 +68,15 @@
     const change = c => obj(c) && Number.isInteger(c.index) && c.index >= 0 && c.index < n && gene(c.from) && gene(c.to);
     const summary = u => obj(u) && arrOf(change)(u.changes) && optNum(u.moved) && optNum(u.unchanged) && optNum(u.shifted)
       && opt(arrOf(honoured))(u.honoured) && opt(strArr)(u.reasons) && optStr(u.gaveTo);
+    // result.signoffs: each department's answer for the schedule (departments.js).
+    const answers = x => obj(x) && Object.values(x).every(a => obj(a) && ["approved", "notyet"].includes(a.status) && optStr(a.by) && optStr(a.at) && optStr(a.comment));
     const schedule = s => obj(s) && Array.isArray(s.genes) && s.genes.length <= n && s.genes.every(gene)
       && arrOf(c => obj(c) && num(c.best) && num(c.avg))(s.convergence) && num(s.fitness)
       && opt(v => obj(v) && Object.values(v).every(num) && num(v.total))(s.violations)
       && optStr(s.approvalStatus) && optStr(s.approvalComment) && optStr(s.approvedAt) && optStr(s.approvedBy) && optStr(s.generatedAt) && optStr(s.kind) && opt(id)(s.id)
       && optNum(s.elapsedMs) && opt(obj)(s.settings)
       && opt(r => obj(r) && optStr(r.reason) && opt(arrOf(trigger))(r.triggers))(s.needsRegeneration)
-      && opt(summary)(s.updateSummary);
+      && opt(summary)(s.updateSummary) && opt(answers)(s.signoffs);
     if (d.result != null && !schedule(d.result)) return "The saved schedule in " + where + " does not match its subject list, or is damaged.";
     const history = list("scheduleHistory");
     if (!Array.isArray(history)) return "The schedule history in " + where + " is missing or damaged.";

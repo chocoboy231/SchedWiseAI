@@ -615,6 +615,13 @@
   const D = window.SchedDepartments, E = window.SchedEngine;
   const { clone, DEPTS, school } = window.TenDepartments;
 
+  const LAST = E.DAYS.length * E.HALVES - 6;           // the last start of the week for a 3-hour class
+  // the first start of the week where n half hours overlap no meeting of this teacher or these students
+  const freeStart = (data, facultyId, sectionName, n) => {
+    const taken = [].concat(...data.sections.map((s, i) => (data.result.genes[i].facultyId === facultyId || s.sectionName === sectionName ? E.meetingsOf(s, data.result.genes[i]) : [])));
+    for (let t = 0; t < E.DAYS.length * E.HALVES; t++) if (E.fits(t, n) && !taken.some(m => E.overlaps(t, n, m.start, m.halves))) return t;
+  };
+
   test("the departments: the ten of the school, each program in one only, BSCS and BSIS under Information Technology", () => {
     eq(D.DEFAULT_DEPARTMENTS.map(d => d.name).join(", "), "Information Technology, Nursing, Medical Technology, Business Administration, Tourism Management, Hospitality Management, Nutrition and Dietetics, Pharmacy, Physical Therapy, Radiologic Technology");
     eq(D.DEFAULT_DEPARTMENTS.map(d => d.programs.join("/")).join(" | "), "BSIT/BSCS/BSIS | BSN |  | BSBA |  | BSHM |  |  |  | ");
@@ -689,11 +696,12 @@
       for (const o of depts.filter(x => x.id !== d.id).map(x => x.id).concat("none", "noprogram", "nobody")) for (const token of ["Own_" + o + "_", "C_" + o + "_", "G_" + o + "_", "N_" + o + "_", "Sec_" + o + "_", "Subject_" + o + "_", "Notice_" + o, "ID_Own_" + o + "_", "Area_" + o]) assert(!json.includes(token + (token.endsWith("_") ? "" : "\"")) , d.id + " must not receive " + token);
       for (const token of ["ID_Shared", "Rank_Shared", "Notice_shared", "Activity_x", "System_notice", "NONE"]) assert(!json.includes(token), d.id + " must not receive " + token);
       const hidden = new Set(data.faculty.map(f => f.id).filter(id => !c.faculty.some(f => f.id === id)));
-      c.busy.forEach(b => { eq(Object.keys(b).sort().join(), "facultyId,roomId,slotId,units"); assert(!hidden.has(b.facultyId), "a hidden teacher's number"); assert(b.facultyId === -1 || ge.concat(both).some(f => f.id === b.facultyId)); if (b.facultyId === -1) eq(b.units, 0); });
+      c.busy.forEach(b => { eq(Object.keys(b).sort().join(), "facultyId,halves,roomId,slotId,units"); assert(!hidden.has(b.facultyId), "a hidden teacher's number"); assert(b.facultyId === -1 || ge.concat(both).some(f => f.id === b.facultyId)); if (b.facultyId === -1) eq(b.units, 0); });
       // the busy times are complete: every time of a shared teacher, and every use of a laboratory, in other departments
       data.sections.forEach((s, i) => { const g = data.result.genes[i]; if (D.departmentOf(s, depts) === d.id) return;
-        if (c.faculty.some(f => f.id === g.facultyId)) assert(c.busy.some(b => b.facultyId === g.facultyId && b.slotId === g.slotId), "teacher busy");
-        if (g.roomId >= 0) assert(c.busy.some(b => b.roomId === g.roomId && b.slotId === g.slotId), "laboratory busy"); });
+        E.meetingsOf(s, g).forEach(m => { const held = (key, value) => c.busy.some(b => b[key] === value && b.slotId === m.start && b.halves === m.halves);
+          if (c.faculty.some(f => f.id === g.facultyId)) assert(held("facultyId", g.facultyId), "teacher busy");
+          if (m.roomId >= 0) assert(held("roomId", m.roomId), "laboratory busy"); }); });
       eq(JSON.stringify(c.busy), JSON.stringify(c.busy.slice().sort((a, b) => a.slotId - b.slotId || a.roomId - b.roomId || a.facultyId - b.facultyId)), "in an order that tells nothing");
       c.sections.forEach(s => { assert(!seen.has(s.id), "a class in two departments"); seen.add(s.id); });
     }
@@ -836,7 +844,7 @@
   test("EVERY DEPARTMENT: a chair's change of the schedule is merged into the whole of it", () => {
     for (const d of DEPTS()) {
       const { depts, data, of } = school(), slots = E.buildTimeSlots(), x = clone(D.forChair(data, depts, d.id)), g = x.result.genes[0];
-      const free = slots.find(t => !data.result.genes.some((q, i) => q.slotId === t.id && (q.facultyId === g.facultyId || data.sections[i].sectionName === x.sections[0].sectionName))).id;
+      const free = freeStart(data, g.facultyId, x.sections[0].sectionName, 6);
       x.result.genes[0] = Object.assign({}, g, { slotId: free });
       const at = data.sections.findIndex(s => s.id === x.sections[0].id), moved = data.result.genes.map((q, i) => (i === at ? x.result.genes[0] : q));
       const m = D.mergeChair(data, x, depts, d.id).data; eq(JSON.stringify(m.result.genes), JSON.stringify(moved), d.id + ": one class moved"); eq(m.result.approvalStatus, "Pending Review"); eq(m.result.id, 1);
@@ -881,7 +889,7 @@
       eq(JSON.stringify(nm.notifications[0]), JSON.stringify({ id: 88041, message: "Your class moved", timestamp: "2026-12-02T00:00:00.000Z", readBy: [], facultyId: ge[0].id })); assert(!D.forChair(nm, depts, d.id).notifications.some(x => x.id === 88041), "but it is the shared teacher's, not the department's");
       eq(JSON.stringify(D.mergeChair(nm, n, depts, d.id).data.notifications), JSON.stringify(nm.notifications), "sent along again by the next save: as it is");
       // an update: what changed is worked out from the places; only their own teachers' lines, and a teacher they see
-      const u = copy(), to = Object.assign({}, u.result.genes[0], { facultyId: t2.id, slotId: 53 }); u.result.genes[0] = to;
+      const u = copy(), to = Object.assign({}, u.result.genes[0], { facultyId: t2.id, slotId: LAST }); u.result.genes[0] = to;
       Object.assign(u.result, { id: 900, kind: "full", generatedAt: "not a time", updateSummary: { changes: [], moved: 0, unchanged: 0, shifted: 7, gaveTo: t2.name, reasons: ["Why"],
         honoured: [{ facultyId: t1.id, name: "Anything", slots: "Mon", clashes: 0, moved: 1, inPref: 1, notes: [], more: "x" }, { facultyId: other.teachers[0].id, name: "x" }, { facultyId: ge[0].id, name: "x" }] } });
       const um = D.mergeChair(data, u, depts, d.id).data.result, at = data.sections.findIndex(s => s.id === mine.classes[0].id);
@@ -910,8 +918,8 @@
     eq(JSON.stringify(D.conflicts(w1, w1.result.genes)), JSON.stringify(E.countViolations(w1.faculty, w1.rooms, w1.sections, E.buildTimeSlots(), w1.result.genes)), "the Admin's: as it is");
     const w2 = clone(D.forChair(w1, w.depts, d.id)); w2.result.genes.push({ facultyId: -1, roomId: -1, slotId: -1 }); const w3 = D.mergeChair(w1, w2, w.depts, d.id).data.result; eq([w3.violations.waiting, w3.violations.unscheduled].join(), "0,1");
     // the Admin's class without a place yet comes before the chair's that has one: it waits
-    const a = school(); a.data.sections.push(Object.assign({}, a.data.sections[0], { id: 70000, subjectCode: "Admin" })); const ac = clone(D.forChair(a.data, a.depts, d.id)); ac.sections.push(Object.assign({}, ac.sections[0], { id: 88052, subjectCode: "Late" })); ac.result.genes.push({ facultyId: a.of(d.id).teachers[1].id, roomId: E.ONLINE_ROOM_ID, slotId: 53 });
-    const am = D.mergeChair(a.data, ac, a.depts, d.id).data.result.genes; eq(am.length, 64); eq(JSON.stringify(am.slice(62)), JSON.stringify([{ facultyId: -1, roomId: -1, slotId: -1, isNew: true }, { facultyId: a.of(d.id).teachers[1].id, roomId: E.ONLINE_ROOM_ID, slotId: 53 }]));
+    const a = school(); a.data.sections.push(Object.assign({}, a.data.sections[0], { id: 70000, subjectCode: "Admin" })); const ac = clone(D.forChair(a.data, a.depts, d.id)); ac.sections.push(Object.assign({}, ac.sections[0], { id: 88052, subjectCode: "Late" })); ac.result.genes.push({ facultyId: a.of(d.id).teachers[1].id, roomId: E.ONLINE_ROOM_ID, slotId: LAST });
+    const am = D.mergeChair(a.data, ac, a.depts, d.id).data.result.genes; eq(am.length, 64); eq(JSON.stringify(am.slice(62)), JSON.stringify([{ facultyId: -1, roomId: -1, slotId: -1, isNew: true }, { facultyId: a.of(d.id).teachers[1].id, roomId: E.ONLINE_ROOM_ID, slotId: LAST }]));
   });
 
   test("EVERY DEPARTMENT: after their own save has changed what they see, the same browser goes on saving", () => {
@@ -981,30 +989,38 @@
     const z = clone(D.forChair(m, depts, d.id)); z.result.needsRegeneration.triggers = [{ kind: "blocked", reason: "x", facultyId: theirs.facultyId, slotIds: [1], preferredSlotIds: [] }]; assert(D.mergeChair(m, z, depts, d.id).refused, "a reason about another department's teacher");
   });
 
-  test("EVERY DEPARTMENT: the engine gets stand-ins for what is busy, which never move and are never counted", () => {
+  test("EVERY DEPARTMENT: the engine gets the times other departments hold, and an update moves only what overlaps them", () => {
     let tried = 0;
     for (const d of DEPTS()) {
       const { depts, data } = school(), slots = E.buildTimeSlots(), c = D.forChair(data, depts, d.id), v = D.engineView(c);
-      const count = genes => E.countViolations(v.faculty, v.rooms, v.sections, slots, v.genes(genes));
-      eq(count(c.result.genes).total, 0, d.id); eq(JSON.stringify(c.result.violations), JSON.stringify(count(c.result.genes))); eq(v.own, 6); assert(v.sections.length > 6);
-      v.sections.slice(6).forEach(s => { eq(s.units, 0); eq(E.sectionKey(s), null, "nobody's students"); assert(s.id < 0 && !s.subjectCode); });
-      const lab = c.busy.find(b => b.roomId >= 0 && !c.result.genes.some((g, i) => i !== 1 && g.slotId === b.slotId && (g.facultyId === c.result.genes[1].facultyId || c.sections[i].sectionName === c.sections[1].sectionName)) && !(c.faculty.find(f => f.id === c.result.genes[1].facultyId).shared && c.busy.some(q => q.facultyId === c.result.genes[1].facultyId && q.slotId === b.slotId)));
+      const count = genes => D.conflicts(c, genes);
+      eq(count(c.result.genes).total, 0, d.id); eq(JSON.stringify(c.result.violations), JSON.stringify(count(c.result.genes))); eq(v.sections, c.sections);
+      // class i's last meeting at t: nothing of its teacher or students among their own classes is there
+      const clear = (i, t, n) => { const moved = E.needsOf(c.sections[i]).slice(-1)[0].kind;
+        return E.fits(t, n) && c.result.genes.every((g, k) => (g.facultyId !== c.result.genes[i].facultyId && c.sections[k].sectionName !== c.sections[i].sectionName)
+          || E.meetingsOf(c.sections[k], g).every(m => (k === i && m.kind === moved) || !E.overlaps(t, n, m.start, m.halves))); };
+      const teacherBusy = (i, t, n) => c.busy.some(b => b.facultyId === c.result.genes[i].facultyId && E.overlaps(t, n, b.slotId, b.halves));
+      const lab = c.busy.find(b => b.roomId >= 0 && b.halves === 6 && clear(1, b.slotId, 6) && !teacherBusy(1, b.slotId, 6));
       const inLab = c.result.genes.map((g, i) => (i === 1 ? Object.assign({}, g, { roomId: lab.roomId, slotId: lab.slotId }) : g)); eq(count(inLab).roomConflicts, 1, "a laboratory in use"); eq(count(inLab).total, 1); eq(D.affected(c, inLab).join(), "1"); eq(D.affected(c, c.result.genes).length, 0);
-      const t = c.result.genes[2].facultyId, busy = c.busy.find(b => b.facultyId === t && !c.result.genes.some((g, i) => i !== 2 && g.slotId === b.slotId && c.sections[i].sectionName === c.sections[2].sectionName)), atBusy = c.result.genes.map((g, i) => (i === 2 ? Object.assign({}, g, { slotId: busy.slotId }) : g)); eq(count(atBusy).unavailable, 1, "a shared teacher who is busy");
+      const t = c.result.genes[2].facultyId, busy = c.busy.find(b => b.facultyId === t && clear(2, b.slotId, 6)), atBusy = c.result.genes.map((g, i) => (i === 2 ? Object.assign({}, g, { slotId: busy.slotId }) : g)); eq(count(atBusy).unavailable, 1, "a shared teacher who is busy");
       // an update repairs exactly the chair's own class, around everything else
       for (const genes of [inLab, atBusy]) { const r = D.repair(c, genes, { generations: 10, popSize: 6 }); eq(r.genes.length, 6); eq(r.changes.length, 1); eq(count(r.genes).total, 0, d.id + ": repaired"); eq(r.unplaced.length, 0);
         const x = clone(c); x.result.genes = r.genes; eq(D.mergeChair(data, x, depts, d.id).refused, undefined, "and the server takes it"); }
       // nothing free: the class keeps its place and is listed
-      const full = clone(c); full.busy = full.busy.concat(slots.flatMap(s => data.rooms.map(r => ({ facultyId: -1, roomId: r.id, slotId: s.id, units: 0 })))); const r = D.repair(full, inLab, { generations: 5, popSize: 4 }); eq(r.unplaced.join().includes("1"), true); eq(JSON.stringify(r.genes[1]), JSON.stringify(inLab[1]), "it keeps its place"); eq(r.changes.filter(q => q.index === 1).length, 0);
+      const full = clone(c); full.busy = full.busy.concat([].concat(...E.DAYS.map((_, k) => data.rooms.map(r => ({ facultyId: -1, roomId: r.id, slotId: k * E.HALVES, halves: E.HALVES, units: 0 })))));
+      const r = D.repair(full, inLab, { generations: 5, popSize: 4 }); eq(r.unplaced.join().includes("1"), true); eq(JSON.stringify(r.genes[1]), JSON.stringify(inLab[1]), "it keeps its place"); eq(r.changes.filter(q => q.index === 1).length, 0);
       // an update never moves another class to make room, not even one of theirs: the class that fits nowhere is listed
-      const tight = clone(c), [a1, a2] = tight.faculty.filter(f => !f.shared), at = tight.result.genes[3].slotId; tight.sections[0].fixedSlotId = at; tight.faculty.forEach(f => { if (f.id !== a1.id) f.unavailableSlotIds = [at]; }); tight.result.genes[0] = { facultyId: -1, roomId: -1, slotId: -1, isNew: true };
-      const held = tight.result.genes.slice(1).filter(g => g.slotId !== at || g.facultyId === a1.id); if (held.length === 5 && a2) { const q = D.repair(tight, tight.result.genes, { generations: 5, popSize: 4 }); eq(q.unplaced.join(), "0", "no place for it"); eq(q.changes.length, 0, "and nothing else moved"); tried += 1; }
-      // Give classes never gives a stand-in, and a shared teacher's maximum counts what they teach elsewhere
-      const give = E.giveClasses(v.faculty, v.rooms, v.sections, slots, v.genes(c.result.genes), c.faculty.find(f => !f.shared).id); give.picks.forEach(p => assert(p.index < 6));
+      const tight = clone(c), [a1, a2] = tight.faculty.filter(f => !f.shared), at = E.periodOfStart(tight.result.genes[3].slotId), from = E.startOfPeriod(at);
+      tight.sections[0].fixedSlotId = at; tight.faculty.forEach(f => { if (f.id !== a1.id) f.unavailableSlotIds = [at]; }); tight.result.genes[0] = { facultyId: -1, roomId: -1, slotId: -1, isNew: true };
+      const held = tight.result.genes.every((g, i) => i === 0 || g.facultyId === a1.id || E.meetingsOf(tight.sections[i], g).every(m => !E.overlaps(from, 3, m.start, m.halves)));
+      if (held && a2) { const q = D.repair(tight, tight.result.genes, { generations: 5, popSize: 4 }); eq(q.unplaced.join(), "0", "no place for it"); eq(q.changes.length, 0, "and nothing else moved"); tried += 1; }
+      // Give classes never puts a laboratory class in a held room, and a shared teacher's maximum counts what they teach elsewhere
+      const give = E.giveClasses(v.faculty, v.rooms, v.sections, slots, c.result.genes, c.faculty.find(f => !f.shared).id);
+      give.picks.forEach(p => assert(E.meetingsOf(v.sections[p.index], p.to).every(m => !c.busy.some(b => m.roomId >= 0 && b.roomId === m.roomId && E.overlaps(m.start, m.halves, b.slotId, b.halves)))));
       c.faculty.filter(f => f.shared).forEach(f => eq(v.faculty.find(q => q.id === f.id).maxUnits, Math.max(0, f.maxUnits - f.unitsElsewhere)));
     }
-    assert(tried >= 5, "that case came up for most departments");
-    const { data } = school(), plain = D.engineView(data); eq(plain.faculty, data.faculty, "without busy times (the Admin): the same lists"); eq(plain.sections, data.sections); eq(plain.genes(data.result.genes), data.result.genes);
+    assert(tried >= 5, "that case came up for most departments: " + tried);
+    const { data } = school(), plain = D.engineView(data); eq(plain.faculty, data.faculty, "without busy times (the Admin): the same lists"); eq(plain.rooms, data.rooms); eq(plain.sections, data.sections);
   });
 
   test("a chair's permissions: no Generate, no approval, no rooms, no history; the Admin keeps everything", () => {
@@ -1138,6 +1154,45 @@
     const list = D.approvals(data, depts, []);
     assert(list.every(x => x.status === null));
     eq(D.lockedSubjects(list, data.sections).size, 0);
+  });
+
+  // ---------------- class lengths (real hours, 2026-12-14) ----------------
+  test("class lengths: another department's lecture and lab of a shared teacher are two busy times, the hours on the first", () => {
+    const { depts, data, both } = school(), c = D.forChair(data, depts, depts[1].id);
+    const theirs = c.busy.filter(b => b.facultyId === both.id).sort((a, b) => a.halves - b.halves);
+    eq(JSON.stringify(theirs.map(b => [b.halves, b.units])), "[[4,5],[6,0]]");
+    const v = D.engineView(c); eq(v.sections.length, c.sections.length);
+    eq(v.faculty.find(f => f.id === both.id).busy.length, 2);
+  });
+
+  test("class lengths: a lab that overlaps another department's use of its room by half an hour is repaired", () => {
+    const { depts, data } = school(), c = D.forChair(data, depts, depts[3].id);
+    eq(D.affected(c, c.result.genes).length, 0);
+    const g = c.result.genes[1], taken = clone(c);
+    taken.busy.push({ facultyId: -1, roomId: g.roomId, slotId: g.slotId + 5, halves: 1, units: 0 });
+    eq(D.affected(taken, taken.result.genes).join(), "1");
+    const r = D.repair(taken, taken.result.genes, { generations: 5, popSize: 4 });
+    eq(D.conflicts(taken, r.genes).total, 0); eq(r.changes.map(x => x.index).join(), "1");
+  });
+
+  test("class lengths: a chair's save that overlaps another department's by half an hour is refused; back to back is taken", () => {
+    const { depts, data } = school(), d = depts[3], c = D.forChair(data, depts, d.id), mine = c.result.genes[2];
+    const theirs = c.busy.filter(b => b.facultyId === mine.facultyId);
+    const free = t => E.fits(t, 6) && !theirs.some(b => E.overlaps(t, 6, b.slotId, b.halves));
+    const b = theirs.find(x => free(x.slotId + x.halves) && E.fits(x.slotId + x.halves - 1, 6)); assert(b, "a busy time with room after it");
+    const save = at => { const x = clone(c); x.result.genes[2] = Object.assign({}, mine, { slotId: at }); return D.mergeChair(data, x, depts, d.id); };
+    assert(/already teaches/.test(save(b.slotId + b.halves - 1).refused), "half an hour of overlap");
+    eq(save(b.slotId + b.halves).refused, undefined, "starts where theirs ends");
+    assert(/not on the timetable/.test(save(E.HALVES - 1).refused), "it would end after 8:30 PM");
+  });
+
+  test("class lengths: Not yet is dropped when only a lecture time of the department's class changes", () => {
+    const { data, depts } = school(), d = depts[3], before = clone(data);
+    before.result.signoffs = { [d.id]: { status: "notyet", comment: "x" } };
+    const after = clone(before), k = after.sections.findIndex(s => D.departmentOf(s, depts) === d.id && E.needsOf(s).length > 1);
+    after.result.genes[k].lectureSlotId += 1;
+    eq(Object.keys(D.keptSignoffs(before, after, depts)).length, 0);
+    eq(Object.keys(D.keptSignoffs(before, clone(before), depts)).join(), d.id);
   });
 
   // ---------------- run ----------------

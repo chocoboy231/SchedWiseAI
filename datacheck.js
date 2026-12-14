@@ -29,7 +29,7 @@
     const arrOf = test => x => Array.isArray(x) && x.every(test);
     const optStr = opt(str), optNum = opt(num), numArr = arrOf(num), optNumArr = opt(numArr), strArr = arrOf(str);
     const id = x => num(x) || str(x);
-    const gene = x => obj(x) && num(x.facultyId) && num(x.roomId) && num(x.slotId) && opt(y => typeof y === "boolean")(x.isNew);
+    const gene = x => obj(x) && num(x.facultyId) && num(x.roomId) && num(x.slotId) && optNum(x.lectureSlotId) && opt(y => typeof y === "boolean")(x.isNew);
     const periodsInFile = d.periodsPerDay === E.PERIODS ? E.PERIODS : 6;          // six: saved before the evening periods
     const slotId = x => x == null || (Number.isInteger(x) && x >= 0 && x < E.DAYS.length * periodsInFile);
     const list = k => (d[k] == null && OPTIONAL_LISTS.includes(k) ? [] : d[k]);

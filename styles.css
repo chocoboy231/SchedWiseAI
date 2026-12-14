@@ -153,14 +153,13 @@
     .print-window > div { position: static !important; display: block !important; padding: 0 !important; background: none !important; }
     .print-window [role=dialog] { max-width: none !important; max-height: none !important; overflow: visible !important;
       padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
-    /* The weekly grid prints as WeeklyGridPrint (class print-grid): one row per period, on landscape paper (the
+    /* The weekly grid prints as WeeklyGridPrint (class print-grid): one row per start time, on landscape paper (the
        @page rule in app.jsx, while the grid is open). Its columns share the page's width; a row may continue on
        the next page, and a class card is never split. */
     .print-grid { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; line-height: 1.35; }
     .print-grid th, .print-grid td { border: 1px solid #cbd5e1; padding: 4px; vertical-align: top; text-align: left; }
     .print-grid th { background: #f1f5f9; font-weight: 600; }
-    .print-grid .print-time { width: 12%; color: #334155; }   /* on landscape paper "11:30 AM-1:00 PM" fits on one line */
-    .print-grid .print-period { font-size: 10px; color: #5B6680; }
+    .print-grid .print-time { width: 9%; color: #334155; }
     /* The cards are the screen's (class-card), a little smaller. A time breaks only after its dash; a long class
        may break between the subject code and the section, never inside either. */
     .print-card { margin-bottom: 5px; break-inside: avoid; page-break-inside: avoid; }

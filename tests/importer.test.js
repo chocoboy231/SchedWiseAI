@@ -300,6 +300,10 @@
       ["teacher whose areas no subject needs", book({ Faculty: F.concat([["Ana Lim", "Nursing", 18]]), Subjects: SUB, Rooms: R }), ["Faculty", 4], /Ana Lim/],
       ["fixed time when every qualified teacher is away", (() => { const f = cp(F); f[1][6] = "Sat"; return book({ Faculty: f, Subjects: SUB, Rooms: R }); })(), ["Subjects", 3], /fixed time/],
       ["fixed time outside every qualified teacher's teaching time", (() => { const f = cp(F); f[1][7] = "Evening"; return book({ Faculty: f, Subjects: SUB, Rooms: R }); })(), ["Subjects", 3], /fixed time/],
+      // Real class lengths: a lab unit is 3 hours in one meeting.
+      ["class lengths: a lab longer than a school day", (() => { const s = cp(SUB); s[0][4] = 5; return book({ Faculty: F, Subjects: s, Rooms: R }); })(), ["Subjects", 2], /has a meeting longer than a school day/],
+      ["class lengths: a fixed time too late for the lab", (() => { const s = cp(SUB); s[0][4] = 1; s[0][12] = "Mon"; s[0][13] = 9; return book({ Faculty: F, Subjects: s, Rooms: R }); })(), ["Subjects", 2], /cannot start at its fixed time: it would end after 8:30 PM/],
+      ["class lengths: teachers away in the second period of a fixed 3-hour lab", (() => { const s = cp(SUB), f = cp(F); s[0][4] = 1; s[0][12] = "Mon"; s[0][13] = 1; f[0][6] = "Mon P2"; return book({ Faculty: f, Subjects: s, Rooms: R }); })(), ["Subjects", 2], /not available at the fixed time/],
     ];
     cases.forEach(([name, sheets, [sheet, row], word]) => {
       const r = I.parseWorkbook(sheets, OPT);

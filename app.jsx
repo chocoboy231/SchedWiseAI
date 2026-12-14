@@ -299,20 +299,18 @@ function whyNotText(reasons, sections, teacher) {
     if (b.kind === "elsewhere") return teacher + " teaches for another department then";
     if (b.kind === "teachingTime") return teacher + " teaches only in the " + b.times.join(" and ");
     if (b.kind === "fixed") return "the subject has a fixed time";
+    if (b.kind === "tooLong") return "it would end after 8:30 PM";
     if (b.kind === "teacher") return teacher + " already teaches " + other.subjectCode + " · " + other.sectionName + " then";
     if (b.kind === "section") return other.sectionName + " already has " + other.subjectCode + " then";
     return "no suitable lab is free then";
   }).join(", and ");
 }
 
-// whyNotAt(copy, timeSlots, genes, i, facultyId, slotId): E.whyNotAt for the data this browser has, copy = { faculty, rooms,
-// sections, busy }. A Dean's or Program Chair's copy has other departments' classes only as busy times: { kind: "elsewhere" }
-// says that the teacher is busy with one of those then.
-function whyNotAt(copy, timeSlots, genes, i, facultyId, slotId) {
-  const v = DEP.engineView(copy), teacher = copy.faculty.find(f => f.id === facultyId);
-  const own = (teacher && teacher.unavailableSlotIds) || [];
-  return E.whyNotAt(v.faculty, v.rooms, v.sections, timeSlots, v.genes(genes), i, facultyId, slotId)
-    .map(w => (w.kind === "unavailable" && !own.includes(slotId) ? { kind: "elsewhere" } : w));
+// whyNotAt(copy, timeSlots, genes, i, facultyId, start): E.whyNotAt for the data this browser has, copy = { faculty, rooms,
+// sections, busy }. A Dean's or Program Chair's copy has other departments' classes only as busy times.
+function whyNotAt(copy, timeSlots, genes, i, facultyId, start) {
+  const v = DEP.engineView(copy);
+  return E.whyNotAt(v.faculty, v.rooms, v.sections, timeSlots, genes, i, facultyId, start);
 }
 
 // whyUnplaced(i, data): why an update that moves no other class (the schedule is locked, or it is a Dean's or Program Chair's)
@@ -323,7 +321,7 @@ function whyUnplaced(i, { faculty, rooms, sections, timeSlots, genes, busy }) {
   if (!teachers.length) return "no teacher has the subject area " + s.requiredSpecialization + ". Add one in Faculty, or " + (chair ? "ask a Super Admin." : "change the subject's area.");
   if (!E.validRooms(rooms, s).length) return "no laboratory seats " + s.enrolledStudents + " students. " + (chair ? "Ask a Super Admin." : "Add a larger one in Rooms.");
   if (s.fixedSlotId != null) {
-    const taken = whyNotAt({ faculty, rooms, sections, busy }, timeSlots, genes, i, teachers[0], s.fixedSlotId).filter(r => r.kind === "section" || r.kind === "room");
+    const taken = whyNotAt({ faculty, rooms, sections, busy }, timeSlots, genes, i, teachers[0], E.startOfPeriod(s.fixedSlotId)).filter(r => r.kind === "section" || r.kind === "room");
     return "its fixed time (" + E.describeSlots([s.fixedSlotId], Object.fromEntries(timeSlots.map(t => [t.id, t]))) + ") does not work: "
       + (taken.length ? whyNotText(taken, sections, "") : "no qualified teacher is free then") + ". Change its fixed time in Subjects, or " + (chair ? "ask a Super Admin." : "unlock the schedule.");
   }
@@ -331,14 +329,14 @@ function whyUnplaced(i, { faculty, rooms, sections, timeSlots, genes, busy }) {
   return "at no time are a qualified teacher, the section" + (lab ? " and a laboratory" : "") + " all free. Another teacher for " + s.requiredSpecialization
     + (lab && !chair ? " or another laboratory" : "") + " would help, or " + (chair ? "a Super Admin, who can move other classes." : "unlocking the schedule, so that other classes can move.");
 }
-// changeTexts(change, tables) -> ["Mon 7:00-8:30 AM · Ana Cruz", "Wed 10:00-11:30 AM · Ana Cruz"]: where a class was and
-// where it goes; with the room when that changes. tables = { facultyById, slotById, roomById }
-function changeTexts(c, { facultyById, slotById, roomById }) {
-  const held = g => g.slotId !== -1 && g.facultyId !== -1;
+// changeTexts(change, section, tables) -> ["Mon 7:00-9:00 AM · Ana Cruz", "Wed 10:00 AM-12:00 PM · Ana Cruz"]: where a
+// class was and where it goes (two times with " + "); with the room when that changes. tables = { facultyById, roomById }
+function changeTexts(c, sec, { facultyById, roomById }) {
+  const held = g => E.meetingsOf(sec, g).length > 0;
   const withRoom = !held(c.from) || c.from.roomId !== c.to.roomId;
   const room = id => (id === E.ONLINE_ROOM_ID || roomById[id] ? roomLabel(id, roomById) : "a removed room");
   return [c.from, c.to].map(g => (!held(g) ? "not scheduled"
-    : [slotById[g.slotId] ? slotById[g.slotId].label : "—", facultyById[g.facultyId] ? facultyById[g.facultyId].name : "a removed teacher", withRoom && room(g.roomId)].filter(Boolean).join(" · ")));
+    : [E.timeText(sec, g), facultyById[g.facultyId] ? facultyById[g.facultyId].name : "a removed teacher", withRoom && room(g.roomId)].filter(Boolean).join(" · ")));
 }
 const nameOfClass = sec => sec.subjectCode + " · " + sec.sectionName;
 // namesText(["A", "B", ...]): the first eight names, and how many more there are.
@@ -465,32 +463,28 @@ function makeTestConflict(kind, data) {
   const genes = data.genes.map(g => ({ ...g }));
   const fById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const rById = Object.fromEntries(rooms.map(r => [r.id, r]));
-  const slotLabel = id => describeSlots([id], Object.fromEntries(timeSlots.map(t => [t.id, t])));
+  const slotLabel = (t, halves) => E.timeOf(t, halves).label;
   const name = i => sections[i].subjectCode + " · " + sections[i].sectionName;
-  const scheduled = i => genes[i] && genes[i].facultyId >= 0 && genes[i].slotId >= 0;
-  // Classes already part of a conflict are left alone, so a new test conflict never
-  // undoes an earlier one. "Involved" = every class the rule checker flags PLUS both
-  // classes of any teacher, room or section double-booking (the checker flags only the second).
-  const involved = new Set(E.findConflictingIndices(faculty, rooms, sections, timeSlots, genes));
-  const seenF = {}, seenR = {}, seenS = {};
+  // A test conflict moves a class's main meeting: its lab, or the only one (slotId); a lecture beside a lab stays.
+  const needsOf = i => E.needsOf(sections[i]);
+  const mainHalves = i => needsOf(i)[needsOf(i).length - 1].halves;
+  const meetings = k => (sections[k] ? E.meetingsOf(sections[k], genes[k]) : []);
+  const scheduled = i => meetings(i).length > 0;
+  // Classes already part of a conflict are left alone, so a new test conflict never undoes an earlier one.
+  const involved = new Set(E.listConflicts(faculty, rooms, sections, timeSlots, genes).flatMap(e => e.indices));
   const secKey = i => E.sectionKey(sections[i]);   // the students a class is for (null: no section name)
-  genes.forEach((g, i) => {
-    if (!sections[i] || !scheduled(i)) return;
-    const fk = g.facultyId + "-" + g.slotId, rk = g.roomId + "-" + g.slotId, sk = secKey(i);
-    if (seenF[fk] != null) { involved.add(i); involved.add(seenF[fk]); } else seenF[fk] = i;
-    if (g.roomId !== E.ONLINE_ROOM_ID) { if (seenR[rk] != null) { involved.add(i); involved.add(seenR[rk]); } else seenR[rk] = i; }
-    if (sk !== null) { const k = sk + "@" + g.slotId; if (seenS[k] != null) { involved.add(i); involved.add(seenS[k]); } else seenS[k] = i; }
-  });
-  const idx = genes.map((_, i) => i).filter(i => sections[i] && scheduled(i) && !involved.has(i));
+  const idx = genes.map((_, i) => i).filter(i => scheduled(i) && !involved.has(i));
   const notFixed = i => sections[i].fixedSlotId == null;
-  // Who/what is busy at a time, ignoring class `skip` (the one being moved).
-  const facBusy = (fid, sid, skip) => genes.some((g, k) => k !== skip && scheduled(k) && g.facultyId === fid && g.slotId === sid);
-  const roomBusy = (rid, sid, skip) => rid !== E.ONLINE_ROOM_ID && genes.some((g, k) => k !== skip && scheduled(k) && g.roomId === rid && g.slotId === sid);
-  // Does class j's section have another class at time sid? (Moves for the other kinds avoid that,
-  // so each button adds exactly one kind of conflict.)
-  const secBusy = (j, sid) => secKey(j) !== null && genes.some((g, k) => k !== j && sections[k] && scheduled(k) && g.slotId === sid && secKey(k) === secKey(j));
+  // Who/what is busy during [t, t + halves): a meeting of a class other than `skip` (the one being moved) that pick takes.
+  const busy = (t, halves, skip, pick) => genes.some((g, k) => !skip.includes(k) && meetings(k).some(m => pick(m, k, g) && E.overlaps(t, halves, m.start, m.halves)));
+  const facBusy = (fid, t, halves, ...skip) => busy(t, halves, skip, (m, k, g) => g.facultyId === fid);
+  const roomBusy = (rid, t, halves, ...skip) => rid !== E.ONLINE_ROOM_ID && busy(t, halves, skip, m => m.roomId === rid);
+  // Would class j's main meeting at t clash with its section's other classes, or with its own lecture? (Moves for the other
+  // kinds avoid that, so each button adds exactly one kind of conflict.)
+  const ownClash = (j, t) => needsOf(j).length > 1 && genes[j].lectureSlotId >= 0 && E.overlaps(t, mainHalves(j), genes[j].lectureSlotId, needsOf(j)[0].halves);
+  const secBusy = (j, t, ...skip) => ownClash(j, t) || (secKey(j) !== null && busy(t, mainHalves(j), [j, ...skip], (m, k) => secKey(k) === secKey(j)));
   const qualified = (f, i) => f.specializations.includes(sections[i].requiredSpecialization);
-  const free = (f, sid) => !(f.unavailableSlotIds || []).includes(sid);
+  const free = (f, t, halves) => !E.blockedAt({ unavailableSlotIds: f.unavailableSlotIds }, t, halves);
   const load = id => genes.reduce((a, g, k) => (g.facultyId === id && sections[k] ? a + E.hoursOf(sections[k]) : a), 0);   // a teacher's hours a week
   const out = (msg, extra) => ({ genes, sections: (extra && extra.sections) || sections, faculty: (extra && extra.faculty) || faculty, message: msg });
 
@@ -498,11 +492,11 @@ function makeTestConflict(kind, data) {
     // Give class j the same teacher AND time as class i (j is online, so no room clash is added).
     for (const i of idx) for (const j of idx) {
       if (i === j || !notFixed(j) || !E.isOnline(sections[j])) continue;
-      const fi = fById[genes[i].facultyId];
-      if (!fi || !qualified(fi, j) || genes[j].slotId === genes[i].slotId || secBusy(j, genes[i].slotId)) continue;
+      const fi = fById[genes[i].facultyId], t = genes[i].slotId, h = mainHalves(j);
+      if (!fi || !qualified(fi, j) || genes[j].slotId === t || !E.fits(t, h) || E.blockedAt(fi, t, h) || secBusy(j, t) || facBusy(fi.id, t, h, i, j)) continue;
       if (genes[j].facultyId !== fi.id && load(fi.id) + E.hoursOf(sections[j]) > fi.maxUnits) continue;   // over their maximum: a second conflict
-      genes[j] = { facultyId: fi.id, roomId: E.ONLINE_ROOM_ID, slotId: genes[i].slotId };
-      return out(name(j) + " moved to " + slotLabel(genes[i].slotId) + " with " + fi.name + ", who already teaches " + name(i) + " then.");
+      genes[j] = { facultyId: fi.id, roomId: E.ONLINE_ROOM_ID, slotId: t };
+      return out(name(j) + " moved to " + slotLabel(t, h) + " with " + fi.name + ", who already teaches " + name(i) + " then.");
     }
     return { error: "No online class could be paired with another class's teacher." };
   }
@@ -510,10 +504,10 @@ function makeTestConflict(kind, data) {
     // Put lab class j in the same lab AND time as lab class i (keeping j's own, free, teacher).
     for (const i of idx) for (const j of idx) {
       if (i === j || !notFixed(j) || E.isOnline(sections[i]) || E.isOnline(sections[j])) continue;
-      const fj = fById[genes[j].facultyId], ri = rById[genes[i].roomId], si = genes[i].slotId;
-      if (!fj || !ri || ri.capacity < sections[j].enrolledStudents || !free(fj, si) || facBusy(fj.id, si, j) || secBusy(j, si)) continue;
-      genes[j] = { facultyId: fj.id, roomId: ri.id, slotId: si };
-      return out(name(j) + " moved into " + ri.name + " at " + slotLabel(si) + ", where " + name(i) + " already meets.");
+      const fj = fById[genes[j].facultyId], ri = rById[genes[i].roomId], t = genes[i].slotId, h = mainHalves(j);
+      if (!fj || !ri || ri.capacity < sections[j].enrolledStudents || !E.fits(t, h) || E.blockedAt(fj, t, h) || facBusy(fj.id, t, h, j) || secBusy(j, t) || roomBusy(ri.id, t, h, i, j)) continue;
+      genes[j] = { ...genes[j], roomId: ri.id, slotId: t };
+      return out(name(j) + " moved into " + ri.name + " at " + slotLabel(t, h) + ", where " + name(i) + " already meets.");
     }
     return { error: "Needs two laboratory classes; none could share a lab without other problems." };
   }
@@ -521,21 +515,19 @@ function makeTestConflict(kind, data) {
     // Move class j to the time another class i of the SAME section meets, keeping j's own
     // teacher (free and available then) and a free suitable room, so only the section clashes.
     for (const i of idx) for (const j of idx) {
-      const si = genes[i].slotId;
-      if (i === j || !notFixed(j) || secKey(j) === null || secKey(j) !== secKey(i) || genes[j].slotId === si) continue;
-      const fj = fById[genes[j].facultyId];
-      if (!fj || !free(fj, si) || facBusy(fj.id, si, j)) continue;
-      const rid = [genes[j].roomId].concat(E.validRooms(rooms, sections[j])).find(r => !roomBusy(r, si, j));
+      if (i === j || !notFixed(j) || secKey(j) === null || secKey(j) !== secKey(i) || genes[j].slotId === genes[i].slotId) continue;
+      const fj = fById[genes[j].facultyId], t = genes[i].slotId, h = mainHalves(j);
+      if (!fj || !E.fits(t, h) || ownClash(j, t) || E.blockedAt(fj, t, h) || facBusy(fj.id, t, h, j)) continue;
+      const rid = [genes[j].roomId].concat(E.validRooms(rooms, sections[j])).find(r => !roomBusy(r, t, h, j));
       if (rid === undefined) continue;
-      genes[j] = { ...genes[j], roomId: rid, slotId: si };
-      return out(name(j) + " moved to " + slotLabel(si) + ", when " + sections[j].sectionName + " already has " + sections[i].subjectCode + ".");
+      genes[j] = { ...genes[j], roomId: rid, slotId: t };
+      return out(name(j) + " moved to " + slotLabel(t, h) + ", when " + sections[j].sectionName + " already has " + sections[i].subjectCode + ".");
     }
     return { error: "No two classes of one section could be put at the same time without other problems." };
   }
   if (kind === "unqualified") {
     for (const j of idx) for (const f of faculty) {
-      const sj = genes[j].slotId;
-      if (qualified(f, j) || !free(f, sj) || facBusy(f.id, sj, j)) continue;
+      if (qualified(f, j) || meetings(j).some(m => !free(f, m.start, m.halves) || facBusy(f.id, m.start, m.halves, j))) continue;
       genes[j] = { ...genes[j], facultyId: f.id };
       return out(name(j) + " now taught by " + f.name + ", who does not have " + sections[j].requiredSpecialization + ".");
     }
@@ -544,12 +536,12 @@ function makeTestConflict(kind, data) {
   if (kind === "unavailable") {
     for (const j of idx) {
       if (!notFixed(j)) continue;
-      const f = fById[genes[j].facultyId];
+      const f = fById[genes[j].facultyId], h = mainHalves(j);
       if (!f) continue;
-      const u = (f.unavailableSlotIds || []).find(sid => sid !== genes[j].slotId && !facBusy(f.id, sid, j) && !roomBusy(genes[j].roomId, sid, j) && !secBusy(j, sid));
-      if (u == null) continue;
-      genes[j] = { ...genes[j], slotId: u };
-      return out(name(j) + " moved to " + slotLabel(u) + ", a time " + f.name + " marked unavailable.");
+      const t = (f.unavailableSlotIds || []).map(E.startOfPeriod).find(t => t !== genes[j].slotId && E.fits(t, h) && !facBusy(f.id, t, h, j) && !roomBusy(genes[j].roomId, t, h, j) && !secBusy(j, t));
+      if (t == null) continue;
+      genes[j] = { ...genes[j], slotId: t };
+      return out(name(j) + " moved to " + slotLabel(t, h) + ", a time " + f.name + " marked unavailable.");
     }
     return { error: "No teacher has an unavailable time that a class could be moved into." };
   }
@@ -557,8 +549,8 @@ function makeTestConflict(kind, data) {
     const maxCap = Math.max(0, ...rooms.map(r => r.capacity));
     for (const j of idx) {
       if (E.isOnline(sections[j])) continue;
-      const sj = genes[j].slotId;
-      const small = rooms.filter(r => r.capacity < sections[j].enrolledStudents && !roomBusy(r.id, sj, j));
+      const t = genes[j].slotId;
+      const small = rooms.filter(r => r.capacity < sections[j].enrolledStudents && !roomBusy(r.id, t, mainHalves(j), j));
       if (small.length) { genes[j] = { ...genes[j], roomId: small[0].id }; return out(name(j) + " (" + sections[j].enrolledStudents + " students) moved into " + small[0].name + ", which seats " + small[0].capacity + "."); }
     }
     // Every lab is big enough for every class: raise one class's enrollment above its lab's size
@@ -576,7 +568,7 @@ function makeTestConflict(kind, data) {
   if (kind === "roomType") {
     for (const j of idx) {
       if (!E.isOnline(sections[j])) continue;
-      const r = rooms.find(r2 => !roomBusy(r2.id, genes[j].slotId, j));
+      const r = rooms.find(r2 => !roomBusy(r2.id, genes[j].slotId, mainHalves(j), j));
       if (!r) continue;
       genes[j] = { ...genes[j], roomId: r.id };
       return out(name(j) + " is an online class but was given " + r.name + ".");
@@ -586,12 +578,15 @@ function makeTestConflict(kind, data) {
   if (kind === "fixed") {
     for (const j of idx) {
       if (!notFixed(j)) continue;
-      const f = fById[genes[j].facultyId];
-      // Pin it to a time its teacher could actually make, so an update can fix it.
-      const target = timeSlots.find(t => t.id !== genes[j].slotId && f && free(f, t.id) && !facBusy(f.id, t.id, j) && !secBusy(j, t.id));
+      const f = fById[genes[j].facultyId], first = meetings(j)[0];   // the fixed time is the first meeting's
+      // Pin it to a period its teacher could actually make, so an update can fix it.
+      const target = f && timeSlots.find(p => {
+        const t = E.startOfPeriod(p.id), h = first.halves;
+        return t !== first.start && E.fits(t, h) && !E.blockedAt(f, t, h) && !facBusy(f.id, t, h, j) && !busy(t, h, [j], (m, k) => secKey(j) !== null && secKey(k) === secKey(j));
+      });
       if (!target) continue;
       const secs = sections.map((s2, k) => k === j ? { ...s2, fixedSlotId: target.id } : s2);
-      return out(name(j) + " is now fixed to " + slotLabel(target.id) + " but is still scheduled at " + slotLabel(genes[j].slotId) + ".", { sections: secs });
+      return out(name(j) + " is now fixed to " + slotLabel(E.startOfPeriod(target.id), first.halves) + " but is still scheduled at " + slotLabel(first.start, first.halves) + ".", { sections: secs });
     }
     return { error: "No class could be pinned to another time." };
   }
@@ -648,11 +643,13 @@ const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
 const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
 
 // makeBackup(state): the object that is written to the .json file. `periodsPerDay` says how
-// the times in it are numbered (a backup without it was made with six periods a day).
+// the times in it are numbered (a backup without it was made with six periods a day), and
+// `timeGrid: 30` that its timetables are in half hours (classes have their real lengths).
 function makeBackup(state) {
   const data = {};
   BACKUP_KEYS.forEach(k => { data[k] = state[k] === undefined ? null : state[k]; });
   data.periodsPerDay = E.PERIODS;
+  data.timeGrid = 30;
   return { app: BACKUP_APP, backupVersion: BACKUP_VERSION, exportedAt: new Date().toISOString(), data };
 }
 
@@ -822,11 +819,17 @@ function parseBackup(text) {
   if (problem) return { error: problem };
   for (const k of ["notifications", "scheduleHistory", "activityLog"]) d[k] = d[k] == null ? [] : d[k];
   d.faculty = d.faculty.map(f => ({ ...f, preferredDays: f.preferredDays || [] }));
+  // A timetable from before classes had their real lengths cannot be used: the data is restored without it.
+  let note = "";
+  if (b.data.timeGrid !== 30 && (d.result || d.scheduleHistory.length)) {
+    d.result = null; d.scheduleHistory = [];
+    note = "The timetable in this backup has the old 1.5-hour classes, so it is not restored. Generate the schedule again afterwards.";
+  }
   const u = upgradeSlots(d);                         // a backup made when days had six periods
   const hasViolations = !!u.result && !!u.result.violations && typeof u.result.violations === "object" && !Array.isArray(u.result.violations);
   if (u.result && !hasViolations) u.result.violations = E.countViolations(u.faculty, u.rooms, u.sections, E.buildTimeSlots(), u.result.genes);
   const data = normalizeData(u);
-  return { data, exportedAt: b.exportedAt || null,
+  return { data, note, exportedAt: b.exportedAt || null,
     counts: { faculty: data.faculty.length, sections: data.sections.length, rooms: data.rooms.length, hasSchedule: !!data.result, versions: data.scheduleHistory.length } };
 }
 
@@ -1053,8 +1056,18 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
   const [blocked, setBlocked] = useState(initial ? initial.unavailableSlotIds || [] : []);   // times they can't teach
   const slotById = Object.fromEntries(timeSlots.map(s => [s.id, s]));
   const classSlots = {};                                   // their classes, by time
-  if (initial && result) result.genes.forEach((g, i) => { if (g.facultyId === initial.id && slotById[g.slotId] && sections[i]) (classSlots[g.slotId] = classSlots[g.slotId] || []).push(sections[i].subjectCode); });
-  const hit = blocked.filter(id => classSlots[id]).reduce((n, id) => n + classSlots[id].length, 0);
+  const atBlocked = new Set();                             // their classes meeting at a time they can't teach
+  if (initial && result) result.genes.forEach((g, i) => {
+    if (g.facultyId !== initial.id || !sections[i]) return;
+    E.meetingsOf(sections[i], g).forEach(m => {
+      const last = E.periodOfStart(m.start + Math.min(m.halves, E.HALVES - m.start % E.HALVES) - 1);
+      for (let p = E.periodOfStart(m.start); p <= last; p++) {
+        if (!(classSlots[p] = classSlots[p] || []).includes(sections[i].subjectCode)) classSlots[p].push(sections[i].subjectCode);
+        if (blocked.includes(p)) atBlocked.add(i);
+      }
+    });
+  });
+  const hit = atBlocked.size;
   const areaOptions = choicesOf(subjectAreas || [], initial ? initial.specializations : [], addedAreas);
   const others = (allFaculty || []).filter(f => !initial || f.id !== initial.id);
   const hours = initial ? assignedUnits(initial, sections, result) : 0, over = hours - E.maxHoursOf(employmentStatus);   // a new status may leave them over
@@ -1286,7 +1299,8 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
         <Field label="Lab units"><input type="number" min="0" max="10" className={inputCls} value={labUnits} onChange={e=>setLabUnits(e.target.value)} /></Field>
       </div>
       <p className="text-xs text-slate-500 -mt-1 mb-3" data-units-hint>{unitsError || (countOf(E.hoursOf({ units: lecN + labN, labUnits: labN }), "hour") + " a week in the teacher's load · "
-        + (labN > 0 ? "Laboratory: needs a lab room" : "Online: no room needed"))}</p>
+        + (labN > 0 ? "Laboratory: needs a lab room" : "Online: no room needed"))}
+        {!unitsError && <><br />{"Meets: " + E.needsOf({ units: lecN + labN, labUnits: labN }).map(n => countOf(n.halves / 2, "hour") + (n.kind === "lab" ? " lab" : " online lecture")).join(" + ")}</>}</p>
       <Field label="Subject area">
         <select className={inputCls} value={typingArea ? "__new__" : spec}
           onChange={e => { if (e.target.value === "__new__") setTypingArea(true); else { setTypingArea(false); setSpec(e.target.value); } }}>
@@ -1361,6 +1375,14 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
           const area = typingArea ? (areaChoices.find(a => sameText(a, typed)) || typed) : spec;
           const areaProblem = !area ? "Choose a subject area, or type a new one." : area.length > 120 ? "A subject area can be at most 120 characters." : "";
           if (problem || areaProblem) { setError(problem || areaProblem); return; }
+          // A meeting must fit a day; a fixed time is the start of the first meeting.
+          const meets = E.needsOf({ units: lecN + labN, labUnits: labN });
+          const fixed = fixedDay ? allSlots.find(t => t.day === fixedDay && t.period === fixedPeriod) : null;
+          const long = meets.find(n => n.halves > E.HALVES);
+          const lengthProblem = long ? "The " + long.kind + " is " + countOf(long.halves / 2, "hour") + ", longer than a school day (" + E.HALVES / 2 + " hours)."
+            : fixed && !E.fits(E.startOfPeriod(fixed.id), meets[0].halves) ? "The " + meets[0].kind + " is " + countOf(meets[0].halves / 2, "hour") + ", so it cannot start at " + E.clockLabel(fixed.start) + ": it would end after 8:30 PM."
+            : "";
+          if (lengthProblem) { setError(lengthProblem); return; }
           // Start from the existing record, so fields this form does not edit are kept.
           onSave(E.withCodes({
             ...(initial || {}),
@@ -1369,7 +1391,7 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
             units: lecN + labN, labUnits: labN, requiredSpecialization: area, roomTypeRequired: labN > 0 ? "laboratory" : "online", enrolledStudents: Number(enrolled),
             yearLevel, semester, prerequisiteCode: prerequisiteCode || null,
             schoolYear, category, program,
-            fixedSlotId: fixedDay ? allSlots.find(t => t.day === fixedDay && t.period === fixedPeriod).id : null,
+            fixedSlotId: fixed ? fixed.id : null,
           }, codes));
           onClose();
         }}
@@ -1410,29 +1432,58 @@ function RoomModal({ initial, allRooms, onSave, onClose }) {
 // The dropdowns only offer qualified faculty and valid rooms for that section,
 // so an admin can't accidentally assign an unqualified teacher; one with no room for it (over their maximum hours with
 // it) can't be chosen either, except the class's own teacher (a new status may leave them over).
-// "Remove" unschedules the class (stored as -1 in the engine).
+// Each meeting (lecture, lab) has its own time; a fixed time pins the first. "Remove" unschedules the class (-1).
 // busy (a Dean's or Program Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
-// "AI suggestions": the three best teachers for the time chosen (E.suggestTeachers, the GA's rules); the Faculty list is in
+// "AI suggestions": the three best teachers for the times chosen (E.suggestTeachers, the GA's rules); the Faculty list is in
 // the same order, with what stops each one. genes: the schedule's classes.
-function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, genes, busy, onSave, onDelete, onClose }) {
-  const sec = sections[assignment.index];
+function AssignmentModal({ assignment, faculty, rooms, sections, genes, busy, onSave, onDelete, onClose }) {
+  const sec = sections[assignment.index], was = assignment.gene;
   const validRoomIds = E.validRooms(rooms, sec);
-  const [facultyId, setFacultyId] = useState(assignment.gene.facultyId);
-  const [roomId, setRoomId] = useState(E.isOnline(sec) ? E.ONLINE_ROOM_ID : assignment.gene.roomId);
-  const [slotId, setSlotId] = useState(assignment.gene.slotId);
+  const needs = E.needsOf(sec), two = needs.length > 1;
+  const [facultyId, setFacultyId] = useState(was.facultyId);
+  const [roomId, setRoomId] = useState(E.isOnline(sec) ? E.ONLINE_ROOM_ID : was.roomId);
+  // The start of each meeting: slotId is the lab's (or the only meeting's), lectureSlotId the lecture's when there are both.
+  const [slotId, setSlotId] = useState(was.slotId);
+  const [lectureSlotId, setLectureSlotId] = useState(was.lectureSlotId == null ? -1 : was.lectureSlotId);
   const [error, setError] = useState("");
+  const times = two ? { slotId, lectureSlotId } : { slotId };
+  const meetings = needs.map((n, k) => {
+    const lecture = two && k === 0;
+    return { kind: n.kind, halves: n.halves, online: lecture || E.isOnline(sec), pinned: k === 0 && sec.fixedSlotId != null,
+      start: lecture ? lectureSlotId : slotId, set: lecture ? setLectureSlotId : setSlotId,
+      label: two ? (lecture ? "Lecture time (online)" : "Lab time") : "Time Slot" };
+  });
+  const roomOf = m => (m.online ? E.ONLINE_ROOM_ID : roomId);
   // What another department holds at a time: "" (nothing), the teacher, or the laboratory.
-  const takenAt = sid => ((busy || []).some(b => b.facultyId === facultyId && b.slotId === sid) ? "teaches for another department"
-    : roomId >= 0 && (busy || []).some(b => b.roomId === roomId && b.slotId === sid) ? "laboratory used by another department" : "");
-  const was = assignment.gene, sameAsBefore = facultyId === was.facultyId && roomId === was.roomId && slotId === was.slotId;
-  const slot = timeSlots.find(t => t.id === slotId) || null;
-  const ranked = E.suggestTeachers(faculty, sections, genes || [], assignment.index, slot, busy), top = ranked.filter(s => s.ok).slice(0, 3);
+  const takenAt = (start, m) => {
+    const then = (busy || []).filter(b => E.overlaps(start, m.halves, b.slotId, b.halves));
+    return then.some(b => b.facultyId === facultyId) ? "teaches for another department"
+      : roomOf(m) >= 0 && then.some(b => b.roomId === roomOf(m)) ? "laboratory used by another department" : "";
+  };
+  const sameAsBefore = facultyId === was.facultyId && roomId === was.roomId && slotId === was.slotId
+    && lectureSlotId === (was.lectureSlotId == null ? -1 : was.lectureSlotId);
+  const when = E.timeText(sec, { facultyId: 0, roomId: 0, ...times });
+  const ranked = E.suggestTeachers(faculty, sections, genes || [], assignment.index, times, busy), top = ranked.filter(s => s.ok).slice(0, 3);
   const nameOf = id => (faculty.find(f => f.id === id) || {}).name, lower = s => s[0].toLowerCase() + s.slice(1);
+  const teacher = faculty.find(f => f.id === facultyId);
+  const everyStart = Array.from({ length: E.DAYS.length * E.HALVES }, (_, t) => t);
+
+  function save() {
+    if (!sameAsBefore) {
+      if (meetings.some(m => !m.pinned && !E.fits(m.start, m.halves))) { setError("Choose a time for each meeting."); return; }
+      if (two && E.overlaps(meetings[0].start, meetings[0].halves, meetings[1].start, meetings[1].halves)) {
+        setError("The lecture and the lab overlap. Choose another time."); return;
+      }
+      const taken = meetings.map(m => takenAt(m.start, m)).find(Boolean);
+      if (taken) { setError(taken.startsWith("teaches") ? "This teacher teaches for another department at that time. Choose another time or teacher." : "Another department uses this laboratory at that time. Choose another time or laboratory."); return; }
+    }
+    onSave(assignment.index, { facultyId, roomId, ...times }); onClose();
+  }
 
   return (
     <Modal title={"Edit Assignment — " + sec.subjectCode + " " + sec.sectionName} onClose={onClose}>
       <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5">
-        <div className="text-xs font-semibold text-slate-700 mb-1">AI suggestions{slot ? " for " + slot.label : ""}</div>
+        <div className="text-xs font-semibold text-slate-700 mb-1">AI suggestions{when ? " for " + when : ""}</div>
         {top.length ? top.map(s => (
           <button key={s.id} type="button" onClick={() => setFacultyId(s.id)} aria-pressed={s.id === facultyId}
             className={"block w-full text-left rounded-md px-2 py-1.5 " + (s.id === facultyId ? "bg-amber-100" : "hover:bg-amber-100/70")}>
@@ -1455,35 +1506,30 @@ function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, gene
             {validRoomIds.length === 0 && <option value={-1}>No valid room available</option>}
             {rooms.filter(r => validRoomIds.includes(r.id)).map(r => <option key={r.id} value={r.id}>{r.name} ({r.capacity} seats)</option>)}
           </select>
-          <p className="text-xs text-slate-500 mt-1">This class has {countOf(sec.enrolledStudents, "student")}: only laboratories with at least as many seats are listed.</p>
+          <p className="text-xs text-slate-500 mt-1">This class has {countOf(sec.enrolledStudents, "student")}: only laboratories with at least as many seats are listed.{two && " The lecture is online."}</p>
         </>)}
       </Field>
-      <Field label="Time Slot">
-        {sec.fixedSlotId != null ? (
-          <div className="text-sm text-slate-700 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
-            📌 Fixed: {(timeSlots.find(t => t.id === sec.fixedSlotId) || {}).label} — change it in Subjects
-          </div>
-        ) : (
-        <select className={inputCls} value={slotId} onChange={e=>setSlotId(Number(e.target.value))}>
-          {/* Slots the chosen teacher marked unavailable are labelled, so the admin can avoid them. */}
-          {timeSlots.map(t => {
-            const fac = faculty.find(f => f.id === facultyId);
-            const blocked = fac && (fac.unavailableSlotIds || []).includes(t.id), taken = takenAt(t.id);
-            return <option key={t.id} value={t.id} disabled={!!taken && t.id !== slotId}>{t.label}{blocked ? " — teacher unavailable" : taken ? " — " + taken : ""}</option>;
-          })}
-        </select>
-        )}
-      </Field>
+      {meetings.map(m => (
+        <Field key={m.kind} label={m.label}>
+          {m.pinned ? (
+            <div className="text-sm text-slate-700 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
+              📌 Fixed: {E.timeOf(E.startOfPeriod(sec.fixedSlotId), m.halves).label} — change it in Subjects
+            </div>
+          ) : (
+            <select className={inputCls} value={m.start} onChange={e => m.set(Number(e.target.value))}>
+              {!E.fits(m.start, m.halves) && <option value={m.start}>Choose a time…</option>}
+              {/* Times the chosen teacher marked unavailable are labelled, so the admin can avoid them. */}
+              {everyStart.filter(t => E.fits(t, m.halves)).map(t => {
+                const blocked = teacher && E.blockedAt({ unavailableSlotIds: teacher.unavailableSlotIds }, t, m.halves), taken = takenAt(t, m);
+                return <option key={t} value={t} disabled={!!taken && t !== m.start}>{E.timeOf(t, m.halves).label}{blocked ? " — teacher unavailable" : taken ? " — " + taken : ""}</option>;
+              })}
+            </select>
+          )}
+        </Field>
+      ))}
       <FormError message={error} />
       <div className="flex gap-2 mt-2">
-        <button
-          className="flex-1 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg"
-          onClick={() => {
-            const taken = sameAsBefore ? "" : takenAt(slotId);
-            if (taken) { setError(taken.startsWith("teaches") ? "This teacher teaches for another department at that time. Choose another time or teacher." : "Another department uses this laboratory at that time. Choose another time or laboratory."); return; }
-            onSave(assignment.index, { facultyId, roomId, slotId }); onClose();
-          }}
-        >Save Changes</button>
+        <button className="flex-1 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg" onClick={save}>Save Changes</button>
         <button
           className="px-4 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium text-sm py-2.5 rounded-lg"
           onClick={() => { onDelete(assignment.index); onClose(); }}
@@ -1508,7 +1554,7 @@ function ChangePreviewModal({ changes, unplaced, reasons, sections, tables, lock
       {n > 0 && (
         <ul className="border border-slate-200 rounded-xl divide-y divide-slate-100 mb-3">
           {changes.map(c => {
-            const [from, to] = changeTexts(c, tables);
+            const [from, to] = changeTexts(c, sections[c.index], tables);
             return (
               <li key={c.index} data-class={sections[c.index].id} className="px-4 py-2.5 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-4 gap-y-0.5">
                 <span className="font-medium text-slate-900 whitespace-nowrap">{nameOfClass(sections[c.index])}</span>
@@ -1571,7 +1617,7 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
                 <label className="px-4 py-2.5 text-sm grid grid-cols-[auto_1fr] sm:grid-cols-[auto_11rem_11rem_1fr] gap-x-3 gap-y-0.5 items-center cursor-pointer hover:bg-slate-50">
                   <input type="checkbox" className="accent-amber-500" checked={!off.includes(p.index)} onChange={() => onToggle(p.index)} />
                   <span className="font-medium text-slate-900">{nameOfClass(sections[p.index])}</span>
-                  <span className="text-xs text-slate-600 col-start-2 sm:col-start-auto">{tables.slotById[p.to.slotId].label} · {roomLabel(p.to.roomId, tables.roomById)}</span>
+                  <span className="text-xs text-slate-600 col-start-2 sm:col-start-auto">{E.timeText(sections[p.index], p.to)} · {roomLabel(p.to.roomId, tables.roomById)}</span>
                   <span className="text-xs text-slate-600 col-start-2 sm:col-start-auto">{fromText(p)}</span>
                 </label>
               </li>
@@ -3891,7 +3937,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   }
   const savingRef = useRef(false), againRef = useRef(false), offlineRef = useRef(false), retryRef = useRef(null), dirtyRef = useRef(false);
   function dataSnapshot() {
-    return { faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS };
+    return { faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS, timeGrid: 30 };
   }
   // Records a sensitive action in the security log (the server adds who did it), with the save it belongs to.
   function audit(kind, detail) { pendingAuditRef.current.push({ kind, detail }); setSaveTick(t => t + 1); }
@@ -4176,11 +4222,12 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // changeNotes(changes) -> [{ facultyId, message }]: what each teacher is told about their own classes. Nobody else's
   // name is in it.
   function changeNotes(changes) {
-    const held = g => g.slotId !== -1, time = g => slotById[g.slotId].label, room = g => roomLabel(g.roomId, roomById);
+    const room = g => roomLabel(g.roomId, roomById);
     return faculty.map(f => {
       const parts = changes.map(c => {
-        const name = nameOfClass(sections[c.index]), was = held(c.from) && c.from.facultyId === f.id, now = c.to.facultyId === f.id;
-        return was && now ? (c.from.slotId === c.to.slotId ? name + " is now in " + room(c.to) + " (" + time(c.to) + ")" : name + " moves from " + time(c.from) + " to " + time(c.to) + " (" + room(c.to) + ")")
+        const sec = sections[c.index], time = g => E.timeText(sec, g);
+        const name = nameOfClass(sec), was = !!time(c.from) && c.from.facultyId === f.id, now = c.to.facultyId === f.id;
+        return was && now ? (time(c.from) === time(c.to) ? name + " is now in " + room(c.to) + " (" + time(c.to) + ")" : name + " moves from " + time(c.from) + " to " + time(c.to) + " (" + room(c.to) + ")")
           : now ? "now teaches " + name + " (" + time(c.to) + ", " + room(c.to) + ")"
           : was ? "no longer teaches " + name + " (" + time(c.from) + ")" : null;
       }).filter(Boolean);
@@ -4199,7 +4246,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     if (!result || !SA.can(role, "editSchedule")) return;
     setGivePrompt(null);
     const v = DEP.engineView(dataNow);
-    setChange({ kind: "give", teacherId, off: [], give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId, { locked: locked || anyApproved }), inputs: changeInputs });
+    setChange({ kind: "give", teacherId, off: [], give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, result.genes, teacherId, { locked: locked || anyApproved }), inputs: changeInputs });
   }
   function toggleGive(index) {
     setChange(c => ({ ...c, off: c.off.includes(index) ? c.off.filter(i => i !== index) : c.off.concat(index) }));
@@ -4256,8 +4303,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   function handleDownloadCodes(onlyLacking) {
     const list = sections.map((s, i) => ({ s, g: result && result.genes[i] })).filter(x => !onlyLacking || E.codesOf(x.s).length < E.PLATFORMS.length);
     const infoOf = (s, k) => {
-      const g = list[k].g, slot = g && slotById[g.slotId], f = g && facultyById[g.facultyId];
-      return { teacher: f ? f.name : "", day: slot ? slot.day : "", time: slot ? slot.time : "" };
+      const g = list[k].g, meetings = g ? shownMeetings(s, g) : [], f = g && facultyById[g.facultyId];
+      return { teacher: f ? f.name : "", day: meetings.map(m => m.at.day).join(" / "), time: meetings.map(m => m.at.time).join(" / ") };
     };
     const name = "SchedWiseAI-class-codes-" + new Date().toISOString().slice(0, 10) + ".xlsx";
     return downloadWorkbook(name, SchedImport.codesRows(list.map(x => x.s), infoOf)).then(() => logActivity("Export", name + " (" + countOf(list.length, "class", "classes") + ")"));
@@ -4492,7 +4539,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     const c = p.counts;
     const when = p.exportedAt ? new Date(p.exportedAt).toLocaleString() : "an unknown date";
     if (!confirm("Restore \"" + fileName + "\" (saved " + when + ")?\n\nIt contains " + c.faculty + " faculty, " + c.sections + " subjects, " + c.rooms + " rooms"
-      + (c.hasSchedule ? ", a schedule and " + c.versions + " saved version(s)" : ", and no schedule") + ".\n\nThis REPLACES all of the school's current data in SchedWiseAI, for everyone, and cannot be undone. Download a backup first if you want to keep it."
+      + (c.hasSchedule ? ", a schedule and " + c.versions + " saved version(s)" : ", and no schedule") + "." + (p.note ? " " + p.note : "") + "\n\nThis REPLACES all of the school's current data in SchedWiseAI, for everyone, and cannot be undone. Download a backup first if you want to keep it."
       + (locked ? "\n\nThe current schedule is approved and locked. Restoring the backup replaces it too." : "")
       + (o.protectedFile ? "" : "\n\nThis backup is not password-protected: anyone with the file can read it. After restoring, download a new (protected) backup and delete this file."))) {
       return { ok: false, message: "Restore cancelled. Nothing was changed." };
@@ -4508,7 +4555,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     setTestLog([]); setSelectedFacultyId(null);
     pushNotification("Restored data from backup \"" + fileName + "\".");
     audit("Backup", "Replaced all data with the backup “" + fileName + "” (" + (o.protectedFile ? "password-protected" : "not password-protected") + ")");
-    return { ok: true, message: "Restored " + c.faculty + " faculty, " + c.sections + " subjects and " + c.rooms + " rooms from \"" + fileName + "\"." };
+    return { ok: true, message: "Restored " + c.faculty + " faculty, " + c.sections + " subjects and " + c.rooms + " rooms from \"" + fileName + "\"." + (p.note ? " " + p.note : "") };
   }
 
   // The Super Admin names the school's Data Protection Officer for the privacy notice (Settings).
@@ -4640,7 +4687,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // Class Schedules: the page, or for a Faculty Member the My Full Schedule window (their Overview's My week).
   const schedulesPage = (
     <SchedulesPage result={result} sections={sections} facultyById={facultyById} roomById={roomById}
-      slotById={slotById} timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
+      timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
       canGenerate={canGenerate} onOpenSetup={() => setImporterWanted(true)} department={chair ? chair.department : null}
       importer={SA.can(role, "uploadData") ? schoolDataCard : null}
       tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
@@ -4825,7 +4872,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
             canGenerate={mayGenerate} onOpenSetup={openSchoolData} department={chair ? chair.department : null}
             onShowConflict={c => { setConflictFocus(c); setScheduleTab("grid"); goToPage("schedules"); }} />}
 
-          {onPage("reports") && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById} department={chair ? chair.department : null} />}
+          {onPage("reports") && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} department={chair ? chair.department : null} />}
 
           {onPage("accounts") && (
             <AccountsPage me={me} faculty={faculty} dataReady={canGenerate} onSession={onSession} onSignedOut={onSignedOut}
@@ -4887,7 +4934,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           onClose={() => setFacultyProfileModal(null)} />
       )}
       {assignmentModal && (
-        <AssignmentModal assignment={assignmentModal} faculty={faculty} rooms={rooms} sections={sections} timeSlots={timeSlots} genes={result ? result.genes : []} busy={dataNow.busy}
+        <AssignmentModal assignment={assignmentModal} faculty={faculty} rooms={rooms} sections={sections} genes={result ? result.genes : []} busy={dataNow.busy}
           onSave={handleEditAssignment} onDelete={handleDeleteAssignment} onClose={() => setAssignmentModal(null)} />
       )}
       {givePrompt !== null && result && facultyById[givePrompt] && (
@@ -4901,12 +4948,12 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         </Modal>
       )}
       {change && change.kind === "update" && (
-        <ChangePreviewModal changes={change.changes} unplaced={change.unplaced} reasons={change.reasons} sections={sections} tables={{ facultyById, slotById, roomById }} locked={locked} department={chair ? chair.department.name : null}
+        <ChangePreviewModal changes={change.changes} unplaced={change.unplaced} reasons={change.reasons} sections={sections} tables={{ facultyById, roomById }} locked={locked} department={chair ? chair.department.name : null}
           onApply={applyUpdate} onClose={() => setChange(null)} />
       )}
       {change && change.kind === "give" && facultyById[change.teacherId] && (
         <GiveClassesModal teacher={facultyById[change.teacherId]} give={change.give} off={change.off} onToggle={toggleGive} sections={sections} result={result} locked={locked} held={anyApproved}
-          tables={{ facultyById, slotById, roomById }} onApply={applyGive} onClose={() => setChange(null)} />
+          tables={{ facultyById, roomById }} onApply={applyGive} onClose={() => setChange(null)} />
       )}
       {codesOpen && <ClassCodesModal sections={sections} onDownload={handleDownloadCodes} onApply={handleApplyCodes} onClose={() => setCodesOpen(false)} />}
       {newAccounts && <NewAccountsModal list={newAccounts.list} renewed={newAccounts.renewed} onClose={() => setNewAccounts(null)} />}
@@ -5509,11 +5556,11 @@ function NextClassCard({ next, roomById }) {
     : (next.daysAhead === 0 ? "Today" : next.daysAhead === 1 ? "Tomorrow" : E.DAY_NAMES[next.slot.day]) + ", " + String(next.slot.time).replace("-", "–");
   const codes = E.codesOf(next.sec);
   return (
-    <div className={"next-class " + (E.isOnline(next.sec) ? "online" : "lab")}>
+    <div className={"next-class " + (next.roomId === E.ONLINE_ROOM_ID ? "online" : "lab")}>
       <div className="nc-when">{when}</div>
       <div className="nc-code"><span className="whitespace-nowrap">{next.sec.subjectCode}</span> · <span className="whitespace-nowrap">{next.sec.sectionName}</span></div>
       <div className="nc-subject">{next.sec.subjectName}</div>
-      <div className="nc-room"><IconDoor size={18} />{roomLabel(next.g.roomId, roomById)}</div>
+      <div className="nc-room"><IconDoor size={18} />{next.label && next.label + " · "}{roomLabel(next.roomId, roomById)}</div>
       {codes.length > 0 && (
         <div className="nc-codes">
           {codes.map(c => (
@@ -5526,9 +5573,9 @@ function NextClassCard({ next, roomById }) {
   );
 }
 
-// WeekSummary: "This week" in words: the classes, the hours of the maximum, the load, and how many of the classes fall
-// on the teacher's preferred days. (The full schedule opens from My week.)
-function WeekSummary({ classes, prefHits, status, maxUnits }) {
+// WeekSummary: "This week" in words: the classes, the hours of the maximum, the load, and how many of the class meetings
+// fall on the teacher's preferred days. (The full schedule opens from My week.)
+function WeekSummary({ classes, meetings, prefHits, status, maxUnits }) {
   const item = (label, value) => (
     <div className="min-w-0">
       <dt className="text-sm text-slate-500">{label}</dt>
@@ -5541,7 +5588,7 @@ function WeekSummary({ classes, prefHits, status, maxUnits }) {
         {item("Classes", classes)}
         {item("Hours", status.assigned + " of " + maxUnits)}
         {item("Load", <span title={status.reason} className={"inline-block px-2.5 py-px rounded-full text-[15px] font-semibold " + status.color}>{status.label}</span>)}
-        {item("On your preferred days", classes ? prefHits + " of " + classes : "No classes")}
+        {item("On your preferred days", meetings ? prefHits + " of " + meetings + (meetings > classes ? " meetings" : "") : "No classes")}
       </dl>
     </Panel>
   );
@@ -5557,7 +5604,7 @@ function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
   const dayClasses = d => myClasses.filter(c => c.slot.day === d).sort((a, b) => a.slot.start - b.slot.start);
   const folded = E.DAYS.filter(d => d !== today && dayClasses(d).length === 0);
   const tagOf = c => c.slot.day !== today ? "" : minutes >= c.slot.end ? "done" : minutes >= c.slot.start ? "now"
-    : next && next.daysAhead === 0 && next.g === c.g ? "next" : "";
+    : next && next.daysAhead === 0 && next.g === c.g && next.slot.id === c.slot.id ? "next" : "";
   const NOTE = "text-[13px] text-slate-500 mt-3 mx-0.5";
   return (
     <Panel title="My week" action={hasSchedule ? "View My Full Schedule" : null} onAction={onOpenMySchedule}>
@@ -5578,10 +5625,10 @@ function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
                       {list.map((c, i) => {
                         const tag = tagOf(c);
                         return (
-                          <div key={i} className={classCardCls(c.sec) + (tag === "done" ? " done" : "")}>
+                          <div key={i} className={classCardCls(c.sec, false, c.roomId === E.ONLINE_ROOM_ID) + (tag === "done" ? " done" : "")}>
                             <div className="cc-time"><ClassTime time={c.slot.time} />{tag && <span className={"wk-tag " + tag}>{WEEK_TAGS[tag]}</span>}</div>
                             <div className="cc-code"><span className="whitespace-nowrap">{c.sec.subjectCode}</span> · <span className="whitespace-nowrap">{c.sec.sectionName}</span></div>
-                            <div className="cc-room">{roomLabel(c.g.roomId, roomById)}</div>
+                            <div className="cc-room">{c.label && c.label + " · "}{roomLabel(c.roomId, roomById)}</div>
                           </div>
                         );
                       })}
@@ -5638,12 +5685,13 @@ function FacultyOverview(props) {
 
   const status = loadStatusFor(myFaculty, sections, result, props.faculty, props.averageUnits);
   const roomById = Object.fromEntries((props.rooms || []).map(r => [r.id, r]));
-  // This teacher's scheduled classes (skipping manually removed ones).
+  // This teacher's scheduled meetings (a lecture and a lab each), skipping manually removed classes.
   const myClasses = result
-    ? result.genes.map((g, i) => ({ g, sec: sections[i], slot: slotById[g.slotId] })).filter(x => x.g.facultyId === myFaculty.id && x.slot)
+    ? result.genes.flatMap((g, i) => (g.facultyId === myFaculty.id && sections[i]
+      ? shownMeetings(sections[i], g).map(m => ({ g, sec: sections[i], slot: m.at, roomId: m.roomId, label: m.label })) : []))
     : [];
   const { next } = todayAndNext(myClasses, now);
-  // How many of the classes fall on one of the teacher's preferred days.
+  // How many of the meetings fall on one of the teacher's preferred days.
   const prefHits = myClasses.filter(c => myFaculty.preferredDays.includes(c.slot.day)).length;
 
   return (
@@ -5652,7 +5700,7 @@ function FacultyOverview(props) {
       {result && <ScheduleNotice result={result} />}
       {/* This week, then the next class (still the wider of the two); then the details; then the week. */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.55fr] gap-5 items-start">
-        <WeekSummary classes={myClasses.length} prefHits={prefHits} status={status} maxUnits={myFaculty.maxUnits} />
+        <WeekSummary classes={new Set(myClasses.map(c => c.g)).size} meetings={myClasses.length} prefHits={prefHits} status={status} maxUnits={myFaculty.maxUnits} />
         <section className="min-w-0">
           <h2 className="text-[17px] leading-snug font-semibold text-[#0B1D4A] mb-2.5">{next && next.state === "now" ? "Class in progress" : "Next class"}</h2>
           {next ? <NextClassCard next={next} roomById={roomById} /> : (
@@ -6177,16 +6225,6 @@ function computeDepartmentStats(spec, faculty, sections, result) {
   // Keep each section's original index `i`, because genes[i] belongs to sections[i].
   const deptSectionEntries = sections.map((s, i) => ({ s, i })).filter(({s}) => s.requiredSpecialization === spec);
 
-  let facSlot = {}, roomSlot = {};
-  if (result) {
-    result.genes.forEach(g => {
-      if (g.facultyId === -1) return;
-      const fk = g.facultyId + "-" + g.slotId, rk = g.roomId + "-" + g.slotId;
-      facSlot[fk] = (facSlot[fk] || 0) + 1;
-      if (g.roomId !== E.ONLINE_ROOM_ID) roomSlot[rk] = (roomSlot[rk] || 0) + 1;   // online classes share no room
-    });
-  }
-
   let totalAssigned = 0, totalCapacity = 0, overloads = 0, underloads = 0, conflicts = 0;
   const facultyStats = deptFaculty.map(f => {
     totalCapacity += f.maxUnits;
@@ -6200,15 +6238,10 @@ function computeDepartmentStats(spec, faculty, sections, result) {
   });
 
   if (result) {
-    deptSectionEntries.forEach(({ s, i }) => {
-      const g = result.genes[i];
-      if (!g || g.facultyId === -1) return;
-      const fac = faculty.find(f => f.id === g.facultyId);
-      const unqualified = !fac || !fac.specializations.includes(spec);
-      const facConflict = (facSlot[g.facultyId + "-" + g.slotId] || 0) > 1;
-      const roomConflict = (roomSlot[g.roomId + "-" + g.slotId] || 0) > 1;
-      if (unqualified || facConflict || roomConflict) conflicts++;
-    });
+    // No rooms or time slots are needed for these three rules.
+    const hit = new Set(E.listConflicts(faculty, [], sections, [], result.genes)
+      .filter(e => ["unqualified", "facultyConflicts", "roomConflicts"].includes(e.rule)).flatMap(e => e.indices));
+    conflicts = deptSectionEntries.filter(({ i }) => hit.has(i)).length;
   }
 
   const noQualifiedFaculty = deptFaculty.length === 0 && deptSectionEntries.length > 0;
@@ -6432,15 +6465,16 @@ function RegenerationBanner({ result, sections, faculty, canEdit, generating, on
 // does not see the whole timetable): only their own moved classes.
 // inWindow: inside UpdateSummaryLine's pop-up, which has the heading, so no card and no heading of its own.
 const updateTitle = u => u.gaveTo ? "Classes given to " + u.gaveTo : "What changed in this update";
-function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId, inWindow }) {
+function UpdateSummary({ result, sections, facultyById, onlyFacultyId, inWindow }) {
   const all = result.updateSummary;
   if (result.kind !== "update" || !all) return null;
   const mine = g => g && g.facultyId === onlyFacultyId;
   const u = onlyFacultyId === undefined ? all : { ...all, changes: all.changes.filter(c => mine(c.from) || mine(c.to)) };
-  const where = (g) => {
-    if (!g || g.slotId === -1 || g.isNew) return "not scheduled";
+  const where = (g, sec) => {
+    const time = g && !g.isNew ? E.timeText(sec, g) : "";
+    if (!time) return "not scheduled";
     const f = facultyById[g.facultyId];
-    return describeSlots([g.slotId], slotById) + " · " + (f ? f.name : "—");
+    return time + " · " + (f ? f.name : "—");
   };
   return (
     <div className={inWindow ? "" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100"}>
@@ -6458,7 +6492,7 @@ function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId,
           return (
             <li key={c.index} className="py-2 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
               <span className="font-medium text-slate-900">{sec.subjectCode} · {sec.sectionName}</span>
-              <span className="text-xs text-slate-500">{where(c.from)} <span className="text-slate-400">→</span> <span className="text-slate-800 font-medium">{where(c.to)}</span></span>
+              <span className="text-xs text-slate-500">{where(c.from, sec)} <span className="text-slate-400">→</span> <span className="text-slate-800 font-medium">{where(c.to, sec)}</span></span>
             </li>
           );
         })}
@@ -6512,27 +6546,30 @@ function inCourseView(section, view) {
   if (courseOf(section) !== view.course) return false;
   return view.section === "all" || sectionOf(section) === view.section;
 }
-// One printable timetable per section of a course (for students): cells[day][period] = the
-// classes there (subject, room, teacher); count = classes placed, unscheduled = not placed yet.
+// The meetings of one class, for showing: each with its time (E.timeOf) and, for a class with a lecture and a lab, its name.
+function shownMeetings(section, gene) {
+  const two = E.needsOf(section).length > 1;
+  return E.meetingsOf(section, gene).map(m => ({ ...m, at: E.timeOf(m.start, m.halves), label: two ? (m.kind === "lab" ? "Lab" : "Lecture") : "" }));
+}
+// One printable timetable per section of a course (for students): cells[day][half hour of the day] = the meetings that
+// start then (time, subject, room, teacher); count = classes placed, unscheduled = not placed yet.
 // semester and schoolYear are given when every class of the section shares them. classes = the
 // rows of the table of platform codes: in week order, the ones not placed yet last.
-function sectionTimetables(sections, genes, course, slotById, facultyById, roomById) {
+function sectionTimetables(sections, genes, course, facultyById, roomById) {
   return sectionOptions(sections, course).map(name => {
-    const mine = sections.map((s, i) => ({ s, g: genes[i] })).filter(x => courseOf(x.s) === course && sectionOf(x.s) === name);
+    const mine = sections.map((s, i) => ({ s, meetings: genes[i] ? shownMeetings(s, genes[i]) : [], f: genes[i] && facultyById[genes[i].facultyId] }))
+      .filter(x => courseOf(x.s) === course && sectionOf(x.s) === name);
     const cells = {};
-    let count = 0, unscheduled = 0;
-    mine.forEach(({ s, g }) => {
-      const slot = g && g.facultyId !== -1 ? slotById[g.slotId] : null;
-      if (!slot) { unscheduled++; return; }
-      const f = facultyById[g.facultyId];
-      const day = cells[slot.day] = cells[slot.day] || {};
-      (day[slot.period] = day[slot.period] || []).push({ code: s.subjectCode, name: s.subjectName || "", room: roomLabel(g.roomId, roomById), teacher: f ? f.name : "—" });
-      count++;
-    });
-    const classes = mine.map(({ s, g }) => {
-      const slot = g && g.facultyId !== -1 ? slotById[g.slotId] : null, f = slot && facultyById[g.facultyId];
-      return { id: s.id, at: slot ? slot.id : Number.MAX_SAFE_INTEGER, code: s.subjectCode, name: s.subjectName || "", units: s.units, day: slot ? slot.day : "—", time: slot ? slot.time : "—",
-        room: slot ? roomLabel(g.roomId, roomById) : "—", codes: codeValues(s), teacher: f ? f.name : "—" };
+    mine.forEach(({ s, meetings, f }) => meetings.forEach(m => {
+      const day = cells[m.at.day] = cells[m.at.day] || {}, from = m.start % E.HALVES;
+      (day[from] = day[from] || []).push({ code: s.subjectCode, name: s.subjectName || "", time: m.at.time, label: m.label, room: roomLabel(m.roomId, roomById), teacher: f ? f.name : "—" });
+    }));
+    const count = mine.filter(x => x.meetings.length).length, unscheduled = mine.length - count;
+    const classes = mine.map(({ s, meetings, f }) => {
+      const join = list => list.join(" / ") || "—";
+      return { id: s.id, at: meetings.length ? Math.min(...meetings.map(m => m.start)) : Number.MAX_SAFE_INTEGER, code: s.subjectCode, name: s.subjectName || "", units: s.units,
+        day: join(meetings.map(m => m.at.day)), time: join(meetings.map(m => m.at.time)), room: join(meetings.map(m => roomLabel(m.roomId, roomById))),
+        codes: codeValues(s), teacher: meetings.length && f ? f.name : "—" };
     }).sort((a, b) => a.at - b.at || a.code.localeCompare(b.code));
     const shared = key => { const v = Array.from(new Set(mine.map(x => x.s[key] || ""))); return v.length === 1 ? v[0] : ""; };
     return { section: name, semester: shared("semester"), schoolYear: shared("schoolYear"), cells, count, unscheduled, classes };
@@ -6558,16 +6595,15 @@ function saveCourseView(accountId, view) {
 }
 
 // SectionTimetablesPrint: "Print section timetables" (for students). One page per section of
-// the chosen course: Monday to Saturday across, the nine periods down, and in each class's
-// cell its subject, room and teacher. With `codes`, a table of the section's classes and their
+// the chosen course: Monday to Saturday across, a row for each time a class starts, and in each meeting's
+// cell its whole time, subject, room and teacher. With `codes`, a table of the section's classes and their
 // platform codes follows (for a section that has any), like the one on the school's own schedule:
 // on the same page when it fits, otherwise whole on the next. It is shown only on paper (class "print-only").
 // (Its widths, on A4 and short bond: the longest time and a code of up to 11 digits stay on one line, and long words whole.)
 const CODE_TABLE = [["Code", "9.5%"], ["Course", "17.5%"], ["Units", "6%"], ["Day", "5.5%"], ["Time", "14.5%"], ["Room", "10.5%"]]
   .concat(E.PLATFORMS.map(p => [p.label, "12.5%"])).concat([["Teacher", "11.5%"]]);
-function SectionTimetablesPrint({ course, timetables, timeSlots, codes }) {
-  const periods = Array.from({ length: E.PERIODS }, (_, k) => k + 1);
-  const timeOf = p => { const s = timeSlots.find(x => x.day === E.DAYS[0] && x.period === p); return s ? s.time : "P" + p; };
+function SectionTimetablesPrint({ course, timetables, codes }) {
+  const startsOf = t => Array.from(new Set(Object.values(t.cells).flatMap(day => Object.keys(day).map(Number)))).sort((a, b) => a - b);
   const printed = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
   const cell = { border: "1px solid #cbd5e1", padding: "4px 5px", verticalAlign: "top" };
   const low = { ...cell, padding: "4px" };                   // the table of codes: a little narrower
@@ -6583,18 +6619,19 @@ function SectionTimetablesPrint({ course, timetables, timeSlots, codes }) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px", tableLayout: "fixed", overflowWrap: "break-word" }}>
             <thead>
               <tr>
-                <th style={{ ...cell, width: "15%", textAlign: "left", background: "#f1f5f9" }}>Time</th>
+                <th style={{ ...cell, width: "10%", textAlign: "left", background: "#f1f5f9" }}>Starts</th>
                 {E.DAYS.map(d => <th key={d} style={{ ...cell, textAlign: "left", background: "#f1f5f9" }}>{d}</th>)}
               </tr>
             </thead>
             <tbody>
-              {periods.map(p => (
-                <tr key={p}>
-                  <td style={{ ...cell, whiteSpace: "nowrap", color: "#334155" }}>{timeOf(p)}</td>
+              {startsOf(t).map(from => (
+                <tr key={from}>
+                  <td style={{ ...cell, whiteSpace: "nowrap", color: "#334155" }}>{E.clockLabel(E.timeOf(from, 1).start)}</td>
                   {E.DAYS.map(d => (
                     <td key={d} style={cell}>
-                      {((t.cells[d] || {})[p] || []).map((c, j) => (
+                      {((t.cells[d] || {})[from] || []).map((c, j) => (
                         <div key={j} style={{ marginBottom: "3px" }}>
+                          <div style={{ color: "#334155" }}>{c.time}{c.label && " · " + c.label}</div>
                           <div style={{ fontWeight: 700 }}>{c.code}</div>
                           <div>{c.name}</div>
                           <div style={{ color: "#475569" }}>{c.room} · {c.teacher}</div>
@@ -6638,8 +6675,9 @@ function SectionTimetablesPrint({ course, timetables, timeSlots, codes }) {
 }
 
 // classCardCls: the class names of a class card (styles.css): a soft tint and a coloured edge on the left
-// (yellow: laboratory, blue: online), and an orange outline when the last update moved the class.
-const classCardCls = (section, moved) => "class-card " + (E.isOnline(section) ? "online" : "lab") + (moved ? " moved" : "");
+// (yellow: laboratory, blue: online), and an orange outline when the last update moved the class. `online` is given
+// for one meeting: the lecture of a class that also has a lab is online.
+const classCardCls = (section, moved, online = E.isOnline(section)) => "class-card " + (online ? "online" : "lab") + (moved ? " moved" : "");
 
 // ClassTime: a class's time with an en dash, which breaks only after the dash ("11:30 AM–" / "1:00 PM").
 function ClassTime({ time }) {
@@ -6650,10 +6688,8 @@ function ClassTime({ time }) {
   );
 }
 
-// GridClassLines: the lines of one class card on the Weekly Grid, on screen and on paper: its time (with "Moved",
-// "New teacher" or "In conflict" beside it, or under it when the card is too narrow), the class, the teacher and the room
-// (a laboratory with its seats taken: "Lab 201 · 38/45 seats", the class's students and the room's capacity).
-// The subject code and the section never break inside ("BSCS-" / "4A"): on screen the day's column grows instead.
+// GridClassLines: the lines of one meeting's card on the Weekly Grid, on screen and on paper: its time (with "Moved",
+// "New teacher" or "In conflict"), the subject and section, the teacher, and the room with the seats used.
 function GridClassLines({ cell, moved, roomById }) {
   return (
     <>
@@ -6665,7 +6701,7 @@ function GridClassLines({ cell, moved, roomById }) {
         {cell.section.fixedSlotId != null && <span title="Fixed day/period" className="cc-pin">📌</span>}
       </div>
       <div className="cc-who">{cell.faculty ? cell.faculty.name : "—"}</div>
-      <div className="cc-room">{roomLabel(cell.roomId, roomById)}{roomById[cell.roomId] && <> · <span className="whitespace-nowrap">{cell.section.enrolledStudents}/{roomById[cell.roomId].capacity} seats</span></>}</div>
+      <div className="cc-room">{cell.label && cell.label + " · "}{roomLabel(cell.roomId, roomById)}{roomById[cell.roomId] && <> · <span className="whitespace-nowrap">{cell.section.enrolledStudents}/{roomById[cell.roomId].capacity} seats</span></>}</div>
     </>
   );
 }
@@ -6679,26 +6715,25 @@ function GridTimeLabel({ label, strong }) {
   );
 }
 
-// WeeklyGridPrint: the Weekly Grid on paper. One row per period (Monday to Saturday across, as there are no classes
-// on Sunday), each class a card with its time. The screen's grid is drawn in half-hour rows; there, a cell that
-// covers three rows cannot grow when a card moves to the next page, so cards would slide under the next period's.
+// WeeklyGridPrint: the Weekly Grid on paper. One row per time a class starts (Monday to Saturday across, as there are no
+// classes on Sunday), each meeting a card with its whole time. The screen's grid is drawn in half-hour rows; there, a
+// cell that covers several rows cannot grow when a card moves to the next page, so cards would slide under the next ones.
 // A plain row simply continues on the next page, and a card is never split. It is drawn only while printing.
-function WeeklyGridPrint({ grid, timeSlots, roomById, movedSet, movedLabel }) {
-  const periods = Array.from({ length: E.PERIODS }, (_, k) => k + 1);
-  const timeOf = p => { const s = timeSlots.find(x => x.day === E.DAYS[0] && x.period === p); return s ? s.time : "P" + p; };
+function WeeklyGridPrint({ grid, roomById, movedSet, movedLabel }) {
+  const starts = Array.from(new Set(E.DAYS.flatMap(d => grid[d].map(c => c.start % E.HALVES)))).sort((a, b) => a - b);
   return (
     <table className="print-grid">
       <thead>
-        <tr><th className="print-time">Time</th>{E.DAYS.map(d => <th key={d}>{d}</th>)}</tr>
+        <tr><th className="print-time">Starts</th>{E.DAYS.map(d => <th key={d}>{d}</th>)}</tr>
       </thead>
       <tbody>
-        {periods.map(p => (
-          <tr key={p}>
-            <td className="print-time">{timeOf(p)}<div className="print-period">P{p}</div></td>
+        {starts.map(from => (
+          <tr key={from}>
+            <td className="print-time">{E.clockLabel(E.timeOf(from, 1).start)}</td>
             {E.DAYS.map(d => (
               <td key={d}>
-                {((grid[d] || {})[p] || []).map(cell => (
-                  <div key={cell.index} className={"print-card " + classCardCls(cell.section, movedSet.has(cell.index))}>
+                {grid[d].filter(c => c.start % E.HALVES === from).map(cell => (
+                  <div key={cell.index + cell.kind} className={"print-card " + classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID)}>
                     <GridClassLines cell={cell} moved={movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                   </div>
                 ))}
@@ -6825,8 +6860,8 @@ function AiResultCard({ result, facultyById, timeSlots }) {
   return (
     <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
       <h3 className="font-semibold text-slate-900">How the AI did</h3>
-      <p className="text-xs text-slate-500">The AI tries to put each class on a day its teacher prefers. This is where they are now.</p>
-      <PieChart stacked title="Where the classes are" slices={[{ label: "On the teacher's preferred days", value: c.preferred, color: "#b7791f" },
+      <p className="text-xs text-slate-500">The AI tries to put each class meeting on a day its teacher prefers. This is where they are now.</p>
+      <PieChart stacked title="Where the class meetings are" slices={[{ label: "On the teacher's preferred days", value: c.preferred, color: "#b7791f" },
         { label: "On other days", value: c.other, color: "#94a3b8" }]} />
       {(result.convergence || []).length > 0 && (
         <button onClick={() => setOpen(true)} aria-haspopup="dialog" className="text-sm font-medium text-blue-800 hover:underline">See the learning curve</button>
@@ -6846,7 +6881,7 @@ function AiResultCard({ result, facultyById, timeSlots }) {
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
 // timetable, and the AI's figures, which are the whole school's, are the Super Admin's.
-function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, approvals, onSignoff, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer }) {
+function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, approvals, onSignoff, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
@@ -6908,7 +6943,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
       <aside className="no-print space-y-5 min-w-0">
         {statusCard}
         {result && !department && SA.can(role, "seeConvergence") && <AiResultCard result={result} facultyById={facultyById} timeSlots={timeSlots} />}
-        {result && <UpdateSummaryLine result={result} sections={sections} facultyById={facultyById} slotById={slotById} />}
+        {result && <UpdateSummaryLine result={result} sections={sections} facultyById={facultyById} />}
         {importer}
       </aside>
     </div>
@@ -6946,29 +6981,24 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     ? myFacultyId
     : (selectedFacultyId != null ? selectedFacultyId : facultyList[0]?.id);
 
-  // Build the weekly grid: grid["Mon"][3] = a LIST of every class held Monday
-  // period 3. It must be a list: several sections can run at the same time in
-  // different rooms (or online). Removed classes (slotId -1) are skipped.
+  // Build the weekly grid: grid["Mon"] = every meeting held on Monday. Several sections can meet at the same time in
+  // different rooms (or online). Removed and unscheduled classes have no meetings.
   const grid = {};
-  E.DAYS.forEach(d => grid[d] = {});
+  E.DAYS.forEach(d => grid[d] = []);
   result.genes.forEach((g, i) => {
-    const slot = slotById[g.slotId];
-    if (!slot || g.facultyId === -1) return;   // removed or impossible classes have no place in the grid
-    if (!shownGene(g)) return;                 // a Faculty Member's grid holds only their own classes
-    if (!inView(i)) return;                    // the chosen course and section (Super Admin, Chair)
-    (grid[slot.day][slot.period] = grid[slot.day][slot.period] || []).push(
-      { section: sections[i], faculty: facultyById[g.facultyId], roomId: g.roomId, index: i, time: slot.time });
+    if (!sections[i] || !shownGene(g)) return;   // a Faculty Member's grid holds only their own classes
+    if (!inView(i)) return;                      // the chosen course and section (Super Admin, Chair)
+    shownMeetings(sections[i], g).forEach(m => grid[m.at.day].push(
+      { ...m, section: sections[i], faculty: facultyById[g.facultyId], index: i, time: m.at.time }));
   });
+  // Side by side only where meetings overlap (E.lanes); a day with no classes is one empty column.
+  const dayLanes = Object.fromEntries(E.DAYS.map(d => { const lanes = E.lanes(grid[d]); return [d, lanes.length ? lanes : [[]]]; }));
 
   // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...), and each time is written on the line
-  // where its row starts; the bottom line is the end of the last period (8:30 PM). A period's classes
-  // share one block that covers the period's three rows; a free period stays three
-  // separate half-hour cells. Classes in the same period sit side by side, each card
-  // as tall as the whole period and starting with its time, so a card is as long as its
-  // time on the grid: it runs from its start line to its end line (a busy period makes its
-  // day wider; printing stacks them again).
+  // where its row starts; the bottom line is the end of the day (8:30 PM). A meeting's card covers one row per half
+  // hour, so it runs from its start line to its end line; a free half hour is an empty cell. Meetings that overlap
+  // sit side by side (a busy day is wider; printing stacks them).
   const rows = E.halfHourRows();
-  const rowsPerPeriod = rows.length / E.PERIODS;
   const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
   // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
   const lineCls = first => " border-x border-t border-x-[#E3E8F0] " + (first ? "border-t-[#C9D2E0]" : "border-t-[#EFF2F7]");
@@ -6976,7 +7006,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   const edgeRow = (height, bottom) => (
     <tr aria-hidden={bottom ? undefined : true}>
       <td className={"relative p-0 " + height + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")}>{bottom && <GridTimeLabel label={dayEnd} strong />}</td>
-      {E.CALENDAR_DAYS.map(d => <td key={d} className={"p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")} />)}
+      {E.CALENDAR_DAYS.map(d => <td key={d} colSpan={d === "Sun" ? 1 : dayLanes[d].length} className={"p-0 " + (d === "Sun" ? "grid-sun bg-slate-50" : "grid-day") + (bottom ? lineCls(true) : " border-x border-x-[#E3E8F0]")} />)}
     </tr>
   );
   // Classes moved by the last "Update affected classes", or given by Give classes, get an amber outline in the grid.
@@ -7001,19 +7031,19 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     notScheduled > 0 && countOf(notScheduled, "class", "classes") + " not scheduled"].filter(Boolean).join(" · ");
   // The section timetables to print: every section of the chosen course, or the chosen section.
   const printTimetables = printingSections && courseView.course !== "all"
-    ? sectionTimetables(sections, result.genes, courseView.course, slotById, facultyById, roomById)
+    ? sectionTimetables(sections, result.genes, courseView.course, facultyById, roomById)
         .filter(t => courseView.section === "all" || t.section === courseView.section)
     : [];
 
   return (
     <>
-    {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} timeSlots={timeSlots} codes={printCodes} />}
+    {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} codes={printCodes} />}
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
       <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
         department={department} />
       {withCards(
       <div className="min-w-0 space-y-5">
-      {!seeWhole && <UpdateSummary result={result} sections={sections} facultyById={facultyById} slotById={slotById} onlyFacultyId={myFacultyId} />}
+      {!seeWhole && <UpdateSummary result={result} sections={sections} facultyById={facultyById} onlyFacultyId={myFacultyId} />}
       {!seeWhole && statusCard}
       {/* The weekly grid prints on landscape paper (the person's own paper size), so all seven columns fit.
           Only while the grid is open: the section timetables, By Faculty and Reports print upright, as before. */}
@@ -7035,13 +7065,17 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
           {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
             onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
           <button onClick={() => {
-              const rows = result.genes.map((g, i) => {
-                const sec = sections[i], fac = facultyById[g.facultyId], slot = g.facultyId === -1 ? null : slotById[g.slotId];
-                if (!sec) return null;   // safety: a gene with no matching subject is skipped
-                if (!shownGene(g)) return null;   // a Faculty Member exports only their own classes
-                if (!inView(i)) return null;       // the chosen course and section
-                return [slot ? slot.day : "Unscheduled", slot ? slot.label : "", sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), classTypeLabel(sec), fac ? fac.name : "", g.roomId === -1 ? "" : roomLabel(g.roomId, roomById)].concat(codeValues(sec));
-              }).filter(Boolean);
+              // One row per meeting (a lecture's room is "Online"); a class with none has one "Unscheduled" row.
+              const rows = result.genes.flatMap((g, i) => {
+                const sec = sections[i], fac = facultyById[g.facultyId];
+                if (!sec) return [];     // safety: a gene with no matching subject is skipped
+                if (!shownGene(g)) return [];   // a Faculty Member exports only their own classes
+                if (!inView(i)) return [];       // the chosen course and section
+                const row = (day, time, type, room) => [day, time, sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), type, fac ? fac.name : "", room].concat(codeValues(sec));
+                const meetings = shownMeetings(sec, g);
+                return meetings.length ? meetings.map(m => row(m.at.day, m.at.label, m.roomId === E.ONLINE_ROOM_ID ? "Online" : "Laboratory", roomLabel(m.roomId, roomById)))
+                  : [row("Unscheduled", "", classTypeLabel(sec), "")];
+              });
               const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
               downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
             }}
@@ -7083,10 +7117,10 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
         </div>
       )}
 
-      {/* On paper: the same classes, one row per period, drawn only while printing. The screen grid (grid-wrap) is
+      {/* On paper: the same classes, one row per start time, drawn only while printing. The screen grid (grid-wrap) is
           not printed as well; if a browser never announces the print, it is the one that prints. */}
       {tab === "grid" && printingGrid && (
-        <div className="print-only"><WeeklyGridPrint grid={grid} timeSlots={timeSlots} roomById={roomById} movedSet={movedSet} movedLabel={movedLabel} /></div>
+        <div className="print-only"><WeeklyGridPrint grid={grid} roomById={roomById} movedSet={movedSet} movedLabel={movedLabel} /></div>
       )}
       {tab === "grid" && (
         <div className={"grid-wrap bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto" + (printingGrid ? " no-print" : "")}>
@@ -7094,7 +7128,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
             <thead><tr>
               {/* Its labels are drawn on the lines, so they give the column no width of their own: min-w keeps it. */}
               <th className="px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] w-24 min-w-[96px] text-xs font-medium text-slate-500">Time</th>
-              {E.CALENDAR_DAYS.map(d => <th key={d} className={"px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")}>{d}</th>)}
+              {E.CALENDAR_DAYS.map(d => <th key={d} colSpan={d === "Sun" ? 1 : dayLanes[d].length} className={"px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")}>{d}</th>)}
             </tr></thead>
             <tbody>
               {edgeRow("h-2.5", false)}
@@ -7113,26 +7147,25 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                         </td>
                       ) : null;
                     }
-                    const cells = grid[d][row.period] || [];
-                    if (cells.length === 0) return <td key={d} className={"grid-day min-w-[120px]" + lineCls(row.first)} />;   // a free half hour
-                    if (!row.first) return null;   // covered by the block that starts on the period's first row
-                    return (
-                      // h-px lets the inner list use h-full, so each class card stretches over the
-                      // whole block, from its start line to its end line (no padding above or below,
-                      // only a pixel). Cards of the same period sit side by side.
-                      <td key={d} rowSpan={rowsPerPeriod} className={"grid-day h-px px-1 py-px align-top min-w-[120px]" + lineCls(true)}>
-                        <div className="grid-period h-full flex gap-1">
-                          {cells.map(cell => (
-                            <div key={cell.index} data-conflict={inConflict.has(cell.section.id) || undefined}
+                    return dayLanes[d].map((lane, k) => {
+                      const cell = lane.find(c => c.start % E.HALVES === r);
+                      if (!cell) return lane.some(c => c.start % E.HALVES < r && r < c.start % E.HALVES + c.halves) ? null   // covered by a card above
+                        : <td key={d + k} className={"grid-day min-w-[120px]" + lineCls(row.first)} />;                      // a free half hour
+                      return (
+                        // h-px lets the card use h-full, so it stretches from its start line to its end line (only a pixel
+                        // above and below).
+                        <td key={d + k} rowSpan={Math.min(cell.halves, rows.length - r)} className={"grid-day h-px px-1 py-px align-top min-w-[120px]" + lineCls(row.first)}>
+                          <div className="grid-period h-full flex">
+                            <div data-conflict={inConflict.has(cell.section.id) || undefined}
                               onClick={() => canEditClass && onEditAssignment(cell.index, result.genes[cell.index])}
-                              className={classCardCls(cell.section, movedSet.has(cell.index)) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " +
+                              className={classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " +
                                 (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")}>
                               <GridClassLines cell={cell} moved={inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                             </div>
-                          ))}
-                        </div>
-                      </td>
-                    );
+                          </div>
+                        </td>
+                      );
+                    });
                   })}
                 </tr>
               ))}
@@ -7158,11 +7191,11 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
             <p className="mt-3 text-xs text-slate-500">{facultyById[activeFacultyId].name} also teaches for other departments ({countOf(facultyById[activeFacultyId].unitsElsewhere, "hour")}). Only the classes of {department.name} are shown.</p>
           )}
           <div className="mt-4 space-y-2">
-            {result.genes.map((g,i) => ({g,i}))
+            {result.genes.map((g,i) => ({g,i, at: sections[i] ? Math.min(...E.meetingsOf(sections[i], g).map(m => m.start)) : Infinity}))
               .filter(({g}) => g.facultyId === activeFacultyId)
-              .sort((a,b) => a.g.slotId - b.g.slotId)
+              .sort((a,b) => a.at - b.at)
               .map(({g,i}) => {
-                const slot = slotById[g.slotId], sec = sections[i];
+                const sec = sections[i];
                 return (
                   <div key={i} onClick={() => canEditClass && onEditAssignment(i, g)}
                     className={"flex items-center justify-between border border-slate-100 rounded-lg px-4 py-2.5 " + (canEditClass ? "cursor-pointer hover:bg-slate-50 transition-colors" : "")}>
@@ -7171,7 +7204,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                       <div className="text-xs text-slate-400">{sec.sectionName} · {yearLabel(sec.yearLevel)} · {roomLabel(g.roomId, roomById)}</div>
                       <ClassCodes section={sec} />
                     </div>
-                    <div className="text-sm text-slate-500">{slot ? slot.label : "—"}</div>
+                    <div className="text-sm text-slate-500 text-right">{E.timeText(sec, g) || "—"}</div>
                   </div>
                 );
               })}
@@ -7337,19 +7370,20 @@ function PieChart({ slices, title, stacked }) {
 function conflictText(e, t) {
   const sec = t.sections[e.indices[0]], cls = E.andList(e.indices.map(i => nameOfClass(t.sections[i])));
   const fac = t.facultyById[e.facultyId], who = fac ? fac.name : "a removed teacher";
-  const room = (t.roomById[e.roomId] || { name: "a removed room" }).name, at = id => (t.timeSlots[id] || { label: "—" }).label;
-  const same = " at the same time (" + at(e.slotId) + ").";
+  const room = (t.roomById[e.roomId] || { name: "a removed room" }).name, at = E.timeOf(e.start || 0, e.halves || 0).label;
+  const same = " at the same time (" + at + ").";
   const text = {
     facultyConflicts: () => who + " teaches " + cls + same,
     roomConflicts: () => room + " holds " + cls + same,
     sectionConflicts: () => "Section " + sec.sectionName + " has " + E.andList(e.indices.map(i => t.sections[i].subjectCode)) + same,
     unqualified: () => who + " teaches " + cls + " without the " + sec.requiredSpecialization + " specialization.",
-    unavailable: () => e.outside ? who + "'s teaching time is " + describeTeachingTime(fac.teachingTimes) + ", but " + cls + " is at " + at(e.slotId) + "."
-      : who + " is unavailable at " + at(e.slotId) + ", but teaches " + cls + " then.",
+    unavailable: () => e.why === "late" ? cls + " does not fit the day: it would end after 8:30 PM."
+      : e.outside ? who + "'s teaching time is " + describeTeachingTime(fac.teachingTimes) + ", but " + cls + " is at " + at + "."
+      : who + (e.why === "elsewhere" ? " teaches for another department at " : " is unavailable at ") + at + ", but teaches " + cls + " then.",
     roomTypeMismatch: () => E.isOnline(sec) ? cls + " is an online class but is given " + room + "."
       : cls + " needs a laboratory but " + (e.roomId === E.ONLINE_ROOM_ID ? "has no room (online)." : "is given " + room + "."),
     capacityViol: () => cls + " has " + sec.enrolledStudents + " students, but " + room + " seats " + t.roomById[e.roomId].capacity + ".",
-    fixedSlot: () => cls + " is fixed at " + at(sec.fixedSlotId) + " but is scheduled at " + at(e.slotId) + ".",
+    fixedSlot: () => cls + " is fixed at " + E.timeOf(E.startOfPeriod(sec.fixedSlotId), e.halves).label + " but is scheduled at " + at + ".",
     overloaded: () => who + " is " + countOf(e.hours, "hour") + " over their maximum of " + fac.maxUnits + " a week: " + cls + (e.indices.length === 1 ? " needs" : " need") + " another teacher.",
   }[e.rule]();
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -7392,10 +7426,10 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
     ["fixedSlot", "Fixed time not respected", "A subject with a fixed day/period is scheduled at a different time"],
     ["capacityViol", "Room capacity exceeded", "Enrolled students exceed the assigned room's capacity"],
     ["overloaded", "Over the maximum hours", "A teacher given more hours a week than their employment status allows (" + E.EMPLOYMENT_STATUSES.map(x => x + " " + E.MAX_HOURS[x]).join(", ") + ")"],
-    ["unplaceable", "Cannot be scheduled", "No qualified teacher for the subject, or no laboratory big enough for the class, so no schedule can place it"],
+    ["unplaceable", "Cannot be scheduled", "No qualified teacher for the subject, no laboratory big enough for the class, or a meeting that does not fit the day, so no schedule can place it"],
   ];
   // Each conflict in words, under its rule (not "Cannot be scheduled": its own box below says what to change).
-  const tables = { sections, facultyById: Object.fromEntries(faculty.map(f => [f.id, f])), roomById: Object.fromEntries(rooms.map(r => [r.id, r])), timeSlots };
+  const tables = { sections, facultyById: Object.fromEntries(faculty.map(f => [f.id, f])), roomById: Object.fromEntries(rooms.map(r => [r.id, r])) };
   const listed = {};
   if (!department) E.listConflicts(faculty, rooms, sections, timeSlots, result.genes.slice(0, sections.length))
     .forEach(e => { if (e.rule !== "unplaceable") (listed[e.rule] = listed[e.rule] || []).push({ text: conflictText(e, tables), ids: e.indices.map(i => sections[i].id) }); });
@@ -7498,17 +7532,21 @@ function ReportCard({ title, subtitle, onExport, children }) {
   );
 }
 
-// RoomHeatmap: a room × day grid. Each cell counts how many of the day's periods
-// that room is used on that day; darker blue = busier.
-function RoomHeatmap({ rooms, result, slotById }) {
-  const usage = {};
-  result.genes.forEach(g => {
-    const slot = slotById[g.slotId];
-    if (!slot || g.roomId === -1) return;
-    const key = g.roomId + "-" + slot.day;
-    usage[key] = (usage[key] || 0) + 1;
-  });
-  const max = E.PERIODS;
+// roomHalves(sections, genes) -> { "roomId-Mon": half hours used, roomId: half hours used a week }: lab meetings only.
+function roomHalves(sections, genes) {
+  const used = {};
+  genes.forEach((g, i) => (sections[i] ? E.meetingsOf(sections[i], g) : []).forEach(m => {
+    if (m.roomId === E.ONLINE_ROOM_ID) return;
+    const key = m.roomId + "-" + E.DAYS[Math.floor(m.start / E.HALVES)];
+    used[key] = (used[key] || 0) + m.halves; used[m.roomId] = (used[m.roomId] || 0) + m.halves;
+  }));
+  return used;
+}
+
+// RoomHeatmap: a room × day grid. Each cell shows the hours that room is used on that day; darker blue = busier.
+function RoomHeatmap({ rooms, sections, result }) {
+  const usage = roomHalves(sections, result.genes);
+  const max = E.HALVES;                       // counted in half hours, shown as hours
   const shade = (n) => {
     if (!n) return "#f1f5f9";
     const t = n / max;
@@ -7532,10 +7570,10 @@ function RoomHeatmap({ rooms, result, slotById }) {
                 const n = usage[r.id + "-" + d] || 0;
                 return (
                   <td key={d} className="p-1">
-                    <div title={n + " of " + max + " periods used"}
+                    <div title={n / 2 + " of " + max / 2 + " hours used"}
                       className="w-12 h-8 rounded flex items-center justify-center font-semibold"
                       style={{ background: shade(n), color: n / max > 0.5 ? "white" : "#334155" }}>
-                      {n}
+                      {n / 2}
                     </div>
                   </td>
                 );
@@ -7545,8 +7583,8 @@ function RoomHeatmap({ rooms, result, slotById }) {
         </tbody>
       </table>
       <div className="flex items-center gap-2 mt-3 text-xs text-slate-500">
-        <span>Periods used per day (max {max}):</span>
-        {[0, 1, 3, 4, 6].map(n => <span key={n} className="w-5 h-3 rounded inline-block" style={{ background: shade(n) }} />)}
+        <span>Hours used per day (max {max / 2}):</span>
+        {[0, 3, 9, 14, 21].map(n => <span key={n} className="w-5 h-3 rounded inline-block" style={{ background: shade(n) }} />)}
         <span>low → high</span>
       </div>
     </div>
@@ -7557,17 +7595,15 @@ function RoomHeatmap({ rooms, result, slotById }) {
 // Room Utilization + heatmap, Department Summary, Conflict Report), each
 // exportable to CSV, plus "Print All Reports" for a PDF.
 // department: a Dean's or Program Chair's: the reports are of their department only.
-function ReportsPage({ faculty, rooms, sections, result, slotById, department }) {
+function ReportsPage({ faculty, rooms, sections, result, department }) {
   if (!result) {
     return <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center text-slate-400">{department ? "Reports appear here once a Super Admin has generated the timetable." : "Generate a schedule to see analytics and reports here."}</div>;
   }
   const workloadData = faculty.map(f => ({ label: f.name, value: assignedUnits(f, sections, result) }));
 
-  const roomUsage = {};
-  rooms.forEach(r => roomUsage[r.id] = 0);
-  result.genes.forEach(g => { if (g.roomId !== -1) roomUsage[g.roomId] = (roomUsage[g.roomId]||0) + 1; });
-  const totalSlots = E.DAYS.length * E.PERIODS;
-  const roomData = rooms.map(r => ({ label: r.name, value: roomUsage[r.id] || 0 }));
+  const used = roomHalves(sections, result.genes), weekHalves = E.DAYS.length * E.HALVES;
+  const sessions = id => result.genes.filter((g, i) => g.roomId === id && sections[i] && E.meetingsOf(sections[i], g).some(m => m.roomId === id)).length;
+  const roomData = rooms.map(r => ({ label: r.name, value: (used[r.id] || 0) / 2 }));
 
   const allSpecs = subjectAreasOf(faculty, sections);
   const deptRows = allSpecs.map(spec => {
@@ -7591,14 +7627,14 @@ function ReportsPage({ faculty, rooms, sections, result, slotById, department })
         <BarChart data={workloadData} colorFn={() => "#1e3a8a"} />
       </ReportCard>
 
-      <ReportCard title="Room Utilization Report" subtitle={(department ? "Sessions of " + department.name + " per room" : "Sessions held per room") + " (out of " + totalSlots + " weekly periods)"}
+      <ReportCard title="Room Utilization Report" subtitle={(department ? "Hours " + department.name + " uses each room a week" : "Hours each room is used a week") + " (out of " + weekHalves / 2 + " hours)"}
         onExport={() => downloadCSV("room_utilization_report.csv",
-          ["Room","Type","Capacity","Sessions","Utilization %"],
-          rooms.map(r => [r.name, r.type, r.capacity, roomUsage[r.id] || 0, Math.round(((roomUsage[r.id] || 0) / totalSlots) * 100) + "%"]))}>
+          ["Room","Type","Capacity","Sessions","Hours","Utilization %"],
+          rooms.map(r => [r.name, r.type, r.capacity, sessions(r.id), (used[r.id] || 0) / 2, Math.round(((used[r.id] || 0) / weekHalves) * 100) + "%"]))}>
         <BarChart data={roomData} colorFn={() => "#b7791f"} />
         <div className="mt-5">
           <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Utilization Heatmap (room × day)</h4>
-          <RoomHeatmap rooms={rooms} result={result} slotById={slotById} />
+          <RoomHeatmap rooms={rooms} sections={sections} result={result} />
         </div>
       </ReportCard>
 
@@ -7631,7 +7667,7 @@ function ReportsPage({ faculty, rooms, sections, result, slotById, department })
           ["Room type mismatch", result.violations.roomTypeMismatch],
           ["Fixed time not respected", result.violations.fixedSlot || 0],
           ["Room capacity exceeded", result.violations.capacityViol],
-          ["Cannot be scheduled (no qualified teacher or big-enough lab)", result.violations.unplaceable || 0],
+          ["Cannot be scheduled (no qualified teacher, no big-enough lab, or a meeting too long for the day)", result.violations.unplaceable || 0],
           ["Over the maximum hours (teachers)", result.violations.overloaded || 0],
           ["Unscheduled (manually removed)", result.violations.unscheduled || 0],
           ["Waiting to be placed (new subjects, or no teacher with room)", waitingCount(result, sections)],

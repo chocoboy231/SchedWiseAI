@@ -33,8 +33,11 @@
 
   // ---------------- small hand-made data ----------------
   const SLOTS = E.buildTimeSlots();
-  const slotAt = (day, period) => SLOTS.find(s => s.day === day && s.period === period).id;   // slotAt("Wed", 2) -> its id
-  const isEveningSlot = id => SLOTS[id].period > 6;                                              // 4:00 PM or later
+  // A period's number (0-53): what a teacher's can't-teach times and a fixed time are. A class's gene holds half-hour starts
+  // instead (day x 27 + half hours after 7:00 AM since the real class lengths, 2026-12-14): slotAt("Wed", 2) is where Wed P2 begins.
+  const periodAt = (day, period) => SLOTS.find(s => s.day === day && s.period === period).id;
+  const slotAt = (day, period) => E.startOfPeriod(periodAt(day, period));
+  const isEveningSlot = t => E.timeOf(t, 1).period > 6;                                          // 4:00 PM or later
   function sec(over) {
     return Object.assign({ requiredSpecialization: "Programming", roomTypeRequired: "laboratory", enrolledStudents: 30, units: 3,
       fixedSlotId: null, yearLevel: 1, semester: "1st Semester", program: "BSIT" }, over || {});
@@ -51,35 +54,47 @@
     };
   }
   function count(d, genes) { return E.countViolations(d.faculty, d.rooms, d.sections, SLOTS, genes); }
-  // Clean schedule for mini(): three different times, so nothing clashes.
-  const CLEAN = [{ facultyId: 0, roomId: 0, slotId: 0 }, { facultyId: 1, roomId: 0, slotId: 1 }, { facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 2 }];
+  // Clean schedule for mini(): a 9-hour lab block on Monday and another on Tuesday (both in Lab 1), and teacher A's online class
+  // on Wednesday morning (6 half hours, P1-P2), so nothing clashes.
+  const CLEAN = [{ facultyId: 0, roomId: 0, slotId: 0 }, { facultyId: 1, roomId: 0, slotId: 27 }, { facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 54 }];
   const clone = g => g.map(x => Object.assign({}, x));
 
-  // Independent rule checker: returns a list of strings, one per broken rule.
+  // Independent rule checker: returns a list of strings, one per broken rule. It works out each class's meetings and the
+  // half hours they cover itself, without the engine's meetingsOf: a lecture unit is 2 half hours online, a lab unit 6 in a
+  // laboratory; a class with both meets twice (the lab at slotId, the lecture at lectureSlotId), and a gene's times are
+  // half-hour starts (day x 27 + half hours after 7:00 AM).
   function brokenRules(d, genes) {
     const out = [], fb = {}, rb = {}, sb = {};
     const fById = Object.fromEntries(d.faculty.map(f => [f.id, f])), rById = Object.fromEntries(d.rooms.map(r => [r.id, r]));
+    const periodOf = c => Math.floor(c / 27) * 9 + Math.floor((c % 27) / 3);                  // the period (0-53) a half hour is in
+    const block = p => (p <= 3 ? "Morning" : p <= 6 ? "Afternoon" : "Evening");               // P1-P3, P4-P6, P7-P9
     genes.forEach((g, i) => {
       const s = d.sections[i], f = fById[g.facultyId];
       if (g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) return;          // manually removed
+      const lab = s.labUnits != null ? s.labUnits : (s.roomTypeRequired === "laboratory" ? s.units : 0), lecture = s.units - lab, meets = [];
+      if (lecture > 0) meets.push({ at: lab > 0 ? g.lectureSlotId : g.slotId, halves: lecture * 2 });
+      if (lab > 0) meets.push({ at: g.slotId, halves: lab * 6 });
       if (!f || !f.specializations.includes(s.requiredSpecialization)) out.push("unqualified " + i);
-      if (f && (f.unavailableSlotIds || []).includes(g.slotId)) out.push("unavailable " + i);
-      // Teaching time: Morning = P1-P3, Afternoon = P4-P6, Evening = P7-P9; none listed = any time.
-      const block = p => (p <= 3 ? "Morning" : p <= 6 ? "Afternoon" : "Evening");
-      if (f && (f.teachingTimes || []).length && !f.teachingTimes.includes(block(SLOTS[g.slotId].period))) out.push("outside-teaching-time " + i);
-      if (s.fixedSlotId != null && g.slotId !== s.fixedSlotId) out.push("fixed " + i);
-      if (s.roomTypeRequired === "online") { if (g.roomId !== E.ONLINE_ROOM_ID) out.push("online-room " + i); }
-      else {
-        const r = rById[g.roomId];
-        if (!r || r.type !== s.roomTypeRequired) out.push("room-type " + i);
+      if (meets.some(m => !(m.at >= 0) || m.at % 27 + m.halves > 27)) { out.push("not-on-timetable " + i); return; }
+      const cells = meets.flatMap(m => Array.from({ length: m.halves }, (_, k) => m.at + k)), once = [...new Set(cells)];
+      if (f && cells.some(c => (f.unavailableSlotIds || []).includes(periodOf(c)))) out.push("unavailable " + i);
+      if (f && (f.teachingTimes || []).length && cells.some(c => !f.teachingTimes.includes(block(periodOf(c) % 9 + 1)))) out.push("outside-teaching-time " + i);
+      if (s.fixedSlotId != null && meets[0].at !== Math.floor(s.fixedSlotId / 9) * 27 + (s.fixedSlotId % 9) * 3) out.push("fixed " + i);
+      if (once.length < cells.length) out.push("own-overlap " + i);                       // the lecture and the lab at once
+      if (lab > 0) {
+        const r = rById[g.roomId], labCells = Array.from({ length: lab * 6 }, (_, k) => g.slotId + k);
+        if (!r || r.type !== "laboratory") out.push("room-type " + i);
         else if (r.capacity < s.enrolledStudents) out.push("capacity " + i);
-        const rk = g.roomId + "@" + g.slotId; if (rb[rk]) out.push("room-clash " + i); rb[rk] = true;
-      }
-      const fk = g.facultyId + "@" + g.slotId; if (fb[fk]) out.push("teacher-clash " + i); fb[fk] = true;
+        if (labCells.some(c => rb[g.roomId + "@" + c])) out.push("room-clash " + i);
+        labCells.forEach(c => { rb[g.roomId + "@" + c] = true; });
+      } else if (g.roomId !== E.ONLINE_ROOM_ID) out.push("online-room " + i);
+      if (once.some(c => fb[g.facultyId + "@" + c])) out.push("teacher-clash " + i);
+      once.forEach(c => { fb[g.facultyId + "@" + c] = true; });
       // One section's students cannot attend two classes at once (same program, section, semester and school year).
       if (String(s.sectionName || "").trim()) {
-        const sk = [s.program, s.sectionName, s.semester, s.schoolYear].map(x => String(x || "").trim().toLowerCase()).join("|") + "@" + g.slotId;
-        if (sb[sk]) out.push("section-clash " + i); sb[sk] = true;
+        const sk = [s.program, s.sectionName, s.semester, s.schoolYear].map(x => String(x || "").trim().toLowerCase()).join("|") + "@";
+        if (once.some(c => sb[sk + c])) out.push("section-clash " + i);
+        once.forEach(c => { sb[sk + c] = true; });
       }
     });
     // Nobody teaches more hours than their maximum (a rule since 2026-12-12).
@@ -157,10 +172,10 @@
 
   test("upgradeSlotList: a whole old day becomes the whole new day, a part stays a part", () => {
     const oldThursday = [18, 19, 20, 21, 22, 23];                             // Thu P1-P6 with six periods
-    eq(JSON.stringify(E.upgradeSlotList(oldThursday, 6)), JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(p => slotAt("Thu", p))), "all of Thursday");
-    eq(JSON.stringify(E.upgradeSlotList([6, 7, 30], 6)), JSON.stringify([slotAt("Tue", 1), slotAt("Tue", 2), slotAt("Sat", 1)]), "single periods keep day and period");
+    eq(JSON.stringify(E.upgradeSlotList(oldThursday, 6)), JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(p => periodAt("Thu", p))), "all of Thursday");
+    eq(JSON.stringify(E.upgradeSlotList([6, 7, 30], 6)), JSON.stringify([periodAt("Tue", 1), periodAt("Tue", 2), periodAt("Sat", 1)]), "single periods keep day and period");
     eq(JSON.stringify(E.upgradeSlotList([], 6)), "[]");
-    eq(JSON.stringify(E.upgradeSlotList([slotAt("Mon", 8)], 9)), JSON.stringify([slotAt("Mon", 8)]), "already nine periods: unchanged");
+    eq(JSON.stringify(E.upgradeSlotList([periodAt("Mon", 8)], 9)), JSON.stringify([periodAt("Mon", 8)]), "already nine periods: unchanged");
   });
 
   test("qualifiedFaculty returns only teachers with the required specialization", () => {
@@ -190,7 +205,7 @@
     const d = mini(); d.sections = [sec({ roomTypeRequired: "online" }), sec({ roomTypeRequired: "online" }), sec({ roomTypeRequired: "online" })];
     const same = [0, 1, 2].map(() => ({ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 4 }));   // one teacher, one time, three classes
     eq(count(d, same).facultyConflicts, 2);
-    const two = same.slice(); two[2] = { facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 5 };
+    const two = same.slice(); two[2] = { facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 10 };   // 3 hours (6 half hours) from 4 end at 10: back to back is no clash
     eq(count(d, two).facultyConflicts, 1);
   });
 
@@ -216,19 +231,21 @@
   test("teaching time: Morning P1-P3, Afternoon P4-P6, Evening P7-P9; none listed means any time", () => {
     eq(JSON.stringify(E.TEACHING_TIMES.map(t => [t.name, t.periods])), JSON.stringify([["Morning", [1, 2, 3]], ["Afternoon", [4, 5, 6]], ["Evening", [7, 8, 9]]]));
     const evening = { teachingTimes: ["Evening"] };
-    assert(E.canTeachAt(evening, SLOTS[slotAt("Mon", 7)]) && E.canTeachAt(evening, SLOTS[slotAt("Sat", 9)]), "evening periods are allowed");
-    assert(!E.canTeachAt(evening, SLOTS[slotAt("Mon", 6)]) && !E.canTeachAt(evening, SLOTS[slotAt("Tue", 1)]), "daytime periods are not");
+    assert(E.canTeachAt(evening, SLOTS[periodAt("Mon", 7)]) && E.canTeachAt(evening, SLOTS[periodAt("Sat", 9)]), "evening periods are allowed");
+    assert(!E.canTeachAt(evening, SLOTS[periodAt("Mon", 6)]) && !E.canTeachAt(evening, SLOTS[periodAt("Tue", 1)]), "daytime periods are not");
     assert(E.canTeachAt({ teachingTimes: [] }, SLOTS[0]) && E.canTeachAt({}, SLOTS[0]), "no teaching time: any time");
   });
 
   test("countViolations: a class outside its teacher's teaching time counts as 'teacher unavailable'", () => {
     const d = mini(); d.faculty[0] = Object.assign({}, d.faculty[0], { teachingTimes: ["Evening"] });
-    // CLEAN gives teacher A class 0 on Mon P1 and class 2 on Mon P3, both in the morning.
+    // CLEAN gives teacher A class 0 (a 9-hour lab from Mon 7:00 AM) and class 2 (Wed 7:00-10:00 AM), both in the morning.
     eq(count(d, CLEAN).unavailable, 2); eq(count(d, CLEAN).total, 2, "it is a conflict");
-    const g = clone(CLEAN); g[0].slotId = slotAt("Mon", 7);
-    eq(count(d, g).unavailable, 1, "Mon P7 (4:00 PM) is in the evening");
+    const g = clone(CLEAN); g[2].slotId = slotAt("Wed", 7);
+    eq(count(d, g).unavailable, 1, "Wed P7 (4:00 PM) is in the evening");
     const marked = E.findConflictingIndices(d.faculty, d.rooms, d.sections, SLOTS, g);
-    assert(marked.size === 1 && marked.has(2), "only the morning class should be marked for an update");
+    assert(marked.size === 1 && marked.has(0), "only the morning class should be marked for an update");
+    const spans = clone(CLEAN); spans[2].slotId = slotAt("Wed", 6);                   // 2:30-5:30 PM: starts in the afternoon, ends in the evening
+    eq(count(d, spans).unavailable, 2, "a meeting that reaches outside the teaching time is outside it");
   });
 
   test("countViolations: room type mismatch (online class given a lab)", () => {
@@ -242,9 +259,9 @@
   });
 
   test("countViolations: fixed time not respected", () => {
-    const d = mini(); d.sections[0].fixedSlotId = 7;
+    const d = mini(); d.sections[0].fixedSlotId = periodAt("Thu", 1);                  // a fixed time is a period number; the class starts when it begins
     eq(count(d, CLEAN).fixedSlot, 1);
-    const ok = clone(CLEAN); ok[0].slotId = 7;
+    const ok = clone(CLEAN); ok[0].slotId = slotAt("Thu", 1);
     eq(count(d, ok).fixedSlot, 0);
   });
 
@@ -285,30 +302,32 @@
   test("listConflicts names each conflict countViolations counts", () => {
     const d = mini(), at = slotAt, online = { roomTypeRequired: "online" }, net = { requiredSpecialization: "Networking" };
     d.faculty.forEach(f => { f.maxUnits = 60; });                                    // each teaches 27 hours here; over the maximum is tested on its own
-    d.faculty[0] = Object.assign({}, d.faculty[0], { teachingTimes: ["Morning"], unavailableSlotIds: [at("Tue", 1)] });
+    d.faculty[0] = Object.assign({}, d.faculty[0], { teachingTimes: ["Morning"], unavailableSlotIds: [periodAt("Tue", 1)] });
+    d.faculty.push({ id: 2, name: "C", specializations: ["Programming", "Networking"], maxUnits: 60, unavailableSlotIds: [], preferredDays: [] });
     const S = (name, over) => sec(Object.assign({ sectionName: name }, over));
+    // Online classes are 3 hours (6 half hours), the others 9-hour lab blocks (18 half hours).
     d.sections = [S("1A", online), S("1B", online), S("1C", online),                // 0-2: A teaches all three on Mon P1
-      S("2A", net), S("2B"),                                                         // 3-4: both in Lab 1 on Mon P2
-      S("3A", online), S("3A", Object.assign({}, online, net)),                      // 5-6: section 3A has two classes on Mon P3
+      S("2A", net), S("2B"),                                                         // 3-4: both in Lab 1 on Tue 7:00 AM (B and C)
+      S("3A", online), S("3A", Object.assign({}, online, net)),                      // 5-6: section 3A has two classes on Mon P3 (C and B)
       S("4A", online), S("4B", online), S("4C", online),                             // 7: B is not qualified; 8: A marked Tue P1 unavailable; 9: Wed P7 is not A's morning
-      S("5A", Object.assign({}, online, net)), S("5B", net), S("5C", Object.assign({ fixedSlotId: at("Fri", 1) }, online, net)),   // 10: online in a lab; 11: 30 in a 20-seat lab; 12: not at its fixed time
+      S("5A", Object.assign({}, online, net)), S("5B", net), S("5C", Object.assign({ fixedSlotId: periodAt("Sat", 1) }, online, net)),   // 10: online in a lab; 11: 30 in a 20-seat lab; 12: not at its fixed time
       S("6A", { requiredSpecialization: "AI/ML" }), S("7A")];                        // 13: nobody can teach it; 14: no class yet
     const G = (facultyId, roomId, slotId) => ({ facultyId, roomId, slotId }), ON = E.ONLINE_ROOM_ID;
-    const genes = [G(0, ON, at("Mon", 1)), G(0, ON, at("Mon", 1)), G(0, ON, at("Mon", 1)), G(1, 0, at("Mon", 2)), G(0, 0, at("Mon", 2)),
-      G(0, ON, at("Mon", 3)), G(1, ON, at("Mon", 3)), G(1, ON, at("Tue", 2)), G(0, ON, at("Tue", 1)), G(0, ON, at("Wed", 7)),
-      G(1, 1, at("Thu", 1)), G(1, 1, at("Thu", 2)), G(1, ON, at("Fri", 2)), G(-1, -1, -1)];
+    const genes = [G(0, ON, at("Mon", 1)), G(0, ON, at("Mon", 1)), G(0, ON, at("Mon", 1)), G(1, 0, at("Tue", 1)), G(2, 0, at("Tue", 1)),
+      G(2, ON, at("Mon", 3)), G(1, ON, at("Mon", 3)), G(1, ON, at("Wed", 1)), G(0, ON, at("Tue", 1)), G(0, ON, at("Wed", 7)),
+      G(1, 1, at("Thu", 1)), G(1, 1, at("Fri", 1)), G(1, ON, at("Sat", 2)), G(-1, -1, -1)];
     const list = E.listConflicts(d.faculty, d.rooms, d.sections, SLOTS, genes), v = count(d, genes);
     eq(sumsOf(list), countsOf(v), "every rule adds up to countViolations");
     eq(v.total, 11);
     const one = rule => { const l = list.filter(e => e.rule === rule); eq(l.length, 1, rule + ": one entry"); return l[0]; };
     const fc = one("facultyConflicts");
-    eq(JSON.stringify([fc.indices, fc.count, fc.facultyId, fc.slotId]), JSON.stringify([[0, 1, 2], 2, 0, at("Mon", 1)]), "three classes at once: one entry that counts 2");
+    eq(JSON.stringify([fc.indices, fc.count, fc.facultyId, fc.start, fc.halves]), JSON.stringify([[0, 1, 2], 2, 0, at("Mon", 1), 6]), "three classes at once: one entry that counts 2");
     const rc = one("roomConflicts"), sc = one("sectionConflicts");
-    eq(JSON.stringify([rc.indices, rc.roomId, rc.slotId, sc.indices, sc.slotId]), JSON.stringify([[3, 4], 0, at("Mon", 2), [5, 6], at("Mon", 3)]));
-    eq(JSON.stringify(list.filter(e => e.rule === "unavailable").map(e => [e.indices[0], e.facultyId, e.slotId, e.outside])),
-      JSON.stringify([[8, 0, at("Tue", 1), false], [9, 0, at("Wed", 7), true]]), "marked unavailable, or outside the teaching time");
+    eq(JSON.stringify([rc.indices, rc.roomId, rc.start, rc.halves, sc.indices, sc.start, sc.halves]), JSON.stringify([[3, 4], 0, at("Tue", 1), 18, [5, 6], at("Mon", 3), 6]));
+    eq(JSON.stringify(list.filter(e => e.rule === "unavailable").map(e => [e.indices[0], e.facultyId, e.start, e.why, e.outside])),
+      JSON.stringify([[8, 0, at("Tue", 1), "unavailable", false], [9, 0, at("Wed", 7), "teachingTime", true]]), "marked unavailable, or outside the teaching time");
     eq(JSON.stringify(["unqualified", "roomTypeMismatch", "capacityViol", "fixedSlot", "unplaceable"].map(r => one(r).indices[0])), JSON.stringify([7, 10, 11, 12, 13]));
-    eq(JSON.stringify([one("unqualified").facultyId, one("roomTypeMismatch").roomId, one("capacityViol").roomId, one("fixedSlot").slotId]), JSON.stringify([1, 1, 1, at("Fri", 2)]));
+    eq(JSON.stringify([one("unqualified").facultyId, one("roomTypeMismatch").roomId, one("capacityViol").roomId, one("fixedSlot").start]), JSON.stringify([1, 1, 1, at("Sat", 2)]));
     assert(!list.some(e => e.indices.includes(14)), "a subject with no class yet is in no entry");
   });
 
@@ -424,7 +443,8 @@
     const d = mini(); d.sections = sameSection();
     const v = count(d, atSameTime);
     eq(v.sectionConflicts, 1); eq(v.facultyConflicts, 0); eq(v.total, 1, "it is a conflict");
-    eq(count(d, [atSameTime[0], Object.assign({}, atSameTime[1], { slotId: 5 })]).sectionConflicts, 0, "different times are fine");
+    eq(count(d, [atSameTime[0], Object.assign({}, atSameTime[1], { slotId: 10 })]).sectionConflicts, 0, "different times are fine (back to back)");
+    eq(count(d, [atSameTime[0], Object.assign({}, atSameTime[1], { slotId: 5 })]).sectionConflicts, 1, "but a class that begins before the other ends clashes");
     d.sections[1] = Object.assign({}, d.sections[1], { sectionName: "BSIT-1B" });
     eq(count(d, atSameTime).sectionConflicts, 0, "different sections may share a time");
     d.sections[1] = Object.assign({}, d.sections[1], { sectionName: " bsit-1a", semester: "2nd Semester" });
@@ -562,10 +582,11 @@
 
   test("runGA: respects a fixed day/period and teachers' unavailable times", () => {
     const d = E.generateSyntheticData(9, 18, 6, 4);
-    d.sections[2].fixedSlotId = 13; d.sections[5].fixedSlotId = 25;
+    d.sections[2].fixedSlotId = 13; d.sections[5].fixedSlotId = 23;                   // period numbers; the first meeting (here the lecture) starts when its period begins
     const r = E.runGA(d.faculty, d.rooms, d.sections, d.timeSlots, GA);
-    eq(r.genes[2].slotId, 13, "first fixed class"); eq(r.genes[5].slotId, 25, "second fixed class");
-    r.genes.forEach((g, i) => assert(!d.faculty.find(f => f.id === g.facultyId).unavailableSlotIds.includes(g.slotId), "class " + i + " is in an unavailable time"));
+    const first = g => (g.lectureSlotId >= 0 ? g.lectureSlotId : g.slotId);
+    eq(first(r.genes[2]), E.startOfPeriod(13), "first fixed class"); eq(first(r.genes[5]), E.startOfPeriod(23), "second fixed class");
+    eq(brokenRules(d, r.genes).join(", "), "", "no class is in a time its teacher cannot teach, or breaks another rule");
   });
 
   // One section (BSIT-1A) with six online subjects, each taught by its own teacher: nothing about
@@ -596,7 +617,7 @@
     const r = E.runGA(d.faculty, d.rooms, d.sections, SLOTS, GA);
     eq(brokenRules(d, r.genes).join(", "), "", "broke a rule");
     const perDay = {}, perTeacherDay = {};
-    r.genes.forEach(g => { const day = SLOTS[g.slotId].day; perDay[day] = (perDay[day] || 0) + 1; perTeacherDay[g.facultyId + day] = (perTeacherDay[g.facultyId + day] || 0) + 1; });
+    r.genes.forEach(g => { const day = E.timeOf(g.slotId, 1).day; perDay[day] = (perDay[day] || 0) + 1; perTeacherDay[g.facultyId + day] = (perTeacherDay[g.facultyId + day] || 0) + 1; });
     assert(Math.max(...Object.values(perDay)) <= 6, "one day holds too many of the 18 classes: " + JSON.stringify(perDay));
     assert(Math.max(...Object.values(perTeacherDay)) <= 2, "a teacher has all 3 classes on one day");
   });
@@ -607,7 +628,7 @@
     // half of the classes (the most seen was a third), and the bigger sample uses most periods (8+ seen).
     const perPeriod = genes => {
       const c = {};
-      genes.forEach(g => { if (g.slotId >= 0) c[SLOTS[g.slotId].period] = (c[SLOTS[g.slotId].period] || 0) + 1; });
+      genes.forEach(g => { if (g.slotId >= 0) c[E.timeOf(g.slotId, 1).period] = (c[E.timeOf(g.slotId, 1).period] || 0) + 1; });   // by the period a class starts in
       return c;
     };
     const check = (label, d, genes) => {
@@ -629,7 +650,9 @@
   test("runGA: every teacher is scheduled only in their teaching time", () => {
     for (const seed of [11, 12, 13]) {
       const d = E.generateSyntheticData(9, 18, 6, seed);
-      const times = [["Morning"], ["Afternoon"], ["Evening"], ["Morning", "Evening"], []];
+      // A 5-unit online class is one 5-hour meeting, longer than a single teaching time (4.5 hours): a teacher with only one
+      // cannot teach it, so these teachers keep at least two neighbouring times, a day of 9 hours or more.
+      const times = [["Morning", "Afternoon"], ["Afternoon", "Evening"], ["Morning", "Afternoon", "Evening"], ["Afternoon", "Evening"], []];
       const faculty = d.faculty.map((f, i) => Object.assign({}, f, { teachingTimes: times[i % times.length] }));
       const r = E.runGA(faculty, d.rooms, d.sections, d.timeSlots, GA);
       eq(brokenRules(Object.assign({}, d, { faculty }), r.genes).join(", "), "", "seed " + seed + " broke a rule");
@@ -725,7 +748,7 @@
     const online = i => sec({ id: i, roomTypeRequired: "online", sectionName: "S" + i });
     const teacher = (id, maxUnits) => ({ id, name: "T" + id, specializations: ["Programming"], maxUnits, unavailableSlotIds: [], preferredDays: [] });
     const sections = [0, 1, 2, 3, 4].map(online), rooms = [];
-    const genes = [[0, 0], [0, 1], [0, 2], [0, 3], [1, 4]].map(([f, s]) => ({ facultyId: f, roomId: E.ONLINE_ROOM_ID, slotId: s }));
+    const genes = [[0, 0], [0, 6], [0, 12], [0, 18], [1, 27]].map(([f, s]) => ({ facultyId: f, roomId: E.ONLINE_ROOM_ID, slotId: s }));   // 3-hour classes (6 half hours): four on Monday, one on Tuesday
     [false, true].forEach(keepOthers => {
       let faculty = [teacher(0, 6), teacher(1, 12)];
       let r = E.repairSchedule(faculty, rooms, sections, SLOTS, genes, Object.assign({ keepOthers }, GA));
@@ -764,8 +787,8 @@
     const { d, genes } = baseSchedule(6);
     // Block one busy teacher at the time of one of their classes.
     const victim = genes.findIndex(g => g.facultyId !== -1 && g.slotId !== -1);
-    const fid = genes[victim].facultyId, slot = genes[victim].slotId;
-    const faculty = d.faculty.map(f => f.id === fid ? Object.assign({}, f, { unavailableSlotIds: f.unavailableSlotIds.concat([slot]) }) : f);
+    const fid = genes[victim].facultyId, period = E.periodOfStart(genes[victim].slotId);      // can't-teach times are periods
+    const faculty = d.faculty.map(f => f.id === fid ? Object.assign({}, f, { unavailableSlotIds: f.unavailableSlotIds.concat([period]) }) : f);
     const affected = E.findConflictingIndices(faculty, d.rooms, d.sections, d.timeSlots, genes);
     assert(affected.size >= 1 && affected.has(victim), "the blocked class should be flagged");
     const r = E.repairSchedule(faculty, d.rooms, d.sections, d.timeSlots, genes, GA);
@@ -797,7 +820,7 @@
       rooms: [],
       sections: [0, 1, 2, 3, 4].map(i => online({ id: i })),
     };
-    const genes = [[0, 0], [0, 1], [1, 2], [1, 3], [1, 4]].map(([f, s]) => ({ facultyId: f, roomId: E.ONLINE_ROOM_ID, slotId: s }));
+    const genes = [[0, 0], [0, 6], [1, 12], [1, 18], [1, 27]].map(([f, s]) => ({ facultyId: f, roomId: E.ONLINE_ROOM_ID, slotId: s }));
     const sections = d.sections.concat([online({ id: 5 })]);
     const r = E.repairSchedule(d.faculty, d.rooms, sections, SLOTS, genes, GA);
     eq(r.genes[5].facultyId, 1, "the new class should go to B");
@@ -806,14 +829,14 @@
   });
 
   test("repairSchedule: a moved class never lands where its section already has a class", () => {
-    // BSIT-1A has class 0 (teacher A, Mon P2) and class 1 (teacher B, Mon P1). B can no longer teach on
-    // Mon P1, so class 1 must move, and B's first free time is Mon P2, where BSIT-1A already has class 0.
+    // BSIT-1A has class 0 (teacher A, Mon 10:00 AM-1:00 PM) and class 1 (teacher B, Mon 7:00-10:00 AM). B can no longer teach
+    // in Mon P1, so class 1 must move, and B's first free time is the one that meets class 0 (Mon P2), where BSIT-1A already has it.
     const d = {
       faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [], preferredDays: [] },
                 { id: 1, name: "B", specializations: ["Networking"], maxUnits: 21, unavailableSlotIds: [0], preferredDays: [] }],
       rooms: [], sections: sameSection(),
     };
-    const genes = [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 1 }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: 0 }];
+    const genes = [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 6 }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: 0 }];
     const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, genes, GA);
     eq(brokenRules(d, r.genes).join(", "), "", "broke a rule");
     eq(JSON.stringify(r.genes[0]), JSON.stringify(genes[0]), "class 0 stays where it is");
@@ -824,7 +847,7 @@
   // A once asked for Wednesday P2, where A teaches class 1. Monday is A's preferred day.
   test("repairSchedule and fitness: times once asked for in a request no longer count (2026-12-14)", () => {
     const d = {
-      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [slotAt("Mon", 2)], preferredSlotIds: [slotAt("Wed", 2)], preferredDays: ["Mon"] }],
+      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [periodAt("Mon", 2)], preferredSlotIds: [periodAt("Wed", 2)], preferredDays: ["Mon"] }],
       rooms: [],
       sections: [sec({ id: 0, roomTypeRequired: "online", sectionName: "BSIT-1A" }), sec({ id: 1, roomTypeRequired: "online", sectionName: "BSIT-1B" })],
     };
@@ -832,14 +855,14 @@
     for (let run = 0; run < 3; run++) {
       const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, genes, GA);
       eq(brokenRules(d, r.genes).join(", "), "", "broke a rule");
-      eq(SLOTS[r.genes[0].slotId].day, "Mon", "run " + run + ": the preferred day, not the day once asked for; went to " + SLOTS[r.genes[0].slotId].label);
+      eq(E.timeOf(r.genes[0].slotId, 6).day, "Mon", "run " + run + ": the preferred day, not the day once asked for; went to " + E.timeOf(r.genes[0].slotId, 6).label);
     }
     const score = more => E.fitness([Object.assign({}, d.faculty[0], more)], d.rooms, d.sections, SLOTS, genes);
     eq(score({}), score({ preferredSlotIds: [] }), "the same score with or without them");
   });
 
   test("repairSchedule: a class whose time is still allowed keeps its time when only its room must change", () => {
-    // Class 0 is on Tuesday P3 in Lab 1. Lab 1 is removed; Lab 2 is free then. Monday is the teacher's
+    // Class 0 (a 9-hour lab) starts Tuesday P3 in Lab 1. Lab 1 is removed; Lab 2 is free then. Monday is the teacher's
     // preferred day, which used to pull the class to Monday morning instead.
     const d = {
       faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [], preferredDays: ["Mon"] }],
@@ -852,38 +875,42 @@
   });
 
   test("repairSchedule: a moved class stays inside its teacher's teaching time", () => {
-    // Teacher A teaches only in the evening; A's class on Mon P8 must move (A can no longer teach then).
+    // Teacher A teaches only in the evening; A's class (3 hours, Mon 5:30-8:30 PM) must move: A can no longer teach in P8,
+    // which every Monday evening start covers, so it goes to another day's evening.
     const d = {
       faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, preferredDays: ["Mon"], teachingTimes: ["Evening"],
-                  unavailableSlotIds: [slotAt("Mon", 8)] }],
+                  unavailableSlotIds: [periodAt("Mon", 8)] }],
       rooms: [], sections: [sec({ id: 0, roomTypeRequired: "online", sectionName: "BSIT-1A" })],
     };
     const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 8) }], GA);
     eq(brokenRules(d, r.genes).join(", "), "", "broke a rule");
-    assert(SLOTS[r.genes[0].slotId].period >= 7, "went outside the evening: " + SLOTS[r.genes[0].slotId].label);
+    assert(E.timeOf(r.genes[0].slotId, 6).period >= 7, "went outside the evening: " + E.timeOf(r.genes[0].slotId, 6).label);
   });
 
   test("whyNotAt: names what stops a class from being at a time", () => {
+    // Times are half-hour starts: a 3-hour lab or online class is 6 half hours (class 0 at 7:00-10:00 AM is 0..5).
     const d = {
-      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [9], preferredDays: [] },
+      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [periodAt("Tue", 1)], preferredDays: [] },
                 { id: 1, name: "B", specializations: ["Networking"], maxUnits: 21, unavailableSlotIds: [], preferredDays: [] }],
       rooms: [{ id: 0, name: "Lab 1", type: "laboratory", capacity: 40 }],
-      sections: [sec({ sectionName: "BSIT-1A" }),                                                          // 0: A's lab class
+      sections: [sec({ sectionName: "BSIT-1A", units: 1, labUnits: 1 }),                                    // 0: A's lab class
                  sec({ sectionName: "BSIT-1A", roomTypeRequired: "online", requiredSpecialization: "Networking" }),   // 1: same section
                  sec({ sectionName: "BSIT-1B", roomTypeRequired: "online" }),                                  // 2: A's online class
-                 sec({ sectionName: "BSIT-2A", requiredSpecialization: "Networking" })],                      // 3: B's lab class
+                 sec({ sectionName: "BSIT-2A", requiredSpecialization: "Networking", units: 1, labUnits: 1 })],   // 3: B's lab class
     };
-    const genes = [{ facultyId: 0, roomId: 0, slotId: 0 }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: 6 },
-                   { facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 5 }, { facultyId: 1, roomId: 0, slotId: 7 }];
-    const why = (sections, i, slot) => JSON.stringify(E.whyNotAt(d.faculty, d.rooms, sections, SLOTS, genes, i, 0, slot));
-    eq(why(d.sections, 0, 5), '[{"kind":"teacher","index":2}]', "A already teaches class 2 then");
-    eq(why(d.sections, 0, 6), '[{"kind":"section","index":1}]', "BSIT-1A already has class 1 then");
-    eq(why(d.sections, 0, 7), '[{"kind":"room"}]', "the only lab is taken then");
-    eq(why(d.sections, 0, 9), '[{"kind":"unavailable"}]', "A is unavailable then");
-    eq(why(d.sections, 0, 10), "[]", "nothing stops it");
-    eq(why(d.sections, 2, 7), "[]", "an online class needs no room");
-    const fixed = d.sections.map((s, i) => i === 0 ? Object.assign({}, s, { fixedSlotId: 3 }) : s);
-    eq(why(fixed, 0, 10), '[{"kind":"fixed"}]', "a subject with a fixed time can only be then");
+    const genes = [{ facultyId: 0, roomId: 0, slotId: 0 }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: 12 },
+                   { facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 6 }, { facultyId: 1, roomId: 0, slotId: 18 }];
+    const why = (sections, i, start) => JSON.stringify(E.whyNotAt(d.faculty, d.rooms, sections, SLOTS, genes, i, 0, start));
+    eq(why(d.sections, 0, 6), '[{"kind":"teacher","index":2}]', "A already teaches class 2 then");
+    eq(why(d.sections, 0, 12), '[{"kind":"section","index":1}]', "BSIT-1A already has class 1 then");
+    eq(why(d.sections, 0, 18), '[{"kind":"room"}]', "the only lab is taken then");
+    eq(why(d.sections, 0, hh("Tue", 0)), '[{"kind":"unavailable"}]', "A is unavailable then");
+    eq(why(d.sections, 0, hh("Wed", 0)), "[]", "nothing stops it");
+    eq(why(d.sections, 0, 21), '[{"kind":"room"}]', "a meeting that begins after another one began still meets it: 3:00-6:00 PM with the lab until 5:30 PM");
+    eq(why(d.sections, 0, 24), "[{\"kind\":\"tooLong\"}]", "it would end after 8:30 PM");
+    eq(why(d.sections, 2, 18), "[]", "an online class needs no room");
+    const fixed = d.sections.map((s, i) => i === 0 ? Object.assign({}, s, { fixedSlotId: 3 }) : s);   // period 3 = Mon P4, 11:30 AM
+    eq(why(fixed, 0, hh("Wed", 0)), '[{"kind":"fixed"}]', "a subject with a fixed time can only be then");
   });
 
   test("whyNotAt: a time outside the teacher's teaching time is named", () => {
@@ -936,10 +963,10 @@
   test("describeSlots: times grouped by day, back-to-back periods as a range, whole days named", () => {
     const byId = Object.fromEntries(SLOTS.map(s => [s.id, s]));
     const sat = SLOTS.filter(s => s.day === "Sat").map(s => s.id);
-    eq(E.describeSlots([slotAt("Fri", 4), slotAt("Fri", 5), slotAt("Fri", 6)].concat(sat), byId), "Fri P4–P6 · Sat (all day)");
-    eq(E.describeSlots([slotAt("Mon", 5), slotAt("Wed", 1), slotAt("Mon", 1), slotAt("Mon", 2)], byId), "Mon P1–P2, P5 · Wed P1", "days in week order, periods sorted");
+    eq(E.describeSlots([periodAt("Fri", 4), periodAt("Fri", 5), periodAt("Fri", 6)].concat(sat), byId), "Fri P4–P6 · Sat (all day)");
+    eq(E.describeSlots([periodAt("Mon", 5), periodAt("Wed", 1), periodAt("Mon", 1), periodAt("Mon", 2)], byId), "Mon P1–P2, P5 · Wed P1", "days in week order, periods sorted");
     eq(E.describeSlots([], byId), "No time slots selected");
-    eq(E.describeSlots([slotAt("Tue", 3), 9999], byId), "Tue P3", "an unknown time is left out");
+    eq(E.describeSlots([periodAt("Tue", 3), 9999], byId), "Tue P3", "an unknown time is left out");
   });
 
   test("leave and availability requests are gone (2026-12-14): the engine has nothing for them", () => {
@@ -979,10 +1006,10 @@
       const { d, genes } = baseSchedule(seed);
       let { faculty, rooms, sections } = d; const kind = seed % 4;
       if (kind === 0) { const t = faculty.slice().sort((a, b) => genes.filter(g => g.facultyId === b.id).length - genes.filter(g => g.facultyId === a.id).length)[0];
-        const mine = genes.filter(g => g.facultyId === t.id).map(g => g.slotId).slice(0, 2); faculty = faculty.map(f => f.id === t.id ? { ...f, unavailableSlotIds: f.unavailableSlotIds.concat(mine) } : f); }
+        const mine = genes.filter(g => g.facultyId === t.id).map(g => E.periodOfStart(g.slotId)).slice(0, 2); faculty = faculty.map(f => f.id === t.id ? { ...f, unavailableSlotIds: f.unavailableSlotIds.concat(mine) } : f); }
       if (kind === 1) faculty = faculty.filter(f => f.id !== genes[0].facultyId);
       if (kind === 2) { const used = genes.find(g => g.roomId >= 0); if (used) rooms = rooms.filter(r => r.id !== used.roomId); }
-      if (kind === 3) sections = sections.concat([{ ...sections[0], id: 901, subjectCode: "N1", roomTypeRequired: "online" }, { ...sections[1], id: 902, subjectCode: "N2", sectionName: "BSIT-9Z", roomTypeRequired: "online" }]);
+      if (kind === 3) sections = sections.concat([{ ...sections[0], id: 901, subjectCode: "N1", roomTypeRequired: "online", labUnits: 0 }, { ...sections[1], id: 902, subjectCode: "N2", sectionName: "BSIT-9Z", roomTypeRequired: "online", labUnits: 0 }]);
       const before = pad(genes, sections), affected = E.findConflictingIndices(faculty, rooms, sections, SLOTS, before);
       const r = E.repairSchedule(faculty, rooms, sections, SLOTS, genes, { generations: 30, popSize: 20, keepOthers: true });
       eq(r.genes.length, sections.length);
@@ -998,11 +1025,11 @@
   test("a class that fits nowhere without moving others keeps its place and is listed, now and at the next update", () => {
     const faculty = [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [], preferredDays: [] }, { id: 1, name: "B", specializations: ["Networking"], maxUnits: 21, unavailableSlotIds: [], preferredDays: [] }];
     const online = over => sec(Object.assign({ roomTypeRequired: "online", sectionName: "BSIT-1A" }, over));
-    // The first class is now fixed to Mon P2, when its students already have the second one.
-    const sections = [online({ fixedSlotId: slotAt("Mon", 2) }), online({ requiredSpecialization: "Networking" })];
-    const genes = [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 1) }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 2) }];
+    // The first class is now fixed to Mon P2 (3 hours from 8:30 AM), when its students already have the second one (from 10:00 AM).
+    const sections = [online({ fixedSlotId: periodAt("Mon", 2) }), online({ requiredSpecialization: "Networking" })];
+    const genes = [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: 0 }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: 6 }];
     const before = E.repairSchedule(faculty, [], sections, SLOTS, genes, GA);
-    assert(before.genes[1].slotId !== slotAt("Mon", 2), "an ordinary update makes room by moving the other class");
+    assert(before.genes[1].slotId !== 6, "an ordinary update makes room by moving the other class");
     let now = genes;
     for (let k = 0; k < 2; k++) {
       const r = E.repairSchedule(faculty, [], sections, SLOTS, now, Object.assign({ keepOthers: true }, GA));
@@ -1011,20 +1038,22 @@
     }
     // Two affected classes: the one that can move does, and not onto the place the other one keeps.
     const rooms = [{ id: 0, name: "Lab", type: "laboratory", capacity: 40 }];
-    const two = [sec({ sectionName: "BSIT-1A", fixedSlotId: slotAt("Mon", 2) }), sec({ sectionName: "BSIT-2A" }), sec({ sectionName: "BSIT-1A", requiredSpecialization: "Networking", roomTypeRequired: "online" })];
-    const f2 = [{ ...faculty[0], unavailableSlotIds: SLOTS.map(s => s.id).filter(id => id !== slotAt("Mon", 1) && id !== slotAt("Mon", 2) && id !== slotAt("Tue", 1)) }, faculty[1]];
-    const g2 = [{ facultyId: 0, roomId: 0, slotId: slotAt("Mon", 1) }, { facultyId: 0, roomId: 0, slotId: slotAt("Wed", 1) }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 2) }];
+    const short = over => sec(Object.assign({ units: 1, labUnits: 1 }, over));                            // a 3-hour lab
+    const two = [short({ sectionName: "BSIT-1A", fixedSlotId: periodAt("Mon", 2) }), short({ sectionName: "BSIT-2A" }), sec({ sectionName: "BSIT-1A", requiredSpecialization: "Networking", roomTypeRequired: "online" })];
+    const free = [periodAt("Mon", 1), periodAt("Mon", 2), periodAt("Mon", 3), periodAt("Tue", 1), periodAt("Tue", 2)];   // the only periods A can teach
+    const f2 = [{ ...faculty[0], unavailableSlotIds: SLOTS.map(s => s.id).filter(id => !free.includes(id)) }, faculty[1]];
+    const g2 = [{ facultyId: 0, roomId: 0, slotId: 0 }, { facultyId: 0, roomId: 0, slotId: hh("Wed", 0) }, { facultyId: 1, roomId: E.ONLINE_ROOM_ID, slotId: 6 }];
     // (A run this short has no polish that could put a mistake right.)
     const r2 = E.repairSchedule(f2, rooms, two, SLOTS, g2, { keepOthers: true, generations: 1, popSize: 2 });
     assert(sameGene(r2.genes[0], g2[0]) && sameGene(r2.genes[2], g2[2]), "the stuck class and the other keep their places");
-    assert(r2.genes[1].slotId !== slotAt("Mon", 1), "not on top of the stuck class"); eq(JSON.stringify(r2.unplaced), "[0]");
+    eq(r2.genes[1].slotId, hh("Tue", 0), "not on top of the stuck class: the only free time left for it"); eq(JSON.stringify(r2.unplaced), "[0]");
     // A class that breaks two rules where it is, and would break only one on top of a class of its students: still not moved there.
-    const f3 = [{ ...faculty[0], unavailableSlotIds: [slotAt("Mon", 1)] }, faculty[1]];
+    const f3 = [{ ...faculty[0], unavailableSlotIds: [periodAt("Mon", 1)] }, faculty[1]];
     const r3 = E.repairSchedule(f3, [], sections, SLOTS, genes, Object.assign({ keepOthers: true }, GA));
     eq(JSON.stringify(r3.genes), JSON.stringify(genes)); eq(JSON.stringify(r3.unplaced), "[0]");
     // The same beside an affected class that can be placed, so the polish does run.
     const three = sections.concat([online({ sectionName: "BSIT-3A" })]), g4 = genes.concat([{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Tue", 1) }]);
-    const f4 = [{ ...f3[0], unavailableSlotIds: [slotAt("Mon", 1), slotAt("Tue", 1)] }, faculty[1]];
+    const f4 = [{ ...f3[0], unavailableSlotIds: [periodAt("Mon", 1), periodAt("Tue", 1)] }, faculty[1]];
     const r4 = E.repairSchedule(f4, [], three, SLOTS, g4, Object.assign({ keepOthers: true }, GA));
     assert(sameGene(r4.genes[0], g4[0]) && sameGene(r4.genes[1], g4[1]), "neither the stuck class nor the other moved"); assert(r4.genes[2].slotId !== slotAt("Tue", 1)); eq(JSON.stringify(r4.unplaced), "[0]");
   });
@@ -1032,7 +1061,9 @@
   // ---- classes for a new teacher (giveClasses) ----
   const teach = (id, specs, maxUnits, more) => Object.assign({ id, name: "T" + id, specializations: specs, maxUnits, preferredDays: [], unavailableSlotIds: [], preferredSlotIds: [], teachingTimes: [] }, more);
   const cls = (n, over) => sec(Object.assign({ id: n, sectionName: "S-" + n, roomTypeRequired: "online" }, over));
-  const at = (facultyId, day, period, roomId) => ({ facultyId, roomId: roomId == null ? E.ONLINE_ROOM_ID : roomId, slotId: slotAt(day, period) });
+  // A 3-hour class takes two periods, so these tests count in 3-hour blocks of a day: 1 is 7:00-10:00 AM, 2 10:00 AM-1:00 PM,
+  // 3 1:00-4:00 PM, 4 4:00-7:00 PM.
+  const at = (facultyId, day, block, roomId) => ({ facultyId, roomId: roomId == null ? E.ONLINE_ROOM_ID : roomId, slotId: hh(day, (block - 1) * 6) });
   const give = (faculty, sections, genes, id, rooms) => E.giveClasses(faculty, rooms || [], sections, SLOTS, genes, id);
   const brief = r => r.picks.map(p => p.index + ":" + p.why + ":" + p.from.facultyId + ">" + p.to.facultyId).join(" ");
 
@@ -1063,17 +1094,17 @@
     const genes = [at(1, "Mon", 1), at(1, "Mon", 2), at(1, "Mon", 3), at(77, "Tue", 1), none, none, at(2, "Thu", 1)];   // 5: removed by hand (others could teach it)
     const r = give(faculty, sections, genes, 9, rooms);
     eq(r.picks.map(p => p.index + ":" + p.why).join(" "), "4:noTeacher 3:left 0:over", "then enough: teacher 1 is within the maximum, and nobody is busier than the newcomer");
-    const arts = r.picks[0].to; eq(arts.roomId, 1, "a lab with enough seats"); eq(SLOTS[arts.slotId].day, "Wed", "the first free time on a preferred day"); eq(SLOTS[arts.slotId].period, 1);
+    const arts = r.picks[0].to; eq(arts.roomId, 1, "a lab with enough seats"); eq(E.timeOf(arts.slotId, 18).day, "Wed", "the first free time on a preferred day"); eq(E.timeOf(arts.slotId, 18).period, 1);
     eq(brokenRules({ faculty, rooms, sections }, E.withPicks(genes, sections, r.picks)).length, 0);
     // A new class that still waits is offered; its students' and the lab's other classes are respected.
     const late = sections.concat([cls(7, { sectionName: "S-7", roomTypeRequired: "laboratory", enrolledStudents: 30 })]);
-    const busyLab = SLOTS.filter(s => s.day === "Wed").map(s => ({ ...at(2, "Wed", s.period, 1) }));
-    const many = late.slice(0, 7).concat(busyLab.map((g, k) => cls(20 + k, { roomTypeRequired: "laboratory", enrolledStudents: 30, requiredSpecialization: "Networking" })), [late[7]]);
+    const busyLab = [1, 2, 3, 4].map(b => at(2, "Wed", b, 1));                          // the big lab all Wednesday: four 3-hour blocks
+    const many = late.slice(0, 7).concat(busyLab.map((g, k) => cls(20 + k, { units: 1, labUnits: 1, roomTypeRequired: "laboratory", enrolledStudents: 30, requiredSpecialization: "Networking" })), [late[7]]);
     const f2 = faculty.concat([teach(2000, ["Networking"], 40)]);
-    const g2 = genes.slice(0, 4).concat([at(9, "Fri", 9, 1), none, genes[6]], busyLab.map(g => ({ ...g, facultyId: 2000 })));
+    const g2 = genes.slice(0, 4).concat([at(9, "Fri", 1, 1), none, genes[6]], busyLab.map(g => ({ ...g, facultyId: 2000 })));
     const r2 = give(f2, many, g2, 9, rooms), w = r2.picks.find(p => p.index === many.length - 1);
-    assert(w && w.why === "noTeacher", "the waiting class: " + brief(r2)); assert(SLOTS[w.to.slotId].day !== "Wed", "the only big enough lab is taken all Wednesday");
-    // Teacher 1 (9 hours of 6) and 2000 (the Wednesday lab, 81 of 40) were over before; the newcomer, full, cannot relieve them.
+    assert(w && w.why === "noTeacher", "the waiting class: " + brief(r2)); assert(E.timeOf(w.to.slotId, 18).day !== "Wed", "the only big enough lab is taken all Wednesday");
+    // Teacher 1 (9 hours of 6) was over before; the newcomer, full, cannot relieve them.
     eq(brokenRules({ faculty: f2, rooms, sections: many }, E.withPicks(g2, many, r2.picks)).filter(x => !/left|unqualified 3$|over-maximum (1|2000)$/.test(x)).length, 0);
   });
 
@@ -1094,15 +1125,15 @@
 
   test("a new teacher never gets more than their maximum, a time they cannot teach, or two classes at once", () => {
     const base = [teach(1, ["Programming"], 21)], sections = [0, 1, 2, 3, 4, 5].map(n => cls(n));
-    const genes = [at(1, "Mon", 1), at(1, "Mon", 2), at(1, "Mon", 3), at(1, "Mon", 4), at(1, "Mon", 5), at(1, "Mon", 8)];
+    const genes = [at(1, "Mon", 1), at(1, "Mon", 3), at(1, "Tue", 1), at(1, "Mon", 2), at(1, "Tue", 3), at(1, "Mon", 4)];
     eq(give(base.concat(teach(9, ["Programming"], 5)), sections, genes, 9).picks.length, 1, "5 units hold one class of 3");
-    const only = give(base.concat(teach(9, ["Programming"], 21, { unavailableSlotIds: [slotAt("Mon", 1), slotAt("Mon", 2)], teachingTimes: ["Morning", "Evening"] })), sections, genes, 9);
-    eq(only.picks.map(p => p.index).join(), "2,5", "not P1, P2 (unavailable) or P4, P5 (afternoon)");
+    const only = give(base.concat(teach(9, ["Programming"], 21, { unavailableSlotIds: [periodAt("Mon", 1), periodAt("Mon", 2)], teachingTimes: ["Morning", "Evening"] })), sections, genes, 9);
+    eq(only.picks.map(p => p.index).sort().join(), "2,5", "not Mon P1-P2 (unavailable), and not a class that reaches the afternoon (10:00 AM-1:00 PM, 1:00-4:00 PM)");
     const two = [teach(1, ["Programming"], 6), teach(2, ["Programming"], 6), teach(9, ["Programming"], 21)];
     const same = give(two, sections.slice(0, 4), [at(1, "Mon", 1), at(1, "Mon", 2), at(2, "Mon", 1), at(2, "Mon", 2)], 9);
     eq(new Set(same.picks.map(p => p.to.slotId)).size, same.picks.length, "never two at one time");
     const busy = give(two, sections.slice(0, 5), [at(1, "Mon", 1), at(1, "Mon", 2), at(2, "Mon", 1), at(2, "Mon", 2), at(9, "Mon", 1)], 9);
-    assert(!busy.picks.some(p => p.to.slotId === slotAt("Mon", 1)), "nor at a time they already teach");
+    assert(!busy.picks.some(p => p.to.slotId === hh("Mon", 0)), "nor at a time they already teach");
   });
 
   test("a new teacher's classes: no rule is broken and nobody is left with less than the newcomer, on ten schedules", () => {
@@ -1135,7 +1166,7 @@
   });
 
   // ---- the AI's suggestions in Edit Assignment (suggestTeachers, panel revision 2026-12-12) ----
-  const mon1 = () => SLOTS.find(s => s.id === slotAt("Mon", 1)), order = list => list.map(x => x.id).join();
+  const mon1 = () => ({ slotId: hh("Mon", 0) }), order = list => list.map(x => x.id).join();   // the times chosen in Edit Assignment
   test("suggestTeachers: free before busy, under the maximum before over it, then a preferred day, then the lighter share", () => {
     const sections = [0, 1, 2, 3, 4, 5].map(n => cls(n));            // online, 3 units: 3 hours each
     // Class 0 is edited, at Mon P1. T1 teaches class 1 then; T2 has classes 2 and 3 on other days (6 of 21 hours); T3 class 4
@@ -1152,11 +1183,12 @@
   });
 
   test("suggestTeachers: what stops a teacher is said; the class being edited is neither busy nor counted", () => {
-    const sections = [cls(0), cls(1)], slot = mon1();
-    const faculty = [teach(1, ["Programming"], 21), teach(2, ["Programming"], 21, { unavailableSlotIds: [slot.id] }),
-      teach(3, ["Programming"], 21, { teachingTimes: ["Evening"] }), teach(4, ["Programming"], 21), teach(5, ["Programming"], 21, { unitsElsewhere: 6, preferredSlotIds: [slot.id] })];
+    const sections = [cls(0), cls(1)], slot = mon1(), mon = periodAt("Mon", 1);
+    const faculty = [teach(1, ["Programming"], 21), teach(2, ["Programming"], 21, { unavailableSlotIds: [mon] }),
+      teach(3, ["Programming"], 21, { teachingTimes: ["Evening"] }), teach(4, ["Programming"], 21), teach(5, ["Programming"], 21, { unitsElsewhere: 6, preferredSlotIds: [mon] })];
     const genes = [at(1, "Mon", 1), at(4, "Tue", 2)];
-    const s = E.suggestTeachers(faculty, sections, genes, 0, slot, [{ facultyId: 4, roomId: -2, slotId: slot.id, units: 3 }]), by = id => s.find(x => x.id === id);
+    const busy = [{ facultyId: 4, roomId: -2, slotId: 3, halves: 6, units: 3 }];   // another department's class from 8:30 AM: it meets this time partly
+    const s = E.suggestTeachers(faculty, sections, genes, 0, slot, busy), by = id => s.find(x => x.id === id);
     eq(by(1).reason, "Free at this time · 0 of 21 hours", "its own class: not busy, not counted");
     eq(by(2).problem, "Can't teach at this time"); eq(by(3).problem, "Teaches only in the Evening");
     eq(by(4).problem, "Teaches for another department at this time"); eq(by(4).hours, 3);
@@ -1246,13 +1278,14 @@
   });
 
   test("preferredDayCounts: placed classes on their teacher's preferred days; removed and unplaced ones are skipped", () => {
-    const slots = [{ id: 0, day: "Mon" }, { id: 1, day: "Tue" }];
     const facultyById = { 7: { id: 7, preferredDays: ["Mon"] } };
-    const genes = [{ facultyId: 7, slotId: 0 }, { facultyId: 7, slotId: 1 },   // one on a preferred day, one not
+    const genes = [{ facultyId: 7, slotId: 0 }, { facultyId: 7, slotId: 27 },   // one on a preferred day (Mon), one not (Tue)
       { facultyId: -1, slotId: 0 }, { facultyId: 7, slotId: -1 }, { facultyId: 99, slotId: 0 }];   // removed, unplaced, a deleted teacher
-    const r = E.preferredDayCounts(genes, facultyById, slots);
+    const r = E.preferredDayCounts(genes, facultyById, SLOTS);
     eq(r.preferred, 1, "on a preferred day");
     eq(r.other, 1, "on another day");
+    const both = E.preferredDayCounts([{ facultyId: 7, slotId: 27, lectureSlotId: 0 }], facultyById, SLOTS);
+    eq(both.preferred + " " + both.other, "1 1", "a class with a lecture and a lab counts each meeting");
   });
 
   // Department approval: Full Regenerate keeps the approved departments' classes and builds the others again around them.
@@ -1265,6 +1298,115 @@
     const rebuilt = again.genes.filter((g, i) => !keepGenes[i] && JSON.stringify(g) !== JSON.stringify(first.genes[i])).length;
     assert(rebuilt > 0, "nothing was built again");
     assert(again.violations.total <= first.violations.total, "conflicts went up: " + first.violations.total + " → " + again.violations.total);
+  });
+
+  // ====================================================================
+  // 8. REAL CLASS LENGTHS (2026-12-14): a lecture unit is 1 hour online, a lab unit 3 hours in a laboratory
+  // ====================================================================
+  const L = o => sec(Object.assign({ units: 1, labUnits: 1, sectionName: "1A" }, o));                 // a 3-hour lab
+  const O = o => sec(Object.assign({ units: 2, labUnits: 0, roomTypeRequired: "online", sectionName: "1A" }, o));
+  const B = o => sec(Object.assign({ units: 3, labUnits: 1, sectionName: "1A" }, o));                 // 2 h lecture + 3 h lab
+  const hh = (day, h) => E.DAYS.indexOf(day) * 27 + h;                                                // h: half hours after 7:00 (a half-hour start: hh("Tue", 3) is Tue 8:30 AM)
+
+  test("times: a period starts 3 half hours after the one before, and a meeting ends within its day", () => {
+    eq(E.HALVES, 27); eq(E.startOfPeriod(10), 30); eq(E.periodOfStart(30), 10); eq(E.periodOfStart(29), 9);
+    eq(E.fits(hh("Mon", 21), 6), true); eq(E.fits(hh("Mon", 22), 6), false); eq(E.fits(-1, 6), false);
+    eq(E.timeOf(hh("Tue", 2), 4).label, "Tue 8:00-10:00 AM");
+    eq(E.overlaps(0, 4, 4, 2), false); eq(E.overlaps(0, 5, 4, 2), true); eq(E.overlaps(26, 6, 27, 6), false);
+  });
+  test("meetings: lecture units are hours online, lab units 3 hours in a laboratory", () => {
+    eq(JSON.stringify(E.needsOf(B())), '[{"kind":"lecture","halves":4},{"kind":"lab","halves":6}]');
+    eq(JSON.stringify(E.needsOf(L())), '[{"kind":"lab","halves":6}]');
+    eq(JSON.stringify(E.needsOf(O())), '[{"kind":"lecture","halves":4}]');
+    eq(E.needsOf(sec({ units: 3 })).map(n => n.kind + n.halves).join(), "lab18");      // saved before: all lab
+    const g = { facultyId: 0, roomId: 0, slotId: hh("Wed", 12), lectureSlotId: hh("Mon", 0) };
+    eq(E.meetingsOf(B(), g).map(m => [m.kind, m.start, m.halves, m.roomId].join(":")).join(), "lecture:0:4:-2,lab:66:6:0");
+    eq(E.timeText(B(), g), "Mon 7:00-9:00 AM + Wed 1:00-4:00 PM");
+    const noLecture = Object.assign({}, g, { lectureSlotId: undefined });
+    eq(E.isPlaced(B(), noLecture), false); eq(E.meetingsOf(B(), noLecture).length, 1);
+    eq(E.meetingsOf(L(), g).length, 1);                                               // a lecture time left over is ignored
+    eq(E.meetingsOf(L(), Object.assign({}, g, { facultyId: -1 })).length, 0);
+  });
+  test("meetings: can't teach and teaching time cover the whole meeting", () => {
+    const fac = { unavailableSlotIds: [1] };                                          // Mon 8:30-10:00 AM
+    eq(E.blockedAt(fac, hh("Mon", 0), 4), "unavailable"); eq(E.blockedAt(fac, hh("Mon", 0), 3), null);
+    eq(E.blockedAt({ teachingTimes: ["Morning"] }, hh("Mon", 6), 6), "teachingTime");
+    eq(E.blockedAt({ busy: [{ start: hh("Mon", 2), halves: 4 }] }, hh("Mon", 5), 2), "elsewhere");
+  });
+
+  const T = o => Object.assign({ id: 0, name: "T", specializations: ["Programming"], maxUnits: 24, preferredDays: [], teachingTimes: [], unavailableSlotIds: [] }, o);
+  const R = o => Object.assign({ id: 0, name: "Lab 1", type: "laboratory", capacity: 40 }, o);
+  const gn = (slotId, o) => Object.assign({ facultyId: 0, roomId: 0, slotId }, o);
+  const tally = (sections, genes, fac, rooms) => E.countViolations(fac || [T()], rooms || [R()], sections, SLOTS, genes);
+
+  test("overlap: two meetings with different starts clash, back to back does not", () => {
+    const v = tally([L(), L()], [gn(hh("Mon", 0)), gn(hh("Mon", 2))]);
+    eq([v.facultyConflicts, v.roomConflicts, v.sectionConflicts, v.total].join(), "1,1,1,3");
+    eq(tally([L(), L()], [gn(hh("Mon", 0)), gn(hh("Mon", 6))]).total, 0);
+    const e = E.listConflicts([T()], [R()], [L(), L()], SLOTS, [gn(hh("Mon", 0)), gn(hh("Mon", 2))]).find(x => x.rule === "facultyConflicts");
+    eq([e.start, e.halves, e.count].join(), [hh("Mon", 2), 4, 1].join());
+  });
+  test("overlap: a class's lecture and lab cannot be at once", () => {
+    const v = tally([B()], [gn(hh("Mon", 0), { lectureSlotId: hh("Mon", 2) })]);
+    eq([v.facultyConflicts, v.sectionConflicts, v.roomConflicts].join(), "1,1,0");
+  });
+  test("fixed time is the first meeting's start", () => {
+    const s = [B({ fixedSlotId: 1 })];                                                  // Mon 8:30 AM
+    eq(tally(s, [gn(hh("Tue", 0), { lectureSlotId: hh("Mon", 3) })]).fixedSlot, 0);
+    eq(tally(s, [gn(hh("Tue", 0), { lectureSlotId: hh("Mon", 0) })]).fixedSlot, 1);
+  });
+  test("a day ends at 8:30 PM, and a meeting longer than it cannot be placed", () => {
+    eq(tally([L()], [gn(hh("Mon", 23))]).unavailable, 1);
+    const long = L({ units: 5, labUnits: 5 }), late = L({ fixedSlotId: 8 });           // 15 hours; 3 hours from 7:00 PM
+    [long, late].forEach(s => { eq(E.canBePlaced([T()], [R()], s), false); eq(tally([s], [gn(-1, { facultyId: -1, roomId: -1 })]).unplaceable, 1); });
+    eq(E.whyNotAt([T()], [R()], [L()], SLOTS, [gn(0)], 0, 0, hh("Mon", 24)).some(w => w.kind === "tooLong"), true);
+  });
+  test("busy elsewhere: a room and a shared teacher", () => {
+    eq(tally([L()], [gn(hh("Mon", 2))], [T()], [R({ busy: [{ start: 0, halves: 6 }] })]).roomConflicts, 1);
+    eq(tally([L()], [gn(hh("Mon", 2))], [T({ busy: [{ start: 0, halves: 6 }] })]).unavailable, 1);
+  });
+  test("placing avoids a room another department holds (an update, give classes, why not)", () => {
+    const rooms = [R({ busy: [{ start: 0, halves: 6 }] }), R({ id: 1, name: "Lab 2" })];
+    const up = E.repairSchedule([T()], rooms, [L()], SLOTS, [], { keepOthers: true, generations: 5, popSize: 4 }).genes[0];
+    assert(!(up.roomId === 0 && up.slotId < 6), "an update put it in the held room: " + JSON.stringify(up));
+    const only = [R({ busy: [0, 1, 2, 3, 4, 5].map(d => ({ start: d * 27, halves: 27 })) })];
+    eq(E.giveClasses([T()], only, [L()], SLOTS, [{ facultyId: -1, roomId: -1, slotId: -1, isNew: true }], 0).picks.length, 0, "the only lab is held all week");
+    eq(JSON.stringify(E.whyNotAt([T()], only, [L()], SLOTS, [gn(-1, { facultyId: -1, roomId: -1 })], 0, 0, 0)), '[{"kind":"room"}]');
+  });
+  test("lab units added later: an update gives the class its lecture and keeps the lab", () => {
+    const genes = [gn(hh("Tue", 4))], v = tally([B()], genes);
+    eq([v.waiting, v.total].join(), "1,0"); assert(E.findConflictingIndices([T()], [R()], [B()], SLOTS, genes).has(0));
+    const g = E.repairSchedule([T()], [R()], [B()], SLOTS, genes).genes[0];
+    eq(g.slotId, hh("Tue", 4)); assert(E.isPlaced(B(), g));
+  });
+  test("an update that only needs another room keeps both times", () => {
+    const g = E.repairSchedule([T()], [R({ id: 1 })], [B()], SLOTS, [gn(hh("Mon", 4), { lectureSlotId: hh("Tue", 0) })]).genes[0];
+    eq([g.roomId, g.slotId, g.lectureSlotId].join(), [1, hh("Mon", 4), hh("Tue", 0)].join());
+  });
+  test("give classes and suggestions see a teacher busy for part of a meeting", () => {
+    const left = h => [gn(hh("Mon", 0), { facultyId: 1 }), gn(hh("Mon", h), { facultyId: 99, roomId: 1 })];
+    const give = h => E.giveClasses([T({ id: 1 })], [R(), R({ id: 1 })], [L(), L({ sectionName: "1B" })], SLOTS, left(h), 1).picks.length;
+    eq(give(2), 0); eq(give(6), 1);
+    eq(E.suggestTeachers([T()], [L(), L()], [gn(hh("Mon", 0)), gn(hh("Tue", 0))], 1, { slotId: hh("Mon", 2) })[0].problem, "Teaches another class at this time");
+  });
+  test("class lengths: meetings of one day go side by side only when they overlap", () => {
+    eq(E.lanes([{ start: 0, halves: 6 }, { start: 2, halves: 4 }, { start: 6, halves: 2 }]).map(l => l.map(x => x.start).join()).join("|"), "0,6|2");
+    eq(E.lanes([{ start: 3, halves: 2 }, { start: 0, halves: 3 }]).map(l => l.map(x => x.start).join()).join("|"), "0,3");
+    eq(E.lanes([]).length, 0);
+  });
+  test("a teacher whose time is shorter than the lab: a conflict, not a hang", () => {
+    const r = E.runGA([T({ teachingTimes: ["Morning"] })], [R()], [L({ units: 2, labUnits: 2 })], SLOTS, { generations: 5 });
+    assert(r.violations.total > 0);
+  });
+  test("samples: every class placed with all its meetings and no conflict", () => {
+    [E.generateSyntheticData(10, 20, 7, 42), E.generateExpandedData(7)].forEach(d => {
+      const r = E.runGA(d.faculty, d.rooms, d.sections, SLOTS, { generations: 40 });
+      eq(r.violations.total, 0);
+      d.sections.forEach((s, i) => {
+        assert(E.isPlaced(s, r.genes[i]), s.subjectCode);
+        E.meetingsOf(s, r.genes[i]).forEach(m => assert((m.start % 27) % 2 === 0 || m.start % 27 + m.halves === 27, "odd start"));
+      });
+    });
   });
 
   // ---------------- run everything ----------------

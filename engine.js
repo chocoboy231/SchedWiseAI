@@ -313,14 +313,21 @@ function isOnline(section) {
   return section.roomTypeRequired === "online";
 }
 // ---------------------------------------------------------------------
-// hoursOf(section): the hours a week a class counts in its teacher's load. A laboratory unit is
-// 3 hours and any other unit 1 (the panel's rule, 2026-12-12):
-//   hoursOf({ units: 3, roomTypeRequired: "laboratory" }) -> 9      hoursOf({ units: 3, roomTypeRequired: "online" }) -> 3
+// hoursOf(section): the hours a week a class counts in its teacher's load. A lab unit is 3 hours
+// and a lecture unit 1 (the panel's rule, 2026-12-12); labUnits of a class's units are lab units
+// (2026-12-13), and a class with lab units needs a laboratory:
+//   hoursOf({ units: 3, labUnits: 1, roomTypeRequired: "laboratory" }) -> 5 (2 lecture + 1 lab)
+//   hoursOf({ units: 3, labUnits: 0, roomTypeRequired: "online" }) -> 3
+// A class saved before 2026-12-13 has no labUnits: a laboratory class's units were all lab units
+// (labUnitsOf), so it counts as it did: hoursOf({ units: 3, roomTypeRequired: "laboratory" }) -> 9.
 // A teacher's maximum is in hours too: it is still called maxUnits, so saved data needs no change.
 // ---------------------------------------------------------------------
 const LAB_HOURS_PER_UNIT = 3;
+function labUnitsOf(section) {
+  return section.labUnits != null ? section.labUnits : (section.roomTypeRequired === "laboratory" ? section.units : 0);
+}
 function hoursOf(section) {
-  return section.units * (section.roomTypeRequired === "laboratory" ? LAB_HOURS_PER_UNIT : 1);
+  return section.units + (LAB_HOURS_PER_UNIT - 1) * labUnitsOf(section);
 }
 
 // ---------------------------------------------------------------------
@@ -1411,7 +1418,7 @@ function generateSyntheticData(nFaculty, nSections, nRooms, seed) {
     const letter = String.fromCharCode(65 + Math.floor(i/pool.length));
     sections.push({
       id:i, subjectCode:row[0], subjectName:row[1], sectionName:"BSIT-"+yearLevel+letter,
-      units: pick([3,3,3,5]), requiredSpecialization: row[2], roomTypeRequired: row[3],
+      units: pick([3,3,3,5]), requiredSpecialization: row[2], roomTypeRequired: row[3], labUnits: row[3] === "laboratory" ? 1 : 0,
       enrolledStudents: row[3]==="online" ? 25+rint(21) : 25+rint(16),
       yearLevel: yearLevel, semester: pick(["1st Semester", "2nd Semester"]),
       category: row[0].startsWith("GE") ? "Minor" : "Major",   // GE (general education) subjects are minors
@@ -1471,7 +1478,7 @@ function generateExpandedData(seed) {
       subjects.forEach(([code, name, spec, type, units, prereq]) => {
         sections.push({
           id: sections.length, subjectCode: code, subjectName: name, sectionName: program + "-" + (y + 1) + "A",
-          program, units, requiredSpecialization: spec, roomTypeRequired: type,
+          program, units, requiredSpecialization: spec, roomTypeRequired: type, labUnits: type === "laboratory" ? 1 : 0,
           enrolledStudents: type === "online" ? 30 + rint(16) : 25 + rint(21),   // labs 25–45
           yearLevel: y + 1, semester: "1st Semester", category: code.startsWith("GE") ? "Minor" : "Major",
           schoolYear: SY, fixedSlotId: null, prerequisiteCode: prereq, ...sampleCodes(sections.length),
@@ -1599,7 +1606,7 @@ function pageNumbers(page, pageCount) {
 // ---------------------------------------------------------------------
 window.SchedEngine = {
   buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, fullName, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
-  SPECIALIZATIONS, EMPLOYMENT_STATUSES, MAX_HOURS, maxHoursOf, LAB_HOURS_PER_UNIT, hoursOf, hoursByTeacher, overMaximum, withinMaximums, noRoomFor,
+  SPECIALIZATIONS, EMPLOYMENT_STATUSES, MAX_HOURS, maxHoursOf, LAB_HOURS_PER_UNIT, labUnitsOf, hoursOf, hoursByTeacher, overMaximum, withinMaximums, noRoomFor,
   CALENDAR_DAYS, DAY_NAMES, ONLINE_ROOM_ID, isOnline, suggestTeachers,
   repairSchedule, findConflictingIndices, listConflicts, fitness, preferredDayCounts, isLocked, giveClasses, withPicks, putBack, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,

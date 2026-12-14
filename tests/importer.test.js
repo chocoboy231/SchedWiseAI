@@ -83,14 +83,18 @@
   // rank. Most tests use them, because such a workbook must still upload; the template's own columns have their tests
   // (section 2b).
   const OLD_FACULTY = ["Name *", "ID number", "Subject areas *", "Max units *", "Employment status", "Academic rank", "Preferred days", "Not available", "Teaching time"];
-  // book({ Faculty: rows, ... }) puts each sheet's header row (from COLUMNS; Faculty: OLD_FACULTY) in front of its rows.
+  // The Subjects columns before 2026-12-13, with Units and Class type where the template now has Lecture units and Lab units.
+  // Most tests use them too, because such a workbook must still upload; the new columns have their tests (section 3b).
+  const OLD_SUBJECTS = ["Subject code *", "Program", "Subject name", "Section *", "Units *", "Subject area *", "Class type *", "Students *", "Year level *",
+    "Semester *", "School year", "Category", "Fixed day", "Fixed period", "Prerequisite", "OrangeApps code", "ClassIn code"];
+  // book({ Faculty: rows, ... }) puts each sheet's header row (from COLUMNS; Faculty: OLD_FACULTY; Subjects: OLD_SUBJECTS) in front of its rows.
   // A sheet given as null is left out; a sheet the template does not know is passed as it is.
   function book(sheets) {
     const out = {};
     Object.keys(sheets).forEach(name => {
       if (sheets[name] === null) return;
       // (The Faculty rows here are those of an older workbook, without the ID number column; see bookWithIds.)
-      const headers = name === "Faculty" ? OLD_FACULTY.filter(h => h !== "ID number") : I.COLUMNS[name] && I.COLUMNS[name].map(c => c.header);
+      const headers = name === "Faculty" ? OLD_FACULTY.filter(h => h !== "ID number") : name === "Subjects" ? OLD_SUBJECTS : I.COLUMNS[name] && I.COLUMNS[name].map(c => c.header);
       out[name] = headers ? [headers].concat(sheets[name]) : sheets[name];
     });
     return out;
@@ -219,7 +223,7 @@
     eq(bad.errors[0].message, "Use Full-time or Part-time.");
     assert(!withStatus(["Part-time"]).notes.some(n => /Contractual/.test(n.message)), "nothing is said when there is none");
     assert(I.templateRows().Instructions.some(r => r[0] === "Employment status: Full-time or Part-time. If empty: Full-time. It sets the most hours a week the teacher may teach:"
-      + " Full-time 24, Part-time 12. A class counts its units as hours, and a Laboratory class 3 hours for each unit (3 units: 9 hours)."), "the instructions");
+      + " Full-time 24, Part-time 12. A lecture unit counts 1 hour a week and a lab unit 3 hours (2 lecture + 1 lab units: 5 hours)."), "the instructions");
     assert(!I.templateRows().Instructions.some(r => /^Max (hours|units)/.test(r[0])), "no Max hours line");
   });
 
@@ -421,6 +425,57 @@
     const r = I.parseWorkbook(t); assert(!r.ok); assert(r.errors.some(e => e.sheet === "Faculty" && e.row === null), "only the examples, so no data");
   });
 
+  // ---- 3b. Lecture units and Lab units (2026-12-13, panel items 1 and 6): they replace Units and Class type ----
+  // newSubjects(rows): a workbook whose Subjects sheet has the template's own columns. subRow: code, section, lecture, lab, area.
+  const newSubjects = rows => Object.assign(book({ Faculty: F, Subjects: null, Rooms: R }), { Subjects: [I.COLUMNS.Subjects.map(c => c.header)].concat(rows) });
+  const subRow = (code, section, lecture, lab, area) => [code, "", "", section, lecture, lab, area || "Programming", 30, 1, "1st"];
+  const unitsOf = r => JSON.stringify(r.data.sections.map(s => [s.units, s.labUnits, s.roomTypeRequired, E.hoursOf(s)]));
+  const problems = r => r.errors.map(e => [e.sheet, e.row, e.column, e.message].join(" | ")).join(" / ");
+
+  test("the template's Subjects sheet has Lecture units and Lab units, not Units and Class type, and says what they count", () => {
+    eq(I.COLUMNS.Subjects.slice(4, 7).map(c => c.header).join(), "Lecture units *,Lab units *,Subject area *");
+    assert(!I.COLUMNS.Subjects.some(c => /^(units|class type)/i.test(c.header)), "no Units or Class type");
+    const t = I.templateRows(), h = t.Subjects[0], at = name => h.indexOf(name);
+    eq(t.Subjects.slice(1).map(row => row[0] + " " + row[at("Lecture units *")] + "+" + row[at("Lab units *")]).join(), "EXAMPLE IT101 2+1,EXAMPLE ACC101 3+0");
+    const text = t.Instructions.map(r => r[0]).join("\n");
+    assert(/^Lecture units \*: a whole number from 0 to 10/m.test(text) && /^Lab units \*: a whole number from 0 to 10/m.test(text), "a line for each");
+    assert(/2 lecture \+ 1 lab units: 5 hours/.test(text) && /needs a laboratory/.test(text) && /held online/.test(text), "what they count and need");
+    assert(!/^(Units|Class type) \*/m.test(text) && !/9 hours/.test(text), "no line for the old columns");
+  });
+
+  test("Lecture units and Lab units: the units are their sum, lab units make a laboratory class, and each lab unit counts 3 hours", () => {
+    const r = I.parseWorkbook(newSubjects([subRow("IT101", "BSIT-1A", 2, 1), subRow("ACC101", "BSA-1A", 3, 0, "Accounting"), subRow("IT102", "BSIT-1A", 0, 1)]), OPT);
+    assert(r.ok, problems(r));
+    eq(unitsOf(r), '[[3,1,"laboratory",5],[3,0,"online",3],[1,1,"laboratory",3]]');
+    assert(!r.notes.some(n => /Units|Class type/.test(n.message)), "no note about the old columns: " + JSON.stringify(r.notes));
+  });
+
+  test("Lecture units and Lab units: whole numbers from 0 to 10, both required, together 1 to 10", () => {
+    const one = row => problems(I.parseWorkbook(newSubjects([row]), OPT));
+    eq(one(subRow("IT101", "BSIT-1A", 0, 0)), "Subjects | 2 | Lecture units | Lecture units and Lab units together must be 1 to 10.");
+    eq(one(subRow("IT101", "BSIT-1A", 8, 3)), "Subjects | 2 | Lecture units | Lecture units and Lab units together must be 1 to 10.");
+    eq(one(subRow("IT101", "BSIT-1A", "", 1)), "Subjects | 2 | Lecture units | This cell is required.");
+    eq(one(subRow("IT101", "BSIT-1A", 2, 1.5)), "Subjects | 2 | Lab units | Use a whole number from 0 to 10.");
+    eq(one(subRow("IT101", "BSIT-1A", -1, 1)), "Subjects | 2 | Lecture units | Use a whole number from 0 to 10.");
+    const b = newSubjects([subRow("IT101", "BSIT-1A", 2, 1)]); b.Subjects[0][5] = "Something else";
+    assert(/The required column 'Lab units' is missing from row 1/.test(problems(I.parseWorkbook(b, OPT))), "a missing column: " + problems(I.parseWorkbook(b, OPT)));
+  });
+
+  test("an older workbook's Units and Class type still upload: a Laboratory class's units are all lab units (as counted before), with a note", () => {
+    const r = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT);
+    assert(r.ok, problems(r));
+    eq(unitsOf(r), '[[3,3,"laboratory",9],[3,0,"online",3]]');
+    assert(r.notes.some(n => n.sheet === "Subjects" && n.message === "The columns 'Units' and 'Class type' are from an older template: a Laboratory class's units are read as lab units (3 hours each), an Online class's as lecture units (1 hour each)."), JSON.stringify(r.notes));
+  });
+
+  test("the current data downloads with Lecture units and Lab units; a class saved before keeps its hours", () => {
+    const s = (over) => Object.assign({ id: 0, subjectCode: "IT101", subjectName: "", sectionName: "BSIT-1A", program: "BSIT", units: 3, requiredSpecialization: "Programming",
+      roomTypeRequired: "laboratory", enrolledStudents: 30, yearLevel: 1, semester: "1st Semester", schoolYear: "2030–2031", category: "Major", fixedSlotId: null, prerequisiteCode: null }, over);
+    const rows = I.currentDataRows({ faculty: [], rooms: [], sections: [s({ labUnits: 1 }), s({ id: 1, sectionName: "BSIT-1B" }), s({ id: 2, sectionName: "BSIT-1C", roomTypeRequired: "online", labUnits: 0 })] }).Subjects;
+    const at = name => rows[0].indexOf(name);
+    eq(rows.slice(1).map(row => row[at("Lecture units *")] + "+" + row[at("Lab units *")]).join(), "2+1,0+3,3+0");
+  });
+
   test("current data -> workbook rows -> back again gives the same data", () => {
     const d = E.generateExpandedData(3);
     d.faculty.forEach(f => { f.preferredSlotIds = []; f.unavailableSlotIds.sort((a, b) => a - b); f.preferredDays = E.DAYS.filter(x => f.preferredDays.includes(x)); });
@@ -438,8 +493,8 @@
     eq(JSON.stringify(r.data.faculty.map(nameOf)), JSON.stringify(d.faculty.map(nameOf)), "the names, in parts or whole");
     eq(pick(r.data.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "teachingTimes"]),
        pick(d.faculty, ["name", "specializations", "maxUnits", "preferredDays", "unavailableSlotIds", "employmentStatus", "teachingTimes"]));
-    eq(pick(r.data.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]),
-       pick(d.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]));
+    eq(pick(r.data.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "labUnits", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]),
+       pick(d.sections, ["subjectCode", "subjectName", "sectionName", "program", "units", "labUnits", "requiredSpecialization", "roomTypeRequired", "enrolledStudents", "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode"]));
     eq(pick(r.data.rooms, ["name", "capacity"]), pick(d.rooms, ["name", "capacity"]));
     eq(JSON.stringify(r.data.sections.map(E.codesOf)), JSON.stringify(d.sections.map(E.codesOf)), "the codes");
     eq(JSON.stringify(I.TEXT_COLUMNS), JSON.stringify({ Subjects: ["OrangeApps code", "ClassIn code"], "Class codes": ["OrangeApps code", "ClassIn code"] }), "the columns a downloaded file keeps as text");

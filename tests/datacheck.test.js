@@ -94,6 +94,12 @@
     eq(D.checkData(damaged(d => { Object.assign(d.faculty[0], { lastName: "Cruz", firstName: "Ana", middleName: "Lopez" }); })), null);
   });
 
+  test("a class may have no lab units (older data), or a whole number from 0 to its units (2026-12-13)", () => {
+    eq(D.checkData(damaged(d => { d.sections.forEach(s => { delete s.labUnits; }); })), null);
+    eq(D.checkData(damaged(d => { Object.assign(d.sections[0], { units: 3, labUnits: 1 }); Object.assign(d.sections[1], { units: 3, labUnits: 0 }); Object.assign(d.sections[2], { units: 2, labUnits: 2 }); })), null);
+    [4, -1, 0.5, "1"].forEach(lab => eq(D.checkData(damaged(d => { Object.assign(d.sections[0], { units: 3, labUnits: lab }); })), "Entry 1 of the subject list in the data is damaged.", "labUnits " + JSON.stringify(lab)));
+  });
+
   test("each kind of damage is named", () => {
     const cases = [
       [d => { d.faculty[0].name = 5; }, "Entry 1 of the faculty list in the data is damaged."],

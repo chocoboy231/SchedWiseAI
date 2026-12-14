@@ -219,6 +219,23 @@ test("a database from before classes had codes gets the columns and keeps its su
   delete d.sections[1].classInCode; assert.deepEqual(canon(back), canon(d.sections));
 });
 
+test("a subject's lab units have their own column; a subject saved without them loads without them, so it counts as before (2026-12-13)", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  Object.assign(d.sections[2], { units: 3, labUnits: 1, roomTypeRequired: "laboratory" });
+  Object.assign(d.sections[3], { units: 3, roomTypeRequired: "laboratory" }); delete d.sections[3].labUnits;
+  DB.saveSchoolData(db, d);
+  assert.deepEqual({ ...db.prepare("SELECT lab_units, extra FROM subjects WHERE position = 2").get() }, { lab_units: 1, extra: null }, "its own column");
+  assert.equal(db.prepare("SELECT lab_units FROM subjects WHERE position = 3").get().lab_units, null);
+  const back = DB.loadSchoolData(db).data.sections;
+  assert.deepEqual([back[2].labUnits, E.hoursOf(back[2]), "labUnits" in back[3], E.hoursOf(back[3])], [1, 5, false, 9]);
+  const { DatabaseSync } = require("node:sqlite"), old = new DatabaseSync(":memory:");
+  old.exec(`CREATE TABLE subjects (id INTEGER PRIMARY KEY, position INTEGER NOT NULL, subject_code TEXT NOT NULL, subject_name TEXT, section_name TEXT NOT NULL,
+    program TEXT, required_specialization TEXT NOT NULL, room_type TEXT NOT NULL, units REAL NOT NULL, enrolled_students INTEGER NOT NULL,
+    year_level INTEGER, semester TEXT, school_year TEXT, category TEXT, fixed_slot_id INTEGER, prerequisite_code TEXT, extra TEXT);`);
+  DB.prepareDatabase(old);
+  assert.ok(old.prepare("SELECT 1 FROM pragma_table_info('subjects') WHERE name = 'lab_units'").get(), "a database from before gets the column");
+});
+
 test("a database from before requests had a subject gets the columns and keeps its rows", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "schedwise-old-")), file = path.join(dir, "old.db");

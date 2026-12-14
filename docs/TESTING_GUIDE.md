@@ -549,9 +549,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass
 
 **C7. A subject that cannot be scheduled**
-1. In **Subjects → Add Subject**, add a **Laboratory** subject with **99** enrolled students (more than any lab seats). Save.
+1. In **Subjects → Add Subject**, add a subject with **Lab units** `1` (a laboratory class) and **99** enrolled students (more than any lab seats). Save.
 2. Open **Class Schedules** and press **Update affected classes**. Then open **Conflict Detection**.
-3. Edit the subject, change **Class Type** to **Online**, save, and press **Update affected classes** again.
+3. Edit the subject, set **Lecture units** to `3` and **Lab units** to `0` (now an online class), save, and press **Update affected classes** again.
 
 *Expected:* After step 2 the header shows **⚠ 1 conflicts remaining**, not Conflict-free. The banner says "Some subjects cannot be scheduled", with no Update button (an update cannot help), and the class is not drawn in the grid. Conflict Detection shows **Cannot be scheduled: 1** and lists the subject with what to change ("No laboratory seats 99 students…"). After step 3 the class is placed and the schedule is **✓ Conflict-free** again.
 ☐ Pass ☐ Fail
@@ -676,9 +676,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ## F. Subjects, rooms and platform codes
 
 **F1. Add an online subject**
-1. Open **Subjects → Add Subject**. Fill in the fields (code, name, section such as `BSIT-2A`, units, subject area, **Class Type: Online**, students) and save.
+1. Open **Subjects → Add Subject**. Fill in the fields (code, name, section such as `BSIT-2A`, **Lecture units** `3`, **Lab units** `0`, subject area, students) and save.
 
-*Expected:* The subject appears in the list, and is still there after you reload the page. If a schedule exists, a banner says the new subject needs to be placed (also after a reload). **Update affected classes** places it without moving other classes.
+*Expected:* Under the units the form reads "3 hours a week in the teacher's load · Online: no room needed". The subject appears in the list, and is still there after you reload the page. If a schedule exists, a banner says the new subject needs to be placed (also after a reload). **Update affected classes** places it without moving other classes.
 ☐ Pass ☐ Fail
 
 **F2. Subject with a fixed day and period**
@@ -719,9 +719,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **F8. Subject form messages**
 1. Open **Add Subject**. Enter the code and section of a subject already in the list (for example its code in small letters) and press **Save**.
-2. Change the section to a new one. Set **Units** to `0` and save; then set Units to `3` and **Enrolled Students** to `2.5` and save.
+2. Change the section to a new one. Set **Lecture units** and **Lab units** to `0` and save; then set Lecture units to `2`, Lab units to `1` and **Enrolled Students** to `2.5` and save.
 
-*Expected:* Red messages: "<code> is already offered to section <section>.", "Units must be between 1 and 10.", "Enrolled students must be a whole number." Nothing is saved until the values are valid.
+*Expected:* Red messages: "<code> is already offered to section <section>.", "Lecture units and Lab units together must be 1 to 10." (also under the units as you type), "Enrolled students must be a whole number." With 2 and 1 the line under the units reads "5 hours a week in the teacher's load · Laboratory: needs a lab room". Nothing is saved until the values are valid.
 ☐ Pass ☐ Fail
 
 **F9. Room form messages**
@@ -777,7 +777,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **G3. Bad rows are rejected**
 1. Press **Import CSV** on Faculty and press **Load example template**. In the data row, delete the specializations `"Programming;Databases"`, keeping the commas on both sides. Press **Import**.
 
-*Expected:* A red message "Nothing was imported. Row 1: specialization is missing." and no teacher is added. Also try a blank name, and a subject with `units` set to `abc`. (Any subject area name is accepted, because every school has its own: a new name becomes a new subject area.)
+*Expected:* A red message "Nothing was imported. Row 1: specialization is missing." and no teacher is added. Also try a blank name, and a subject with `lectureUnits` set to `abc` ("lectureUnits and labUnits must be whole numbers."). (Any subject area name is accepted, because every school has its own: a new name becomes a new subject area.)
 ☐ Pass ☐ Fail
 
 **G4. Subject import with a fixed time**
@@ -1120,7 +1120,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 **N3. Warnings explain but do not block**
 1. Make a new copy of the template and fill it with this school (delete the `EXAMPLE` rows or leave them; they are skipped):
    - **Faculty:** `Ana Cruz` · Subject areas `Accounting` · Employment status `Contractual` · Academic rank `Dean`; and `Ben Lim` · `Programming` (leave status and rank empty).
-   - **Subjects:** `ACC101` · Program `BSA` · `Financial Accounting` · Section `BSA-1A` · Units `3` · Subject area `Accounting` · Class type `Online` · Students `40` · Year level `1` · Semester `1st`; `IT101` · `BSIT` · `Introduction to Computing` · `BSIT-1A` · `3` · `Programming` · `Laboratory` · `35` · `1` · `1st`; `NUR101` · `BSN` · `Nursing Care 1` · `BSN-1A` · `3` · `Nursing` · `Online` · `30` · `1` · `1st`.
+   - **Subjects:** `ACC101` · Program `BSA` · `Financial Accounting` · Section `BSA-1A` · Lecture units `3` · Lab units `0` · Subject area `Accounting` · Students `40` · Year level `1` · Semester `1st`; `IT101` · `BSIT` · `Introduction to Computing` · `BSIT-1A` · `2` · `1` · `Programming` · `35` · `1` · `1st`; `NUR101` · `BSN` · `Nursing Care 1` · `BSN-1A` · `3` · `0` · `Nursing` · `30` · `1` · `1st`.
    - **Rooms:** `Lab 101` · Capacity `40`.
 2. Save it as `Our-School.xlsx` and choose it in the card.
 
@@ -1217,6 +1217,13 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 *Expected:* (2) A ticked box "Delete the accounts of the 9 teachers who are not in this file", naming them; no Super Admin, Dean or Program Chair account is in it (the file has no Deans and Program Chairs sheet, so `chair1` and `dean1` stay). (3) Those nine accounts are gone, with one line in the security log naming them; the sign-in is refused. Ana Cruz and Ben Lim have their new accounts. (4) "2 already have an account and keep it"; there is no box to delete accounts.
 ☐ Pass ☐ Fail
 
+**N15. Lecture units and Lab units, and a workbook from before them**
+1. Upload `Our-School.xlsx` (N3). Open **Subjects** and look at IT101 and ACC101. Edit IT101, then press **Cancel**.
+2. Choose a workbook made before 2026-12-13 (its Subjects sheet has the columns Units and Class type) in the card. Open **Notes** in the window.
+
+*Expected:* (1) IT101 reads "3 (5 hours)" and Laboratory; ACC101 "3 (3 hours)" and Online. The form shows Lecture units `2`, Lab units `1` and "5 hours a week in the teacher's load · Laboratory: needs a lab room". (2) The file is accepted. A note says "The columns 'Units' and 'Class type' are from an older template: a Laboratory class's units are read as lab units (3 hours each), an Online class's as lecture units (1 hour each)." So a 3-unit Laboratory class from that file still counts 9 hours.
+☐ Pass ☐ Fail
+
 ---
 
 ## O. Departments and their Deans and Program Chairs
@@ -1234,7 +1241,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 **O2. A workbook that names its Deans and Program Chairs**
 1. Download the blank template (N1) and fill it with this school, as in N3:
    - **Faculty:** `Ben Lim` · Subject areas `Programming`; `Nina Reyes` · `Nursing`; `Gina Santos` · `General Education`; `Ana Cruz` · `Accounting` (leave Employment status empty: Full-time).
-   - **Subjects** (all 3 units, year level 1, semester 1st): `IT101` · Program `BSIT` · Section `BSIT-1A` · `Programming` · `Laboratory` · 35 students; `IT102` · `BSIT` · `BSIT-1A` · `Programming` · `Online` · 35; `GE101` · `BSIT` · `BSIT-1A` · `General Education` · `Online` · 35; `NUR101` · `BSN` · `BSN-1A` · `Nursing` · `Laboratory` · 30; `NUR102` · `BSN` · `BSN-1A` · `Nursing` · `Online` · 30; `GE101` · `BSN` · `BSN-1A` · `General Education` · `Online` · 30; `ACC101` · `BSA` · `BSA-1A` · `Accounting` · `Online` · 40.
+   - **Subjects** (year level 1, semester 1st; `Laboratory`: Lecture units `2` and Lab units `1`; `Online`: Lecture units `3` and Lab units `0`): `IT101` · Program `BSIT` · Section `BSIT-1A` · `Programming` · `Laboratory` · 35 students; `IT102` · `BSIT` · `BSIT-1A` · `Programming` · `Online` · 35; `GE101` · `BSIT` · `BSIT-1A` · `General Education` · `Online` · 35; `NUR101` · `BSN` · `BSN-1A` · `Nursing` · `Laboratory` · 30; `NUR102` · `BSN` · `BSN-1A` · `Nursing` · `Online` · 30; `GE101` · `BSN` · `BSN-1A` · `General Education` · `Online` · 30; `ACC101` · `BSA` · `BSA-1A` · `Accounting` · `Online` · 40.
    - **Rooms:** `Lab 101` · Capacity `40`.
    - **Deans and Program Chairs:** `2001-15` · `Ines Tan` · `Information Technology` · Position `Dean`; `2003-08` · `Nora Diaz` · `Nursing` · Position empty (a Program Chair).
 2. Save it as `Two-Departments.xlsx`, choose it in the **Excel importer** card on Class Schedules and press **Replace my data with this file**. Read the window, press **Replace my data**, and save the list that opens.
@@ -1405,10 +1412,10 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
-| N. Setting up with a school's data | 14 | | | |
+| N. Setting up with a school's data | 15 | | | |
 | O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **162** | | | |
+| **Total** | **163** | | | |
 
 **Defect log**
 

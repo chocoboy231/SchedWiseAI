@@ -384,6 +384,23 @@
     eq(E.hoursOf(sec({ roomTypeRequired: "lecture", units: 2 })), 2, "only laboratory counts triple");
   });
 
+  // Lecture and lab units since 2026-12-13 (panel items 1 and 6): labUnits of a class's units are laboratory units (3 hours a
+  // week each), the rest lecture units (1 hour each). A class saved before has no labUnits: a laboratory class's units were
+  // all laboratory units, so it counts as before.
+  test("hoursOf: lab units count 3 hours and lecture units 1; a class without labUnits counts as before", () => {
+    eq(E.hoursOf(sec({ units: 3, labUnits: 1 })), 5, "2 lecture + 1 lab units");
+    eq(E.hoursOf(sec({ units: 1, labUnits: 1 })), 3, "1 lab unit");
+    eq(E.hoursOf(sec({ units: 3, labUnits: 0, roomTypeRequired: "online" })), 3, "3 lecture units");
+    eq(E.labUnitsOf(sec()), 3, "a laboratory class saved before: all its units");
+    eq(E.labUnitsOf(sec({ roomTypeRequired: "online" })), 0, "an online class saved before: none");
+    eq(E.labUnitsOf(sec({ labUnits: 2 })), 2);
+  });
+
+  test("the samples' laboratory subjects have 1 lab unit (the rest lecture units), the online ones none", () => {
+    for (const d of [E.generateSyntheticData(9, 18, 6, 42), E.generateExpandedData(7)])
+      d.sections.forEach(s => eq(s.labUnits, s.roomTypeRequired === "laboratory" ? 1 : 0, s.subjectCode + " " + s.sectionName));
+  });
+
   test("a teacher's load is in hours: overload and the average load count a laboratory class triple", () => {
     const d = mini(); d.faculty[0].maxUnits = 9;          // teacher 0 has a laboratory class (9 hours) and an online one (3)
     eq(count(d, CLEAN).overload, 3, "12 hours against a maximum of 9");
@@ -436,11 +453,12 @@
   test("the employment statuses are Full-time and Part-time; the samples are otherwise the same as before", () => {
     eq(JSON.stringify(E.EMPLOYMENT_STATUSES), JSON.stringify(["Full-time", "Part-time"]));
     const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
-    const blank = d => JSON.stringify(d, (k, v) => (["employmentStatus", "academicRank", "lastName", "firstName"].includes(k) ? undefined : v));   // no rank, names in parts since 2026-12-12
+    // No rank, names in parts since 2026-12-12; lab units since 2026-12-13 (their own test).
+    const blank = d => JSON.stringify(d, (k, v) => (["employmentStatus", "academicRank", "lastName", "firstName", "labUnits"].includes(k) ? undefined : v));
     const a = E.generateSyntheticData(9, 18, 6, 11), b = E.generateExpandedData(7);
     [a, b].forEach(d => assert(d.faculty.every(f => E.EMPLOYMENT_STATUSES.includes(f.employmentStatus)), "only the two statuses"));
-    eq(fnv(blank(a)), "8196fde3", "the standard sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers, maximum hours from the status), apart from the statuses");
-    eq(fnv(blank(b)), "e0f1838f", "the expanded sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers, maximum hours from the status), apart from the statuses");
+    eq(fnv(blank(a)), "30c6d5ab", "the standard sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers, maximum hours from the status; since 2026-12-13 a laboratory subject is 2 lecture + 1 lab units, so two teachers get one busy area fewer), apart from the statuses");
+    eq(fnv(blank(b)), "3d445ddc", "the expanded sample is the same as before (main on 2026-12-12 without its ranks, busy areas given to more teachers, maximum hours from the status; since 2026-12-13 a laboratory subject is 2 lecture + 1 lab units, so two teachers get one busy area fewer), apart from the statuses");
   });
 
   test("the samples' teachers have no academic rank (panel revision, 2026-12-12)", () => {
@@ -497,12 +515,13 @@
 
   test("the samples' teachers each have an ID number and their classes two codes, and nothing else in the samples changed", () => {
     const fnv = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x; };
-    const plain = s => { const c = Object.assign({}, s, { schoolYear: "" }); E.PLATFORMS.forEach(p => { delete c[p.key]; }); return c; };
+    const plain = s => { const c = Object.assign({}, s, { schoolYear: "" }); E.PLATFORMS.forEach(p => { delete c[p.key]; }); delete c.labUnits; return c; };
     // The employment status is left out: Contractual became Part-time on 2026-12-03; so is the academic rank, gone since 2026-12-12
     // (the values are main's engine.js on 2026-12-12 without it, and with coverHours: busy areas get more teachers; the maximum
     // hours come from the status since 2026-12-12, and coverHours follows them).
     const rest = d => JSON.stringify({ f: d.faculty.map(f => { const c = Object.assign({}, f); delete c.idNumber; delete c.employmentStatus; delete c.academicRank; delete c.lastName; delete c.firstName; return c; }), r: d.rooms, s: d.sections.map(plain) });
-    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 2687654716], [E.generateExpandedData(7), 2170971062]]) {
+    // 2026-12-13: lab units left out (their own test); a laboratory subject's 1 lab unit gives two teachers one busy area fewer.
+    for (const [d, before] of [[E.generateSyntheticData(9, 18, 6, 42), 1933489978], [E.generateExpandedData(7), 4065438003]]) {
       eq(new Set(d.faculty.map(f => E.idNumberKey(f.idNumber))).size, d.faculty.length, "all different");
       d.faculty.forEach(f => { assert(f.idNumber, "no ID number"); eq(E.checkIdNumber(f.idNumber), null); });
       eq(fnv(rest(d)), before, "the rest of the sample");

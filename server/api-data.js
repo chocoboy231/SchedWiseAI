@@ -135,8 +135,8 @@ function register({ db, route, HttpError, LIMITS }) {
   //   lock: what a save does to an approved, and so locked, schedule (see lock.js); refused (403) when it
   //          changes more than it says, or when the role may not. What happens to the lock is always in the
   //          security log: the server writes the line itself when the save brings none.
-  //          Except in a backup ({ kind: "restore" }), no class may go to a teacher with no room for it (lock.js,
-  //          overMaximum): refused (403, overMaximum).
+    //          No class may go to a teacher with no room for it, a status change may not leave a teacher over their cap,
+    //          and a backup may not restore an over-limit schedule (lock.js, overMaximum): refused (403, overMaximum).
   // Everything a save carries is one transaction: the data, the log lines, the links and the accounts.
   route("PUT", "/api/data", async ctx => {
     const s = A.requireAccount(db, ctx, HttpError), b = ctx.body;
@@ -169,9 +169,22 @@ function register({ db, route, HttpError, LIMITS }) {
       const event = lockEvent(before, data, b.lock);
       if (event && !lines.some(l => l.kind === "Schedule" || l.kind === "Backup")) lines.push({ kind: "Schedule", detail: event });
     }
-    if (data.result && !(b.lock && b.lock.kind === "restore" && SA.can(s.account.role, "backup"))) {
-      const over = overMaximum(before, data);
+    if (data.result) {
+      const restoring = b.lock && b.lock.kind === "restore" && SA.can(s.account.role, "backup");
+      const over = overMaximum(restoring ? null : before, data);
       if (over) throw new HttpError(403, over, { overMaximum: true });
+      if (!restoring && before && before.result) {
+        const oldHours = E.hoursByTeacher(before.faculty, before.sections, before.result.genes);
+        const repairedDowngrade = data.faculty.some(f => {
+          const old = before.faculty.find(x => x.id === f.id);
+          return old && E.maxHoursOf(SD.employmentStatusOf(f.employmentStatus)) < E.maxHoursOf(SD.employmentStatusOf(old.employmentStatus))
+            && (oldHours[f.id] || 0) > E.maxHoursOf(SD.employmentStatusOf(f.employmentStatus));
+        });
+        if (repairedDowngrade) {
+          const conflicts = E.countViolations(data.faculty, data.rooms, data.sections, E.buildTimeSlots(), data.result.genes);
+          if (conflicts.total > 0) throw new HttpError(403, "The workload repair must leave the schedule without unresolved conflicts. Nothing was saved.", { statusRepairInvalid: true });
+        }
+      }
     }
     // The answers are the server's: what a save brings is replaced, except a backup's own (departments.js keptSignoffs).
     const kind = b.lock && ((b.lock.kind === "unlock" && SA.can(role, "approveSchedule")) || (b.lock.kind === "restore" && SA.can(role, "backup"))) ? b.lock.kind : null;

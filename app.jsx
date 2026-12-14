@@ -1199,6 +1199,12 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
   const [subjectCode, setSubjectCode] = useState(initial ? initial.subjectCode : "");
   const [subjectName, setSubjectName] = useState(initial ? initial.subjectName : "");
   const [sectionName, setSectionName] = useState(initial ? initial.sectionName : "");
+  // The subject code and the section: one already in the data, or a new one typed after choosing "New subject…" / "New section…".
+  const byName = (a, b) => a.localeCompare(b);
+  const codeChoices = choicesOf((allSections || []).map(s => s.subjectCode), initial ? [initial.subjectCode] : []).sort(byName);
+  const sectionChoices = choicesOf((allSections || []).map(s => s.sectionName), initial ? [initial.sectionName] : []).sort(byName);
+  const [typingCode, setTypingCode] = useState(codeChoices.length === 0);
+  const [typingSection, setTypingSection] = useState(sectionChoices.length === 0);
   // Lecture and lab units (2026-12-13): a lab unit is 3 hours a week and a lecture unit 1 (E.hoursOf); lab units make it a
   // laboratory class. A class saved before has no lab units: a laboratory class's units were all lab units (E.labUnitsOf).
   const [lectureUnits, setLectureUnits] = useState(initial ? initial.units - E.labUnitsOf(initial) : 3);
@@ -1235,6 +1241,17 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
   const uniqueSubjectCodes = Array.from(new Set((allSections || [])
     .map(s => s.subjectCode)
     .filter(code => !initial || code !== initial.subjectCode)));
+  const nameOfCode = Object.fromEntries((allSections || []).map(s => [s.subjectCode, s.subjectName]));
+  // A subject from the data brings its details from one of its classes, so its classes keep the same hours (all stay editable).
+  function pickSubject(value) {
+    if (value === "__new__") { setTypingCode(true); setSubjectCode(""); setSubjectName(""); return; }
+    setTypingCode(false); setSubjectCode(value);
+    const s = (allSections || []).find(x => x.subjectCode === value);
+    if (!s) return;
+    setSubjectName(s.subjectName); setLectureUnits(s.units - E.labUnitsOf(s)); setLabUnits(E.labUnitsOf(s));
+    setSpec(s.requiredSpecialization); setTypingArea(false); setCategory(s.category || "Major");
+    setYearLevel(s.yearLevel); setSemester(s.semester); setPrerequisiteCode(s.prerequisiteCode || ""); if (s.program) setProgram(s.program);
+  }
 
   return (
     <Modal title={initial ? "Edit Subject" : "Add Subject"} onClose={onClose}>
@@ -1256,9 +1273,24 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
           {programOptions.map(pr => <option key={pr} value={pr}>{pr}</option>)}
         </select>
       </Field>
-      <Field label="Subject Code"><input className={inputCls} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="IT101" /></Field>
+      <Field label="Subject Code">
+        <select className={inputCls} value={typingCode ? "__new__" : subjectCode} onChange={e => pickSubject(e.target.value)}>
+          <option value="" disabled>Choose a subject…</option>
+          {codeChoices.map(c => <option key={c} value={c}>{c}{nameOfCode[c] ? " — " + nameOfCode[c] : ""}</option>)}
+          <option value="__new__">New subject…</option>
+        </select>
+      </Field>
+      {typingCode && <Field label="New subject code"><input className={inputCls} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="IT101" /></Field>}
       <Field label="Subject Name"><input className={inputCls} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Introduction to Computing" /></Field>
-      <Field label="Section Name"><input className={inputCls} value={sectionName} onChange={e=>setSectionName(e.target.value)} placeholder="BSIT-2A" /></Field>
+      <Field label="Section Name">
+        <select className={inputCls} value={typingSection ? "__new__" : sectionName}
+          onChange={e => { const v = e.target.value; setTypingSection(v === "__new__"); setSectionName(v === "__new__" ? "" : v); }}>
+          <option value="" disabled>Choose a section…</option>
+          {sectionChoices.map(n => <option key={n} value={n}>{n}</option>)}
+          <option value="__new__">New section…</option>
+        </select>
+      </Field>
+      {typingSection && <Field label="New section name"><input className={inputCls} value={sectionName} onChange={e=>setSectionName(e.target.value)} placeholder="BSIT-2A" /></Field>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Lecture units"><input type="number" min="0" max="10" className={inputCls} value={lectureUnits} onChange={e=>setLectureUnits(e.target.value)} /></Field>
         <Field label="Lab units"><input type="number" min="0" max="10" className={inputCls} value={labUnits} onChange={e=>setLabUnits(e.target.value)} /></Field>
@@ -1328,8 +1360,8 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
       <button
         className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2"
         onClick={() => {
-          const problem = !subjectCode.trim() ? "Enter the subject code (for example IT101)."
-            : !sectionName.trim() ? "Enter the section name (for example BSIT-2A)."
+          const problem = !subjectCode.trim() ? "Choose the subject, or type a new subject code (for example IT101)."
+            : !sectionName.trim() ? "Choose the section, or type a new section name (for example BSIT-2A)."
             : (allSections || []).some(s => (!initial || s.id !== initial.id) && sameText(s.subjectCode, subjectCode) && sameText(s.sectionName, sectionName))
               ? subjectCode.trim() + " is already offered to section " + sectionName.trim() + "."
             : unitsError || wholeNumberError(enrolled, 1, 300, "Enrolled students")
@@ -2476,6 +2508,10 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
   const [busy, setBusy] = useState(false);
   const teacherNames = faculty.map(f => f.name).sort((a, b) => a.localeCompare(b));
   const idOf = Object.fromEntries(faculty.map(f => [f.name, f.idNumber]));
+  // A teacher's new account takes the teacher's name and the username "Make their accounts" gives: the ID number when it can be one.
+  const auto = !editing && role === "faculty";
+  const chosen = auto && teacher ? faculty.find(f => f.name === teacher) || { name: teacher } : null;
+  const autoUsername = chosen ? SA.teacherUsername(chosen, new Set(accounts.map(a => a.username))) : "";
   // The other account already linked to this teacher, if any.
   const takenBy = n => accounts.find(a => a.role === "faculty" && (!editing || a.id !== initial.id) && SA.canonicalName(a.facultyName) === SA.canonicalName(n));
   async function save(e) {
@@ -2498,16 +2534,13 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
     }
     setBusy(true); setError("");
     const err = await onSave(editing ? { name: name.trim().replace(/\s+/g, " "), role, facultyName: role === "faculty" ? teacher : null, ...(chair ? { department, username } : {}) }
-      : { name, username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
+      : { name: auto ? teacher.trim().slice(0, 80) : name, username: auto ? autoUsername : username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
     setBusy(false);
     if (err) setError(err);
   }
   return (
     <Modal title={editing ? "Edit account — " + initial.username : "Add account"} onClose={onClose}>
       <form onSubmit={save} noValidate>
-        <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>
-        <Field label={chair ? "Employee number (it is also the username)" : "Username"}><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} disabled={editing && !chair}
-          autoCapitalize="none" spellCheck={false} placeholder={chair ? "e.g. 2026-0145" : "e.g. acruz"} /></Field>
         <Field label="Role">
           <select className={inputCls} value={role} onChange={e => setRole(e.target.value)} disabled={self}>
             {/* Only the roles this person may give (only a Super Admin gives the Super Admin role). */}
@@ -2515,6 +2548,9 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
             {!SA.ROLE_KEYS.includes(role) && <option value={role}>{roleLabelOf(role)}</option>}
           </select>
         </Field>
+        {!auto && <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>}
+        {!auto && <Field label={chair ? "Employee number (it is also the username)" : "Username"}><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} disabled={editing && !chair}
+          autoCapitalize="none" spellCheck={false} placeholder={chair ? "e.g. 2026-0145" : "e.g. acruz"} /></Field>}
         {role === "faculty" && (
           <Field label="Teacher (from the Faculty list)">
             <select className={inputCls} value={teacher} onChange={e => setTeacher(e.target.value)}>
@@ -2525,6 +2561,8 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
             </select>
           </Field>
         )}
+        {chosen && <p className="text-xs text-slate-500 -mt-1 mb-3">Username: <strong className="text-slate-700">{autoUsername}</strong>
+          {autoUsername === SA.usernameFromId(chosen.idNumber) ? " (their ID number)" : " (from their name: their ID number is empty or already used)"}</p>}
         {chair && (
           <Field label="Department">
             <select className={inputCls} value={department} onChange={e => setDepartment(e.target.value)}>

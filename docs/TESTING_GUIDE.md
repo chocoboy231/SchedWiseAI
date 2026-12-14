@@ -56,7 +56,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 
 Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only the Super Admin also sees **Reset Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The **Excel importer** card is on the right of **Class Schedules** for the Super Admin. All of these rules come from one permission table (README, *Roles and access*).
 
-**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
+**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department) and a Faculty Member linked to any teacher in the Faculty list (its username is that teacher's ID number; this guide calls it `teacher1`). Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
 
 **How to record results**
 
@@ -82,10 +82,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A2. One account per role**
-1. Open **Accounts** and press **Add account**. Make a *Program Chair* account (the employee number `chair1`, the department **Information Technology**), a *Dean* account (`dean1`, the same department) and a *Faculty Member* account `teacher1` with any teacher. For each, type a temporary password or press **Suggest**, and write it down.
-2. Try to make a second account with the username `TEACHER1`, and another Faculty Member account for the same teacher.
+1. Open **Accounts** and press **Add account**. Make a *Program Chair* account (the employee number `chair1`, the department **Information Technology**), a *Dean* account (`dean1`, the same department) and a *Faculty Member* account for any teacher: once the teacher is chosen, the form shows **Username:** with their ID number, and there is no name or username to type. This guide calls that account `teacher1`. For each, type a temporary password or press **Suggest**, and write it down with the username.
+2. Try to make a *Super Admin* account with the username `CHAIR1`, and another Faculty Member account for the same teacher.
 
-*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` shows its teacher, and `chair1` and `dean1` their department (the employee number is the username); the Role column says Program Chair and Dean. The yellow note "Only one account can manage accounts…" stays: only a Super Admin manages accounts, and there is one. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
+*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` has the teacher's name and ID number and shows its teacher, and `chair1` and `dean1` their department (the employee number is the username); the Role column says Program Chair and Dean. The yellow note "Only one account can manage accounts…" stays: only a Super Admin manages accounts, and there is one. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
 ☐ Pass ☐ Fail
 
 **A3. Signing in and choosing your own password**
@@ -549,7 +549,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass
 
 **C7. A subject that cannot be scheduled**
-1. In **Subjects → Add Subject**, add a subject with **Lab units** `1` (a laboratory class) and **99** enrolled students (more than any lab seats). Save.
+1. In **Subjects → Add Subject**, add a subject (**New subject…** with any code and name, and any section) with **Lab units** `1` (a laboratory class) and **99** enrolled students (more than any lab seats). Save.
 2. Open **Class Schedules** and press **Update affected classes**. Then open **Conflict Detection**.
 3. Edit the subject, set **Lecture units** to `3` and **Lab units** to `0` (now an online class), save, and press **Update affected classes** again.
 
@@ -676,7 +676,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ## F. Subjects, rooms and platform codes
 
 **F1. Add an online subject**
-1. Open **Subjects → Add Subject**. Fill in the fields (code, name, section such as `BSIT-2A`, **Lecture units** `3`, **Lab units** `0`, subject area, students) and save.
+1. Open **Subjects → Add Subject**. Choose **New subject…** and type a code and a name, choose a section such as `BSIT-2A` from the list, set **Lecture units** `3` and **Lab units** `0`, choose the subject area, type the students, and save.
 
 *Expected:* Under the units the form reads "3 hours a week in the teacher's load · Online: no room needed". The subject appears in the list, and is still there after you reload the page. If a schedule exists, a banner says the new subject needs to be placed (also after a reload). **Update affected classes** places it without moving other classes.
 ☐ Pass ☐ Fail
@@ -718,8 +718,8 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **F8. Subject form messages**
-1. Open **Add Subject**. Enter the code and section of a subject already in the list (for example its code in small letters) and press **Save**.
-2. Change the section to a new one. Set **Lecture units** and **Lab units** to `0` and save; then set Lecture units to `2`, Lab units to `1` and **Enrolled Students** to `2.5` and save.
+1. Open **Add Subject**. Choose the subject and the section of a class already in the list and press **Save**. Then choose **New subject…**, type the same code in small letters and press **Save** again.
+2. Choose **New section…** and type a new section name. Set **Lecture units** and **Lab units** to `0` and save; then set Lecture units to `2`, Lab units to `1` and **Enrolled Students** to `2.5` and save.
 
 *Expected:* Red messages: "<code> is already offered to section <section>.", "Lecture units and Lab units together must be 1 to 10." (also under the units as you type), "Enrolled students must be a whole number." With 2 and 1 the line under the units reads "5 hours a week in the teacher's load · Laboratory: needs a lab room". Nothing is saved until the values are valid.
 ☐ Pass ☐ Fail
@@ -754,6 +754,15 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. Sign in as `chair1` and `teacher1`.
 
 *Expected:* (1) The window says how many classes have both codes. The list has one row per class with its program, subject, section, teacher, day, time and codes. With **only classes without both codes** ticked (shown when there are any) it has only those. (2) It says how many codes are new, changed and as they were, and lists each change (class, platform, from → to). The emptied cell is not in it: an empty cell leaves the code as it is. Nothing changes until Apply; then exactly those codes, and `00077` keeps its zeros. (3) "Row …, Subject code: There is no class …", and "… is on row … already."; Apply cannot be pressed, and nothing changes. The photo "could not be read as an Excel workbook (.xlsx)". (4) The same, and it stays **Approved · locked**. Each teacher concerned has one notification about their own classes (everybody gets one notice instead when more than ten teachers are concerned), and the log has "Added or changed the codes of … class(es) (list …)". No code is in any of them. (5) The Dean or Program Chair has the window; the teacher does not.
+☐ Pass ☐ Fail
+
+**F13. The subject and the section come from the list**
+1. Open **Subjects → Add Subject** and open **Subject Code**, then **Section Name**.
+2. Choose a laboratory subject from the list (one with a lab unit), and look at the fields below it.
+3. Choose **New subject…**, then that subject again. Choose **New section…**.
+4. Close the form and press **Edit** on a subject in the list.
+
+*Expected:* (1) The lists have the subject codes (with their names) and the sections already in the data, and **New subject…** / **New section…** at the end. (2) The subject name, Lecture units, Lab units, subject area, category, year level, semester, prerequisite and program are that subject's; they can still be changed. (3) **New subject…** shows a **New subject code** box and empties the name; choosing the subject again hides the box. **New section…** shows a **New section name** box. (4) The form shows that class's own subject, section and units.
 ☐ Pass ☐ Fail
 
 ---
@@ -1152,7 +1161,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 **N7. The forms use the school's subject areas**
 1. Open **Faculty → Add Faculty**. Look at the subject areas. Type `accounting` in the box under them and press **Add**. Close the form with Esc.
 2. Edit **Ana Cruz** and look at Employment Status and Academic Rank. Press **Save** without changing anything. Edit **Ben Lim** and look at Academic Rank.
-3. Open **Subjects → Add Subject**. Look at **Program** and **Subject area**. Choose **New subject area…**, type `Midwifery`, fill in code `MID101`, a name and section `BSM-1A`, and save. Open **Faculty → Add Faculty** again.
+3. Open **Subjects → Add Subject**. Look at **Program** and **Subject area**. Choose **New subject area…** and type `Midwifery`; choose **New subject…** and type the code `MID101` and a name; choose **New section…** and type `BSM-1A`; save. Open **Faculty → Add Faculty** again.
 4. Open **Departments**.
 
 *Expected:* (1) The list shows the school's areas, Accounting, Nursing and Programming, and none is ticked; typing `accounting` ticks the existing Accounting instead of adding a second one. (2) Ana Cruz shows Part-time (the file said Contractual) and Dean, and still has Dean after saving; Employment Status offers Full-time and Part-time only; Ben Lim's rank shows "— (none)". (3) Program lists BSA, BSIT and BSN first and starts on BSA; Subject area lists the school's areas and **New subject area…**; MID101 is saved with Midwifery, and Add Faculty now lists Midwifery too. (4) Departments lists exactly the school's areas, including Midwifery.
@@ -1404,7 +1413,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | C. Conflicts | 8 | | | |
 | D. Manual editing | 4 | | | |
 | E. Faculty | 10 | | | |
-| F. Subjects, rooms and platform codes | 12 | | | |
+| F. Subjects, rooms and platform codes | 13 | | | |
 | G. CSV | 5 | | | |
 | H. Teaching load and departments | 3 | | | |
 | I. Availability and leave | 10 | | | |
@@ -1415,7 +1424,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | N. Setting up with a school's data | 15 | | | |
 | O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **163** | | | |
+| **Total** | **164** | | | |
 
 **Defect log**
 

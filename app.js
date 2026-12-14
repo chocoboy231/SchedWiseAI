@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-13T00:15:54.731Z with Babel 7.23.5. source-hash: 7558d8dc3291e */
+   Built 2026-12-14T01:56:26.792Z with Babel 7.23.5. source-hash: 61cb82da2b4a0 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -2038,6 +2038,12 @@ function SectionModal({
   const [subjectCode, setSubjectCode] = useState(initial ? initial.subjectCode : "");
   const [subjectName, setSubjectName] = useState(initial ? initial.subjectName : "");
   const [sectionName, setSectionName] = useState(initial ? initial.sectionName : "");
+  // The subject code and the section: one already in the data, or a new one typed after choosing "New subject…" / "New section…".
+  const byName = (a, b) => a.localeCompare(b);
+  const codeChoices = choicesOf((allSections || []).map(s => s.subjectCode), initial ? [initial.subjectCode] : []).sort(byName);
+  const sectionChoices = choicesOf((allSections || []).map(s => s.sectionName), initial ? [initial.sectionName] : []).sort(byName);
+  const [typingCode, setTypingCode] = useState(codeChoices.length === 0);
+  const [typingSection, setTypingSection] = useState(sectionChoices.length === 0);
   // Lecture and lab units (2026-12-13): a lab unit is 3 hours a week and a lecture unit 1 (E.hoursOf); lab units make it a
   // laboratory class. A class saved before has no lab units: a laboratory class's units were all lab units (E.labUnitsOf).
   const [lectureUnits, setLectureUnits] = useState(initial ? initial.units - E.labUnitsOf(initial) : 3);
@@ -2071,6 +2077,30 @@ function SectionModal({
   // Year options: the standard list, plus this subject's own year if it's older/newer.
   const yearOptions = Array.from(new Set(E.schoolYearOptions().concat(initial && initial.schoolYear ? [initial.schoolYear] : [])));
   const uniqueSubjectCodes = Array.from(new Set((allSections || []).map(s => s.subjectCode).filter(code => !initial || code !== initial.subjectCode)));
+  const nameOfCode = Object.fromEntries((allSections || []).map(s => [s.subjectCode, s.subjectName]));
+  // A subject from the data brings its details from one of its classes, so its classes keep the same hours (all stay editable).
+  function pickSubject(value) {
+    if (value === "__new__") {
+      setTypingCode(true);
+      setSubjectCode("");
+      setSubjectName("");
+      return;
+    }
+    setTypingCode(false);
+    setSubjectCode(value);
+    const s = (allSections || []).find(x => x.subjectCode === value);
+    if (!s) return;
+    setSubjectName(s.subjectName);
+    setLectureUnits(s.units - E.labUnitsOf(s));
+    setLabUnits(E.labUnitsOf(s));
+    setSpec(s.requiredSpecialization);
+    setTypingArea(false);
+    setCategory(s.category || "Major");
+    setYearLevel(s.yearLevel);
+    setSemester(s.semester);
+    setPrerequisiteCode(s.prerequisiteCode || "");
+    if (s.program) setProgram(s.program);
+  }
   return /*#__PURE__*/React.createElement(Modal, {
     title: initial ? "Edit Subject" : "Add Subject",
     onClose: onClose
@@ -2106,6 +2136,20 @@ function SectionModal({
     value: pr
   }, pr)))), /*#__PURE__*/React.createElement(Field, {
     label: "Subject Code"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
+    value: typingCode ? "__new__" : subjectCode,
+    onChange: e => pickSubject(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "",
+    disabled: true
+  }, "Choose a subject\u2026"), codeChoices.map(c => /*#__PURE__*/React.createElement("option", {
+    key: c,
+    value: c
+  }, c, nameOfCode[c] ? " — " + nameOfCode[c] : "")), /*#__PURE__*/React.createElement("option", {
+    value: "__new__"
+  }, "New subject\u2026"))), typingCode && /*#__PURE__*/React.createElement(Field, {
+    label: "New subject code"
   }, /*#__PURE__*/React.createElement("input", {
     className: inputCls,
     value: subjectCode,
@@ -2120,6 +2164,24 @@ function SectionModal({
     placeholder: "Introduction to Computing"
   })), /*#__PURE__*/React.createElement(Field, {
     label: "Section Name"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
+    value: typingSection ? "__new__" : sectionName,
+    onChange: e => {
+      const v = e.target.value;
+      setTypingSection(v === "__new__");
+      setSectionName(v === "__new__" ? "" : v);
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "",
+    disabled: true
+  }, "Choose a section\u2026"), sectionChoices.map(n => /*#__PURE__*/React.createElement("option", {
+    key: n,
+    value: n
+  }, n)), /*#__PURE__*/React.createElement("option", {
+    value: "__new__"
+  }, "New section\u2026"))), typingSection && /*#__PURE__*/React.createElement(Field, {
+    label: "New section name"
   }, /*#__PURE__*/React.createElement("input", {
     className: inputCls,
     value: sectionName,
@@ -2265,7 +2327,7 @@ function SectionModal({
   }), /*#__PURE__*/React.createElement("button", {
     className: "w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2",
     onClick: () => {
-      const problem = !subjectCode.trim() ? "Enter the subject code (for example IT101)." : !sectionName.trim() ? "Enter the section name (for example BSIT-2A)." : (allSections || []).some(s => (!initial || s.id !== initial.id) && sameText(s.subjectCode, subjectCode) && sameText(s.sectionName, sectionName)) ? subjectCode.trim() + " is already offered to section " + sectionName.trim() + "." : unitsError || wholeNumberError(enrolled, 1, 300, "Enrolled students") || E.PLATFORMS.map(p => E.checkCode(codes[p.key]) && p.header + ": " + E.checkCode(codes[p.key])).find(Boolean);
+      const problem = !subjectCode.trim() ? "Choose the subject, or type a new subject code (for example IT101)." : !sectionName.trim() ? "Choose the section, or type a new section name (for example BSIT-2A)." : (allSections || []).some(s => (!initial || s.id !== initial.id) && sameText(s.subjectCode, subjectCode) && sameText(s.sectionName, sectionName)) ? subjectCode.trim() + " is already offered to section " + sectionName.trim() + "." : unitsError || wholeNumberError(enrolled, 1, 300, "Enrolled students") || E.PLATFORMS.map(p => E.checkCode(codes[p.key]) && p.header + ": " + E.checkCode(codes[p.key])).find(Boolean);
       // A typed subject area that matches an existing one (ignoring capitals) uses the existing spelling.
       const typed = newArea.trim().replace(/\s+/g, " ");
       const area = typingArea ? areaChoices.find(a => sameText(a, typed)) || typed : spec;
@@ -3993,6 +4055,12 @@ function AccountModal({
   const [busy, setBusy] = useState(false);
   const teacherNames = faculty.map(f => f.name).sort((a, b) => a.localeCompare(b));
   const idOf = Object.fromEntries(faculty.map(f => [f.name, f.idNumber]));
+  // A teacher's new account takes the teacher's name and the username "Make their accounts" gives: the ID number when it can be one.
+  const auto = !editing && role === "faculty";
+  const chosen = auto && teacher ? faculty.find(f => f.name === teacher) || {
+    name: teacher
+  } : null;
+  const autoUsername = chosen ? SA.teacherUsername(chosen, new Set(accounts.map(a => a.username))) : "";
   // The other account already linked to this teacher, if any.
   const takenBy = n => accounts.find(a => a.role === "faculty" && (!editing || a.id !== initial.id) && SA.canonicalName(a.facultyName) === SA.canonicalName(n));
   async function save(e) {
@@ -4043,8 +4111,8 @@ function AccountModal({
         username
       } : {})
     } : {
-      name,
-      username,
+      name: auto ? teacher.trim().slice(0, 80) : name,
+      username: auto ? autoUsername : username,
       role,
       facultyName: role === "faculty" ? teacher : "",
       ...(chair ? {
@@ -4062,22 +4130,6 @@ function AccountModal({
     onSubmit: save,
     noValidate: true
   }, /*#__PURE__*/React.createElement(Field, {
-    label: "Full name"
-  }, /*#__PURE__*/React.createElement("input", {
-    className: inputCls,
-    value: name,
-    onChange: e => setName(e.target.value)
-  })), /*#__PURE__*/React.createElement(Field, {
-    label: chair ? "Employee number (it is also the username)" : "Username"
-  }, /*#__PURE__*/React.createElement("input", {
-    className: inputCls,
-    value: username,
-    onChange: e => setUsername(e.target.value),
-    disabled: editing && !chair,
-    autoCapitalize: "none",
-    spellCheck: false,
-    placeholder: chair ? "e.g. 2026-0145" : "e.g. acruz"
-  })), /*#__PURE__*/React.createElement(Field, {
     label: "Role"
   }, /*#__PURE__*/React.createElement("select", {
     className: inputCls,
@@ -4089,7 +4141,23 @@ function AccountModal({
     value: r.key
   }, r.label)), !SA.ROLE_KEYS.includes(role) && /*#__PURE__*/React.createElement("option", {
     value: role
-  }, roleLabelOf(role)))), role === "faculty" && /*#__PURE__*/React.createElement(Field, {
+  }, roleLabelOf(role)))), !auto && /*#__PURE__*/React.createElement(Field, {
+    label: "Full name"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    value: name,
+    onChange: e => setName(e.target.value)
+  })), !auto && /*#__PURE__*/React.createElement(Field, {
+    label: chair ? "Employee number (it is also the username)" : "Username"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    value: username,
+    onChange: e => setUsername(e.target.value),
+    disabled: editing && !chair,
+    autoCapitalize: "none",
+    spellCheck: false,
+    placeholder: chair ? "e.g. 2026-0145" : "e.g. acruz"
+  })), role === "faculty" && /*#__PURE__*/React.createElement(Field, {
     label: "Teacher (from the Faculty list)"
   }, /*#__PURE__*/React.createElement("select", {
     className: inputCls,
@@ -4102,7 +4170,11 @@ function AccountModal({
   }, teacher, " (not in the Faculty list)"), teacherNames.map(n => /*#__PURE__*/React.createElement("option", {
     key: n,
     value: n
-  }, n, idOf[n] ? " (" + idOf[n] + ")" : "", takenBy(n) ? " — has an account" : "")))), chair && /*#__PURE__*/React.createElement(Field, {
+  }, n, idOf[n] ? " (" + idOf[n] + ")" : "", takenBy(n) ? " — has an account" : "")))), chosen && /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 -mt-1 mb-3"
+  }, "Username: ", /*#__PURE__*/React.createElement("strong", {
+    className: "text-slate-700"
+  }, autoUsername), autoUsername === SA.usernameFromId(chosen.idNumber) ? " (their ID number)" : " (from their name: their ID number is empty or already used)"), chair && /*#__PURE__*/React.createElement(Field, {
     label: "Department"
   }, /*#__PURE__*/React.createElement("select", {
     className: inputCls,

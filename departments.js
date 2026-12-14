@@ -211,7 +211,7 @@
   // ---------------------------------------------------------------------
   // What a chair receives
   // ---------------------------------------------------------------------
-  const emptyCopy = department => ({ faculty: [], rooms: [], sections: [], result: null, leaveRequests: [], notifications: [], scheduleHistory: [], activityLog: [],
+  const emptyCopy = department => ({ faculty: [], rooms: [], sections: [], result: null, notifications: [], scheduleHistory: [], activityLog: [],
     chairDept: "All", datasetKind: "school", datasetInfo: null, sampleChosen: false, periodsPerDay: E.PERIODS, busy: [], sharedAreas: [], averageUnits: 0,
     department: department ? { id: department.id, name: department.name, programs: department.programs.slice() } : null });
 
@@ -230,7 +230,7 @@
   //   faculty               its own teachers, and shared ones with only what scheduling needs (shared, unitsElsewhere: the hours
   //                         they teach in other departments)
   //   rooms                 all of them (to read)
-  //   leaveRequests, notifications   of its own teachers; news for everyone
+  //   notifications         of its own teachers; news for everyone
   //   busy                  other departments' classes, without saying which: { facultyId (a shared teacher, or -1), roomId
   //                         (a laboratory, or -2), slotId, units: the hours of that class in the teacher's load }
   //   sharedAreas           the subject areas of its classes that other departments' classes need too
@@ -255,7 +255,6 @@
     const copy = Object.assign(emptyCopy(scope.department), {
       faculty: data.faculty.filter(f => own.has(f.id) || shared.has(f.id)).map(f => (own.has(f.id) ? f : sharedTeacher(f, areas, elsewhere.get(f.id) || 0))),
       rooms: data.rooms, sections: scope.classes.map(i => data.sections[i]),
-      leaveRequests: (data.leaveRequests || []).filter(r => own.has(r.facultyId)),
       notifications: (data.notifications || []).filter(n => n.audience === "all" || (n.facultyId != null && own.has(n.facultyId))),
       datasetKind: data.datasetKind, sampleChosen: data.sampleChosen, periodsPerDay: data.periodsPerDay, busy,
       sharedAreas: Array.from(new Set(data.sections.filter((s, i) => !mine.has(i) && areas.has(s.requiredSpecialization)).map(s => s.requiredSpecialization))).sort(),
@@ -318,7 +317,6 @@
   function refuse(why) { throw new Refused(why); }
   const NO_DEPARTMENT = "Your account has no department yet. Ask a Super Admin to set it on the Accounts page.";
   const NO_DATA = "There is no school data yet. Ask a Super Admin to upload it.";
-  const NOT_OWN_TEACHER = "Only a Super Admin can file or decide the requests of a teacher who is not only your department's.";
   const HISTORY_MAX = 20, NOTICES_MAX = 100, ACTIVITY_MAX = 30;     // as in the app: the newest are kept
 
   // mergeChair(stored, sent, departments, id, { removed, renamed }) -> one of
@@ -346,7 +344,7 @@
     m.isNew = fid => m.sentTeacher.has(fid) && !m.everyone.has(fid);
     checkRooms(m);
     const sections = mergeClasses(m), faculty = mergeTeachers(m);
-    const out = Object.assign({}, stored, { faculty, sections, leaveRequests: mergeRequests(m), notifications: mergeNotices(m), activityLog: mergeActivity(m) });
+    const out = Object.assign({}, stored, { faculty, sections, notifications: mergeNotices(m), activityLog: mergeActivity(m) });
     Object.assign(out, mergeSchedule(m, out));
     checkTeachers(m, out);
     return { data: out, renamed: renamedTeachers(m, out, options.renamed) };
@@ -378,7 +376,7 @@
     });
     m.removed.sections.forEach(x => { if (all.has(x) && !mine.has(x)) refuse("A class of another department cannot be removed."); });
     mine.forEach((s, x) => { if (!sentClass.has(x) && !m.removed.sections.has(x)) throw new Incomplete(); });
-    // A class is known by its code and section, also in the lists of class codes and in requests.
+    // A class is known by its code and section, also in the lists of class codes.
     const others = new Set(stored.sections.filter(s => !mine.has(s.id)).map(classKey));
     sent.sections.forEach(s => {
       const was = mine.get(s.id);
@@ -408,14 +406,14 @@
     return same(seen(copy.faculty), seen(sent.faculty));
   }
   // Every teacher's number the school's data mentions, also of somebody who was deleted: a new teacher under it would take
-  // over their classes, requests and notices.
+  // over their classes and notices.
   function mentionedTeachers(data) {
     const ids = new Set(data.faculty.map(f => f.id));
     [data.result].concat(data.scheduleHistory || []).filter(Boolean).forEach(v => {
       const u = v.updateSummary || {}, flag = v.needsRegeneration || {};
       v.genes.concat(...(u.changes || []).map(c => [c.from, c.to]), u.honoured || [], flag.triggers || []).forEach(x => ids.add(x.facultyId));
     });
-    (data.leaveRequests || []).concat(data.notifications || []).forEach(x => ids.add(x.facultyId));
+    (data.notifications || []).forEach(x => ids.add(x.facultyId));
     return ids;
   }
   const validId = id => Number.isInteger(id) && id >= 0;
@@ -470,17 +468,6 @@
       if (x && (notTheirs.has(keyOf(x.from)) || notTheirs.has(keyOf(x.to)))) refuse("Only a Super Admin can rename a teacher of another department.");
     });
     return out.faculty.filter(f => m.isOwn(f.id) && keyOf(m.everyone.get(f.id).name) !== keyOf(f.name)).map(f => ({ from: m.everyone.get(f.id).name, to: f.name }));
-  }
-
-  // Requests of their own teachers: theirs to file and decide. No save removes one.
-  function mergeRequests(m) {
-    const stored = m.stored.leaveRequests || [], all = byId(stored), now = byId(m.sent.leaveRequests);
-    now.forEach((r, x) => {
-      const was = all.get(x), ok = was ? (m.isOwn(was.facultyId) && r.facultyId === was.facultyId) || sameRecord(r, was) : m.isOwn(r.facultyId) || m.isNew(r.facultyId);
-      if (!ok) refuse(NOT_OWN_TEACHER);
-    });
-    const fresh = Array.from(now.values()).filter(r => !all.has(r.id));
-    return fresh.concat(stored.map(r => (m.isOwn(r.facultyId) && now.get(r.id)) || r));
   }
 
   // Notices: new ones, for everyone (schedule news) or for one of the teachers they see. What is there stays as it is.
@@ -696,17 +683,10 @@
         changes, affectedCount: affected(copy, genes).length, shiftedToMakeRoom: 0, unplaced };
     }
   }
-  // putBack(copy, genes, facultyId, places) -> what E.putBack gives, for this copy: no class goes back where another
-  // department's class or teacher is busy then.
-  function putBack(copy, genes, facultyId, places) {
-    const view = engineView(Object.assign({}, copy, { sections: copy.sections.slice(0, genes.length) }));
-    const r = E.putBack(view.faculty, view.rooms, view.sections, SLOTS, view.genes(genes), facultyId, places);
-    return { genes: r.genes.slice(0, genes.length), changes: r.changes, stays: r.stays };
-  }
 
   window.SchedDepartments = {
     DEFAULT_DEPARTMENTS, checkDepartments, cleanDepartments, newDepartmentId, findDepartment, departmentByName,
-    departmentOf, programsOf, teacherDepartments, scopeOf, POSITIONS, positionRole, chairPlan, forChair, dataFor, mergeChair, sameTeachers, NO_DEPARTMENT, NOT_OWN_TEACHER,
-    engineView, conflicts, affected, repair, putBack,
+    departmentOf, programsOf, teacherDepartments, scopeOf, POSITIONS, positionRole, chairPlan, forChair, dataFor, mergeChair, sameTeachers, NO_DEPARTMENT,
+    engineView, conflicts, affected, repair,
   };
 })();

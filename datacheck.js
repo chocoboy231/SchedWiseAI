@@ -17,8 +17,9 @@
    ===================================================================== */
 (function () {
   const E = window.SchedEngine;
-  const OPTIONAL_LISTS = ["leaveRequests", "notifications", "scheduleHistory", "activityLog"];   // left out = empty
-  const NAMES = { faculty: "faculty", rooms: "room", sections: "subject", leaveRequests: "request", notifications: "notification", activityLog: "activity log" };
+  // An old backup's leaveRequests (leave and availability requests, removed 2026-12-14) is not looked at: nothing reads it.
+  const OPTIONAL_LISTS = ["notifications", "scheduleHistory", "activityLog"];   // left out = empty
+  const NAMES = { faculty: "faculty", rooms: "room", sections: "subject", notifications: "notification", activityLog: "activity log" };
 
   function checkData(d, options) {
     const where = (options && options.where) || "the data";
@@ -43,10 +44,6 @@
         && opt(x => Number.isInteger(x) && x >= 0 && x <= s.units)(s.labUnits)   // lab units (2026-12-13); none in older data
         && optNum(s.yearLevel) && optStr(s.semester) && slotId(s.fixedSlotId) && optStr(s.prerequisiteCode)
         && optStr(s.program) && optStr(s.schoolYear) && optStr(s.category) && E.PLATFORMS.every(p => optStr(s[p.key])),
-      leaveRequests: r => id(r.id) && num(r.facultyId) && str(r.type) && str(r.status) && optNumArr(r.slotIds) && optNumArr(r.preferredSlotIds)
-        && optNumArr(r.addedSlotIds) && optNumArr(r.addedPreferredSlotIds) && optStr(r.description) && optStr(r.dateFrom) && optStr(r.dateTo)
-        && optStr(r.decidedAt) && optStr(r.endedAt) && optNum(r.subjectId) && optStr(r.subjectText)
-        && opt(arrOf(p => obj(p) && num(p.subjectId) && num(p.roomId) && p.slotId != null && slotId(p.slotId)))(r.classesBefore),
       notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read)
         && opt(x => x === "all")(n.audience) && optNum(n.facultyId) && opt(strArr)(n.readBy) && opt(x => typeof x === "boolean")(n.request),
       activityLog: a => id(a.id) && str(a.kind) && str(a.detail) && optStr(a.timestamp),

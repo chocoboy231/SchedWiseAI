@@ -77,8 +77,8 @@ const OVERLOAD_PENALTY = 300;                       // fitness penalty per hour 
                                                     // smaller than one broken rule.
 const PLACEMENT_STEP = 120;                         // UPDATE mode only: score per step of placementRank() for a
                                                     // re-placed class that keeps its teacher. Bigger than all
-                                                    // else one class can change in the score (requested times 60,
-                                                    // preferred days 50, a room change 3, a time change 1), so the
+                                                    // else one class can change in the score (preferred days 50,
+                                                    // a room change 3, a time change 1), so the
                                                     // update's order is kept, but far below one broken rule.
 const SPECIALIZATIONS = ["Programming", "Networking", "Databases", "Web Development", "Mathematics", "General Education", "Systems Analysis", "AI/ML"];
 const EMPLOYMENT_STATUSES = ["Full-time", "Part-time"];
@@ -137,12 +137,10 @@ function halfHourRows() {
   return rows;
 }
 // ---------------------------------------------------------------------
-// describeSlots(slotIds, slotById) and requestTimesText(request, slotById)
+// describeSlots(slotIds, slotById)
 // Time slots as short readable text, grouped by day; back-to-back periods
-// are shown as a range (P4–P6). Used by the app's screens and by the server
-// (the notification about a new request), so both say the same thing.
+// are shown as a range (P4–P6).
 // describeSlots([30,31,...], slotById)  -> "Fri P4–P6 · Sat (all day)"
-// requestTimesText(request, slotById)   -> "Can't teach: Mon (all day) · Prefers: Wed (all day)"
 // ---------------------------------------------------------------------
 function describeSlots(slotIds, slotById) {
   if (!slotIds || slotIds.length === 0) return "No time slots selected";
@@ -164,24 +162,6 @@ function describeSlots(slotIds, slotById) {
     }
     return d + " " + parts.join(", ");
   }).join(" · ");
-}
-// The times a request blocks ("Away" for a leave), plus any "Prefer instead" times it asks for.
-function requestTimesText(r, slotById) {
-  const parts = [];
-  if ((r.slotIds || []).length) parts.push((r.type === "Leave Request" ? "Away: " : "Can't teach: ") + describeSlots(r.slotIds, slotById));
-  if ((r.preferredSlotIds || []).length) parts.push("Prefers: " + describeSlots(r.preferredSlotIds, slotById));
-  return parts.length ? parts.join(" · ") : "No time slots selected";
-}
-// The subject a request is about ("IT302 · BSIT-3A"), or "" when it is about all of the teacher's subjects.
-// It is information for the people who read the request: approving it goes by the times, as always.
-function requestSubject(r) {
-  return r && typeof r.subjectText === "string" ? r.subjectText : "";
-}
-// The notification about a new request. The app and the server write it with this, so both say the same.
-// newRequestText(request, "Ana Cruz", slotById) -> "New leave request from Ana Cruz for IT302 · BSIT-3A: Away: Mon P1."
-function newRequestText(r, teacherName, slotById) {
-  const subject = requestSubject(r);
-  return "New " + r.type.toLowerCase() + " from " + teacherName + (subject ? " for " + subject : "") + ": " + requestTimesText(r, slotById) + ".";
 }
 // ---------------------------------------------------------------------
 // ID numbers: the school's own number for a teacher (optional). Letters, numbers, spaces and - . / _,
@@ -276,7 +256,7 @@ function availableAt(fac, slot) {
 }
 // ---------------------------------------------------------------------
 // upgradeSlotId(id, oldPeriods) and upgradeSlotList(ids, oldPeriods)
-// Saved schedules, requests and teachers' times store slot ids. Data saved when
+// Saved schedules and teachers' times store slot ids. Data saved when
 // days had `oldPeriods` periods (6 before the evening was added) is converted
 // so every time keeps its day and period:
 //   upgradeSlotId(6, 6)  -> 9     (Tue P1 was 6, is now 9)      upgradeSlotId(-1, 6) -> -1
@@ -372,19 +352,15 @@ function keyOf(section) {
 // placementRank(fac, slot, oldSlotId, timeSlots): how well a time suits a class that an
 // update has to re-place, taught by `fac` (higher is better):
 //   4 = the class's own old time, so a class that only needs a new room keeps its time
-//   3 = a time the teacher asked for in an approved "Prefer instead" request
-//   2 = another time on a day the teacher asked for ("move me to Wednesday": any Wednesday)
 //   1 = one of the teacher's preferred days
 //   0 = any other time
+// (3 and 2 were times asked for in leave and availability requests, removed 2026-12-14; the numbers stay, so every score does.)
 // Every period of the day, 7:00 AM to 8:30 PM, counts the same.
 // The update's own search (repairSchedule) and its Genetic Algorithm polish (fitness) both
 // use it, so the polish cannot undo the order.
 function placementRank(fac, slot, oldSlotId, timeSlots) {
   if (!fac || !slot) return 0;
   if (slot.id === oldSlotId) return 4;
-  const asked = fac.preferredSlotIds || [];
-  if (asked.includes(slot.id)) return 3;
-  if (asked.some(sid => timeSlots[sid] && timeSlots[sid].day === slot.day)) return 2;
   return (fac.preferredDays || []).includes(slot.day) ? 1 : 0;
 }
 // lexLess([0, 2, 1], [0, 3, 0]) -> true: compares two lists of numbers, first number first.
@@ -459,7 +435,7 @@ function greedySeed(faculty, rooms, timeSlots, sections) {
       const fac = facultyById[fid], preferred = fac.preferredDays || [];
       let bestRank = null;
       for (const slot of candidateSlots) {
-        // Skip times the teacher already teaches, has marked unavailable (approved changes / leave)
+        // Skip times the teacher already teaches, has marked unavailable
         // or that are outside their teaching time, and times when this section already has a class.
         if (facultySlotUsed.has(fid + "-" + slot.id) || !availableAt(fac, slot)) continue;
         if (skey !== null && sectionSlotUsed.has(skey + "@" + slot.id)) continue;
@@ -678,13 +654,11 @@ function preferredDayCounts(genes, facultyById, timeSlots) {
 //           - (hours over maximums × 300)    keep every teacher within their maximum hours
 //           - (workload variance × 2)        spread teaching hours evenly
 //           + (preferred-day share × 50)     honour faculty day preferences
-//           + (requested-time share × 60)    honour approved "Prefer instead" times
-//                                            (0 when no teacher has requested times)
 //           - (average empty seats × 0.5)    don't waste big rooms on small classes
 //   UPDATE mode only (repairSchedule), for each re-placed class:
 //           - stability: teacher changed 20, room changed 3, time changed 1
-//           + placementRank × 120 when it keeps its teacher (its old time, then the
-//             times the teacher asked for, then those days, then preferred days)
+//           + placementRank × 120 when it keeps its teacher (its old time, then
+//             the teacher's preferred days)
 //
 // Because 1000 is so much bigger than the other terms, any schedule with
 // even one hard violation scores worse than every conflict-free schedule.
@@ -710,18 +684,6 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
   // 3) Preferences: fraction of classes placed on the teacher's preferred days (0..1).
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const prefScore = preferredDayCounts(genes, facultyById, timeSlots).preferred / (genes.length || 1);
-  // 3b) Requested times: share of classes placed in the exact times a teacher
-  //     asked for in an approved "Prefer instead" request (preferredSlotIds).
-  //     Only teachers WITH such times are counted, so when nobody has made a
-  //     request this term is 0 and every score is exactly as before.
-  let reqTotal = 0, reqHits = 0;
-  genes.forEach(g => {
-    const fac = facultyById[g.facultyId];
-    if (!fac || !fac.preferredSlotIds || fac.preferredSlotIds.length === 0 || g.slotId < 0) return;
-    reqTotal++;
-    if (fac.preferredSlotIds.includes(g.slotId)) reqHits++;
-  });
-  const requestScore = reqTotal ? reqHits / reqTotal : 0;
   // 4) Room efficiency: average number of empty seats per class.
   const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
   let waste = 0;
@@ -736,8 +698,7 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
   //    little as possible (−1). Much smaller than a hard violation, so rules
   //    still come first — this only breaks ties toward "least disruption".
   //    A re-placed class that keeps its teacher also scores by placementRank, the same
-  //    order the update's own search uses, so the polish never trades a requested day for
-  //    a preferred one (it once moved a class asked onto Wednesday back onto Monday).
+  //    order the update's own search uses, so the polish cannot undo that order.
   let changePenalty = 0, placementScore = 0;
   if (opts.anchorGenes && opts.mutableIndices) {
     opts.mutableIndices.forEach(i => {
@@ -749,7 +710,7 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
         placementScore += PLACEMENT_STEP * placementRank(facultyById[g.facultyId], timeSlots[g.slotId], a.slotId, timeSlots);
     });
   }
-  return -hardPenalty - v.overload * OVERLOAD_PENALTY - variance * 2.0 + prefScore * 50.0 + requestScore * 60.0 - avgWaste * 0.5
+  return -hardPenalty - v.overload * OVERLOAD_PENALTY - variance * 2.0 + prefScore * 50.0 - avgWaste * 0.5
     - changePenalty + placementScore;
 }
 // ---------------------------------------------------------------------
@@ -932,7 +893,7 @@ function findConflictingIndices(faculty, rooms, sections, timeSlots, genes) {
 //   { kind: "teacher", index }   the teacher already teaches class `index` then
 //   { kind: "section", index }   the class's section already has class `index` then
 //   { kind: "room" }             a laboratory class, and every suitable lab is taken then
-// The app uses it to explain why a moved class did not get a time its teacher asked for.
+// The app uses it to explain why a class cannot be at its fixed time.
 // ---------------------------------------------------------------------
 function whyNotAt(faculty, rooms, sections, timeSlots, genes, i, facultyId, slotId) {
   const sec = sections[i], fac = faculty.find(f => f.id === facultyId), out = [];
@@ -957,7 +918,7 @@ function whyNotAt(faculty, rooms, sections, timeSlots, genes, i, facultyId, slot
 //   1. free then: no other class of theirs then, not busy for another department (busy: a Dean's or Program Chair's
 //      list of other departments' classes), not marked unavailable, within their teaching time (`problem` says which);
 //   2. within their maximum hours with this class (`over` when not);
-//   3. a day or time they prefer (`prefers`);
+//   3. a day they prefer (`prefers`);
 //   4. the lighter load, as a share of their maximum. Ties keep the list's order.
 // hours: what they teach now without class `index` (a shared teacher's hours elsewhere included). ok: free and not over.
 // ---------------------------------------------------------------------
@@ -976,8 +937,7 @@ function suggestTeachers(faculty, sections, genes, index, slot, busy) {
       : !canTeachAt(f, slot) ? "Teaches only in the " + f.teachingTimes.join(" and ")
       : null;
     const over = h + add > max;
-    const prefers = !slot ? "" : (f.preferredSlotIds || []).includes(slot.id) ? "this time"
-      : days.length < DAYS.length && days.includes(slot.day) ? DAY_NAMES[slot.day] : "";   // all days: no preference
+    const prefers = slot && days.length < DAYS.length && days.includes(slot.day) ? DAY_NAMES[slot.day] : "";   // all days: no preference
     const reason = problem || [slot ? "Free at this time" : "", h + " of " + max + " hours", over ? "over the maximum with this class" : "",
       prefers ? "prefers " + prefers : ""].filter(Boolean).join(" · ");
     return { id, ok: !problem && !over, problem, over, prefers: !!prefers, hours: h, max, reason };
@@ -986,14 +946,13 @@ function suggestTeachers(faculty, sections, genes, index, slot, busy) {
 
 // ---------------------------------------------------------------------
 // repairSchedule(faculty, rooms, sections, timeSlots, currentGenes, opts)
-// UPDATE mode — used after availability/leave approvals or fixed-time changes.
+// UPDATE mode — used when something under the current schedule changes (a teacher's times, a removed room, a new subject, a fixed time).
 //   1. Find the classes that now break a rule (findConflictingIndices).
 //      If none, the schedule is returned unchanged.
 //   2. Everything else is FROZEN: its teacher/room/time is treated as taken.
 //   3. Greedy repair: for each affected class, try the SAME teacher first (at
 //      one of their free, available times, in placementRank order: its old time
-//      if still allowed, the times they asked for, other times on those days,
-//      their preferred days, then the rest), then other qualified teachers who
+//      if still allowed, their preferred days, then the rest), then other qualified teachers who
 //      still have room under their maximum hours (least loaded first), never a
 //      teacher it would take over their maximum; same room first if possible.
 //      If no free option exists, "make room": shift the classes that block
@@ -1058,9 +1017,8 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
   // the class's current teacher first, then the teachers who still have room
   // for it (least loaded, as a share of their maximum, first); never a teacher
   // it would take over their maximum. For each teacher the times in
-  // placementRank order (the class's old time if still allowed, the times the
-  // teacher asked for in an approved "Prefer instead" request, other times on
-  // those days, their preferred days, then the rest; ties in week order);
+  // placementRank order (the class's old time if still allowed, their preferred
+  // days, then the rest; ties in week order);
   // the current room first. Times the teacher is unavailable are never offered.
   function options(i) {
     const sec = sections[i], old = genes[i];
@@ -1179,8 +1137,8 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
 }
 
 // ---------------------------------------------------------------------
-// isLocked(schedule): an approved schedule is locked. What must still change (a new teacher, an approved
-// request, a new subject, someone who left) changes only its own classes; the app and the server ask this.
+// isLocked(schedule): an approved schedule is locked. What must still change (a new teacher, a new subject,
+// someone who left) changes only its own classes; the app and the server ask this.
 // ---------------------------------------------------------------------
 function isLocked(schedule) { return !!schedule && schedule.approvalStatus === "Approved"; }
 
@@ -1297,26 +1255,6 @@ function withPicks(genes, sections, picks) {
   const out = sections.map((s, i) => genes[i] || { facultyId: -1, roomId: -1, slotId: -1, isNew: true });
   picks.forEach(p => { out[p.index] = p.to; });
   return out;
-}
-
-// putBack(faculty, rooms, sections, timeSlots, genes, facultyId, places) -> { genes, changes, stays }
-// When a leave ends, the classes it moved go back to where they were before it. places: [{ subjectId, roomId, slotId }],
-// noted when the leave was approved. In that order, each class goes back only if it is still taught by `facultyId`, has
-// moved, and breaks no rule there (another class in the room, the teacher or the section busy, the teacher unavailable,
-// the room no longer right). changes: [{ index, from, to }], as repairSchedule's; stays: [{ index, to }], the classes that
-// keep their place (to: where they were). A subject deleted, given to another teacher or taken off the schedule is left alone.
-function putBack(faculty, rooms, sections, timeSlots, genes, facultyId, places) {
-  let out = genes.slice();
-  const changes = [], stays = [];
-  (places || []).forEach(p => {
-    const index = sections.findIndex(s => s.id === p.subjectId), from = out[index];
-    if (!from || from.facultyId !== facultyId || from.slotId === -1 || (from.roomId === p.roomId && from.slotId === p.slotId)) return;
-    const to = { facultyId, roomId: p.roomId, slotId: p.slotId }, trial = out.slice();
-    trial[index] = to;
-    if (listConflicts(faculty, rooms, sections, timeSlots, trial).some(c => c.indices.includes(index))) stays.push({ index, to });
-    else { changes.push({ index, from, to }); out = trial; }
-  });
-  return { genes: out, changes, stays };
 }
 
 // ---------------------------------------------------------------------
@@ -1564,28 +1502,9 @@ function loadSentence(buckets, total) {
   return balanced * 2 > total ? "Most teachers have a balanced load." : balanced + " of " + total + " teachers have a balanced load.";
 }
 
-// andList(["Mon", "Tue", "Wed"]) -> "Mon, Tue and Wed". requestAsk(type): what a request asks for, after the teacher's name.
+// andList(["Mon", "Tue", "Wed"]) -> "Mon, Tue and Wed".
 function andList(items) {
   return items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
-}
-function requestAsk(type) {
-  return type === "Leave Request" ? "asks for leave" : "asks to change their availability";
-}
-
-// leaveAt(requests, facultyId, slotId, today): the approved leave of this teacher at this weekly time that is not over
-// (`today`, "2026-12-08", is not after its last day; one without a last day lasts until it is ended), or null. A leave
-// changes nothing in the timetable: those classes are just not held then, and their rooms are free.
-// leaveText(leave): "On leave Dec 10–12", "On leave from Dec 10", "On leave until Dec 12" or "On leave".
-function leaveAt(requests, facultyId, slotId, today) {
-  return (requests || []).find(r => r.type === "Leave Request" && r.status === "Approved" && r.facultyId === facultyId
-    && (r.slotIds || []).includes(slotId) && !(r.dateTo && r.dateTo < today)) || null;
-}
-function leaveText(r) {
-  const parts = s => s.split("-").map(Number);                     // "2026-12-10" -> [2026, 12, 10], no time zone involved
-  const day = s => MONTH_NAMES[parts(s)[1] - 1] + " " + parts(s)[2];
-  const from = r.dateFrom || "", to = r.dateTo || "";
-  if (from && to) return "On leave " + day(from) + (to === from ? "" : "–" + (to.slice(0, 7) === from.slice(0, 7) ? parts(to)[2] : day(to)));
-  return from ? "On leave from " + day(from) : to ? "On leave until " + day(to) : "On leave";
 }
 
 // pageNumbers(page, pageCount): the page buttons of a list shown a few at a time (the Super Admin's notifications), at most 7:
@@ -1605,11 +1524,11 @@ function pageNumbers(page, pageCount) {
 // PUBLIC API — everything app.jsx is allowed to use from this file.
 // ---------------------------------------------------------------------
 window.SchedEngine = {
-  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, requestTimesText, requestSubject, newRequestText, fullName, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
+  buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, fullName, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, MAX_HOURS, maxHoursOf, LAB_HOURS_PER_UNIT, labUnitsOf, hoursOf, hoursByTeacher, overMaximum, withinMaximums, noRoomFor,
   CALENDAR_DAYS, DAY_NAMES, ONLINE_ROOM_ID, isOnline, suggestTeachers,
-  repairSchedule, findConflictingIndices, listConflicts, fitness, preferredDayCounts, isLocked, giveClasses, withPicks, putBack, currentSchoolYear, schoolYearOptions,
+  repairSchedule, findConflictingIndices, listConflicts, fitness, preferredDayCounts, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
-  scheduleStage, dayText, shortWhen, loadSentence, andList, requestAsk, pageNumbers, leaveAt, leaveText,
+  scheduleStage, dayText, shortWhen, loadSentence, andList, pageNumbers,
 };

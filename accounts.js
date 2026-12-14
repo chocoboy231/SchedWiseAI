@@ -54,22 +54,22 @@
   //   Super Admin             everything; the only role that manages Super Admin accounts, generates, approves and
   //                           unlocks the schedule, changes rooms and the list of departments, and sees the saved
   //                           versions (the history window) and how the AI improved a schedule (GA Convergence).
-  //   Dean, Program Chair     the academic work of their own department (scope; see departments.js): its classes, teachers
-  //                           and requests. The timetable is shared, and one approval locks all of it, so generating and
+  //   Dean, Program Chair     the academic work of their own department (scope; see departments.js): its classes and
+  //                           teachers. The timetable is shared, and one approval locks all of it, so generating and
   //                           approving stay with the Super Admin. Both roles are given the very same row, so what a
   //                           Dean may do and what a Program Chair may do can never differ.
-  //   Faculty Member          their own classes, requests and details.
+  //   Faculty Member          their own classes and details.
   const PAGES = Object.freeze(["dashboard", "faculty", "subjects", "schedules", "rooms",
     "departments", "conflicts", "reports", "accounts", "settings"]);
   const DEPARTMENT_ROW = {
     scope: "department",                          // only their own department's data
     pages: ["dashboard", "faculty", "subjects", "schedules", "rooms", "conflicts", "reports", "settings"],
-    actions: ["editSchedule", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search"],
+    actions: ["editSchedule", "seeAllNotices", "seeWholeTimetable", "search"],
   };
   const PERMISSIONS = deepFreeze({
     admin: {
       pages: PAGES.slice(),
-      actions: ["editSchedule", "generateSchedule", "approveSchedule", "editRooms", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search",
+      actions: ["editSchedule", "generateSchedule", "approveSchedule", "editRooms", "seeAllNotices", "seeWholeTimetable", "search",
         "uploadData", "backup", "testingTools", "makeTestConflicts", "resetData", "manageAccounts", "manageAdmins", "editDepartments", "viewSecurityLog",
         "editPrivacyNotice", "viewHistory", "seeConvergence"],
     },
@@ -624,13 +624,13 @@
   // ---------------------------------------------------------------------
   // The school's data has one list for everyone, so each notification says who it is for:
   //   audience: "all" -> schedule news (generated, updated, approved, restored): everyone;
-  //   facultyId: N    -> about teacher N's own request: Administrator, Chair and that teacher;
+  //   facultyId: N    -> about teacher N (their moved classes, their class codes): Administrator, Chair and that teacher;
   //   neither         -> data and system notices (uploads, imports, samples, test conflicts): Administrator, Chair.
-  // Administrators and Chairs (seeRequestNotices) see every notification. A Faculty Member
-  // sees schedule news and their own requests.
+  // Administrators and Chairs (seeAllNotices) see every notification. A Faculty Member
+  // sees schedule news and their own notices.
   function canSeeNotification(n, role, facultyId) {
     if (!n || !ROLE_KEYS.includes(role)) return false;
-    if (can(role, "seeRequestNotices")) return true;
+    if (can(role, "seeAllNotices")) return true;
     return n.audience === "all" || (facultyId != null && n.facultyId === facultyId);   // a Faculty Member
   }
   // Each person has their own read marks: readBy lists the accounts that have read it.

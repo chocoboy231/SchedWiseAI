@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-14T01:56:26.792Z with Babel 7.23.5. source-hash: 61cb82da2b4a0 */
+   Built 2026-12-14T02:41:30.132Z with Babel 7.23.5. source-hash: 13aad70f8cc42d */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -47,8 +47,7 @@ function _extends() { _extends = Object.assign ? Object.assign.bind() : function
      4. Saving & loading ............. dataFromServer, freshData, backups
      5. Form building blocks ......... Modal, Field, CheckboxGroup
      6. Forms (modals) ............... Faculty, Subject, Room, Assignment,
-                                       Profile, SlotPicker + Availability/Leave
-                                       request, CSV Import
+                                       Profile, SlotPicker, CSV Import
      7. Sign-in, accounts & notifications .. SetupScreen, SignInScreen,
                                        ChangePasswordScreen, AccountsPage,
                                        YourAccountCard, NotificationPanel
@@ -387,17 +386,6 @@ const IconCalendarPlus = p => /*#__PURE__*/React.createElement(Icon, _extends({}
     d: "M16 3v4M8 3v4M12 11v6M9 14h6"
   }))
 }));
-const IconCalendarX = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
-  d: /*#__PURE__*/React.createElement("g", null, /*#__PURE__*/React.createElement("rect", {
-    x: "3",
-    y: "5",
-    width: "18",
-    height: "16",
-    rx: "2"
-  }), /*#__PURE__*/React.createElement("path", {
-    d: "M16 3v4M8 3v4M3 10h18M10 14l4 4M14 14l-4 4"
-  }))
-}));
 const IconCheck = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
   d: /*#__PURE__*/React.createElement("path", {
     d: "M5 12.5l4.5 4.5L19 7.5"
@@ -625,13 +613,6 @@ function yearLabel(n) {
   return YEAR_LABELS[n] || "—";
 }
 
-// requestTimesText(request, slotById) -> "Can't teach: Mon (all day) · Prefers: Wed (all day)"
-// The times a request blocks, plus any "Prefer instead" times it asks for. It lives in engine.js,
-// because the server writes the same text in the notification about a new request.
-function requestTimesText(r, slotById) {
-  return E.requestTimesText(r, slotById);
-}
-
 // Teaching time (see E.TEACHING_TIMES): Morning, Afternoon and Evening with their hours.
 //   teachingTimeHint()              -> "Morning 7:00-11:30 AM · Afternoon 11:30 AM-4:00 PM · Evening 4:00-8:30 PM."
 //   teachingTimesOrAny(["Evening"]) -> ["Evening"]; none or all three -> [] (any time)
@@ -655,16 +636,15 @@ function describeTeachingTime(times) {
 }
 
 // whyNotText(reasons, sections, teacher): the reasons from E.whyNotAt in plain words,
-// e.g. "Maria Garcia already teaches IT101 · BSIT-2B then". `teacher` is a name, or "you".
+// e.g. "Maria Garcia already teaches IT101 · BSIT-2B then". `teacher` is a name.
 function whyNotText(reasons, sections, teacher) {
-  const you = teacher === "you";
   return reasons.map(b => {
     const other = b.index != null ? sections[b.index] : null;
-    if (b.kind === "unavailable") return (you ? "you are" : teacher + " is") + " unavailable then";
-    if (b.kind === "elsewhere") return (you ? "you teach" : teacher + " teaches") + " for another department then";
-    if (b.kind === "teachingTime") return (you ? "you teach" : teacher + " teaches") + " only in the " + b.times.join(" and ");
+    if (b.kind === "unavailable") return teacher + " is unavailable then";
+    if (b.kind === "elsewhere") return teacher + " teaches for another department then";
+    if (b.kind === "teachingTime") return teacher + " teaches only in the " + b.times.join(" and ");
     if (b.kind === "fixed") return "the subject has a fixed time";
-    if (b.kind === "teacher") return (you ? "you already teach " : teacher + " already teaches ") + other.subjectCode + " · " + other.sectionName + " then";
+    if (b.kind === "teacher") return teacher + " already teaches " + other.subjectCode + " · " + other.sectionName + " then";
     if (b.kind === "section") return other.sectionName + " already has " + other.subjectCode + " then";
     return "no suitable lab is free then";
   }).join(", and ");
@@ -722,11 +702,6 @@ function changeTexts(c, {
   const room = id => id === E.ONLINE_ROOM_ID || roomById[id] ? roomLabel(id, roomById) : "a removed room";
   return [c.from, c.to].map(g => !held(g) ? "not scheduled" : [slotById[g.slotId] ? slotById[g.slotId].label : "—", facultyById[g.facultyId] ? facultyById[g.facultyId].name : "a removed teacher", withRoom && room(g.roomId)].filter(Boolean).join(" · "));
 }
-// placeText(g, tables): where a class is held, "Tue 11:30 AM-1:00 PM · Lab 203" (an online class: the time only).
-const placeText = (g, {
-  slotById,
-  roomById
-}) => slotById[g.slotId].label + (g.roomId === E.ONLINE_ROOM_ID ? "" : " · " + (roomById[g.roomId] ? roomLabel(g.roomId, roomById) : "a removed room"));
 const nameOfClass = sec => sec.subjectCode + " · " + sec.sectionName;
 // namesText(["A", "B", ...]): the first eight names, and how many more there are.
 const namesText = names => names.slice(0, 8).join(", ") + (names.length > 8 ? " and " + (names.length - 8) + " more" : "");
@@ -741,8 +716,8 @@ function describeSlots(slotIds, slotById) {
 }
 
 // upgradeSlots(data)
-// Times (teachers' unavailable and asked-for times, fixed times, the classes of the
-// schedule and its saved versions, requests) are stored as slot numbers. Data saved
+// Times (teachers' unavailable times, fixed times, the classes of the schedule and
+// its saved versions) are stored as slot numbers. Data saved
 // before the evening periods were added had six periods a day and no `periodsPerDay`;
 // every time is converted so it keeps its day and period, and a whole old day
 // becomes the whole new day (see E.upgradeSlotId / E.upgradeSlotList). Data that
@@ -794,14 +769,7 @@ function upgradeSlots(d) {
       fixedSlotId: one(s.fixedSlotId)
     }) : d.sections,
     result: schedule(d.result),
-    scheduleHistory: Array.isArray(d.scheduleHistory) ? d.scheduleHistory.map(schedule) : d.scheduleHistory,
-    leaveRequests: Array.isArray(d.leaveRequests) ? d.leaveRequests.map(r => ({
-      ...r,
-      slotIds: list(r.slotIds),
-      preferredSlotIds: list(r.preferredSlotIds),
-      addedSlotIds: list(r.addedSlotIds),
-      addedPreferredSlotIds: list(r.addedPreferredSlotIds)
-    })) : d.leaveRequests
+    scheduleHistory: Array.isArray(d.scheduleHistory) ? d.scheduleHistory.map(schedule) : d.scheduleHistory
   };
 }
 
@@ -814,7 +782,7 @@ function upgradeSlots(d) {
 //   • old "lecture" rooms become laboratory rooms (the only rooms still used)
 //   • schedule genes for online classes get roomId -2, and conflicts are
 //     re-counted so the numbers on screen are accurate
-//   • old leave requests without time slots get an empty slot list
+//   • leave and availability requests (removed 2026-12-14) are left out
 //   • teachers lose their academic rank (none since the panel revisions, 2026-12-12)
 //   • a teacher's maximum hours come from their employment status (E.maxHoursOf: Full-time 24, Part-time 12), whatever
 //     was saved; a shared teacher's in a chair's copy is the server's, less their hours elsewhere (departments.js)
@@ -882,12 +850,7 @@ function normalizeData(d, options) {
     faculty,
     timeSlots,
     result: fixSchedule(d.result, true),
-    scheduleHistory: (d.scheduleHistory || []).map(h => fixSchedule(h, false)),
-    leaveRequests: (d.leaveRequests || []).map(r => ({
-      ...r,
-      slotIds: r.slotIds || [],
-      preferredSlotIds: r.preferredSlotIds || []
-    }))
+    scheduleHistory: (d.scheduleHistory || []).map(h => fixSchedule(h, false))
   };
 }
 
@@ -1191,7 +1154,7 @@ function dataFromServer(answer, role) {
    4b. BACKUP & RESTORE (Settings → Backup and restore)
    All data lives in the server's database on this computer. A backup is a
    small .json file the user keeps (or moves to another computer). It holds the
-   data (faculty, subjects, rooms, schedule, history, requests, notifications)
+   data (faculty, subjects, rooms, schedule, history, notifications)
    but NOT who is signed in. It holds personal information and leaves the
    computer, so it is always saved locked with a password the person chooses
    (cipher.js); backups made before that are plain and still restore.
@@ -1201,7 +1164,7 @@ function dataFromServer(answer, role) {
 const BACKUP_APP = "SchedWiseAI";
 const BACKUP_VERSION = 1;
 const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
-const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "leaveRequests", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
+const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
 
 // makeBackup(state): the object that is written to the .json file. `periodsPerDay` says how
 // the times in it are numbered (a backup without it was made with six periods a day).
@@ -1475,7 +1438,7 @@ function parseBackup(text) {
   if (problem) return {
     error: problem
   };
-  for (const k of ["leaveRequests", "notifications", "scheduleHistory", "activityLog"]) d[k] = d[k] == null ? [] : d[k];
+  for (const k of ["notifications", "scheduleHistory", "activityLog"]) d[k] = d[k] == null ? [] : d[k];
   d.faculty = d.faculty.map(f => ({
     ...f,
     preferredDays: f.preferredDays || []
@@ -1771,7 +1734,7 @@ const choicesOf = (...lists) => Array.from(new Set([].concat(...lists).filter(v 
 // account; onSave's second argument says whether it is ticked.
 // otherAreas: subject areas that only a Super Admin can give a teacher (a Dean's or Program Chair's form: other departments'
 // classes need them too, so the teacher would be shared).
-// The exact times a teacher can't teach (unavailableSlotIds, also set by approved requests) are marked on the week's grid;
+// The exact times a teacher can't teach (unavailableSlotIds) are marked on the week's grid;
 // timeSlots, sections and result show their classes on it.
 function FacultyModal({
   initial,
@@ -1941,9 +1904,7 @@ function FacultyModal({
     selected: blocked,
     onToggle: toggleBlocked,
     onToggleDay: toggleBlockedDay,
-    unavailable: [],
-    classSlots: classSlots,
-    selectedLabel: "Can't teach"
+    classSlots: classSlots
   }), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mt-1"
   }, "Can't teach: ", blocked.length ? describeSlots(blocked, slotById) : "none, so any time within their teaching time", "."), hit > 0 && /*#__PURE__*/React.createElement("p", {
@@ -1987,8 +1948,7 @@ function FacultyModal({
         setError(problem);
         return;
       }
-      // Start from the existing record, so fields this form does not edit are kept:
-      // unavailable times and "prefer instead" times from approved requests. Its name parts are the form's.
+      // Start from the existing record, so fields this form does not edit are kept. Its name parts are the form's.
       const {
         lastName: _l,
         firstName: _f,
@@ -2542,12 +2502,10 @@ function AssignmentModal({
 
 // ChangePreviewModal: what an update would change, before anything is changed (the schedule is locked, or it is a Department
 // Chair's update that cannot place every class). `changes` is what Apply makes, exactly; `unplaced` ([{ index, why }]) the
-// classes that could not be placed without moving another one (unplacedTitle: other words for that box). department: a
-// chair's, whose classes these are.
+// classes that could not be placed without moving another one. department: a chair's, whose classes these are.
 function ChangePreviewModal({
   changes,
   unplaced,
-  unplacedTitle,
   reasons,
   sections,
   tables,
@@ -2591,7 +2549,7 @@ function ChangePreviewModal({
     className: "bg-orange-50 border border-orange-200 text-orange-900 rounded-xl px-4 py-3 text-sm mb-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-semibold mb-1"
-  }, unplacedTitle || countOf(unplaced.length, "class", "classes") + " cannot be placed without moving another one:"), /*#__PURE__*/React.createElement("ul", {
+  }, countOf(unplaced.length, "class", "classes") + " cannot be placed without moving another one:"), /*#__PURE__*/React.createElement("ul", {
     className: "space-y-1"
   }, unplaced.map(u => /*#__PURE__*/React.createElement("li", {
     key: u.index
@@ -2925,38 +2883,25 @@ function FacultyProfileModal({
     className: "text-xs text-slate-400 mb-1"
   }, "Unavailable Times"), /*#__PURE__*/React.createElement("div", {
     className: "text-sm text-slate-700"
-  }, (faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None")), /*#__PURE__*/React.createElement("div", {
-    className: "mt-3"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-400 mb-1"
-  }, "Requested Preferred Times"), /*#__PURE__*/React.createElement("div", {
-    className: "text-sm text-slate-700"
-  }, (faculty.preferredSlotIds || []).length ? describeSlots(faculty.preferredSlotIds, slotById) : "None")));
+  }, (faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None")));
 }
 
 // ---------------------------------------------------------------------
-// SlotPicker — the weekly day-and-period picker.
-// Shows Mon–Sat × periods 1–6 (plus a greyed-out Sunday column, since no
+// SlotPicker — the Faculty form's weekly day-and-period picker of the times a teacher can't teach.
+// Shows Mon–Sat × periods (plus a greyed-out Sunday column, since no
 // classes run on Sunday). Each cell can show:
-//   • grey  "Unavailable" — already blocked from an earlier approved request
-//   • rose  "Requested"   — selected in THIS request (click to toggle)
+//   • rose  "Can't teach" — selected (click to toggle)
 //   • a blue subject code — the teacher currently has a class at that time
 // Clicking a day's name selects/clears that whole day.
 // ---------------------------------------------------------------------
-// selected  = times being marked as blocked ("Can't teach" / "Away")
-// preferred = times the teacher would like to teach instead (Availability Change only)
 function SlotPicker({
   timeSlots,
   selected,
   onToggle,
   onToggleDay,
-  unavailable,
-  classSlots,
-  preferred,
-  selectedLabel
+  classSlots
 }) {
-  preferred = preferred || [];
-  const selLabel = selectedLabel || "Requested";
+  const selLabel = "Can't teach";
   const periods = Array.from({
     length: E.PERIODS
   }, (_, i) => i + 1);
@@ -3001,23 +2946,19 @@ function SlotPicker({
         title: "No classes on Sunday"
       }));
       const t = slotAt[d][p];
-      const isBlocked = unavailable.includes(t.id);
       const isSel = selected.includes(t.id);
-      const isPref = preferred.includes(t.id);
       const cls = classSlots[t.id];
-      let look = "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
-      if (isBlocked) look = "bg-slate-200 border-slate-300 text-slate-600 cursor-not-allowed";else if (isSel) look = "bg-rose-600 border-rose-600 text-white cursor-pointer";else if (isPref) look = "bg-emerald-700 border-emerald-700 text-white cursor-pointer";
+      const look = isSel ? "bg-rose-600 border-rose-600 text-white cursor-pointer" : "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
       return /*#__PURE__*/React.createElement("td", {
         key: d,
         className: "p-0.5"
       }, /*#__PURE__*/React.createElement("button", {
         type: "button",
-        disabled: isBlocked,
         onClick: () => onToggle(t.id),
         className: "w-full h-10 rounded border text-[11px] leading-tight font-medium " + look,
-        "aria-label": t.label + (isSel ? " " + selLabel : isPref ? " prefer instead" : "")
-      }, isBlocked ? "Unavailable" : isSel ? selLabel : isPref ? "Prefer" : "", cls && /*#__PURE__*/React.createElement("div", {
-        className: isSel || isPref ? "text-white" : "text-blue-800"
+        "aria-label": t.label + (isSel ? " " + selLabel : "")
+      }, isSel ? selLabel : "", cls && /*#__PURE__*/React.createElement("div", {
+        className: isSel ? "text-white" : "text-blue-800"
       }, cls.join(", "))));
     }));
   }))), /*#__PURE__*/React.createElement("div", {
@@ -3026,273 +2967,11 @@ function SlotPicker({
     className: "flex items-center gap-1"
   }, /*#__PURE__*/React.createElement("span", {
     className: "w-3 h-3 rounded bg-rose-600 inline-block"
-  }), " ", selLabel), preferred.length > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "flex items-center gap-1"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "w-3 h-3 rounded bg-emerald-700 inline-block"
-  }), " Prefer instead"), /*#__PURE__*/React.createElement("span", {
-    className: "flex items-center gap-1"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "w-3 h-3 rounded bg-slate-200 inline-block"
-  }), " Already unavailable"), /*#__PURE__*/React.createElement("span", {
+  }), " ", selLabel), /*#__PURE__*/React.createElement("span", {
     className: "flex items-center gap-1"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-blue-800 font-semibold"
   }, "IT101"), " Current class")));
-}
-
-// ---------------------------------------------------------------------
-// AvailabilityRequestModal — request an Availability Change or Leave by
-// picking time slots on the weekly grid.
-//   Availability Change = a lasting change to the teacher's weekly hours.
-//   Leave Request       = temporary, from one date to another; once approved the schedule stays as it is, and until
-//                         the last day the teacher's classes at those times show as not held, their rooms free
-//                         ("End Leave" ends it early). A leave approved before that blocked its times and moved its
-//                         classes; "End Leave" puts those back where they were (an availability change: "Undo change").
-// "Subject" says which of the teacher's classes the request is about (or all of them). It is
-// information for whoever decides: approving goes by the times marked, with or without it.
-// If lockedFacultyId is set (Faculty role) the request is for that person
-// only; otherwise a dropdown lets an admin file on someone's behalf.
-// Nothing changes until an Admin/Chair approves — see handleRequestDecision in App().
-// ---------------------------------------------------------------------
-// busy: a Dean's or Program Chair's other departments' classes (departments.js), which count when a time is checked.
-function AvailabilityRequestModal({
-  faculty,
-  lockedFacultyId,
-  timeSlots,
-  sections,
-  rooms,
-  result,
-  busy,
-  onSave,
-  onClose
-}) {
-  const locked = lockedFacultyId != null;
-  const [facultyId, setFacultyId] = useState(locked ? lockedFacultyId : faculty[0] ? faculty[0].id : null);
-  const [type, setType] = useState("Availability Change");
-  const [description, setDescription] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [slotIds, setSlotIds] = useState([]); // times blocked: "Can't teach" (or "Away" for leave)
-  const [preferIds, setPreferIds] = useState([]); // "Prefer instead" times (Availability Change only)
-  const [mode, setMode] = useState("block"); // which kind of cell a click marks
-  const [subjectId, setSubjectId] = useState(""); // the class it is about: a subject's id as text; "" = all of them
-  const [error, setError] = useState("");
-  const isChange = type === "Availability Change";
-  const fac = faculty.find(f => f.id === facultyId);
-  // Times this teacher cannot be given: marked unavailable, or outside their teaching time.
-  const unavailable = fac ? timeSlots.filter(t => (fac.unavailableSlotIds || []).includes(t.id) || !E.canTeachAt(fac, t)).map(t => t.id) : [];
-
-  // Which slots this teacher currently teaches in, so they can see what a request would affect.
-  const classSlots = {};
-  if (result) result.genes.forEach((g, i) => {
-    if (g.facultyId === facultyId && g.slotId >= 0) (classSlots[g.slotId] = classSlots[g.slotId] || []).push(sections[i].subjectCode);
-  });
-  const affected = slotIds.filter(id => classSlots[id]).length;
-  const slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
-  // This teacher's classes in the current schedule, in week order, for the Subject list.
-  const myClasses = result ? result.genes.map((g, i) => ({
-    section: sections[i],
-    slot: slotById[g.slotId],
-    facultyId: g.facultyId
-  })).filter(c => c.section && c.slot && c.facultyId === facultyId).sort((a, b) => a.slot.id - b.slot.id) : [];
-  const about = myClasses.find(c => String(c.section.id) === subjectId);
-
-  // "Prefer instead" times that cannot take a class this request would move, and why (the update
-  // would then use another time, so say so now). One line per time when the teacher is busy then
-  // (that stops every class); otherwise one line per class that cannot go there.
-  const moving = result && isChange ? result.genes.map((g, i) => i).filter(i => result.genes[i].facultyId === facultyId && slotIds.includes(result.genes[i].slotId)) : [];
-  const preferProblems = [];
-  preferIds.slice().sort((a, b) => a - b).forEach(p => {
-    const whys = moving.map(i => ({
-      i,
-      why: whyNotAt({
-        faculty,
-        rooms: rooms || [],
-        sections,
-        busy
-      }, timeSlots, result.genes, i, facultyId, p)
-    })).filter(x => x.why.length);
-    const teaching = whys.find(x => x.why.some(b => b.kind === "teacher"));
-    if (teaching) preferProblems.push(describeSlots([p], slotById) + ": " + whyNotText(teaching.why.filter(b => b.kind === "teacher"), sections, "you") + ", so no class can move there.");else whys.forEach(({
-      i,
-      why
-    }) => preferProblems.push(describeSlots([p], slotById) + " can't take " + sections[i].subjectCode + " · " + sections[i].sectionName + ": " + whyNotText(why, sections, "you") + "."));
-  });
-
-  // A click marks the cell in the current mode, and clears it from the other mode
-  // (a time can't be both "can't teach" and "prefer instead").
-  const marking = isChange && mode === "prefer";
-  function toggle(id) {
-    const [mine, setMine, setOther] = marking ? [preferIds, setPreferIds, setSlotIds] : [slotIds, setSlotIds, setPreferIds];
-    setMine(mine.includes(id) ? mine.filter(x => x !== id) : mine.concat([id]));
-    setOther(prev => prev.filter(x => x !== id));
-  }
-  // Whole-day toggle: if every open slot that day is already marked, clear them; otherwise mark them all.
-  function toggleDay(day) {
-    const daySlots = timeSlots.filter(t => t.day === day && !unavailable.includes(t.id)).map(t => t.id);
-    const [mine, setMine, setOther] = marking ? [preferIds, setPreferIds, setSlotIds] : [slotIds, setSlotIds, setPreferIds];
-    const allPicked = daySlots.every(id => mine.includes(id));
-    setMine(allPicked ? mine.filter(id => !daySlots.includes(id)) : Array.from(new Set(mine.concat(daySlots))));
-    if (!allPicked) setOther(prev => prev.filter(id => !daySlots.includes(id)));
-  }
-  return /*#__PURE__*/React.createElement(Modal, {
-    title: "Request Availability Change / Leave",
-    onClose: onClose,
-    wide: true
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-1 sm:grid-cols-2 gap-3"
-  }, /*#__PURE__*/React.createElement(Field, {
-    label: "Faculty Member"
-  }, locked ? /*#__PURE__*/React.createElement("div", {
-    className: "text-sm font-medium text-slate-800 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50"
-  }, fac ? fac.name : "—") : /*#__PURE__*/React.createElement("select", {
-    className: inputCls,
-    value: facultyId,
-    onChange: e => {
-      setFacultyId(Number(e.target.value));
-      setSlotIds([]);
-      setPreferIds([]);
-      setSubjectId("");
-    }
-  }, faculty.map(f => /*#__PURE__*/React.createElement("option", {
-    key: f.id,
-    value: f.id
-  }, f.name)))), /*#__PURE__*/React.createElement(Field, {
-    label: "Request Type"
-  }, /*#__PURE__*/React.createElement("select", {
-    className: inputCls,
-    value: type,
-    onChange: e => {
-      setType(e.target.value);
-      if (e.target.value !== "Availability Change") {
-        setPreferIds([]);
-        setMode("block");
-      }
-    }
-  }, /*#__PURE__*/React.createElement("option", null, "Availability Change"), /*#__PURE__*/React.createElement("option", null, "Leave Request")))), /*#__PURE__*/React.createElement(Field, {
-    label: "Subject"
-  }, /*#__PURE__*/React.createElement("select", {
-    className: inputCls,
-    value: about ? subjectId : "",
-    onChange: e => setSubjectId(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: ""
-  }, locked ? "All my subjects" : "All their subjects"), myClasses.map(c => /*#__PURE__*/React.createElement("option", {
-    key: c.section.id,
-    value: c.section.id
-  }, c.section.subjectCode, " \xB7 ", c.section.sectionName, " (", c.slot.day, " ", c.slot.time, ")")))), myClasses.length === 0 && /*#__PURE__*/React.createElement("p", {
-    className: "text-xs text-slate-500 -mt-2 mb-3"
-  }, result ? "No classes in the current schedule." : "Classes appear here once a schedule exists."), type === "Leave Request" && /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-2 gap-3"
-  }, /*#__PURE__*/React.createElement(Field, {
-    label: "Leave from"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "date",
-    className: inputCls,
-    value: dateFrom,
-    onChange: e => setDateFrom(e.target.value)
-  })), /*#__PURE__*/React.createElement(Field, {
-    label: "Leave until"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "date",
-    className: inputCls,
-    value: dateTo,
-    onChange: e => setDateTo(e.target.value)
-  }))), isChange && /*#__PURE__*/React.createElement("div", {
-    className: "mb-3"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-xs font-medium text-slate-600 mb-1"
-  }, "What does a click mark?"), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap gap-2"
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => setMode("block"),
-    "aria-pressed": mode === "block",
-    className: "text-xs font-semibold px-3 py-1.5 rounded-lg border " + (mode === "block" ? "bg-rose-600 border-rose-600 text-white" : "bg-white border-slate-200 text-slate-700")
-  }, "Can't teach (the old times)"), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => setMode("prefer"),
-    "aria-pressed": mode === "prefer",
-    className: "text-xs font-semibold px-3 py-1.5 rounded-lg border " + (mode === "prefer" ? "bg-emerald-700 border-emerald-700 text-white" : "bg-white border-slate-200 text-slate-700")
-  }, "Prefer instead (the new times)")), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-500 mt-1"
-  }, "To move from Monday to Wednesday: mark Monday as ", /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold"
-  }, "Can't teach"), ", then Wednesday as ", /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold"
-  }, "Prefer instead"), ".")), /*#__PURE__*/React.createElement(Field, {
-    label: type === "Leave Request" ? "Times you'll be away (click cells, or a day name for the whole day)" : "Click cells, or a day name for the whole day"
-  }, /*#__PURE__*/React.createElement(SlotPicker, {
-    timeSlots: timeSlots,
-    selected: slotIds,
-    preferred: preferIds,
-    onToggle: toggle,
-    onToggleDay: toggleDay,
-    unavailable: unavailable,
-    classSlots: classSlots,
-    selectedLabel: isChange ? "Can't teach" : "Away"
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-600 bg-slate-50 rounded-lg px-3 py-2 mb-3 space-y-1"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold"
-  }, isChange ? "Can't teach:" : "Away:"), " ", slotIds.length ? describeSlots(slotIds, slotById) : "none"), isChange && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold"
-  }, "Prefer instead:"), " ", preferIds.length ? describeSlots(preferIds, slotById) : "none"), affected > 0 && (isChange ? /*#__PURE__*/React.createElement("div", {
-    className: "text-orange-700"
-  }, affected, " of these time(s) currently have a class. If approved, those classes will be moved", preferIds.length ? ": into your preferred times first when they are free, then other free times on those days." : ". Add \"Prefer instead\" times to choose where they go.") : /*#__PURE__*/React.createElement("div", {
-    className: "text-orange-700"
-  }, affected, " of these time(s) currently have a class. If approved, the schedule stays as it is: until the last day of the leave those classes are shown as not held, and their rooms as free.")), preferProblems.map((t, k) => /*#__PURE__*/React.createElement("div", {
-    key: k,
-    className: "text-rose-700"
-  }, "\u26A0 ", t)), isChange && slotIds.length > 0 && affected === 0 && result && /*#__PURE__*/React.createElement("div", {
-    className: "text-orange-700"
-  }, "None of your classes are at the times you can't teach, so approving this will not move any class. If these are the times you WANT to teach, switch to ", /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold"
-  }, "Prefer instead"), "."), isChange && slotIds.length === 0 && preferIds.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "text-orange-700"
-  }, "Preferred times only guide where classes go when they have to move. To move classes off a day, also mark it as ", /*#__PURE__*/React.createElement("span", {
-    className: "font-semibold"
-  }, "Can't teach"), ".")), /*#__PURE__*/React.createElement(Field, {
-    label: "Reason"
-  }, /*#__PURE__*/React.createElement("textarea", {
-    className: inputCls,
-    rows: 2,
-    value: description,
-    onChange: e => setDescription(e.target.value),
-    placeholder: type === "Leave Request" ? "e.g. Attending a conference" : "e.g. New Friday afternoon admin duties"
-  })), /*#__PURE__*/React.createElement("p", {
-    className: "text-xs text-slate-500 -mt-2 mb-3"
-  }, "Keep it short. Do not write health or other sensitive details."), error && /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-rose-700 mb-2"
-  }, error), /*#__PURE__*/React.createElement("button", {
-    className: "w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-1",
-    onClick: () => {
-      if (facultyId == null) return setError("Choose a faculty member.");
-      if (slotIds.length === 0 && preferIds.length === 0) return setError("Pick at least one time slot on the grid.");
-      if (!isChange && (!dateFrom || !dateTo)) return setError("Give the first and the last day of the leave.");
-      if (!isChange && dateTo < dateFrom) return setError("“Leave until” cannot be before “Leave from”.");
-      if (!description.trim()) return setError("Please give a reason.");
-      onSave({
-        id: Date.now(),
-        facultyId,
-        type,
-        description: description.trim(),
-        slotIds: slotIds.slice().sort((a, b) => a - b),
-        preferredSlotIds: isChange ? preferIds.slice().sort((a, b) => a - b) : [],
-        dateFrom: type === "Leave Request" ? dateFrom : "",
-        dateTo: type === "Leave Request" ? dateTo : "",
-        status: "Pending",
-        createdAt: new Date().toISOString(),
-        // The text is kept too, so the request stays readable if the subject is deleted later.
-        ...(about ? {
-          subjectId: about.section.id,
-          subjectText: about.section.subjectCode + " · " + about.section.sectionName
-        } : {})
-      });
-      onClose();
-    }
-  }, "Submit Request"));
 }
 
 // validateCurriculumSequence(sections)
@@ -3566,11 +3245,11 @@ function PrivacyNotice({
     className: h
   }, "What SchedWiseAI keeps"), /*#__PURE__*/React.createElement("ul", {
     className: p + " list-disc pl-5 space-y-1"
-  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About teachers:"), " name, the school's ID number, subject areas, employment status, maximum hours, preferred days, teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision; and the classes and rooms they are given."), /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About people with an account:"), " full name, username (a teacher's is often the ID number, a Dean's or Program Chair's is the employee number), role, and a Dean's or Program Chair's department; a scrambled form of the password (never the password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions."), /*#__PURE__*/React.createElement("li", null, "It does not keep contact details or health information. Please keep request reasons short, without health or other sensitive details.")), /*#__PURE__*/React.createElement("h4", {
+  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About teachers:"), " name, the school's ID number, subject areas, employment status, maximum hours, preferred days, teaching time and unavailable times; and the classes and rooms they are given."), /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("strong", null, "About people with an account:"), " full name, username (a teacher's is often the ID number, a Dean's or Program Chair's is the employee number), role, and a Dean's or Program Chair's department; a scrambled form of the password (never the password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions."), /*#__PURE__*/React.createElement("li", null, "It does not keep contact details or health information.")), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "Why"), /*#__PURE__*/React.createElement("p", {
     className: p
-  }, "Only to build and manage class schedules and teaching loads, to handle availability and leave requests, and to keep the system secure. It is not used for anything else, and it is not shared with anyone outside the school."), /*#__PURE__*/React.createElement("h4", {
+  }, "Only to build and manage class schedules and teaching loads, and to keep the system secure. It is not used for anything else, and it is not shared with anyone outside the school."), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "Where it is kept"), /*#__PURE__*/React.createElement("p", {
     className: p
@@ -3578,7 +3257,7 @@ function PrivacyNotice({
     className: h
   }, "Who can see it"), /*#__PURE__*/React.createElement("p", {
     className: p
-  }, "Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean or Program Chair that of their own department (and when a teacher they share with another department, or a laboratory, is taken there). A Faculty Member sees their own classes, details and requests."), /*#__PURE__*/React.createElement("h4", {
+  }, "Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean or Program Chair that of their own department (and when a teacher they share with another department, or a laboratory, is taken there). A Faculty Member sees their own classes and details."), /*#__PURE__*/React.createElement("h4", {
     className: h
   }, "How long it is kept"), /*#__PURE__*/React.createElement("p", {
     className: p
@@ -5186,7 +4865,7 @@ const NO_TEACHERS = []; // the Faculty list is only the first visit's sample
 
 // The kinds of entries in the security log (its "What" column and filter). Refused: a Dean or Program Chair reached outside their
 // department.
-const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup", "Privacy"];
+const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Data", "Backup", "Privacy"];
 const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k === "Refused" ? "bg-rose-50 text-rose-700" : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
 // SecurityLogCard (Accounts page, Super Admin): who signed in, who failed and why, who was
@@ -5824,7 +5503,7 @@ function GlobalSearch({
 }
 
 // Toast: a short message at the bottom of the screen that tells the user what just
-// happened and what comes next (for example after submitting a request). It closes by
+// happened and what comes next (for example after a save). It closes by
 // itself after 8 seconds or with its close button; screen readers announce it.
 function Toast({
   message,
@@ -5855,8 +5534,8 @@ function Toast({
 }
 
 // Who a notification is for (see SA.canSeeNotification in accounts.js). Schedule news
-// (generated, updated, checked, approved or rejected, restored) is for everyone; a
-// request's notifications carry the teacher's id; anything else is for the staff only.
+// (generated, updated, checked, approved or rejected, restored) is for everyone; a notice
+// about one teacher's classes or codes carries the teacher's id; anything else is for the staff only.
 const SCHEDULE_NEWS = {
   audience: "all"
 };
@@ -6280,7 +5959,7 @@ function BarChart({
    ServerDownScreen says how to start it.
 
    SchoolApp holds ALL of the app's data (faculty, rooms, sections, the
-   current schedule, requests, notifications, history...) and all the
+   current schedule, notifications, history...) and all the
    actions that change it. Every page component receives just the pieces
    it needs as props. The page shown is chosen by the `page` state value.
    It starts afresh for each sign-in.
@@ -6551,7 +6230,7 @@ function SchoolApp({
   const init = initial;
   const role = me.role; // the account decides the role
   // Whether this account saves the data it has: the whole of it (Super Admin), or their department's copy, which the
-  // server merges (a Dean or Program Chair). A Faculty Member's copy holds only their own teacher record, requests and notices.
+  // server merges (a Dean or Program Chair). A Faculty Member's copy holds only their own teacher record and notices.
   const canSave = canSaveData(role);
 
   // ---- Core data ----
@@ -6612,11 +6291,8 @@ function SchoolApp({
   const [selectedFacultyId, setSelectedFacultyId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // ---- Feature data (the `|| []` fallbacks keep older saved data working) ----
-  const [leaveRequests, setLeaveRequests] = useState(init.leaveRequests || []);
   const [facultyProfileModal, setFacultyProfileModal] = useState(null);
   const [assignmentModal, setAssignmentModal] = useState(null);
-  const [leaveRequestModal, setLeaveRequestModal] = useState(false);
-  const [facultyTab, setFacultyTab] = useState("list");
   const [notifications, setNotifications] = useState(init.notifications || []);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [scheduleHistory, setScheduleHistory] = useState(init.scheduleHistory || []);
@@ -6637,7 +6313,6 @@ function SchoolApp({
   const [codesOpen, setCodesOpen] = useState(false); // the Class codes window (ClassCodesModal)
   const [activityLog, setActivityLog] = useState(init.activityLog || []); // imports, exports, uploads and backups, kept with the data (only the removed IT overview showed them); account changes are in the security log
   const [chairDept, setChairDept] = useState(init.chairDept || "All"); // department filter (Chair overview)
-  const [leaveRequestLockedTo, setLeaveRequestLockedTo] = useState(null); // faculty id a request form is locked to
 
   // ---- Saving to the server ----
   // Every change is sent to the server (PUT /api/data) half a second after the last one, with the
@@ -6646,7 +6321,7 @@ function SchoolApp({
   // saved, so nobody's work is overwritten without a word. A security-log line (audit) and a
   // renamed teacher (whose account must follow) travel with the save they belong to, so the log
   // records only what was really saved. A Faculty Member's browser never saves the whole data:
-  // their requests and read marks have their own calls.
+  // their read marks have their own call.
   const [saveTick, setSaveTick] = useState(0); // asks for a save without a change in the data (a log line, a retry)
   const versionRef = useRef(initialVersion);
   const savedJsonRef = useRef(null); // the data as the server has it (JSON), to tell a real change
@@ -6695,7 +6370,6 @@ function SchoolApp({
       rooms,
       sections,
       result,
-      leaveRequests,
       notifications,
       scheduleHistory,
       activityLog,
@@ -6726,7 +6400,6 @@ function SchoolApp({
     setRooms(d.rooms);
     setSections(d.sections);
     setResult(d.result || null);
-    setLeaveRequests(d.leaveRequests || []);
     setNotifications(d.notifications || []);
     setScheduleHistory(d.scheduleHistory || []);
     setActivityLog(d.activityLog || []);
@@ -6842,7 +6515,7 @@ function SchoolApp({
     editsRef.current += 1;
     const timer = setTimeout(() => save(snapshot, json), 500);
     return () => clearTimeout(timer);
-  }, [faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the page (closing it, reloading) while a change is not saved yet: the browser asks first.
   useEffect(() => {
     function onLeave(e) {
@@ -6929,7 +6602,7 @@ function SchoolApp({
 
   // Adds a new notification to the top of the bell list, unread for everyone.
   // `about` says who it is for (see SA.canSeeNotification): SCHEDULE_NEWS for everyone,
-  // { facultyId } for one teacher's request; left out, only the staff see it.
+  // { facultyId } for one teacher (news about their classes); left out, only the staff see it.
   // Math.random() is added to the id so two notifications in the same
   // millisecond still get unique ids.
   function pushNotification(message, about) {
@@ -6996,10 +6669,9 @@ function SchoolApp({
 
   // ------------------------------------------------------------------
   // handleUpdateSchedule: UPDATE only the classes that now break a rule
-  // (after approved availability/leave, a new subject, or a fixed time).
+  // (after a teacher's times change, a new subject, or a fixed time).
   // Uses E.repairSchedule, so every class that is still valid stays exactly
-  // where it is. Afterwards it checks that each approved "blocked times"
-  // request is actually respected, and records exactly what moved.
+  // where it is, and records exactly what moved.
   // On a locked schedule no other class moves to make room (keepOthers), and the
   // changes are shown first (ChangePreviewModal): applyUpdate makes exactly those.
   // A Dean's or Program Chair's update moves only their own classes that need it, never another one; what it
@@ -7020,37 +6692,6 @@ function SchoolApp({
       });
       const elapsedMs = Math.round(performance.now() - t0);
       const triggers = result.needsRegeneration && result.needsRegeneration.triggers || [];
-      const honoured = triggers.filter(t => t.kind === "blocked").map(t => {
-        const fac = faculty.find(f => f.id === t.facultyId);
-        const clashes = r.genes.filter(g => g.facultyId === t.facultyId && t.slotIds.includes(g.slotId)).length;
-        // Of this teacher's classes that moved, how many landed in the "Prefer instead" times?
-        const pref = t.preferredSlotIds || [];
-        const movedHere = r.changes.filter(c => r.genes[c.index].facultyId === t.facultyId);
-        const inPref = movedHere.filter(c => pref.includes(r.genes[c.index].slotId)).length;
-        // Each moved class that did not get an asked-for time: where it went, and what was in
-        // the way at those times (at most three are named), e.g. "Wed P2: Maria Garcia already
-        // teaches IT101 · BSIT-2B then."
-        const teacherName = fac ? fac.name : "the teacher";
-        const notes = movedHere.filter(c => pref.length && !pref.includes(r.genes[c.index].slotId)).map(c => {
-          const s = sections[c.index];
-          const why = pref.map(p => ({
-            p,
-            why: whyNotAt(dataNow, timeSlots, r.genes, c.index, t.facultyId, p)
-          })).filter(x => x.why.length);
-          const shown = why.slice(0, 3).map(x => describeSlots([x.p], slotById) + ": " + whyNotText(x.why, sections, teacherName) + ".");
-          return s.subjectCode + " · " + s.sectionName + " went to " + describeSlots([r.genes[c.index].slotId], slotById) + " instead. " + shown.join(" ") + (why.length > 3 ? " (" + (why.length - 3) + " more asked-for times were taken too.)" : "");
-        });
-        return {
-          facultyId: t.facultyId,
-          name: fac ? fac.name : "Faculty",
-          slots: describeSlots(t.slotIds, slotById),
-          clashes,
-          prefSlots: pref.length ? describeSlots(pref, slotById) : "",
-          moved: movedHere.length,
-          inPref,
-          notes
-        };
-      });
       setGenerating(false);
       const why = locked || chair ? unplaced.map(index => ({
         index,
@@ -7061,7 +6702,7 @@ function SchoolApp({
         })
       })) : [];
       if (r.changes.length === 0 && why.length === 0) {
-        // Nothing had to move (e.g. a leave ended): keep this version, just clear the flag.
+        // Nothing had to move: keep this version, just clear the flag.
         // Keep r.genes: it has one entry per subject, including a new subject that could not be
         // placed. (With the old genes, shorter than the subject list, it would not be counted as one that cannot be scheduled.)
         setResult({
@@ -7091,7 +6732,6 @@ function SchoolApp({
           moved: r.changes.length,
           unchanged: r.genes.length - r.changes.length,
           shifted: r.shiftedToMakeRoom || 0,
-          honoured,
           reasons: triggers.map(t => t.reason)
         }
       };
@@ -7225,7 +6865,7 @@ function SchoolApp({
       shiftedToMakeRoom: _shifted,
       ...base
     } = result; // an earlier update's figures
-    // The flag that an update is needed stays only while something still is (another request, another new subject).
+    // The flag that an update is needed stays only while something still is (another teacher's times, another new subject).
     const open = DEP.affected(dataNow, genes).length > 0;
     const changes = picks.map(({
       index,
@@ -7249,7 +6889,6 @@ function SchoolApp({
         moved: n,
         unchanged: genes.length - n,
         shifted: 0,
-        honoured: [],
         reasons: [],
         gaveTo: teacher.name
       }
@@ -7524,257 +7163,6 @@ function SchoolApp({
     setPage("schedules");
   }
 
-  // ------------------------------------------------------------------
-  // AVAILABILITY / LEAVE REQUESTS
-  // ------------------------------------------------------------------
-
-  // A new request was submitted from the picker. It stays "Pending" and
-  // changes nothing until an Admin or Chair decides on it.
-  async function handleSubmitRequest(req) {
-    const isLeave = req.type === "Leave Request";
-    if (!canSave) {
-      // A Faculty Member: the server files it for their own teacher and writes the notification.
-      try {
-        const r = await api.send("POST", "/api/requests", {
-          type: req.type,
-          description: req.description,
-          slotIds: req.slotIds,
-          preferredSlotIds: req.preferredSlotIds,
-          dateFrom: req.dateFrom,
-          dateTo: req.dateTo,
-          subjectId: req.subjectId
-        });
-        setLeaveRequests(prev => [r.request, ...prev]);
-        setNotifications(prev => [r.notification, ...prev].slice(0, 100));
-        setToast(isLeave ? "Leave request sent for approval. The schedule stays as it is: once it is approved, your classes at those times show as not held until its last day." : "Request sent for approval. Your schedule changes only after a Dean, a Program Chair or a Super Admin approves it.");
-      } catch (e) {
-        if (e.body && e.body.signedOut) onSignedOut(e.message);else setToast("The request was not sent: " + e.message);
-      }
-      return;
-    }
-    setLeaveRequests(prev => [req, ...prev]);
-    const fac = faculty.find(f => f.id === req.facultyId);
-    pushNotification(E.newRequestText(req, fac ? fac.name : "faculty", slotById), {
-      facultyId: req.facultyId
-    });
-    // Say what happens next: nothing changes until the request is approved (a leave changes no class even then).
-    setToast(isLeave ? "Leave request saved as Pending. Approve it in Faculty → Leave & Availability: the schedule stays as it is, and the classes at those times show as not held until its last day." : "Request saved as Pending. Approve it in Faculty → Leave & Availability; if it clashes with a class, an Update affected classes button then appears there.");
-  }
-
-  // After a teacher's availability changes, the current schedule may now put
-  // them in a class at a time they can't teach. This re-counts conflicts with
-  // the updated teacher list, flags the schedule as needing regeneration, and
-  // sends it back to "Pending Review" so it gets looked at again. (A locked schedule
-  // stays approved: the update that follows changes only the classes concerned.)
-  // `trigger` = { kind, reason, facultyId?, slotIds? } describing WHY. Triggers
-  // pile up until the next update, so several approvals can be handled at once,
-  // and the update can then confirm each blocked-times request was respected.
-  function flagForUpdate(nextFaculty, nextSections, trigger, nextRooms) {
-    if (!result) return;
-    const violations = DEP.conflicts({
-      ...dataNow,
-      faculty: nextFaculty,
-      rooms: nextRooms || rooms,
-      sections: nextSections
-    }, result.genes);
-    const prev = result.needsRegeneration;
-    const triggers = (prev && prev.triggers || []).concat([trigger]);
-    setResult({
-      ...result,
-      violations,
-      feasible: violations.total === 0,
-      approvalStatus: locked ? result.approvalStatus : "Pending Review",
-      needsRegeneration: {
-        reason: trigger.reason,
-        triggers,
-        at: new Date().toISOString()
-      }
-    });
-  }
-
-  // Approve or deny a request (Admin/Chair). On APPROVAL of an availability change the requested slots
-  // are added to the teacher's unavailableSlotIds — the same list the AI
-  // engine reads — so the next generated schedule avoids those times.
-  // `addedSlotIds` remembers which slots THIS request added, so it can
-  // be undone precisely later without touching other blocked times.
-  // An approved LEAVE changes nothing in the timetable: until its last day the teacher's classes at its times are shown as
-  // not held, their rooms free (E.leaveAt on the Weekly Grid), and the weeks after are the normal schedule.
-  function handleRequestDecision(id, status) {
-    if (!SA.can(role, "decideRequests")) return; // the buttons are hidden for the other roles too
-    const req = leaveRequests.find(r => r.id === id);
-    if (!req) return;
-    const fac = faculty.find(f => f.id === req.facultyId);
-    const isLeave = req.type === "Leave Request";
-    let addedSlotIds = [];
-    let addedPreferredSlotIds = [];
-    let clashes = 0;
-    // A leave: its teacher's classes at its times, and the rooms they leave free (an online class has none).
-    const held = isLeave && result ? result.genes.filter(g => g.facultyId === req.facultyId && (req.slotIds || []).includes(g.slotId)) : [];
-    const freed = held.filter(g => g.roomId >= 0).length;
-    if (status === "Approved" && fac && !isLeave) {
-      const current = fac.unavailableSlotIds || [];
-      addedSlotIds = (req.slotIds || []).filter(sid => !current.includes(sid));
-      const blockedNow = current.concat(addedSlotIds);
-      // "Prefer instead" times are saved on the teacher (minus any time now blocked).
-      // The engine places this teacher's moved classes there first.
-      const preferredNow = Array.from(new Set((fac.preferredSlotIds || []).concat(req.preferredSlotIds || []))).filter(sid => !blockedNow.includes(sid));
-      // Remember which preferred times THIS request added, so undoing it can take back exactly those.
-      addedPreferredSlotIds = preferredNow.filter(sid => !(fac.preferredSlotIds || []).includes(sid));
-      const updatedFaculty = faculty.map(f => f.id === fac.id ? {
-        ...f,
-        unavailableSlotIds: blockedNow,
-        preferredSlotIds: preferredNow
-      } : f);
-      setFaculty(updatedFaculty);
-      // How many of this teacher's current classes now fall in a blocked slot?
-      const inThem = result ? result.genes.map((g, i) => i).filter(i => result.genes[i].facultyId === fac.id && addedSlotIds.includes(result.genes[i].slotId)) : [];
-      clashes = inThem.length;
-      // Flag the schedule ONLY when a class actually has to move. (Before, it was flagged
-      // every time, so "Update affected classes" could run and change nothing.)
-      if (clashes > 0) {
-        flagForUpdate(updatedFaculty, sections, {
-          kind: "blocked",
-          facultyId: fac.id,
-          slotIds: req.slotIds || [],
-          preferredSlotIds: req.preferredSlotIds || [],
-          reason: fac.name + "'s availability changed (" + describeSlots(addedSlotIds, slotById) + ") — " + clashes + " current class(es) now clash."
-        });
-      }
-    }
-    setLeaveRequests(prev => prev.map(r => r.id === id ? {
-      ...r,
-      status,
-      addedSlotIds,
-      addedPreferredSlotIds,
-      decidedAt: new Date().toISOString()
-    } : r));
-    const subject = E.requestSubject(req);
-    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : "") + " (" + requestTimesText(req, slotById) + ")");
-    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + " was " + status.toLowerCase() + (status !== "Approved" ? "." : isLeave ? " — the schedule stays as it is. " + E.leaveText(req) + ": " + (held.length ? countOf(held.length, "class", "classes") + (held.length === 1 ? " is" : " are") + " not held" + (freed ? "; " + countOf(freed, "room") + (freed === 1 ? " is" : " are") + " free." : ".") : "none of their classes are at those times.") : clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." : result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") : "."), {
-      facultyId: req.facultyId
-    });
-  }
-
-  // End an approved request: a LEAVE that is over (or ends early), or an AVAILABILITY CHANGE that is undone.
-  // Removes ONLY what that request added (its blocked times and the preferred times it
-  // saved; a leave approved since leaves keep the schedule added none), so the teacher can be given classes in those times by the next full regenerate.
-  // A time that another still-approved request of the same teacher also blocks stays blocked.
-  // A leave's classes go back to where they were before it, where that breaks no rule (DEP.putBack): they are shown
-  // first, like an update, and Apply calls this again with that list (`back`), which ends the leave and moves them.
-  function handleEndRequest(id, back) {
-    if (!SA.can(role, "decideRequests")) return;
-    const req = leaveRequests.find(r => r.id === id);
-    if (!req || req.status !== "Approved") return;
-    const isLeave = req.type === "Leave Request";
-    const fac = faculty.find(f => f.id === req.facultyId);
-    // The teacher's other requests that hold blocked times: approved availability changes, and leaves approved while
-    // leaves still blocked times (those added some). A leave approved since then blocks nothing.
-    const blocks = o => o.id !== id && o.facultyId === req.facultyId && o.status === "Approved" && (o.type !== "Leave Request" || (o.addedSlotIds || []).length > 0);
-    const stillBlocked = new Set();
-    leaveRequests.forEach(o => {
-      if (blocks(o)) (o.slotIds || []).forEach(s => stillBlocked.add(s));
-    });
-    const remove = (req.addedSlotIds || []).filter(sid => !stillBlocked.has(sid));
-    const removePref = req.addedPreferredSlotIds || [];
-    // A time kept because another approved request also blocks it now belongs to THAT request,
-    // so ending that one later frees it (otherwise it would stay blocked for good).
-    const handOver = {};
-    (req.addedSlotIds || []).filter(sid => stillBlocked.has(sid)).forEach(sid => {
-      const o = leaveRequests.find(x => blocks(x) && (x.slotIds || []).includes(sid));
-      if (o) (handOver[o.id] = handOver[o.id] || []).push(sid);
-    });
-    const updatedFaculty = faculty.map(f => fac && f.id === fac.id ? {
-      ...f,
-      unavailableSlotIds: (f.unavailableSlotIds || []).filter(sid => !remove.includes(sid)),
-      preferredSlotIds: (f.preferredSlotIds || []).filter(sid => !removePref.includes(sid))
-    } : f);
-    const after = {
-      ...dataNow,
-      faculty: updatedFaculty
-    };
-    const put = back || (isLeave && fac && result ? DEP.putBack(after, result.genes, fac.id, req.classesBefore) : {
-      changes: [],
-      stays: []
-    });
-    if (!back && put.changes.length) {
-      setChange({
-        kind: "back",
-        requestId: id,
-        genes: put.genes,
-        changes: put.changes,
-        stays: put.stays,
-        inputs: changeInputs,
-        reasons: [fac.name + "'s leave ends, so the classes it moved go back to where they were" + (remove.length ? " (" + describeSlots(remove, slotById) + " is free again)." : ".")]
-      });
-      return;
-    }
-    if (!back && !confirm((isLeave ? "End this leave" : "Undo this availability change") + (fac ? " for " + fac.name : "") + "?\n\n" + (remove.length ? describeSlots(remove, slotById) + " will be available again." : isLeave && !(req.addedSlotIds || []).length ? "Its classes are shown as held again." // a leave that blocked no times
-    : "No times will be freed (another approved request still blocks them).") + put.stays.map(x => "\n" + nameOfClass(sections[x.index]) + " stays where it is: " + placeText(x.to, {
-      slotById,
-      roomById
-    }) + " is not free now.").join("") + "\nThe current schedule is not changed." + (locked || !remove.length ? "" : " Use Full Regenerate if you want the AI to use these times again."))) return;
-    // The schedule is NOT flagged: freeing a time cannot create a conflict, so "Update affected classes" would have
-    // nothing to move. A full regenerate is what can use the freed times (a leave's own classes go back, above).
-    if (fac) setFaculty(updatedFaculty);
-    setLeaveRequests(prev => prev.map(r => r.id === id ? {
-      ...r,
-      status: "Ended",
-      endedAt: new Date().toISOString()
-    } : handOver[r.id] ? {
-      ...r,
-      addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id])
-    } : r));
-    const subject = E.requestSubject(req),
-      n = back ? back.changes.length : 0,
-      k = put.stays.length;
-    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : ""));
-    // The teacher reads this too: what happened to their classes, and nothing for them to do.
-    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + "." + (n ? " " + countOf(n, "class", "classes") + (n === 1 ? " is" : " are") + " back at " + (n === 1 ? "its" : "their") + " old time." : "") + (k ? " " + countOf(k, "class", "classes") + " moved for it " + (k === 1 ? "stays where it is: its" : "stay where they are: their") + " old time is not free now." : ""), {
-      facultyId: req.facultyId
-    });
-    if (back) {
-      const {
-          genes,
-          changes
-        } = back,
-        violations = DEP.conflicts(after, genes);
-      const {
-        changes: _changes,
-        affectedCount: _affected,
-        shiftedToMakeRoom: _shifted,
-        ...base
-      } = result; // an earlier update's figures
-      commitChange({
-        ...base,
-        kind: "update",
-        genes,
-        violations,
-        feasible: violations.total === 0,
-        fitness: E.fitness(updatedFaculty, rooms, sections, timeSlots, genes),
-        needsRegeneration: DEP.affected(after, genes).length > 0 ? result.needsRegeneration : null,
-        updateSummary: {
-          changes,
-          moved: n,
-          unchanged: genes.length - n,
-          shifted: 0,
-          honoured: [],
-          reasons: back.reasons
-        }
-      }, changes, scheduleUpdated + countOf(n, "class", "classes") + " back where " + (n === 1 ? "it was" : "they were") + " before the leave, " + (genes.length - n) + " unchanged.", (locked ? "Changed the locked schedule: " : "Updated the schedule: ") + countOf(n, "class", "classes") + " back after the leave of " + fac.name);
-    }
-  }
-
-  // Opens the picker. lockedId = the only faculty member the request may be for
-  // (used for the Faculty role). Faculty always file from their schedule page.
-  function openRequestPicker(lockedId) {
-    setLeaveRequestLockedTo(lockedId == null ? null : lockedId);
-    setLeaveRequestModal(true);
-    if (lockedId != null) {
-      setScheduleTab("faculty");
-      setPage("schedules");
-    }
-  }
-
   // Replace all data with fresh sample data (asks for confirmation first).
   // `kind` = "standard" or "expanded"; the sidebar's Reset keeps whichever sample is loaded,
   // and after an upload (kind "school") it loads the standard sample.
@@ -7782,14 +7170,13 @@ function SchoolApp({
     if (!SA.can(role, "resetData") || refuseLocked()) return; // only roles the permission table allows (the button is hidden for the others)
     const k = kind === "expanded" || kind === "standard" ? kind : datasetKind === "expanded" ? "expanded" : "standard";
     const label = k === "expanded" ? "the expanded multi-program sample (about 22 faculty, 48 subjects, 10 labs)" : "the standard sample (9 faculty, 18 subjects, 6 labs)";
-    const question = datasetKind === "school" ? "Replace your school's data" + (datasetInfo ? " (uploaded from " + datasetInfo.fileName + ")" : "") + " with " + label + "?\n\n" + "This clears your faculty, subjects, rooms, requests, history and the current schedule, and cannot be undone. " + "If you may need your school's data later, press Cancel and download a backup first (Settings → Backup and restore)." : "Replace all data with " + label + "? This clears faculty, subjects, rooms, requests, history and the current schedule.";
+    const question = datasetKind === "school" ? "Replace your school's data" + (datasetInfo ? " (uploaded from " + datasetInfo.fileName + ")" : "") + " with " + label + "?\n\n" + "This clears your faculty, subjects, rooms, history and the current schedule, and cannot be undone. " + "If you may need your school's data later, press Cancel and download a backup first (Settings → Backup and restore)." : "Replace all data with " + label + "? This clears faculty, subjects, rooms, history and the current schedule.";
     if (!confirm(question)) return;
     const d = normalizeData(freshData(k));
     setFaculty(d.faculty);
     setRooms(d.rooms);
     setSections(d.sections);
     setResult(null);
-    setLeaveRequests([]);
     setScheduleHistory([]);
     setActivityLog([]);
     setDatasetKind(k);
@@ -7834,7 +7221,7 @@ function SchoolApp({
     })).then(() => logActivity("Export", name + " (" + faculty.length + " faculty, " + sections.length + " subjects, " + rooms.length + " rooms)"));
   }
   // Replaces the data with a checked upload, all at once. Like Reset Data it clears the
-  // schedule, its saved versions and the requests; notifications and the activity log are kept,
+  // schedule and its saved versions; notifications and the activity log are kept,
   // but earlier notifications become staff-only (new teachers may reuse old teacher numbers).
   // accounts ({ make, follow, chairs }, from "Replace your data?"): the accounts are made by the server in the same save.
   function handleApplySchoolData(data, fileName, accounts) {
@@ -7855,7 +7242,6 @@ function SchoolApp({
     setRooms(d.rooms);
     setResult(null);
     setScheduleHistory([]);
-    setLeaveRequests([]);
     setTestLog([]);
     setNotifications(prev => prev.map(SA.forStaffOnly));
     setChairDept("All");
@@ -7886,7 +7272,6 @@ function SchoolApp({
       rooms,
       sections,
       result,
-      leaveRequests,
       notifications,
       scheduleHistory,
       activityLog,
@@ -7958,7 +7343,6 @@ function SchoolApp({
     setRooms(n.rooms);
     setSections(n.sections);
     setResult(n.result || null);
-    setLeaveRequests(n.leaveRequests);
     setNotifications(n.notifications);
     setScheduleHistory(n.scheduleHistory);
     setActivityLog(n.activityLog);
@@ -8069,7 +7453,7 @@ function SchoolApp({
   const myFaculty = role === "faculty" ? SA.linkedFaculty(me, faculty) : null;
   const currentUserName = me ? me.name : "";
   // The notifications this person may see (SA.canSeeNotification): a Faculty Member gets
-  // schedule news and their own requests; the Super Admin
+  // schedule news and news about their own classes; the Super Admin
   // all of them, a Chair those the server gave them (their department's). Read marks are per account.
   const myFacultyId = myFaculty ? myFaculty.id : null;
   const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
@@ -8185,7 +7569,6 @@ function SchoolApp({
     timeSlots: timeSlots,
     generating: generating,
     onGenerate: handleGenerate,
-    leaveRequests: leaveRequests,
     canGenerate: canGenerate,
     onOpenSetup: () => setImporterWanted(true),
     department: chair ? chair.department : null,
@@ -8364,7 +7747,6 @@ function SchoolApp({
     canGenerate: canGenerate,
     lockedWhy: lockedWhy,
     department: chair ? chair.department : null,
-    leaveRequests: leaveRequests,
     notifications: myNotifications,
     onSeeAllNotifications: () => setAllNoticesOpen(true),
     scheduleHistory: scheduleHistory,
@@ -8372,16 +7754,10 @@ function SchoolApp({
     myFaculty: myFaculty,
     averageUnits: averageUnits,
     onNavigate: goToPage,
-    onOpenRequests: () => {
-      setFacultyTab("requests");
-      goToPage("faculty");
-    },
     datasetKind: datasetKind,
     onOpenSetup: openSchoolData,
     onUpdateSchedule: handleUpdateSchedule,
     onApprovalDecision: handleApprovalDecision,
-    onUpdateRequestStatus: handleRequestDecision,
-    onNewRequest: openRequestPicker,
     onOpenMySchedule: () => {
       setScheduleTab("grid");
       setMyScheduleOpen(true);
@@ -8390,11 +7766,7 @@ function SchoolApp({
     faculty: faculty,
     sections: sections,
     result: result,
-    role: role,
-    leaveRequests: leaveRequests,
     onImport: SA.can(role, "uploadData") ? () => setCsvImportKind("faculty") : null,
-    tab: facultyTab,
-    setTab: setFacultyTab,
     onAdd: () => setFacultyModal("new"),
     onEdit: f => setFacultyModal(f),
     onDelete: handleDeleteFaculty,
@@ -8405,15 +7777,6 @@ function SchoolApp({
       setPage("schedules");
     },
     onGiveClasses: result && SA.can(role, "editSchedule") ? f => openGive(f.id) : null,
-    onNewRequest: () => openRequestPicker(null),
-    onUpdateRequestStatus: handleRequestDecision,
-    onEndRequest: handleEndRequest,
-    canEdit: SA.can(role, "editSchedule"),
-    generating: generating,
-    onGenerate: handleGenerate,
-    canGenerate: mayGenerate,
-    onUpdateSchedule: handleUpdateSchedule,
-    slotById: slotById,
     department: chair ? chair.department : null
   }), onPage("subjects") && /*#__PURE__*/React.createElement(SubjectsPage, {
     sections: sections,
@@ -8554,16 +7917,6 @@ function SchoolApp({
     onSave: handleEditAssignment,
     onDelete: handleDeleteAssignment,
     onClose: () => setAssignmentModal(null)
-  }), leaveRequestModal && /*#__PURE__*/React.createElement(AvailabilityRequestModal, {
-    faculty: chair ? faculty.filter(f => !f.shared) : faculty,
-    lockedFacultyId: leaveRequestLockedTo,
-    timeSlots: timeSlots,
-    sections: sections,
-    rooms: rooms,
-    result: result,
-    busy: dataNow.busy,
-    onSave: handleSubmitRequest,
-    onClose: () => setLeaveRequestModal(false)
   }), givePrompt !== null && result && facultyById[givePrompt] && /*#__PURE__*/React.createElement(Modal, {
     title: facultyById[givePrompt].name + " was added",
     onClose: () => setGivePrompt(null)
@@ -8590,27 +7943,6 @@ function SchoolApp({
     locked: locked,
     department: chair ? chair.department.name : null,
     onApply: applyUpdate,
-    onClose: () => setChange(null)
-  }), change && change.kind === "back" && /*#__PURE__*/React.createElement(ChangePreviewModal, {
-    changes: change.changes,
-    reasons: change.reasons,
-    sections: sections,
-    tables: {
-      facultyById,
-      slotById,
-      roomById
-    },
-    locked: locked,
-    department: chair ? chair.department.name : null,
-    unplaced: change.stays.map(x => ({
-      index: x.index,
-      why: "its old place (" + placeText(x.to, {
-        slotById,
-        roomById
-      }) + ") is not free now"
-    })),
-    unplacedTitle: countOf(change.stays.length, "class", "classes") + " cannot go back, so " + (change.stays.length === 1 ? "it stays where it is:" : "they stay where they are:"),
-    onApply: () => handleEndRequest(change.requestId, change),
     onClose: () => setChange(null)
   }), change && change.kind === "give" && facultyById[change.teacherId] && /*#__PURE__*/React.createElement(GiveClassesModal, {
     teacher: facultyById[change.teacherId],
@@ -8671,10 +8003,10 @@ function SchoolApp({
    Instead of one generic page, each role gets its own version that
    surfaces the information that role actually acts on:
 
-     Admin   -> approvals, leave requests, system-wide issues, load snapshot
-     Chair   -> approval queue with quick actions, leave decisions inline,
-                department-level workload (filterable by department)
-     Faculty -> my classes this week, my load, my requests, preference match
+     Admin   -> approvals, system-wide issues, load snapshot
+     Chair   -> the schedule and its issues, department-level workload
+                (filterable by subject area)
+     Faculty -> my classes this week, my load, preference match
 
    DashboardPage below is only a "dispatcher": it looks at the current
    role and renders the matching overview component.
@@ -8721,8 +8053,6 @@ const OV_MAIN_BTN = "inline-flex items-center gap-2 h-[46px] px-5 rounded-[10px]
 const OV_BTN = "inline-flex items-center gap-2 h-[42px] px-[18px] rounded-[10px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-[15px] font-medium disabled:opacity-60";
 const OV_SMALL_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-sm font-medium disabled:opacity-60";
 const OV_LINK = "text-sm font-medium text-[#2448C6] hover:underline";
-const OV_YES_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#047857] bg-[#047857] hover:bg-[#065F46] text-white text-sm font-semibold disabled:opacity-60";
-const OV_NO_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-rose-50 text-[#BE123C] text-sm font-medium disabled:opacity-60";
 
 // The date under an Overview's greeting: "Thursday, December 3".
 const todayText = () => new Date().toLocaleDateString("en-US", {
@@ -8934,7 +8264,7 @@ function ScheduleCard({
     actions = /*#__PURE__*/React.createElement(React.Fragment, null, generate("Generate again", true), openSchedules("Open Class Schedules", false));
   } else if (stage === "approved") {
     title = "Approved and locked";
-    text = ["Teachers see this schedule as final. When something changes, such as an approved leave or a new teacher, only the classes it affects move."].concat(conflicts ? ["It still has " + countOf(conflicts, "conflict") + "."] : []);
+    text = ["Teachers see this schedule as final. When something changes, such as a teacher's new times or a new teacher, only the classes it affects move."].concat(conflicts ? ["It still has " + countOf(conflicts, "conflict") + "."] : []);
     actions = openSchedules("Open Class Schedules", false);
     aside = "To make a new schedule, unlock it on Class Schedules first.";
   } else {
@@ -9018,31 +8348,6 @@ function TodoButtons({
   }, children);
 }
 
-// RequestTodo: a pending request said as a sentence ("Ana Mendoza asks for leave"), with its subject, its times and
-// the teacher's reason; children: its buttons.
-function RequestTodo({
-  request,
-  faculty,
-  slotById,
-  children
-}) {
-  const fac = faculty.find(f => f.id === request.facultyId);
-  const subject = E.requestSubject(request);
-  return /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI
-  }, /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconCalendarX, {
-    size: 19
-  })), /*#__PURE__*/React.createElement(TodoText, {
-    title: (fac ? fac.name : "A teacher") + " " + E.requestAsk(request.type)
-  }, subject && /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, "Subject: ", subject), /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, requestTimesText(request, slotById)), request.description && /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, "\u201C", request.description, "\u201D")), /*#__PURE__*/React.createElement(TodoButtons, null, children));
-}
-
 // IssueLines: the problems found, each with a dot (red: high, orange: medium), the first few, then how many more.
 function IssueLines({
   issues,
@@ -9062,45 +8367,16 @@ function IssueLines({
   }, "And ", issues.length - max, " more."));
 }
 
-// WaitingForYou: the requests that wait for the Super Admin's decision (up to 4, then how many more), and the problems
-// found across the school, or a sentence that says what was checked and found right.
+// WaitingForYou: the problems found across the school, or a sentence that says what was checked and found right.
 function WaitingForYou({
-  pending,
-  faculty,
-  slotById,
   issues,
   hasSchedule,
-  onOpenRequests,
   onNavigate
 }) {
-  const MAX = 4;
   return /*#__PURE__*/React.createElement(Panel, {
     title: "Waiting for you",
-    count: pending.length + issues.length
-  }, /*#__PURE__*/React.createElement("ul", null, pending.length === 0 && /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI
-  }, /*#__PURE__*/React.createElement(TodoIcon, {
-    ok: true
-  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
-    size: 19
-  })), /*#__PURE__*/React.createElement(TodoText, {
-    title: "No requests waiting"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, "Teachers' leave and availability requests appear here."))), pending.slice(0, MAX).map(r => /*#__PURE__*/React.createElement(RequestTodo, {
-    key: r.id,
-    request: r,
-    faculty: faculty,
-    slotById: slotById
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: onOpenRequests,
-    className: OV_SMALL_BTN
-  }, "Open requests"))), pending.length > MAX && /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI + " text-sm text-slate-500"
-  }, /*#__PURE__*/React.createElement("span", null, "And ", countOf(pending.length - MAX, "more request"), "."), /*#__PURE__*/React.createElement("button", {
-    onClick: onOpenRequests,
-    className: OV_LINK
-  }, "Open requests")), /*#__PURE__*/React.createElement("li", {
+    count: issues.length
+  }, /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", {
     className: TODO_LI
   }, issues.length ? /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconAlert, {
     size: 19
@@ -9221,11 +8497,9 @@ function AdminOverview(props) {
     generating,
     onGenerate,
     canGenerate,
-    leaveRequests,
     notifications,
     scheduleHistory,
     onNavigate,
-    onOpenRequests,
     datasetKind,
     onOpenSetup
   } = props;
@@ -9238,7 +8512,6 @@ function AdminOverview(props) {
     text: i.text
   })));
   const buckets = computeLoadBuckets(faculty, sections, result);
-  const pendingLeave = leaveRequests.filter(r => r.status === "Pending");
   // Every saved version still waiting for a decision (the current one included).
   const pendingVersions = scheduleHistory.filter(h => (h.approvalStatus || "Pending Review") === "Pending Review").length;
   return /*#__PURE__*/React.createElement("div", {
@@ -9268,12 +8541,8 @@ function AdminOverview(props) {
   }), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start"
   }, /*#__PURE__*/React.createElement(WaitingForYou, {
-    pending: pendingLeave,
-    faculty: faculty,
-    slotById: props.slotById,
     issues: allIssues,
     hasSchedule: !!result,
-    onOpenRequests: onOpenRequests,
     onNavigate: onNavigate
   }), /*#__PURE__*/React.createElement(TeachingLoadPanel, {
     buckets: buckets,
@@ -9305,10 +8574,9 @@ function OverviewNote({
 }
 
 // ---------- DEAN AND PROGRAM CHAIR OVERVIEW ----------
-// Focus: the requests that wait for their decision (with Approve and Deny), then their own department (props.department):
-// its schedule, its load by subject area and its problems. Everything here is counted from the copy of the data the
+// Focus: their own department (props.department): its problems, its schedule and its load by subject area. Everything here is counted from the copy of the data the
 // server gives them, which holds nothing else. The Super Admin builds and approves the timetable.
-// A filter narrows the requests, the workload and the problems to one subject area.
+// A filter narrows the workload and the problems to one subject area.
 const someOf = (n, word, plural) => n ? countOf(n, word, plural) : "no " + (plural || word + "s");
 function ChairOverview(props) {
   const {
@@ -9317,10 +8585,8 @@ function ChairOverview(props) {
     sections,
     result,
     generating,
-    leaveRequests,
     department,
-    onNavigate,
-    onUpdateRequestStatus
+    onNavigate
   } = props;
   const [chairDept, setChairDept] = useState("All");
   const {
@@ -9333,10 +8599,6 @@ function ChairOverview(props) {
   const inDept = spec => chairDept === "All" || spec === chairDept;
   const visibleDepts = deptStats.filter(d => inDept(d.spec));
   const visibleIssues = issues.filter(i => inDept(i.spec));
-  const deptFacultyIds = new Set(faculty.filter(f => chairDept === "All" || f.specializations.includes(chairDept)).map(f => f.id));
-  const allPending = leaveRequests.filter(r => r.status === "Pending");
-  const pendingLeave = allPending.filter(r => deptFacultyIds.has(r.facultyId));
-  const hidden = allPending.length - pendingLeave.length; // waiting too, from teachers outside the chosen subject area
   const own = faculty.filter(f => !f.shared).length,
     shared = faculty.length - own;
   const conflicts = result ? result.violations.total : 0;
@@ -9369,35 +8631,22 @@ function ChairOverview(props) {
   }, department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask a Super Admin to add its programs on the Accounts page."), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start"
   }, /*#__PURE__*/React.createElement(Panel, {
-    title: "Waiting for your decision",
-    count: pendingLeave.length
-  }, /*#__PURE__*/React.createElement("ul", null, pendingLeave.length === 0 && /*#__PURE__*/React.createElement("li", {
+    title: "Problems to fix",
+    count: visibleIssues.length
+  }, visibleIssues.length ? /*#__PURE__*/React.createElement(IssueLines, {
+    issues: visibleIssues,
+    max: 5
+  }) : /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", {
     className: TODO_LI
   }, /*#__PURE__*/React.createElement(TodoIcon, {
     ok: true
   }, /*#__PURE__*/React.createElement(IconCheckCircle, {
     size: 19
   })), /*#__PURE__*/React.createElement(TodoText, {
-    title: "No requests waiting" + where
+    title: "No problems found" + where
   }, /*#__PURE__*/React.createElement("span", {
     className: TODO_LINE
-  }, "Teachers' leave and availability requests appear here for you to approve or deny."))), pendingLeave.map(r => /*#__PURE__*/React.createElement(RequestTodo, {
-    key: r.id,
-    request: r,
-    faculty: faculty,
-    slotById: props.slotById
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => onUpdateRequestStatus(r.id, "Approved"),
-    className: OV_YES_BTN
-  }, "Approve"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => onUpdateRequestStatus(r.id, "Denied"),
-    className: OV_NO_BTN
-  }, "Deny"))), hidden > 0 && /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI + " text-sm text-slate-500"
-  }, /*#__PURE__*/React.createElement("span", null, "And ", countOf(hidden, "more request"), " in other subject areas."), /*#__PURE__*/React.createElement("button", {
-    onClick: () => setChairDept("All"),
-    className: OV_LINK
-  }, "Show all"))), /*#__PURE__*/React.createElement("p", {
+  }, result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher." : "Every subject area has a qualified teacher.")))), /*#__PURE__*/React.createElement("p", {
     className: "text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]"
   }, deptSentence)), /*#__PURE__*/React.createElement(Panel, {
     title: "Schedule",
@@ -9461,27 +8710,11 @@ function ChairOverview(props) {
     className: "py-2.5 pr-3 tabular-nums " + (stats.overloads ? "text-rose-700 font-semibold" : "text-slate-500")
   }, stats.overloads), /*#__PURE__*/React.createElement("td", {
     className: "py-2.5 tabular-nums " + (stats.conflicts ? "text-rose-700 font-semibold" : "text-slate-500")
-  }, stats.conflicts))))))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Problems to fix",
-    count: visibleIssues.length
-  }, visibleIssues.length ? /*#__PURE__*/React.createElement(IssueLines, {
-    issues: visibleIssues,
-    max: 5
-  }) : /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI
-  }, /*#__PURE__*/React.createElement(TodoIcon, {
-    ok: true
-  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
-    size: 19
-  })), /*#__PURE__*/React.createElement(TodoText, {
-    title: "No problems found" + where
-  }, /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher." : "Every subject area has a qualified teacher."))))));
+  }, stats.conflicts))))))));
 }
 
 // ---------- FACULTY OVERVIEW ----------
-// Focus: "what is my next class, what does my week look like, and did my requests go through?"
+// Focus: "what is my next class, and what does my week look like?"
 // Faculty never generate schedules, so there is no Generate button here.
 // todayAndNext(classes, now): a teacher's classes today and their next class, read from the
 // weekly timetable (classes = [{ g, sec, slot }]). The week repeats, so after Saturday the
@@ -9531,37 +8764,24 @@ function todayAndNext(classes, now) {
 }
 
 // The colours of the notice under a teacher's greeting (orange: the schedule may still change, green: final, red:
-// rejected) and of a request's status.
+// rejected).
 const NOTICE_CLS = {
   wait: "bg-[#FFF4E8] border-[#FCDDBA] text-[#9A3412]",
   final: "bg-[#E9F7EF] border-[#BFE6CF] text-[#065F46]",
   rejected: "bg-[#FFF1F2] border-[#FECDD3] text-[#9F1239]"
 };
-const REQUEST_STATUS_CLS = {
-  Approved: "bg-[#E3F5EA] text-[#065F46]",
-  Denied: "bg-[#FFE4E6] text-[#9F1239]",
-  Ended: "bg-[#E8EBF1] text-[#4A5470]",
-  Pending: "bg-[#FFF1E2] text-[#9A3412]"
-};
 
-// updateNoticeFor(needsRegeneration, facultyId): what a teacher's Overview says while the schedule
-// waits for "Update affected classes". Their own approved request is named (it is only flagged
-// when it clashes with their classes); any other cause (a test conflict, a removed teacher or
-// room, a new subject, another teacher's request) gets a general line that names nobody.
-function updateNoticeFor(needsRegeneration, facultyId) {
-  const triggers = needsRegeneration && needsRegeneration.triggers || [];
-  const mine = facultyId != null && triggers.some(t => t && t.kind === "blocked" && t.facultyId === facultyId);
-  return mine ? "Your approved request affects some of your classes. Only those classes will be moved in the next update." : "The schedule is being updated after recent changes. Only the affected classes will be moved.";
-}
+// What a teacher reads while the schedule waits for "Update affected classes": a general line that names nobody,
+// whatever the cause (a test conflict, a removed teacher or room, a new subject, a teacher's new times).
+const UPDATE_NOTICE = "The schedule is being updated after recent changes. Only the affected classes will be moved.";
 
 // ScheduleNotice: under a teacher's greeting, whether their schedule is final or may still change.
 function ScheduleNotice({
-  result,
-  facultyId
+  result
 }) {
   const approval = result.approvalStatus || "Pending Review";
   const kind = result.needsRegeneration ? "wait" : approval === "Approved" ? "final" : approval === "Rejected" ? "rejected" : "wait";
-  const text = result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, facultyId) : approval === "Approved" ? "Your schedule has been approved and is final." : approval === "Rejected" ? "The current schedule was rejected and is being revised." : "The current schedule is still pending review and may change.";
+  const text = result.needsRegeneration ? UPDATE_NOTICE : approval === "Approved" ? "Your schedule has been approved and is final." : approval === "Rejected" ? "The current schedule was rejected and is being revised." : "The current schedule is still pending review and may change.";
   return /*#__PURE__*/React.createElement("div", {
     role: "note",
     className: "flex items-start gap-2.5 px-4 py-3 rounded-xl border text-[15px] " + NOTICE_CLS[kind]
@@ -9714,71 +8934,14 @@ function MyWeek({
   }, "From the weekly timetable, which repeats every week.")));
 }
 
-// MyRequestsPanel: the teacher's requests, newest first: the 3 newest (as many as the bell shows), each with its status,
-// its subject, its times and the reason given; "See more…" opens all of them, 10 a page. A new request starts from the
-// button at the top of the Overview.
-function MyRequestsPanel({
-  requests,
-  slotById
-}) {
-  const [allOpen, setAllOpen] = useState(false);
-  return /*#__PURE__*/React.createElement(Panel, {
-    title: "My requests"
-  }, requests.length === 0 ? /*#__PURE__*/React.createElement("p", {
-    className: "text-base text-[#1A2340]"
-  }, "You haven't submitted any requests.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(RequestList, {
-    requests: requests.slice(0, NOTICES_SHOWN),
-    slotById: slotById
-  }), requests.length > NOTICES_SHOWN && /*#__PURE__*/React.createElement("button", {
-    onClick: () => setAllOpen(true),
-    className: OV_LINK + " mt-4"
-  }, "See more\u2026")), allOpen && /*#__PURE__*/React.createElement(Modal, {
-    title: "My requests",
-    onClose: () => setAllOpen(false),
-    wide: true
-  }, /*#__PURE__*/React.createElement(Paged, {
-    items: requests,
-    per: 10,
-    label: "Pages of requests"
-  }, shown => /*#__PURE__*/React.createElement(RequestList, {
-    requests: shown,
-    slotById: slotById
-  }))));
-}
-// RequestList: a teacher's requests, each with its status, its subject, its times and the reason given.
-function RequestList({
-  requests,
-  slotById
-}) {
-  return /*#__PURE__*/React.createElement("ul", null, requests.map(r => {
-    const subject = E.requestSubject(r);
-    return /*#__PURE__*/React.createElement("li", {
-      key: r.id,
-      className: "py-3 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center justify-between gap-2.5"
-    }, /*#__PURE__*/React.createElement("b", {
-      className: "min-w-0 text-base font-semibold text-[#0B1D4A]"
-    }, r.type), /*#__PURE__*/React.createElement("span", {
-      className: "shrink-0 text-[13px] font-semibold px-2.5 py-px rounded-full " + (REQUEST_STATUS_CLS[r.status] || REQUEST_STATUS_CLS.Pending)
-    }, r.status)), subject && /*#__PURE__*/React.createElement("span", {
-      className: TODO_LINE
-    }, "Subject: ", subject), /*#__PURE__*/React.createElement("span", {
-      className: TODO_LINE
-    }, requestTimesText(r, slotById)), r.description && /*#__PURE__*/React.createElement("span", {
-      className: TODO_LINE
-    }, "\u201C", r.description, "\u201D"));
-  }));
-}
-
-// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only). Availability changes are asked
-// for with the button at the top of the Overview; other details are changed by a Dean, a Program Chair or a Super Admin.
+// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only). A Dean, a Program Chair or a
+// Super Admin changes it.
 function MyDetailsPanel({
   myFaculty,
   slotById
 }) {
   const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
-  const rows = [["ID number", myFaculty.idNumber || "—"], ["Employment", myFaculty.employmentStatus || "—"], ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"], ["Maximum hours", myFaculty.maxUnits], ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")], ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)], ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true]].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById), true]] : []);
+  const rows = [["ID number", myFaculty.idNumber || "—"], ["Employment", myFaculty.employmentStatus || "—"], ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"], ["Maximum hours", myFaculty.maxUnits], ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")], ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)], ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true]];
   return /*#__PURE__*/React.createElement(Panel, {
     title: "My details"
   }, /*#__PURE__*/React.createElement("dl", {
@@ -9792,7 +8955,7 @@ function MyDetailsPanel({
     className: "mt-px text-[15px] text-[#1A2340] break-words"
   }, value)))), /*#__PURE__*/React.createElement("p", {
     className: "text-[13px] text-slate-500 mt-3.5"
-  }, "To change your subject areas, maximum hours or teaching time, ask your Dean or Program Chair, or a Super Admin."));
+  }, "To change your subject areas, maximum hours, teaching time or unavailable times, ask your Dean or Program Chair, or a Super Admin."));
 }
 function FacultyOverview(props) {
   const {
@@ -9800,8 +8963,6 @@ function FacultyOverview(props) {
     sections,
     result,
     slotById,
-    leaveRequests,
-    onNewRequest,
     onOpenMySchedule
   } = props;
   // The Overview keeps its own clock and refreshes every minute, so the next class, Now and Done stay right while the
@@ -9827,21 +8988,13 @@ function FacultyOverview(props) {
   } = todayAndNext(myClasses, now);
   // How many of the classes fall on one of the teacher's preferred days.
   const prefHits = myClasses.filter(c => myFaculty.preferredDays.includes(c.slot.day)).length;
-  const myRequests = leaveRequests.filter(r => r.facultyId === myFaculty.id);
-  const newRequest = () => onNewRequest(myFaculty.id);
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-5"
   }, /*#__PURE__*/React.createElement(OverviewHeading, {
     title: "Welcome back, " + firstName(myFaculty.name),
     sub: todayText()
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: newRequest,
-    className: OV_BTN
-  }, /*#__PURE__*/React.createElement(IconPlus, {
-    size: 16
-  }), "Request Availability Change / Leave")), result && /*#__PURE__*/React.createElement(ScheduleNotice, {
-    result: result,
-    facultyId: myFaculty.id
+  }), result && /*#__PURE__*/React.createElement(ScheduleNotice, {
+    result: result
   }), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 lg:grid-cols-[1fr_1.55fr] gap-5 items-start"
   }, /*#__PURE__*/React.createElement(WeekSummary, {
@@ -9858,15 +9011,10 @@ function FacultyOverview(props) {
     roomById: roomById
   }) : /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-[22px] py-5 text-base text-[#1A2340]"
-  }, !result ? "No schedule has been generated yet. Your classes appear here once a Super Admin generates it." : "You have no classes in the current schedule."))), /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-1 lg:grid-cols-2 gap-5 items-start"
-  }, /*#__PURE__*/React.createElement(MyRequestsPanel, {
-    requests: myRequests,
-    slotById: slotById
-  }), /*#__PURE__*/React.createElement(MyDetailsPanel, {
+  }, !result ? "No schedule has been generated yet. Your classes appear here once a Super Admin generates it." : "You have no classes in the current schedule."))), /*#__PURE__*/React.createElement(MyDetailsPanel, {
     myFaculty: myFaculty,
     slotById: slotById
-  })), /*#__PURE__*/React.createElement(MyWeek, {
+  }), /*#__PURE__*/React.createElement(MyWeek, {
     myClasses: myClasses,
     roomById: roomById,
     now: now,
@@ -10045,12 +9193,8 @@ function loadStatusFor(facultyMember, sections, result, faculty, average) {
   };
 }
 
-// FacultyPage: two tabs.
-//   "Faculty List" — table with the load (hours and a bar in the colour of the load status), the Status (Full-time or
-//                    Part-time), and View Profile / View Schedule / Edit / Delete actions per row.
-//   "Leave & Availability" — all requests with the requested time slots.
-//                            Admin/Chair can Approve (blocks those slots for the
-//                            teacher), Deny, or End an approved leave.
+// FacultyPage: the faculty list — a table with the load (hours and a bar in the colour of the load status), the Status
+// (Full-time or Part-time), and View Profile / View Schedule / Edit / Delete actions per row.
 // ---------------------------------------------------------------------
 // Faculty List: search, filters and sorting, and the summary cards above it.
 //   filterFaculty(faculty, statusById, filter) -> the matching teachers, sorted.
@@ -10255,10 +9399,6 @@ function FacultyPage({
   faculty,
   sections,
   result,
-  role,
-  leaveRequests,
-  tab,
-  setTab,
   onImport,
   onAdd,
   onEdit,
@@ -10266,18 +9406,8 @@ function FacultyPage({
   onViewProfile,
   onViewSchedule,
   onGiveClasses,
-  onNewRequest,
-  onUpdateRequestStatus,
-  onEndRequest,
-  slotById,
-  canEdit,
-  generating,
-  onGenerate,
-  canGenerate,
-  onUpdateSchedule,
   department
 }) {
-  const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   // Each teacher's load status, worked out once per change (the list, the filters and the cards all use it).
   const statusById = useMemo(() => Object.fromEntries(faculty.map(f => [f.id, loadStatusFor(f, sections, result, faculty)])), [faculty, sections, result]);
   const [filter, setFilter] = useState(NO_FACULTY_FILTER);
@@ -10291,27 +9421,17 @@ function FacultyPage({
   });
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex gap-2"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => setTab("list"),
-    className: "text-sm font-medium px-4 py-2 rounded-lg " + (tab === "list" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
-  }, "Faculty List"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => setTab("requests"),
-    className: "text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-1.5 " + (tab === "requests" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
-  }, "Leave & Availability", leaveRequests.filter(r => r.status === "Pending").length > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "text-[10px] font-semibold rounded-full w-5 h-5 flex items-center justify-center " + (tab === "requests" ? "bg-white/20 text-white" : "bg-rose-600 text-white")
-  }, leaveRequests.filter(r => r.status === "Pending").length))), tab === "list" && department && faculty.some(f => f.shared) && /*#__PURE__*/React.createElement("p", {
+  }, department && faculty.some(f => f.shared) && /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3"
   }, /*#__PURE__*/React.createElement("span", {
     className: "font-medium text-slate-900"
-  }, countOf(faculty.filter(f => !f.shared).length, "teacher"), " of ", department.name), ", and ", countOf(faculty.filter(f => f.shared).length, "teacher"), " ", /*#__PURE__*/React.createElement(SharedBadge, null), " who also ", faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach", " for other departments: you can give them classes, and only a Super Admin changes them or decides their requests."), tab === "list" && faculty.length > 0 && /*#__PURE__*/React.createElement(FacultySummary, {
+  }, countOf(faculty.filter(f => !f.shared).length, "teacher"), " of ", department.name), ", and ", countOf(faculty.filter(f => f.shared).length, "teacher"), " ", /*#__PURE__*/React.createElement(SharedBadge, null), " who also ", faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach", " for other departments: you can give them classes, and only a Super Admin changes them."), faculty.length > 0 && /*#__PURE__*/React.createElement(FacultySummary, {
     faculty: faculty,
     statusById: statusById,
     hasSchedule: !!result,
     filter: filter,
     setFilter: setFilter
-  }), tab === "list" && /*#__PURE__*/React.createElement(TableShell, {
+  }), /*#__PURE__*/React.createElement(TableShell, {
     title: "Faculty (" + faculty.length + ")",
     onAdd: onAdd,
     addLabel: "Add Faculty",
@@ -10484,64 +9604,7 @@ function FacultyPage({
     }, /*#__PURE__*/React.createElement(IconTrash, {
       size: 15
     }))));
-  }))))), tab === "requests" && /*#__PURE__*/React.createElement(RegenerationBanner, {
-    result: result,
-    sections: sections,
-    faculty: faculty,
-    canEdit: canEdit,
-    generating: generating,
-    onGenerate: onGenerate,
-    canGenerate: canGenerate,
-    onUpdate: onUpdateSchedule,
-    department: department
-  }), tab === "requests" && /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between px-6 py-4 border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("h2", {
-    className: "font-semibold text-slate-900"
-  }, "Leave / Availability Requests"), /*#__PURE__*/React.createElement("button", {
-    onClick: onNewRequest,
-    className: "flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-medium px-3.5 py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconPlus, {
-    size: 15
-  }), " New Request")), leaveRequests.length === 0 ? /*#__PURE__*/React.createElement("div", {
-    className: "px-6 py-10 text-center text-sm text-slate-400"
-  }, "No leave or availability requests yet.") : /*#__PURE__*/React.createElement("div", {
-    className: "divide-y divide-slate-50"
-  }, leaveRequests.map(r => {
-    const fac = facultyById[r.facultyId];
-    const statusColor = r.status === "Approved" ? "text-emerald-700 bg-emerald-50" : r.status === "Denied" ? "text-rose-700 bg-rose-50" : r.status === "Ended" ? "text-slate-600 bg-slate-100" : "text-orange-700 bg-orange-50";
-    return /*#__PURE__*/React.createElement("div", {
-      key: r.id,
-      className: "px-6 py-4 flex items-start justify-between gap-4"
-    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-      className: "font-medium text-slate-900 text-sm"
-    }, fac ? fac.name : "Unknown faculty", " \u2014 ", r.type, r.dateFrom && /*#__PURE__*/React.createElement("span", {
-      className: "text-xs font-normal text-slate-500"
-    }, " \xB7 ", r.dateFrom, r.dateTo ? " to " + r.dateTo : "")), /*#__PURE__*/React.createElement(RequestSubject, {
-      request: r
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-700 mt-0.5"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "font-medium"
-    }, "Times:"), " ", requestTimesText(r, slotById)), /*#__PURE__*/React.createElement("div", {
-      className: "text-sm text-slate-500 mt-0.5"
-    }, r.description)), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-2 shrink-0"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "text-xs font-medium px-2 py-1 rounded-full " + statusColor
-    }, r.status), SA.can(role, "decideRequests") && r.status === "Pending" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
-      onClick: () => onUpdateRequestStatus(r.id, "Approved"),
-      className: "text-xs font-medium text-emerald-700 hover:underline"
-    }, "Approve"), /*#__PURE__*/React.createElement("button", {
-      onClick: () => onUpdateRequestStatus(r.id, "Denied"),
-      className: "text-xs font-medium text-rose-700 hover:underline"
-    }, "Deny")), SA.can(role, "decideRequests") && r.status === "Approved" && /*#__PURE__*/React.createElement("button", {
-      onClick: () => onEndRequest(r.id),
-      className: "text-xs font-medium text-slate-600 hover:underline"
-    }, r.type === "Leave Request" ? "End Leave" : "Undo change")));
-  }))));
+  }))))));
 }
 
 // SubjectsPage: subject/section table (School Year, Major/Minor, Year Level,
@@ -11076,15 +10139,14 @@ function DepartmentsPage({
   }))))))))))));
 }
 
-// RegenerationBanner: shown when something (an approved availability change,
-// an ended leave, a new subject, a new fixed time) means the schedule should
-// be updated.
+// RegenerationBanner: shown when something (a teacher's new unavailable times,
+// a new subject, a new fixed time) means the schedule should be updated.
 //   "Update affected classes" — moves ONLY the classes that now break a rule
 //                               (recommended; everything else stays put).
 //   "Full regenerate"         — builds a brand-new schedule from scratch (not while it is locked).
 // Faculty are only told that an update is coming.
-// The staff read the exact reason (it can name a teacher and the times they blocked); someone
-// who cannot edit the schedule (a Faculty Member) reads the neutral line of updateNoticeFor.
+// The staff read the exact reason (it can name a removed teacher or room); someone
+// who cannot edit the schedule (a Faculty Member) reads UPDATE_NOTICE, which names nobody.
 // department: a Dean's or Program Chair's, whose update moves only their own classes that need it.
 function RegenerationBanner({
   result,
@@ -11095,7 +10157,6 @@ function RegenerationBanner({
   onGenerate,
   canGenerate,
   onUpdate,
-  myFacultyId,
   department
 }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
@@ -11123,7 +10184,7 @@ function RegenerationBanner({
     className: "text-orange-700 shrink-0 mt-0.5"
   }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "font-semibold"
-  }, flagged ? "Schedule needs an update" : onlyImpossible ? "Some subjects cannot be scheduled" : onlyNoRoom ? countOf(waiting, "class waits", "classes wait") + " for a teacher with room" : onlyWaiting ? countOf(waiting, "class", "classes") + " waiting to be placed" : "Conflicts found in this schedule"), /*#__PURE__*/React.createElement("div", null, flagged ? canEdit ? result.needsRegeneration.reason + (n > 1 ? " (+" + (n - 1) + " earlier change" + (n > 2 ? "s" : "") + ")" : "") : updateNoticeFor(result.needsRegeneration, myFacultyId) : onlyImpossible ? impossible + " subject(s) have no qualified teacher or no laboratory big enough. Conflict Detection lists them and what to change." : onlyNoRoom ? "No teacher who can teach " + (waiting === 1 ? "it has room for it" : "them has room for them") + " within their maximum hours. Conflict Detection lists " + (waiting === 1 ? "it" : "them") + " and what to change." : onlyWaiting ? "Subjects added after the schedule was made. Update affected classes places them." : result.violations.total + " rule violation(s) in this schedule. Update affected classes moves only the classes involved."), canEdit && locked && !onlyImpossible && !onlyNoRoom && /*#__PURE__*/React.createElement("div", {
+  }, flagged ? "Schedule needs an update" : onlyImpossible ? "Some subjects cannot be scheduled" : onlyNoRoom ? countOf(waiting, "class waits", "classes wait") + " for a teacher with room" : onlyWaiting ? countOf(waiting, "class", "classes") + " waiting to be placed" : "Conflicts found in this schedule"), /*#__PURE__*/React.createElement("div", null, flagged ? canEdit ? result.needsRegeneration.reason + (n > 1 ? " (+" + (n - 1) + " earlier change" + (n > 2 ? "s" : "") + ")" : "") : UPDATE_NOTICE : onlyImpossible ? impossible + " subject(s) have no qualified teacher or no laboratory big enough. Conflict Detection lists them and what to change." : onlyNoRoom ? "No teacher who can teach " + (waiting === 1 ? "it has room for it" : "them has room for them") + " within their maximum hours. Conflict Detection lists " + (waiting === 1 ? "it" : "them") + " and what to change." : onlyWaiting ? "Subjects added after the schedule was made. Update affected classes places them." : result.violations.total + " rule violation(s) in this schedule. Update affected classes moves only the classes involved."), canEdit && locked && !onlyImpossible && !onlyNoRoom && /*#__PURE__*/React.createElement("div", {
     className: "mt-1 text-xs"
   }, "The schedule is locked: no other class moves, and you see the changes before they are made."), canEdit && !locked && department && !onlyImpossible && !onlyNoRoom && /*#__PURE__*/React.createElement("div", {
     className: "mt-1 text-xs"
@@ -11145,9 +10206,8 @@ function RegenerationBanner({
 }
 
 // UpdateSummary: after an "Update affected classes", lists exactly which
-// classes moved (from → to), how many stayed put, and confirms that every
-// approved blocked-times request is respected. onlyFacultyId (a Faculty Member, who
-// does not see the whole timetable): only their own moved classes and their own request.
+// classes moved (from → to) and how many stayed put. onlyFacultyId (a Faculty Member, who
+// does not see the whole timetable): only their own moved classes.
 // inWindow: inside UpdateSummaryLine's pop-up, which has the heading, so no card and no heading of its own.
 const updateTitle = u => u.gaveTo ? "Classes given to " + u.gaveTo : "What changed in this update";
 function UpdateSummary({
@@ -11163,10 +10223,6 @@ function UpdateSummary({
   const mine = g => g && g.facultyId === onlyFacultyId;
   const u = onlyFacultyId === undefined ? all : {
     ...all,
-    honoured: (all.honoured || []).filter(h => h.facultyId != null && h.facultyId === onlyFacultyId).map(h => ({
-      ...h,
-      notes: []
-    })),
     changes: all.changes.filter(c => mine(c.from) || mine(c.to))
   };
   const where = g => {
@@ -11186,15 +10242,7 @@ function UpdateSummary({
     className: "text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"
   }, u.unchanged, " unchanged"), u.shifted > 0 && /*#__PURE__*/React.createElement("span", {
     className: "text-xs text-slate-500"
-  }, "(", u.shifted, " shifted to make room)")), u.honoured.map((h, i) => /*#__PURE__*/React.createElement("div", {
-    key: i,
-    className: "text-xs rounded-lg px-3 py-1.5 mb-2 " + (h.clashes ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")
-  }, h.clashes ? "⚠ " + h.name + " still has " + h.clashes + " class(es) in " + h.slots + (E.isLocked(result) ? "." : " — try Full regenerate.") : "✓ " + h.name + "'s request is respected — no classes in " + h.slots + ".", !h.clashes && h.prefSlots && h.moved > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "mt-0.5"
-  }, h.inPref === h.moved ? "All " + h.moved + " moved class(es) went to the preferred times (" + h.prefSlots + ")." : h.inPref + " of " + h.moved + " moved class(es) went to the preferred times (" + h.prefSlots + ")." + (h.notes ? "" : " The rest went elsewhere, because those times were taken by other classes or rooms."), (h.notes || []).map((n, k) => /*#__PURE__*/React.createElement("div", {
-    key: k,
-    className: "mt-0.5"
-  }, n))))), onlyFacultyId !== undefined && u.changes.length === 0 && /*#__PURE__*/React.createElement("p", {
+  }, "(", u.shifted, " shifted to make room)")), onlyFacultyId !== undefined && u.changes.length === 0 && /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-500"
   }, gaveClasses(result) ? "None of your classes changed." : "None of your classes moved."), /*#__PURE__*/React.createElement("ul", {
     className: "divide-y divide-slate-50"
@@ -11217,8 +10265,7 @@ function UpdateSummary({
 }
 
 // UpdateSummaryLine: for those who see the whole timetable, the "What changed" card of Class Schedules' right column:
-// the last update in one sentence, with the full list (UpdateSummary) in a pop-up. An approved request that still
-// clashes is said on the card, so it is not missed. Nothing after a full generation.
+// the last update in one sentence, with the full list (UpdateSummary) in a pop-up. Nothing after a full generation.
 function UpdateSummaryLine(props) {
   const {
     result
@@ -11226,16 +10273,13 @@ function UpdateSummaryLine(props) {
   const [open, setOpen] = useState(false);
   const u = result.updateSummary;
   if (result.kind !== "update" || !u) return null;
-  const clashes = (u.honoured || []).filter(h => h.clashes).length;
   return /*#__PURE__*/React.createElement("div", {
     className: "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2"
   }, /*#__PURE__*/React.createElement("h3", {
     className: "font-semibold text-slate-900"
   }, "What changed"), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700"
-  }, gaveClasses(result) ? countOf(u.moved, "class", "classes") + " given to " + (u.gaveTo || "another teacher") + "." : "This update moved " + countOf(u.moved, "class", "classes") + "; " + countOf(u.unchanged, "class", "classes") + " stayed where they were."), clashes > 0 && /*#__PURE__*/React.createElement("p", {
-    className: "text-sm font-medium text-rose-700"
-  }, "\u26A0 ", countOf(clashes, "approved request"), " still ", clashes === 1 ? "clashes" : "clash", " with classes."), /*#__PURE__*/React.createElement("button", {
+  }, gaveClasses(result) ? countOf(u.moved, "class", "classes") + " given to " + (u.gaveTo || "another teacher") + "." : "This update moved " + countOf(u.moved, "class", "classes") + "; " + countOf(u.unchanged, "class", "classes") + " stayed where they were."), /*#__PURE__*/React.createElement("button", {
     onClick: () => setOpen(true),
     "aria-haspopup": "dialog",
     className: "text-sm font-medium px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
@@ -11246,19 +10290,6 @@ function UpdateSummaryLine(props) {
   }, /*#__PURE__*/React.createElement(UpdateSummary, _extends({}, props, {
     inWindow: true
   }))));
-}
-
-// RequestSubject: the line "Subject: IT302 · BSIT-3A" of a request that names one of the teacher's classes
-// (nothing for a request about all of them).
-function RequestSubject({
-  request
-}) {
-  const subject = E.requestSubject(request);
-  return subject ? /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-700 mt-0.5"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "font-medium"
-  }, "Subject:"), " ", subject) : null;
 }
 
 // ---------- Course and section views of the one timetable ----------
@@ -11570,7 +10601,7 @@ function ClassTime({
 }
 
 // GridClassLines: the lines of one class card on the Weekly Grid, on screen and on paper: its time (with "Moved",
-// "New teacher" or "On leave … · room free" beside it, or under it when the card is too narrow), the class, the teacher and the room
+// "New teacher" or "In conflict" beside it, or under it when the card is too narrow), the class, the teacher and the room
 // (a laboratory with its seats taken: "Lab 201 · 38/45 seats", the class's students and the room's capacity).
 // The subject code and the section never break inside ("BSCS-" / "4A"): on screen the day's column grows instead.
 function GridClassLines({
@@ -11651,7 +10682,7 @@ function WeeklyGridPrint({
     className: "print-card " + classCardCls(cell.section, movedSet.has(cell.index))
   }, /*#__PURE__*/React.createElement(GridClassLines, {
     cell: cell,
-    moved: cell.leave || movedSet.has(cell.index) && movedLabel,
+    moved: movedSet.has(cell.index) && movedLabel,
     roomById: roomById
   })))))))));
 }
@@ -11841,8 +10872,7 @@ function SchedulesPage({
   restoreLockedWhy,
   focus,
   onBackToConflicts,
-  importer,
-  leaveRequests
+  importer
 }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
@@ -11970,25 +11000,18 @@ function SchedulesPage({
   // different rooms (or online). Removed classes (slotId -1) are skipped.
   const grid = {};
   E.DAYS.forEach(d => grid[d] = {});
-  // A class whose teacher is on an approved leave at its time says so until the leave's last day: it is not held, and its
-  // room is free. The schedule itself is not changed.
-  const clock = new Date(),
-    two = n => String(n).padStart(2, "0");
-  const today = clock.getFullYear() + "-" + two(clock.getMonth() + 1) + "-" + two(clock.getDate()); // "2026-12-08", this computer's date
   result.genes.forEach((g, i) => {
     const slot = slotById[g.slotId];
     if (!slot || g.facultyId === -1) return; // removed or impossible classes have no place in the grid
     if (!shownGene(g)) return; // a Faculty Member's grid holds only their own classes
     if (!inView(i)) return; // the chosen course and section (Super Admin, Chair)
-    const leave = E.leaveAt(leaveRequests, g.facultyId, g.slotId, today);
     (grid[slot.day][slot.period] = grid[slot.day][slot.period] || []).push({
       section: sections[i],
       faculty: facultyById[g.facultyId],
       roomId: g.roomId,
       index: i,
-      time: slot.time,
-      leave: leave && E.leaveText(leave) + (g.roomId === E.ONLINE_ROOM_ID ? "" : " · room free")
-    }); // an online class has no room to free
+      time: slot.time
+    });
   });
 
   // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...), and each time is written on the line
@@ -12050,7 +11073,6 @@ function SchedulesPage({
     onGenerate: onGenerate,
     canGenerate: canGenerate && canBuild,
     onUpdate: onUpdateSchedule,
-    myFacultyId: myFacultyId,
     department: department
   }), withCards( /*#__PURE__*/React.createElement("div", {
     className: "min-w-0 space-y-5"
@@ -12215,7 +11237,7 @@ function SchedulesPage({
         className: classCardCls(cell.section, movedSet.has(cell.index)) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " + (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")
       }, /*#__PURE__*/React.createElement(GridClassLines, {
         cell: cell,
-        moved: inConflict.has(cell.section.id) ? "In conflict" : cell.leave || movedSet.has(cell.index) && movedLabel,
+        moved: inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel,
         roomById: roomById
       })))))
     );
@@ -13331,7 +12353,7 @@ function SchoolDataCard({
     className: "font-medium"
   }, fileName), "."), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 mb-2"
-  }, "The current schedule, its saved versions and all leave and availability requests will be cleared. Notifications and the activity log are kept."), /*#__PURE__*/React.createElement("p", {
+  }, "The current schedule and its saved versions will be cleared. Notifications and the activity log are kept."), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 mb-4"
   }, "This cannot be undone. If you may need the current data later, download a backup first."), lost > 0 && /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2 mb-4"
@@ -13652,7 +12674,7 @@ function SettingsPage({
     className: "font-medium"
   }, "Download backup"), /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-500"
-  }, "Saves faculty, subjects, rooms, the schedule, history and requests as a .json file, locked with a password you choose.")), /*#__PURE__*/React.createElement("label", {
+  }, "Saves faculty, subjects, rooms, the schedule and history as a .json file, locked with a password you choose.")), /*#__PURE__*/React.createElement("label", {
     className: btn + " cursor-pointer block focus-within:border-amber-400 focus-within:bg-amber-50"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-medium"

@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS schedules (
   elapsed_ms REAL, settings TEXT, violations TEXT, convergence TEXT, needs_regeneration TEXT, update_summary TEXT, extra TEXT);
 CREATE TABLE IF NOT EXISTS schedule_classes (
   schedule_row_id INTEGER NOT NULL REFERENCES schedules(row_id) ON DELETE CASCADE, position INTEGER NOT NULL,
-  subject_id INTEGER, faculty_id INTEGER NOT NULL, room_id INTEGER NOT NULL, slot_id INTEGER NOT NULL, is_new INTEGER,
+  subject_id INTEGER, faculty_id INTEGER NOT NULL, room_id INTEGER NOT NULL, slot_id INTEGER NOT NULL, is_new INTEGER, lecture_slot_id INTEGER,
   PRIMARY KEY (schedule_row_id, position));
 -- One row per class in a schedule, so a class can never have a second teacher.
 CREATE UNIQUE INDEX IF NOT EXISTS one_teacher_per_class ON schedule_classes (schedule_row_id, subject_id);
@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
 const ADDED_COLUMNS = [["faculty", "id_number", "TEXT"],
   ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"],
   ["accounts", "department", "TEXT"], ["faculty", "last_name", "TEXT"], ["faculty", "first_name", "TEXT"], ["faculty", "middle_name", "TEXT"],
-  ["subjects", "lab_units", "INTEGER"]];
+  ["subjects", "lab_units", "INTEGER"], ["schedule_classes", "lecture_slot_id", "INTEGER"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -207,8 +207,8 @@ function insertSchedule(db, schedule, role, position, subjects) {
       s.approvalComment ?? null, s.fitness ?? null, toBit(s.feasible), s.elapsedMs ?? null, toJson(s.settings), toJson(s.violations),
       toJson(s.convergence), toJson(s.needsRegeneration), toJson(s.updateSummary), extraOf(s, SCHEDULE_FIELDS));
   // is_new: a class that still waits to be placed, unlike one that somebody removed by hand (both have no place).
-  const add = db.prepare("INSERT INTO schedule_classes (schedule_row_id, position, subject_id, faculty_id, room_id, slot_id, is_new) VALUES (?, ?, ?, ?, ?, ?, ?)");
-  (s.genes || []).forEach((g, i) => add.run(row.lastInsertRowid, i, subjects[i] ? subjects[i].id : null, g.facultyId, g.roomId, g.slotId, g.isNew ? 1 : null));
+  const add = db.prepare("INSERT INTO schedule_classes (schedule_row_id, position, subject_id, faculty_id, room_id, slot_id, is_new, lecture_slot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  (s.genes || []).forEach((g, i) => add.run(row.lastInsertRowid, i, subjects[i] ? subjects[i].id : null, g.facultyId, g.roomId, g.slotId, g.isNew ? 1 : null, g.lectureSlotId ?? null));
 }
 
 // saveSchoolData(db, data) -> the new version number. Replaces everything in one transaction.
@@ -260,6 +260,7 @@ function saveSchoolData(db, d) {
     const addA = db.prepare("INSERT INTO activity_log (id, position, kind, detail, at, extra) VALUES (?, ?, ?, ?, ?, ?)");
     (d.activityLog || []).forEach((a, i) => addA.run(idText(a.id), i, a.kind, a.detail, a.timestamp ?? null, extraOf(a, ACTIVITY_FIELDS)));
     SETTING_KEYS.forEach(k => setSetting(db, "data." + k, d[k] === undefined ? null : d[k]));
+    setSetting(db, "timeGrid", 30);                                  // its timetables are in half hours (useHalfHourTimes)
     const version = getSetting(db, "data.version", 0) + 1;
     setSetting(db, "data.version", version);
     return version;
@@ -277,7 +278,8 @@ function loadSchedules(db) {
     const s = one(r);
     put(s, "needsRegeneration", fromJson(r.needs_regeneration));
     put(s, "updateSummary", fromJson(r.update_summary));
-    s.genes = (classes.get(r.row_id) || []).map(c => Object.assign({ facultyId: c.faculty_id, roomId: c.room_id, slotId: c.slot_id }, c.is_new ? { isNew: true } : {}));
+    s.genes = (classes.get(r.row_id) || []).map(c => Object.assign(put({ facultyId: c.faculty_id, roomId: c.room_id, slotId: c.slot_id }, "lectureSlotId", c.lecture_slot_id),
+      c.is_new ? { isNew: true } : {}));
     return s;
   };
   const current = rows.find(r => r.role === "current");
@@ -291,6 +293,24 @@ const dataVersion = db => getSetting(db, "data.version", 0);
 function outdateCopies(db) { if (dataVersion(db)) setSetting(db, "data.version", dataVersion(db) + 1); }
 // The program of every subject, in order: [{ program }].
 const subjectPrograms = db => db.prepare("SELECT program FROM subjects ORDER BY position").all().map(r => ({ program: r.program }));
+
+// useHalfHourTimes(db) -> true when a saved timetable was removed. One saved before 2026-12-14 (no "timeGrid" setting of 30)
+// gave every class one 1.5-hour period and numbered times by period: it cannot be shown with real class lengths.
+function useHalfHourTimes(db) {
+  if (getSetting(db, "timeGrid") === 30) return false;
+  return transaction(db, () => {
+    const had = db.prepare("SELECT 1 FROM schedules LIMIT 1").get() !== undefined;
+    if (had) {
+      db.exec("DELETE FROM schedules");
+      const first = db.prepare("SELECT coalesce(min(position), 0) - 1 AS n FROM notifications").get().n;
+      db.prepare("INSERT INTO notifications (id, position, message, created_at, audience) VALUES (?, ?, ?, ?, 'all')")
+        .run(idText(Date.now() + Math.random()), first, "Classes now have their real lengths, so the old timetable was removed. Generate the schedule again.", new Date().toISOString());
+      outdateCopies(db);
+    }
+    setSetting(db, "timeGrid", 30);
+    return had;
+  });
+}
 
 // loadSchoolData(db, { readerId }) -> { data, version }; data is null when nothing has been saved yet.
 // Each notification's readBy is [readerId] when that account has read it, otherwise []. A notification
@@ -439,7 +459,7 @@ function markRead(db, accountId, ids) {
 const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(accountId).map(r => idValue(r.notification_id));
 
 module.exports = {
-  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, loadSchoolData,
+  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, useHalfHourTimes, subjectPrograms, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
   createSession, findSession, hasNewerSignIn, touchSession, updateSession, deleteSession, deleteSessionsOf, deleteStaleSessions,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,

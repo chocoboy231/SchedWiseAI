@@ -24,8 +24,8 @@
      forChair     the copy of the school's data a chair receives
      mergeChair   what a chair sends, merged into the school's data, or why
                   it is refused
-     engineView   what a chair's browser gives to the scheduling engine, which
-                  knows nothing about departments and is not changed for them
+     engineView   what a chair's browser gives to the scheduling engine: what
+                  other departments hold is there only as busy times
 
    Elsewhere in the app (the Departments page, for one) "department" means a
    subject area. That is something else, and stays as it is.
@@ -254,7 +254,7 @@
     const stored = (before && before.result && before.result.signoffs) || {}, map = programMap(departments);
     const classesOf = (data, part) => data.sections.map((s, i) => {
       const g = data.result.genes[i] || {};
-      return (departmentIn(map, s) || OTHER) === part ? s.id + ":" + [g.facultyId, g.roomId, g.slotId].join() : "";
+      return (departmentIn(map, s) || OTHER) === part ? s.id + ":" + [g.facultyId, g.roomId, g.slotId, g.lectureSlotId ?? -1].join() : "";
     }).filter(Boolean).sort().join(";");
     const out = {};
     Object.keys(stored).forEach(part => { if (stored[part].status === "approved" || classesOf(before, part) === classesOf(after, part)) out[part] = stored[part]; });
@@ -284,8 +284,9 @@
   //                         they teach in other departments)
   //   rooms                 all of them (to read)
   //   notifications         of its own teachers; news for everyone
-  //   busy                  other departments' classes, without saying which: { facultyId (a shared teacher, or -1), roomId
-  //                         (a laboratory, or -2), slotId, units: the hours of that class in the teacher's load }
+  //   busy                  other departments' meetings, without saying which: { facultyId (a shared teacher, or -1), roomId
+  //                         (a laboratory, or -2), slotId (a half-hour number), halves, units: the hours of the class in the
+  //                         teacher's load, on its first meeting }
   //   sharedAreas           the subject areas of its classes that other departments' classes need too
   //   averageUnits          the school's average load, which the load of a teacher is compared with
   // No saved versions, no activity log, no figures of the AI. Without a department (none, or one that is gone): no data.
@@ -300,9 +301,10 @@
       if (mine.has(i) || !data.sections[i]) return;
       const facultyId = shared.has(g.facultyId) ? g.facultyId : -1, units = facultyId === -1 ? 0 : E.hoursOf(data.sections[i]);   // hours, as maxUnits
       if (facultyId !== -1) elsewhere.set(facultyId, (elsewhere.get(facultyId) || 0) + units);
-      if (!placed(g)) return;
-      const roomId = rooms.has(g.roomId) ? g.roomId : E.ONLINE_ROOM_ID;
-      if (facultyId !== -1 || roomId !== E.ONLINE_ROOM_ID) busy.push({ facultyId, roomId, slotId: g.slotId, units });
+      E.meetingsOf(data.sections[i], g).forEach((m, k) => {
+        const roomId = rooms.has(m.roomId) ? m.roomId : E.ONLINE_ROOM_ID;
+        if (facultyId !== -1 || roomId !== E.ONLINE_ROOM_ID) busy.push({ facultyId, roomId, slotId: m.start, halves: m.halves, units: k ? 0 : units });
+      });
     });
     busy.sort((a, b) => a.slotId - b.slotId || a.roomId - b.roomId || a.facultyId - b.facultyId);      // the order tells nothing either
     const copy = Object.assign(emptyCopy(scope.department), {
@@ -580,18 +582,21 @@
   }
 
   // Every class's place, in the order of the merged subjects, and which of theirs are different now: { genes, changes }.
-  const samePlace = (a, b) => a.facultyId === b.facultyId && a.roomId === b.roomId && a.slotId === b.slotId;
+  const samePlace = (a, b) => a.facultyId === b.facultyId && a.roomId === b.roomId && a.slotId === b.slotId && (a.lectureSlotId ?? -1) === (b.lectureSlotId ?? -1);
+  const halvesOf = m => Array.from({ length: m.halves }, (_, n) => m.start + n);   // the half hours a meeting holds
   const sameGene = (a, b) => samePlace(a, b) && !a.isNew === !b.isNew;      // a class that waits is not one that somebody removed
   function mergePlaces(m, out) {
     const { stored, sent, mine, sentClass } = m, rooms = byId(stored.rooms), teachers = byId(out.faculty);
     const was = new Map(stored.sections.map((x, i) => [x.id, stored.result.genes[i]]));
     const now = new Map(sent.sections.map((x, k) => [x.id, sent.result.genes[k]]));
-    const taken = new Set();                                         // what other departments' classes hold
+    const taken = new Set();                                         // what other departments' meetings hold, half hour by half hour
     stored.sections.forEach(x => {
       const g = was.get(x.id);
-      if (mine.has(x.id) || !placed(g)) return;
-      taken.add("teacher " + g.facultyId + "@" + g.slotId);
-      if (g.roomId >= 0) taken.add("room " + g.roomId + "@" + g.slotId);
+      if (mine.has(x.id)) return;
+      E.meetingsOf(x, g).forEach(m => halvesOf(m).forEach(t => {
+        taken.add("teacher " + g.facultyId + "@" + t);
+        if (m.roomId >= 0) taken.add("room " + m.roomId + "@" + t);
+      }));
     });
     const changes = [];
     const genes = out.sections.map((x, index) => {
@@ -603,13 +608,19 @@
       const name = nameOfClass(x), teacher = m.given.get(g.facultyId) || (m.isNew(g.facultyId) ? teachers.get(g.facultyId) : null);
       if (g.facultyId !== -1 && g.facultyId !== from.facultyId && !teacher) refuse(name + ": that teacher is not one of your department's.");
       if (g.roomId !== -1 && g.roomId !== from.roomId && g.roomId !== E.ONLINE_ROOM_ID && !rooms.has(g.roomId)) refuse(name + ": that room is not in the list.");
-      if (g.slotId !== -1 && !SLOTS[g.slotId]) refuse(name + ": that time is not on the timetable.");
-      const to = { facultyId: g.facultyId, roomId: g.roomId, slotId: g.slotId };
+      if ([g.slotId, g.lectureSlotId].some(t => t != null && t !== -1 && !E.fits(t, 1))) refuse(name + ": that time is not on the timetable.");
+      const to = Object.assign({ facultyId: g.facultyId, roomId: g.roomId, slotId: g.slotId }, g.lectureSlotId != null ? { lectureSlotId: g.lectureSlotId } : {});
       if (!placed(to)) { changes.push({ index, from, to: g.isNew ? Object.assign(to, { isNew: true }) : to }); return to; }
-      if ((g.facultyId !== from.facultyId || g.slotId !== from.slotId) && taken.has("teacher " + g.facultyId + "@" + g.slotId))
-        refuse(name + ": " + (teacher ? teacher.name : "its teacher") + " already teaches a class of another department at that time.");
-      if ((g.roomId !== from.roomId || g.slotId !== from.slotId) && taken.has("room " + g.roomId + "@" + g.slotId))
-        refuse(name + ": " + rooms.get(g.roomId).name + " is used by another department at that time.");
+      const had = E.meetingsOf(x, from);
+      E.meetingsOf(x, to).forEach(m => {
+        const last = had.find(o => o.kind === m.kind), moved = !last || last.start !== m.start;
+        const held = what => halvesOf(m).some(t => taken.has(what + "@" + t));
+        if (moved && !E.fits(m.start, m.halves)) refuse(name + ": that time is not on the timetable.");
+        if ((moved || to.facultyId !== from.facultyId) && held("teacher " + to.facultyId))
+          refuse(name + ": " + (teacher ? teacher.name : "its teacher") + " already teaches a class of another department at that time.");
+        if ((moved || last.roomId !== m.roomId) && held("room " + m.roomId))
+          refuse(name + ": " + rooms.get(m.roomId).name + " is used by another department at that time.");
+      });
       changes.push({ index, from, to });
       return to;
     });
@@ -660,40 +671,22 @@
   // ---------------------------------------------------------------------
   // The scheduling engine and a chair's copy
   // ---------------------------------------------------------------------
-  // The engine gets a chair's own classes, and stand-ins for what other departments use: a shared teacher's classes elsewhere
-  // are times they are not available and units off their maximum; a laboratory's are classes without a name, with a teacher
-  // without a name. They come last, so a class's position is the same; they never move, and nothing of them is kept.
-  const STAND_IN_TEACHER = -1000, STAND_IN_AREA = "\u0001in use";    // an area nobody can type
-  // engineView(copy) -> { faculty, rooms, sections, own, genes(list) }: what to give to the engine. own: how many of the sections
-  // are real. genes(list): the real classes' places and then the stand-ins'. The whole school's data (no `busy`): its own lists.
+  // The engine gets a chair's own classes. What other departments hold is on the shared teachers and the rooms as busy
+  // times ({ start, halves }), and a shared teacher's maximum is less what they teach there.
+  // engineView(copy) -> { faculty, rooms, sections }. The whole school's data (no `busy`): its own lists.
   function engineView(copy) {
-    const { rooms, sections } = copy, own = sections.length;
-    if (!copy.busy) return { faculty: copy.faculty, rooms, sections, own, genes: list => list };
-    const teaching = new Map(), labs = new Map(), roomById = byId(rooms);
-    copy.busy.forEach(b => {
-      if (b.facultyId !== -1) teaching.set(b.facultyId, (teaching.get(b.facultyId) || []).concat(b.slotId));
-      const room = roomById.get(b.roomId);
-      if (room && room.type !== "online") labs.set(b.roomId + "@" + b.slotId, { room, slotId: b.slotId });
-    });
-    const faculty = copy.faculty.map(f => (f.shared ? Object.assign({}, f, { maxUnits: Math.max(0, f.maxUnits - f.unitsElsewhere),
-      unavailableSlotIds: Array.from(new Set((f.unavailableSlotIds || []).concat(teaching.get(f.id) || []))) }) : f));
-    const inSlot = new Map(), standIns = [], places = [];
-    labs.forEach(({ room, slotId }) => {
-      const n = inSlot.get(slotId) || 0;                             // one teacher without a name per laboratory in use at that time
-      inSlot.set(slotId, n + 1);
-      standIns.push({ id: -1 - standIns.length, subjectCode: "", subjectName: "", sectionName: "", requiredSpecialization: STAND_IN_AREA, roomTypeRequired: room.type,
-        units: 0, enrolledStudents: 0, fixedSlotId: slotId, prerequisiteCode: null });
-      places.push({ facultyId: STAND_IN_TEACHER - n, roomId: room.id, slotId });
-    });
-    const helpers = Array.from({ length: Math.max(0, ...inSlot.values()) }, (_, n) => ({ id: STAND_IN_TEACHER - n, name: "", specializations: [STAND_IN_AREA], maxUnits: 0,
-      preferredDays: [], teachingTimes: [], unavailableSlotIds: [], preferredSlotIds: [] }));
-    return { faculty: faculty.concat(helpers), rooms, sections: sections.concat(standIns), own, genes: list => padded(list, own).concat(places) };
+    const { faculty, rooms, sections, busy } = copy;
+    if (!busy) return { faculty, rooms, sections };
+    const times = (key, id) => busy.filter(b => b[key] === id).map(b => ({ start: b.slotId, halves: b.halves }));
+    return { sections,
+      faculty: faculty.map(f => (f.shared ? Object.assign({}, f, { maxUnits: Math.max(0, f.maxUnits - f.unitsElsewhere), busy: times("facultyId", f.id) }) : f)),
+      rooms: rooms.map(r => (r.type === "online" ? r : Object.assign({}, r, { busy: times("roomId", r.id) }))) };
   }
   // conflicts(copy, genes) -> E.countViolations for this copy. Subjects that have no class in the schedule yet come last, and
   // are not counted here (the list is longer than the schedule).
   function conflicts(copy, genes) {
-    const view = engineView(Object.assign({}, copy, { sections: copy.sections.slice(0, genes.length) }));
-    return E.countViolations(view.faculty, view.rooms, view.sections, SLOTS, view.genes(genes));
+    const view = engineView(copy);
+    return E.countViolations(view.faculty, view.rooms, view.sections.slice(0, genes.length), SLOTS, genes);
   }
   // A place for every subject: those without one yet are waiting.
   function padded(genes, n) {
@@ -701,40 +694,16 @@
     while (out.length < n) out.push(newClass());
     return out;
   }
-  // Their classes in a laboratory that another department uses at that time.
-  function inTakenLab(copy, genes) {
-    const labs = new Set((copy.busy || []).filter(b => b.roomId >= 0).map(b => b.roomId + "@" + b.slotId));
-    return genes.map((g, i) => i).filter(i => placed(genes[i]) && labs.has(genes[i].roomId + "@" + genes[i].slotId));
-  }
   // affected(copy, genes) -> the positions of the classes that need another place (those an update would move).
   function affected(copy, genes) {
-    const view = engineView(copy), all = padded(genes, view.own);
-    const bad = E.findConflictingIndices(view.faculty, view.rooms, view.sections, SLOTS, copy.busy ? view.genes(all) : all);
-    return Array.from(new Set(Array.from(bad).filter(i => i < view.own).concat(inTakenLab(copy, all)))).sort((a, b) => a - b);
+    const view = engineView(copy);
+    return Array.from(E.findConflictingIndices(view.faculty, view.rooms, view.sections, SLOTS, padded(genes, view.sections.length))).sort((a, b) => a - b);
   }
   // repair(copy, genes, opts) -> what E.repairSchedule gives, for this copy. A chair's update never moves another class
   // (keepOthers): a class that fits nowhere keeps its place and is in `unplaced`.
   function repair(copy, genes, opts) {
-    if (!copy.busy) return E.repairSchedule(copy.faculty, copy.rooms, copy.sections, SLOTS, genes, opts);
-    const start = padded(genes, copy.sections.length), stay = new Set();
-    for (;;) {
-      // A class in a laboratory that is in use needs another one (or another time). One that then fits nowhere stays where it
-      // is, in place of the stand-in, and the others are placed around it.
-      const at = i => start[i].roomId + "@" + start[i].slotId, kept = new Set(Array.from(stay).map(at));
-      const view = engineView(Object.assign({}, copy, { busy: copy.busy.map(b => (kept.has(b.roomId + "@" + b.slotId) ? Object.assign({}, b, { roomId: E.ONLINE_ROOM_ID }) : b)) }));
-      const out = new Set(inTakenLab(copy, start).filter(i => !stay.has(i)));
-      const input = start.map((g, i) => (out.has(i) ? { facultyId: g.facultyId, roomId: -1, slotId: g.slotId, isNew: true } : g));
-      const r = E.repairSchedule(view.faculty, view.rooms, view.sections, SLOTS, view.genes(input), Object.assign({}, opts, { keepOthers: true }));
-      const stuck = r.unplaced.filter(i => out.has(i));
-      if (stuck.length) { stuck.forEach(i => stay.add(i)); continue; }
-      const result = start.map((g, i) => (samePlace(r.genes[i], g) ? g : r.genes[i]));
-      const unplaced = Array.from(new Set(r.unplaced.filter(i => i < view.own).concat(Array.from(stay).filter(i => result[i] === start[i])))).sort((a, b) => a - b);
-      const changes = [];
-      result.forEach((g, index) => { if (!samePlace(g, start[index])) changes.push({ index, from: start[index], to: g }); });
-      const whole = engineView(copy), violations = conflicts(copy, result);
-      return { genes: result, fitness: E.fitness(whole.faculty, whole.rooms, whole.sections, SLOTS, whole.genes(result)), convergence: r.convergence, violations, feasible: violations.total === 0,
-        changes, affectedCount: affected(copy, genes).length, shiftedToMakeRoom: 0, unplaced };
-    }
+    const view = engineView(copy);
+    return E.repairSchedule(view.faculty, view.rooms, view.sections, SLOTS, genes, copy.busy ? Object.assign({}, opts, { keepOthers: true }) : opts);
   }
 
   window.SchedDepartments = {

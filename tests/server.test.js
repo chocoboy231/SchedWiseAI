@@ -607,7 +607,9 @@ function client(url) {
     let json = null; try { json = await r.json(); } catch (e) { /* not JSON */ }
     return { status: r.status, body: json, setCookie: set };
   }
-  return { get: p => call("GET", p), post: (p, b) => call("POST", p, b || {}), put: (p, b) => call("PUT", p, b || {}), del: p => call("DELETE", p),
+  // A save says it has the half-hour times, as the app's saves do, unless a test says otherwise.
+  const save = b => (b && b.data && !("timeGrid" in b.data) ? Object.assign({}, b, { data: Object.assign({}, b.data, { timeGrid: 30 }) }) : b || {});
+  return { get: p => call("GET", p), post: (p, b) => call("POST", p, b || {}), put: (p, b) => call("PUT", p, p === "/api/data" ? save(b) : b || {}), del: p => call("DELETE", p),
     get cookie() { return cookie; }, set cookie(v) { cookie = v; } };
 }
 const PW = { admin: "zz-admin-pass-1", dean: "zz-dean-pass-1", chair: "zz-chair-pass-1", faculty: "zz-teacher-pass-1" };
@@ -634,6 +636,25 @@ async function signIn(s, username, password) {
   return c;
 }
 const logOf = s => DB.listLog(s.db);
+
+// ---------------- class lengths (real hours, 2026-12-14) ----------------
+test("class lengths: a class's lecture time is saved and read back", () => {
+  const db = DB.openDatabase(":memory:"), d = richData(); d.result.genes[4].lectureSlotId = 6;
+  DB.saveSchoolData(db, d);
+  assert.deepEqual(DB.loadSchoolData(db).data.result.genes[4], d.result.genes[4]);
+  db.close();
+});
+
+test("class lengths: a page from before cannot save a timetable: it is told to reload", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), d = richData();
+    const r = await admin.put("/api/data", { data: Object.assign({}, d, { timeGrid: null }), baseVersion: 0 });
+    assert.equal(r.status, 409); assert.match(r.body.error, /Reload this page/);
+    assert.equal(DB.dataVersion(s.db), 0);
+    assert.equal((await admin.put("/api/data", { data: d, baseVersion: 0 })).status, 200);
+  } finally { await s.close(); }
+});
 
 test("set-up works once, needs the privacy notice accepted, and records it", async () => {
   const s = await startServer();
@@ -1576,6 +1597,14 @@ test("a locked schedule: the lock itself knows that a Chair neither unlocks nor 
   assert.deepEqual(["admin", "chair", "faculty"].map(role => checkLock(d, moved, null, role) === null), [false, false, false]);
 });
 
+test("class lengths: moving only a class's lecture is a change the lock sees", () => {
+  const { changedSubjects } = require("../server/lock.js"), d = richData(); d.result.genes[4].lectureSlotId = 6;
+  const moved = clone(d); moved.result.genes[4].lectureSlotId = 7;
+  assert.deepEqual(changedSubjects(d, moved), [d.sections[4].id]);
+  d.result.approvalStatus = moved.result.approvalStatus = "Approved";
+  assert.match(require("../server/lock.js").checkLock(d, moved, null, "admin"), /locked/);
+});
+
 // keptClass(data) -> the position of a class with a teacher who can keep it (no rule broken), and another teacher's id.
 function keptClass(data) {
   const broken = new Set(E.listConflicts(data.faculty, data.rooms, data.sections, E.buildTimeSlots(), data.result.genes).flatMap(c => c.indices));
@@ -1591,7 +1620,7 @@ test("a locked schedule: a class keeps its teacher, unless it has none, its teac
     assert.equal(checkLock(d, given(clone(d)), lock, role), NEW_TEACHER, role + ": taken from a teacher who can keep it");
     const left = given(clone(d)); left.faculty = left.faculty.filter(f => f.id !== g.facultyId);
     assert.equal(checkLock(d, left, lock, role), null, role + ": its teacher left the list");
-    const busy = given(clone(d)), t = busy.faculty.find(f => f.id === g.facultyId); t.unavailableSlotIds = (t.unavailableSlotIds || []).concat(g.slotId);
+    const busy = given(clone(d)), t = busy.faculty.find(f => f.id === g.facultyId); t.unavailableSlotIds = (t.unavailableSlotIds || []).concat(E.periodOfStart(g.slotId));
     assert.equal(checkLock(d, busy, lock, role), null, role + ": its teacher can no longer teach then");
     const added = clone(d); added.sections.push(Object.assign({}, added.sections[k], { id: 99999, sectionName: "New" })); added.result.genes.push(Object.assign({}, g, { facultyId: other }));
     assert.equal(checkLock(d, added, { kind: "change", subjects: [99999] }, role), null, role + ": a new class gets its first teacher");
@@ -2451,7 +2480,7 @@ test("EVERY DEPARTMENT: GET /api/data gives its chair only that department, and 
       for (const o of w.depts.map(x => x.id).filter(x => x !== d.id).concat("none", "noprogram", "nobody")) for (const t of tokensOf(o)) assert.ok(!text.includes(t), d.id + " must not receive " + t);
       for (const t of ["ID_Shared", "Rank_Shared", "Notice_shared", "Activity_x", "System_notice", "school.xlsx", "\"NONE\""]) assert.ok(!text.includes(t), d.id + " must not receive " + t);
       for (const t of ["C_" + d.id + "_1", "Own_" + d.id + "_2", "Notice_" + d.id, "News_all", "Shared GE A", "Lab 3"]) assert.ok(text.includes(t), d.id + " must receive " + t);
-      assert.ok(c.busy.length > 20 && c.busy.every(b => Object.keys(b).sort().join() === "facultyId,roomId,slotId,units"));
+      assert.ok(c.busy.length > 20 && c.busy.every(b => Object.keys(b).sort().join() === "facultyId,halves,roomId,slotId,units"));
       assert.deepEqual(c.department, { id: d.id, name: d.name, programs: d.programs });
       seen.push(...c.sections.map(x => x.id));
     }
@@ -2766,6 +2795,61 @@ test("an unlocked database is converted: its rows are kept, the file is locked, 
     s.close();
     assert.equal(LF.kindOf(lockFs.readFileSync(file)), "locked");
     assert.deepEqual(lockFs.readdirSync(dir), ["t.db"], "no side files or temporary files left");
+  } finally { removeDir(dir); }
+});
+
+// The data of a locked (or copied) database file, read without opening it as a store (which would convert it).
+function dataIn(file) {
+  const db = new (require("node:sqlite").DatabaseSync)(":memory:");
+  db.deserialize(require("../server/locked-file.js").unlock(lockFs.readFileSync(file), DBPW).bytes);
+  try { return DB.loadSchoolData(db).data; } finally { db.close(); }
+}
+const asBefore = db => db.prepare("DELETE FROM settings WHERE key = 'timeGrid'").run();   // as the old SchedWiseAI left it
+
+test("class lengths: a locked database from before loses its timetable once, and keeps a locked copy of itself", () => {
+  const ST = require("../server/store.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), copy = file + ".before-class-lengths";
+  try {
+    const d = richData();
+    let s = ST.createStore(file, DBPW);
+    DB.saveSchoolData(s.db, d);
+    asBefore(s.db);
+    const version = DB.dataVersion(s.db);
+    s.close();
+    s = ST.openStore(file, DBPW);
+    const back = DB.loadSchoolData(s.db);
+    assert.equal(s.keptCopy, copy);
+    assert.deepEqual([back.data.result, back.data.scheduleHistory], [null, []]);
+    assert.match(back.data.notifications[0].message, /Generate the schedule again/);
+    assert.ok(back.version > version);
+    assert.deepEqual(canon(Object.assign({}, back.data, { result: d.result, scheduleHistory: d.scheduleHistory, notifications: back.data.notifications.slice(1) })), canon(d), "the rest as it was");
+    s.close();
+    assert.deepEqual(canon(dataIn(copy)), canon(d));
+    const written = lockFs.readFileSync(file);
+    s = ST.openStore(file, DBPW);
+    assert.deepEqual([s.keptCopy, DB.dataVersion(s.db)], [undefined, back.version]);
+    s.close();
+    assert.ok(written.equals(lockFs.readFileSync(file)), "nothing written again");
+    assert.deepEqual(lockFs.readdirSync(dir).sort(), ["t.db", "t.db.before-class-lengths"]);
+  } finally { removeDir(dir); }
+});
+
+test("class lengths: an unlocked database from before is locked, and so is the copy kept of it; a copy is never overwritten", () => {
+  const ST = require("../server/store.js"), LF = require("../server/locked-file.js");
+  const dir = tempDir(), file = lockPath.join(dir, "t.db"), copy = file + ".before-class-lengths";
+  try {
+    lockFs.writeFileSync(copy, "an earlier copy");
+    const plain = DB.openDatabase(file), d = richData();
+    DB.saveSchoolData(plain, d);
+    asBefore(plain);
+    plain.close();
+    const s = ST.createStore(file, DBPW);
+    assert.equal(DB.loadSchoolData(s.db).data.result, null);
+    s.close();
+    assert.equal(s.keptCopy, copy + "-2");
+    assert.equal(lockFs.readFileSync(copy, "utf8"), "an earlier copy");
+    assert.equal(LF.kindOf(lockFs.readFileSync(s.keptCopy)), "locked");
+    assert.deepEqual(canon(dataIn(s.keptCopy)), canon(d));
   } finally { removeDir(dir); }
 });
 

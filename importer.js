@@ -570,7 +570,14 @@
         warn("Subjects", row, "Students", name(s) + " has " + s.enrolledStudents + " students, but the largest lab seats " + largestLab + ", so it will show as Cannot be scheduled.");
       if (s.prerequisiteCode && !codes.has(canonical(s.prerequisiteCode)))
         warn("Subjects", row, "Prerequisite", "The prerequisite '" + s.prerequisiteCode + "' is not a subject code in the Subjects sheet.");
-      if (s.fixedSlotId != null && teachers.length && teachers.every(f => f.unavailableSlotIds.includes(s.fixedSlotId) || !E.canTeachAt(f, SLOTS[s.fixedSlotId])))
+      // Real class lengths: a meeting must fit a day, and a fixed time is the start of the first meeting.
+      const needs = E.needsOf(s), long = needs.some(n => n.halves > E.HALVES);
+      const from = s.fixedSlotId == null || long ? -1 : E.startOfPeriod(s.fixedSlotId), late = from >= 0 && !E.fits(from, needs[0].halves);
+      if (long)
+        warn("Subjects", row, "Lab units", name(s) + " has a meeting longer than a school day, so it will show as Cannot be scheduled.");
+      if (late)
+        warn("Subjects", row, "Fixed period", name(s) + " cannot start at its fixed time: it would end after 8:30 PM, so it will show as Cannot be scheduled.");
+      if (from >= 0 && !late && teachers.length && teachers.every(f => E.blockedAt(f, from, needs[0].halves)))
         warn("Subjects", row, "Fixed day", "Every teacher with the subject area '" + s.requiredSpecialization + "' is not available at the fixed time of " + name(s)
           + " (it is marked Not available, or outside their Teaching time).");
     });

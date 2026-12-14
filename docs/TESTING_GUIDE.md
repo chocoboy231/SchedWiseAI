@@ -351,28 +351,28 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **B1. Generate a schedule**
 1. Open **Class Schedules** and press **Generate Schedule**.
 
-*Expected:* A weekly timetable appears (Monday to Saturday, 9 periods a day, 7:00 AM to 8:30 PM). Classes are spread over the whole day, so some are in the evening periods (4:00 to 8:30 PM) too. On a wide screen the cards are on its right (on a narrow one, under it): **Schedule status** shows "Pending Review", **✓ Conflict-free** and a fitness score; then **How the AI did** and the **Excel importer**. There is no *What changed* card after a full generation. A notification says a new schedule was generated.
+*Expected:* A weekly timetable appears (Monday to Saturday, 7:00 AM to 8:30 PM). Classes have their real lengths (test B22) and are spread over the whole day, so some are in the evening (4:00 to 8:30 PM) too. On a wide screen the cards are on its right (on a narrow one, under it): **Schedule status** shows "Pending Review", **✓ Conflict-free** and a fitness score; then **How the AI did** and the **Excel importer**. There is no *What changed* card after a full generation. A notification says a new schedule was generated.
 ☐ Pass
 
 **B2. The GA card (How the AI did)**
 1. On **Class Schedules**, find the card **How the AI did**. Press **See the learning curve**; in the window press **How to read this chart**, then **Hide explanation**.
 2. Sign in as a Faculty Member and press **View My Full Schedule** on the Overview.
 
-*Expected:* (1) A pie of the classes on a day their teacher prefers and on other days, each with its number and share. The window **How the AI improved this schedule** gives the best schedule's score and the average of all candidates, first → last generation, how many generations ran, and a small chart with a best-score line (left scale) and an average line (right scale). The help text opens and closes. (2) A Faculty Member has no such card.
+*Expected:* (1) A pie of the class meetings on a day their teacher prefers and on other days, each with its number and share. The window **How the AI improved this schedule** gives the best schedule's score and the average of all candidates, first → last generation, how many generations ran, and a small chart with a best-score line (left scale) and an average line (right scale). The help text opens and closes. (2) A Faculty Member has no such card.
 ☐ Pass
 
 **B3. Grid and By Faculty views**
 1. Switch between **Weekly Grid** and **By Faculty**. In By Faculty, choose different teachers.
 2. In the Weekly Grid, read the **Time** column and look at one class.
 
-*Expected:* The grid shows every class once. Its rows go every 30 minutes, from 7:00 AM to 8:00 PM, and the first row of each period also shows the period (7:00 AM P1, 8:30 AM P2 … 2:30 PM P6, 4:00 PM P7, 5:30 PM P8, 7:00 PM P9). Each class covers the three rows of its period (a P1 class fills 7:00 to 8:30 AM), and classes held at the same time share one block. By Faculty shows only the chosen teacher's classes, with 12-hour times such as "Mon 8:30-10:00 AM" or "Mon 11:30 AM-1:00 PM" (the same style is used in Edit Assignment, the period lists and the CSV export). Nothing is placed on Sunday.
+*Expected:* The grid shows every meeting once: one for a class with only lecture units or only lab units, two for a class with both. Its rows go every 30 minutes, from 7:00 AM to 8:00 PM, and the first row of each period also shows the period (7:00 AM P1, 8:30 AM P2 … 2:30 PM P6, 4:00 PM P7, 5:30 PM P8, 7:00 PM P9). Each card covers the rows of its own length (a 3-hour lab at 7:00 covers six rows, to 10:00 AM). By Faculty shows only the chosen teacher's classes, with 12-hour times such as "Mon 8:30-10:30 AM" or "Mon 11:30 AM-2:30 PM", two times joined by " + " (the same style is used in Edit Assignment and the CSV export, which has one row per meeting). Nothing is placed on Sunday.
 ☐ Pass
 
 **B4. One class at a time per section, spread over the week**
-1. In the **Weekly Grid**, pick one section (for example BSIT-2A) and look at the day and period of each of its classes.
+1. In the **Weekly Grid**, pick one section (for example BSIT-2A) and look at the day and time of each of its classes.
 2. Open **Conflict Detection**.
 
-*Expected:* No two classes of that section share a day and period. The section's classes are on several days, not all on Monday. Conflict Detection shows **Section double-booking 0**.
+*Expected:* No two meetings of that section overlap. The section's classes are on several days, not all on Monday. Conflict Detection shows **Section double-booking 0**.
 ☐ Pass
 
 **B5. Each department approves its own classes** *(Standard sample, generated)*
@@ -417,7 +417,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Choose **Section: BSCS-2A** and press **Print BSCS-2A timetable**.
 3. With a section chosen, press **Print / Save PDF** in the header instead.
 
-*Expected:* (1) Four pages, one per section (BSCS-1A to BSCS-4A), each headed "BSCS-1A — Class schedule" with "BSCS · 1st Semester · School year … · N classes", and a table with Monday to Saturday across and the nine periods (7:00–8:30 AM … 7:00–8:30 PM) down; each class shows its code, name, room (or Online) and teacher. No sidebar, buttons or other parts of the page are printed. (2) One page, for BSCS-2A only. (3) The weekly grid prints in landscape with only that section's classes, headed "BSCS-2A — Class schedule" with its semester, school year and approval status (see B12).
+*Expected:* (1) Four pages, one per section (BSCS-1A to BSCS-4A), each headed "BSCS-1A — Class schedule" with "BSCS · 1st Semester · School year … · N classes", and a table with Monday to Saturday across and a row for each time a meeting starts down (column **Starts**); each meeting shows its whole time, "Lecture" or "Lab" (when the class has both), code, name, room (or Online) and teacher. No sidebar, buttons or other parts of the page are printed. (2) One page, for BSCS-2A only. (3) The weekly grid prints in landscape with only that section's classes, headed "BSCS-2A — Class schedule" with its semester, school year and approval status (see B12).
 ☐ Pass ☐ Fail
 
 **B11. Each class's time on the Weekly Grid** *(use Settings → Testing tools → Expanded multi-program sample, then Generate Schedule; Course: All courses)*
@@ -425,7 +425,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Scroll the grid sideways to Saturday.
 3. Choose one section (for example **Course: BSIT**, **Section: BSIT-2A**) and look at its cards.
 
-*Expected:* (1) Every class card begins with its time, written as on the left of the grid (for example "8:30-10:00 AM" or "11:30 AM-1:00 PM"), and runs from the line of its start time to the line of its end time (a 7:00-8:30 AM class starts on the **7:00 AM** line and ends on the **8:30 AM** line). Every time on the left is on its own line, and the last line is **8:30 PM**. Classes held at the same time sit side by side, each as tall as the period, so that day's column is wider. A moved class shows **Moved** next to its time, and clicking a card still opens Edit Assignment. (2) The grid scrolls sideways inside its white box; the rest of the page does not move. (3) One class per period, each card filling its cell and showing its time.
+*Expected:* (1) Every class card begins with its time, written as on the left of the grid (for example "8:30-10:30 AM" or "11:30 AM-2:30 PM"), and runs from the line of its start time to the line of its end time (a 7:00-10:00 AM lab starts on the **7:00 AM** line and ends on the **10:00 AM** line). Every time on the left is on its own line, and the last line is **8:30 PM**. Classes whose times overlap sit side by side, each as tall as its own length, so that day's column is wider. A moved class shows **Moved** next to its time, and clicking a card still opens Edit Assignment. (2) The grid scrolls sideways inside its white box; the rest of the page does not move. (3) One column a day, each card as tall as its meeting and showing its time.
 ☐ Pass ☐ Fail
 
 **B12. Printing the weekly grid** *(Expanded multi-program sample, after Generate Schedule, as Super Admin; look at the print preview each time, then cancel or save it as a PDF)*
@@ -435,7 +435,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Print **By Faculty**, and the **Reports** page.
 5. Sign in as a Faculty Member and print their Weekly Grid.
 
-*Expected:* (1) Landscape paper, with the Time column and Monday to Saturday all on the sheet and one row per period (7:00–8:30 AM P1 … 7:00–8:30 PM P9); each class is a card with its time, class, teacher and room. A busy grid takes several pages: the day names repeat on each page, no card is cut in half and no card covers another. No sidebar, buttons, filters, banners or status line are printed. The heading is "Class schedule — all courses" with the school year and "Pending Review" (or "Approved"). (2) "BSCS — Class schedule" and "BSCS-2A — Class schedule", with the semester and only those classes; one section fits on one page. (3) The heading says "⚠ 1 conflict remaining in the schedule". (4) Both print upright, as before. (5) Landscape, headed "Class schedule — " and the teacher's name, with only their own classes and no note about conflicts.
+*Expected:* (1) Landscape paper, with the **Starts** column and Monday to Saturday all on the sheet and one row for each time a meeting starts; each meeting is a card with its whole time, class, teacher and room. A busy grid takes several pages: the day names repeat on each page, no card is cut in half and no card covers another. No sidebar, buttons, filters, banners or status line are printed. The heading is "Class schedule — all courses" with the school year and "Pending Review" (or "Approved"). (2) "BSCS — Class schedule" and "BSCS-2A — Class schedule", with the semester and only those classes; one section fits on one page. (3) The heading says "⚠ 1 conflict remaining in the schedule". (4) Both print upright, as before. (5) Landscape, headed "Class schedule — " and the teacher's name, with only their own classes and no note about conflicts.
 ☐ Pass ☐ Fail
 
 **B13. An approved schedule is locked** *(Expanded multi-program sample, after Generate Schedule, as Super Admin)*
@@ -517,7 +517,20 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 ---
 
-**B22. A lower employment maximum previews a schedule repair** *(generated schedule; a Full-time teacher has more than 12 assigned hours)*
+**B22. Lecture and lab meetings** *(Standard sample, generated)*
+1. In **Subjects**, pick a subject with both lecture units and lab units (for example `3 (5 hours)`: 2 lecture + 1 lab) and press **Edit**. Read the line under the units, then **Cancel**.
+2. In the **Weekly Grid**, find that class.
+3. Click one of its cards. Under **Lab time** choose a time that covers its lecture, and press **Save Changes**.
+4. Add a subject with **Lab units** `5`.
+
+*Expected:* (1) "Meets: 2 hours online lecture + 3 hours lab". (2) Two cards: **Lecture** (Online, 2 hours) and **Lab** (a lab room, 3 hours), usually with the same teacher on any two times of the week. (3) "The lecture and the lab overlap. Choose another time." and nothing changes. (4) "The lab is 15 hours, longer than a school day (13.5 hours)."
+☐ Pass ☐ Fail
+
+---
+
+---
+
+**B23. A lower employment maximum previews a schedule repair** *(generated schedule; a Full-time teacher has more than 12 assigned hours)*
 1. In **Faculty**, edit that teacher, choose **Part-time**, and press **Save**.
 2. Read the employment-status and schedule preview. Press **Cancel**, then repeat and press **Apply status and schedule changes**.
 3. Check the teacher's status and hours in **Faculty**, the moved classes in **Class Schedules**, and **Conflict Detection**.
@@ -525,7 +538,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* Save opens a preview that names the current hours, the 12-hour maximum, the proposed remaining hours, and every affected class. Cancel leaves the old status and schedule intact. Apply saves the status and the exact displayed repair together; the teacher is at or below 12 hours and the repaired schedule has no new conflicts. If the whole schedule or a department is approved, its existing lock and exception rules still apply.
 â˜ Pass â˜ Fail
 
-**B23. An impossible workload repair is not applied** *(a status change whose excess classes have no legal replacement)*
+**B24. An impossible workload repair is not applied** *(a status change whose excess classes have no legal replacement)*
 1. Use a test schedule where all qualified alternatives are at their caps or unavailable for the affected class. Edit an over-12-hour Full-time teacher to **Part-time** and press **Save**.
 2. Review the classes marked as unable to be placed. Close the preview and check the teacher's form and the schedule again.
 
@@ -598,7 +611,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **D1. Edit one class**
 1. In the weekly grid, click a class. A dialog "Edit Assignment" opens.
-2. Change the **Time Slot**, then press **Save Changes**.
+2. Change the **Time Slot** (a class with a lecture and a lab has **Lecture time (online)** and **Lab time**), then press **Save Changes**.
 
 *Expected:* The class moves. The conflict count is recalculated at once and the status becomes Pending Review.
 ☐ Pass
@@ -606,13 +619,13 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **D2. Only suitable choices are offered**
 1. Open the edit dialog for a laboratory class and for an online class.
 
-*Expected:* **Faculty** lists only teachers with the needed specialization. **Room** for a lab class lists only labs with enough seats (with their capacity); for an online class it shows "Online class — no room needed". Time slots where the chosen teacher is unavailable are marked "— teacher unavailable".
+*Expected:* **Faculty** lists only teachers with the needed specialization. **Room** for a lab class lists only labs with enough seats (with their capacity); for an online class it shows "Online class — no room needed". Times at which the meeting would run into one of the chosen teacher's unavailable periods are marked "— teacher unavailable". Only times at which the meeting ends by 8:30 PM are listed.
 ☐ Pass ☐ Fail
 
 **D3. Fixed-time subjects**
 1. Make a subject with a fixed day and period (F2), regenerate, then open its edit dialog.
 
-*Expected:* The time slot cannot be changed: it shows "📌 Fixed: <time> — change it in Subjects".
+*Expected:* The fixed time cannot be changed: it shows "📌 Fixed: <time> — change it in Subjects". With a lecture and a lab, the lecture is the fixed one; the lab time can still be chosen.
 ☐ Pass
 
 **D4. Remove a class**
@@ -711,7 +724,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **F2. Subject with a fixed day and period**
 1. Add or edit a subject and set **Fixed Day & Period** (for example Saturday, period 1). Regenerate.
 
-*Expected:* That class is always at the chosen time, in every regenerate.
+2. Edit a subject with `2` lab units (6 hours) and set its fixed time to Saturday, period 7 (4:00 PM). Save.
+
+*Expected:* (1) The class's first meeting (the lecture, if it has one) always starts at the chosen time, in every regenerate. (2) Refused: "The lab is 6 hours, so it cannot start at 4:00 PM: it would end after 8:30 PM."
 ☐ Pass ☐ Fail
 
 **F3. Prerequisite check**
@@ -972,8 +987,9 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. Note one teacher's name. Press **Standard sample** under Testing tools to load different data.
 2. Press **Restore from backup file…** and choose the file from K2. Type a wrong password and press **Open backup**.
 3. Type the right password, press **Open backup**, and confirm.
+4. If you have a backup downloaded before classes had their real lengths, restore it too.
 
-*Expected:* (2) "Wrong password, or the file has been changed. Nothing was changed." and the teachers are still the sample's. (3) The confirmation shows the file name, date and counts. After you confirm, the original teachers, schedule and history are back, and a green message says "Restored …". You remain signed in with your role.
+*Expected:* (4) The confirmation and the message say "The timetable in this backup has the old 1.5-hour classes, so it is not restored. Generate the schedule again afterwards." The teachers, subjects and rooms are restored. (2) "Wrong password, or the file has been changed. Nothing was changed." and the teachers are still the sample's. (3) The confirmation shows the file name, date and counts. After you confirm, the original teachers, schedule and history are back, and a green message says "Restored …". You remain signed in with your role.
 ☐ Pass ☐ Fail
 
 **K4. A wrong file is refused**
@@ -1012,7 +1028,17 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 ---
 
-**K9. A backup cannot restore an over-limit schedule** *(developer test: needs the browser's developer tools and a generated schedule)*
+**K9. A timetable from before classes had their real lengths** *(a database with a generated schedule saved by the version before)*
+1. Close the server's window, update the app and start the server again. Sign in as Super Admin and open **Class Schedules**.
+
+*Expected:* (1) The server's window says "The saved timetable had the old 1.5-hour classes, so it was removed. A copy of the database from before is at …\data\schedwiseai.db.before-class-lengths". Class Schedules has no timetable, a notification says to generate it again, and approvals start over. Teachers, subjects, rooms and accounts are unchanged. A browser tab left open from before the update is refused when it saves: "SchedWiseAI was updated. Reload this page, then do it again."
+☐ Pass ☐ Fail
+
+---
+
+---
+
+**K10. A backup cannot restore an over-limit schedule** *(developer test: needs the browser's developer tools and a generated schedule)*
 1. As Super Admin, open the Console and run the following. It asks the server for the current schedule, changes one Full-time teacher who teaches more than 12 hours to Part-time, and submits that data as a restore. It does not print the teacher's name.
    `fetch("/api/data").then(r=>r.json()).then(d=>{const E=window.SchedEngine,h=E.hoursByTeacher(d.data.faculty,d.data.sections,d.data.result.genes),f=d.data.faculty.find(x=>x.employmentStatus==="Full-time"&&h[x.id]>12);if(!f)throw Error("Need a Full-time teacher above 12 hours");const copy=structuredClone(d.data);copy.faculty.find(x=>x.id===f.id).employmentStatus="Part-time";return fetch("/api/data",{method:"PUT",headers:{"X-SchedWiseAI":"1","Content-Type":"application/json"},body:JSON.stringify({data:copy,baseVersion:d.version,lock:{kind:"restore"}})});}).then(r=>r.json()).then(x=>console.log(x.error,x.overMaximum))`
 2. Reload the page.
@@ -1383,7 +1409,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
 | A. Sign-in, accounts, access, security, privacy and the server | 33 | | | |
-| B. Generation, approval and the locked schedule | 21 | | | |
+| B. Generation, approval and the locked schedule | 24 | | | |
 | C. Conflicts | 8 | | | |
 | D. Manual editing | 4 | | | |
 | E. Faculty | 10 | | | |
@@ -1392,13 +1418,13 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | H. Teaching load and departments | 3 | | | |
 | I. Unavailable times | 1 | | | |
 | J. History, reports, notifications, search | 11 | | | |
-| K. Saving, backup, reset | 9 | | | |
+| K. Saving, backup, reset | 10 | | | |
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 15 | | | |
 | O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **159** | | | |
+| **Total** | **161** | | | |
 
 **Defect log**
 

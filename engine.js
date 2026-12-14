@@ -10,8 +10,13 @@
      section (same order as the `sections` array). Each gene says who
      teaches that section, where, and when:
 
-         genes[i] = { facultyId, roomId, slotId }   // for sections[i]
+         genes[i] = { facultyId, roomId, slotId, lectureSlotId? }   // for sections[i]
 
+     slotId (and lectureSlotId) is where a meeting starts: a half-hour number,
+     day x 27 + half hours after 7:00 AM. A class with lecture and lab units
+     meets twice, an online lecture and a lab (see "Meetings" below): slotId is
+     the lab, lectureSlotId the lecture. A teacher's can't-teach times and a
+     subject's fixed time stay period numbers (0-53, buildTimeSlots).
      A value of -1 means "not assigned" (e.g. an admin manually removed it).
      A roomId of -2 (ONLINE_ROOM_ID) means "online class — no physical room".
 
@@ -90,7 +95,8 @@ const maxHoursOf = status => MAX_HOURS[status] || MAX_HOURS["Full-time"];   // n
 // buildTimeSlots()
 // Creates the list of every teachable time slot in the week:
 // 6 days (Mon–Sat) × 9 periods = 54 slots. Each slot gets a numeric id (0..53),
-// day by day (id = day × 9 + period − 1), which is what genes store in `slotId`.
+// day by day (id = day × 9 + period − 1): a teacher's can't-teach times and a
+// subject's fixed time. (A gene's slotId is a half-hour start: see "Meetings".)
 // Sunday has no slots at all. Data saved when days had six periods is converted
 // with upgradeSlotId / upgradeSlotList (below), so it keeps its days and periods.
 // start and end are minutes after midnight; time and label use 12-hour clock times.
@@ -113,8 +119,7 @@ function buildTimeSlots() {
 // clockLabel(minutes), timeRangeLabel(start, end) and halfHourRows()
 // Times are shown on a 12-hour clock. The weekly grid shows the day in
 // 30-minute rows (7:00 AM, 7:30 AM, ...), so each 1.5-hour period covers
-// three rows. This only changes how the timetable is SHOWN: classes are
-// still placed in whole periods.
+// three rows. Classes are placed at half-hour starts (see "Meetings").
 // clockLabel(13 * 60)                -> "1:00 PM"
 // timeRangeLabel(7 * 60, 8 * 60 + 30) -> "7:00-8:30 AM"   (AM/PM once when both times share it)
 // timeRangeLabel(690, 780)           -> "11:30 AM-1:00 PM"
@@ -137,9 +142,80 @@ function halfHourRows() {
   return rows;
 }
 // ---------------------------------------------------------------------
+// Meetings (real class lengths, 2026-12-14). A lecture unit is 1 hour a week, online; a lab unit is 3 hours, in a
+// laboratory; a class with both meets twice. A meeting starts at a half-hour number, day x 27 + half hours after
+// 7:00 AM. Can't-teach and fixed times stay period numbers (0-53, buildTimeSlots).
+// A gene's slotId is its lab's start (or its only meeting's); lectureSlotId is the lecture's when it has both.
+// shortcut: one online lecture + one other meeting; a list of meetings when classrooms or split lectures are added (step 2)
+//   startOfPeriod(10) -> 30 (Tue 8:30 AM); periodOfStart(29) -> 9 (the period that half hour is in)
+//   fits(t, halves): t is a start on the timetable and the meeting ends that day
+//   overlaps(a, aHalves, b, bHalves): the same day, sharing a half hour
+//   timeOf(t, halves) -> { id, day, period, start, end (minutes), time, label: "Tue 8:00-10:00 AM" }
+//   needsOf(section) -> [{ kind: "lecture" | "lab", halves }], the lecture first
+//   meetingsOf(section, gene) -> [{ kind, start, halves, roomId }]: those the gene has; none without a teacher or room
+//   blockedAt(fac, t, halves): why a teacher cannot then: "unavailable", "teachingTime", "elsewhere" (fac.busy) or null
+// ---------------------------------------------------------------------
+const PERIOD_HALVES = PERIOD_MINUTES / ROW_MINUTES;             // 3 half hours in a period
+const HALVES = PERIODS * PERIOD_HALVES;                         // 27 half hours in a day
+const startOfPeriod = id => Math.floor(id / PERIODS) * HALVES + (id % PERIODS) * PERIOD_HALVES;
+const periodOfStart = t => Math.floor(t / HALVES) * PERIODS + Math.floor((t % HALVES) / PERIOD_HALVES);
+const fits = (t, halves) => Number.isInteger(t) && t >= 0 && t < DAYS.length * HALVES && t % HALVES + halves <= HALVES;
+const endOf = (t, halves) => Math.min(t + halves, (Math.floor(t / HALVES) + 1) * HALVES);
+const overlaps = (a, aHalves, b, bHalves) => a < endOf(b, bHalves) && b < endOf(a, aHalves);
+function timeOf(t, halves) {
+  const day = DAYS[Math.floor(t / HALVES)], into = t % HALVES;
+  const start = DAY_START_MINUTES + into * ROW_MINUTES, end = start + halves * ROW_MINUTES, time = timeRangeLabel(start, end);
+  return { id: t, day, period: Math.floor(into / PERIOD_HALVES) + 1, start, end, time, label: day + " " + time };
+}
+const needsCache = new WeakMap();                               // like sectionKeyCache: a changed subject is a new object
+function needsOf(section) {
+  let needs = needsCache.get(section);
+  if (!needs) {
+    const lab = labUnitsOf(section), lecture = section.units - lab;
+    needs = [];
+    if (lecture > 0) needs.push({ kind: "lecture", halves: lecture * 60 / ROW_MINUTES });
+    if (lab > 0) needs.push({ kind: "lab", halves: lab * LAB_HOURS_PER_UNIT * 60 / ROW_MINUTES });
+    needsCache.set(section, needs);
+  }
+  return needs;
+}
+function meetingsOf(section, gene) {
+  if (!gene || gene.facultyId === -1 || gene.roomId === -1) return [];
+  const needs = needsOf(section), out = [];
+  needs.forEach((n, k) => {
+    const lecture = needs.length > 1 && k === 0;                // the lecture of a class that also has a lab
+    const start = lecture ? gene.lectureSlotId : gene.slotId;
+    if (start >= 0) out.push({ kind: n.kind, start, halves: n.halves, roomId: lecture ? ONLINE_ROOM_ID : gene.roomId });
+  });
+  return out;
+}
+const isPlaced = (section, gene) => needsOf(section).length > 0 && meetingsOf(section, gene).length === needsOf(section).length;
+function blockedAt(fac, t, halves) {
+  if (!fac) return null;
+  const last = periodOfStart(endOf(t, halves) - 1);
+  let outside = false;
+  for (let p = periodOfStart(t); p <= last; p++) {
+    if ((fac.unavailableSlotIds || []).includes(p)) return "unavailable";
+    if (!canTeachAt(fac, { period: p % PERIODS + 1 })) outside = true;
+  }
+  if (outside) return "teachingTime";
+  return (fac.busy || []).some(b => overlaps(t, halves, b.start, b.halves)) ? "elsewhere" : null;
+}
+const timeText = (section, gene) => meetingsOf(section, gene).map(m => timeOf(m.start, m.halves).label).join(" + ");
+// ---------------------------------------------------------------------
 // describeSlots(slotIds, slotById)
 // Time slots as short readable text, grouped by day; back-to-back periods
 // are shown as a range (P4–P6).
+// lanes(items) -> items[][]: the meetings of one day ({ start, halves }) side by side for the Weekly Grid: in start order,
+// the longer one first, each in the first lane that is free by its start.
+function lanes(items) {
+  const out = [];
+  items.slice().sort((a, b) => a.start - b.start || b.halves - a.halves).forEach(x => {
+    const lane = out.find(l => l[l.length - 1].start + l[l.length - 1].halves <= x.start);
+    if (lane) lane.push(x); else out.push([x]);
+  });
+  return out;
+}
 // describeSlots([30,31,...], slotById)  -> "Fri P4–P6 · Sat (all day)"
 // ---------------------------------------------------------------------
 function describeSlots(slotIds, slotById) {
@@ -349,19 +425,19 @@ function keyOf(section) {
   if (k === undefined) { k = sectionKey(section); sectionKeyCache.set(section, k); }
   return k;
 }
-// placementRank(fac, slot, oldSlotId, timeSlots): how well a time suits a class that an
-// update has to re-place, taught by `fac` (higher is better):
-//   4 = the class's own old time, so a class that only needs a new room keeps its time
+// placementRank(fac, t, oldStart): how well a start suits a meeting that an update has to re-place, taught by `fac`
+// (higher is better):
+//   4 = the meeting's own old start, so a class that only needs a new room keeps its time
 //   1 = one of the teacher's preferred days
 //   0 = any other time
 // (3 and 2 were times asked for in leave and availability requests, removed 2026-12-14; the numbers stay, so every score does.)
-// Every period of the day, 7:00 AM to 8:30 PM, counts the same.
+// Every time of the day, 7:00 AM to 8:30 PM, counts the same.
 // The update's own search (repairSchedule) and its Genetic Algorithm polish (fitness) both
 // use it, so the polish cannot undo the order.
-function placementRank(fac, slot, oldSlotId, timeSlots) {
-  if (!fac || !slot) return 0;
-  if (slot.id === oldSlotId) return 4;
-  return (fac.preferredDays || []).includes(slot.day) ? 1 : 0;
+function placementRank(fac, t, oldStart) {
+  if (!fac || !(t >= 0)) return 0;
+  if (t === oldStart) return 4;
+  return (fac.preferredDays || []).includes(DAYS[Math.floor(t / HALVES)]) ? 1 : 0;
 }
 // lexLess([0, 2, 1], [0, 3, 0]) -> true: compares two lists of numbers, first number first.
 function lexLess(a, b) {
@@ -372,34 +448,111 @@ function lexLess(a, b) {
 function randInt(n) { return Math.floor(Math.random() * n); }
 function choice(arr) { return arr[randInt(arr.length)]; }
 // ---------------------------------------------------------------------
+// fitsTheDay(section): every meeting is short enough for a day, and the first can start at the fixed time, if any.
+function fitsTheDay(section) {
+  const needs = needsOf(section);
+  return needs.length > 0 && needs.every(n => n.halves <= HALVES)
+    && (section.fixedSlotId == null || fits(startOfPeriod(section.fixedSlotId), needs[0].halves));
+}
+// A gene from one start per need of the class, in needsOf order: the lecture's goes in lectureSlotId when there are two.
+const geneFor = (needs, facultyId, roomId, starts) => needs.length > 1
+  ? { facultyId, roomId, slotId: starts[1], lectureSlotId: starts[0] } : { facultyId, roomId, slotId: starts[0] };
+// Whether a gene has a teacher, a room and a time at all (a class whose lecture is still missing does, too: isPlaced).
+const hasPlace = g => g.facultyId !== -1 && g.roomId !== -1 && g.slotId !== -1;
+// startsFor(halves, also): the starts the generator tries for a meeting: on the hour (7:00, 8:00 …) or so that it ends
+// at 8:30 PM; `also` (the meeting's old start) too when it fits.
+const startsCache = new Map();
+function startsFor(halves, also) {
+  let list = startsCache.get(halves);
+  if (!list) {
+    list = [];
+    for (let d = 0; d < DAYS.length; d++)
+      for (let h = 0; h + halves <= HALVES; h++)
+        if (h % 2 === 0 || h + halves === HALVES) list.push(d * HALVES + h);
+    startsCache.set(halves, list);
+  }
+  return fits(also, halves) && !list.includes(also) ? list.concat(also).sort((a, b) => a - b) : list;
+}
+// starts ordered by rank(t), a list of numbers compared first number first; ties in week order.
+const sortedBy = (starts, rank) => starts.map(t => ({ t, r: rank(t) }))
+  .sort((a, b) => (lexLess(a.r, b.r) ? -1 : lexLess(b.r, a.r) ? 1 : a.t - b.t)).map(x => x.t);
+// makeBoard(sections): what is taken, half hour by half hour: "f<teacher>@t", "r<room>@t" and "s<section key>@t", each
+// holding the class there. The seed, the update and giveClasses place classes around it.
+function makeBoard(sections, rooms) {
+  const at = new Map();
+  (rooms || []).forEach(r => (r.busy || []).forEach(b => {           // held by another department: by nobody (-1) here
+    for (let t = b.start, end = endOf(b.start, b.halves); t < end; t++) at.set("r" + r.id + "@" + t, -1);
+  }));
+  function cells(i, facultyId, m) {
+    const key = keyOf(sections[i]), out = [];
+    for (let t = m.start, end = endOf(m.start, m.halves); t < end; t++) {
+      out.push("f" + facultyId + "@" + t);
+      if (m.roomId !== ONLINE_ROOM_ID) out.push("r" + m.roomId + "@" + t);
+      if (key !== null) out.push("s" + key + "@" + t);
+    }
+    return out;
+  }
+  const all = (i, g) => [].concat(...meetingsOf(sections[i], g).map(m => cells(i, g.facultyId, m)));
+  return {
+    add(i, g) { all(i, g).forEach(c => at.set(c, i)); },
+    remove(i, g) { all(i, g).forEach(c => { if (at.get(c) === i) at.delete(c); }); },
+    // meeting m ({ start, halves, roomId }) of class i could be taught by facultyId: teacher, room and students all free
+    free: (i, facultyId, m) => cells(i, facultyId, m).every(c => !at.has(c)),
+    teacherFree(facultyId, m) {
+      for (let t = m.start, end = endOf(m.start, m.halves); t < end; t++) if (at.has("f" + facultyId + "@" + t)) return false;
+      return true;
+    },
+    holders: (i, g) => new Set(all(i, g).filter(c => at.has(c)).map(c => at.get(c))),
+  };
+}
+// placeFor(board, sections, i, fac, roomIds, starts): class i's place taught by `fac`, around what the board holds: the
+// first free start of its lab (or only meeting) with the first suitable room free then, and for a class with both the
+// first free lecture start that does not overlap it. starts(need, isFirst) gives each need's starts, best first.
+// null: there is none.
+function placeFor(board, sections, i, fac, roomIds, starts) {
+  const needs = needsOf(sections[i]);
+  if (!needs.length) return null;
+  const ok = (t, n, roomId) => fits(t, n.halves) && !blockedAt(fac, t, n.halves) && board.free(i, fac.id, { start: t, halves: n.halves, roomId });
+  const two = needs.length > 1, main = needs[needs.length - 1];
+  const lectures = two ? starts(needs[0], true).filter(t => ok(t, needs[0], ONLINE_ROOM_ID)) : [];
+  if (two && !lectures.length) return null;
+  for (const t of starts(main, !two)) {
+    const roomId = roomIds.find(r => ok(t, main, r));
+    if (roomId === undefined) continue;
+    if (!two) return geneFor(needs, fac.id, roomId, [t]);
+    const lecture = lectures.find(l => !overlaps(l, needs[0].halves, t, main.halves));
+    if (lecture !== undefined) return geneFor(needs, fac.id, roomId, [lecture, t]);
+  }
+  return null;
+}
+// ---------------------------------------------------------------------
 // randomGene(faculty, rooms, timeSlots, section)
 // Makes one random assignment for a section. It only picks from
 // QUALIFIED faculty and VALID rooms, so randomness never breaks those two
-// rules; the time slot is fully random, which is where double-bookings
-// can appear (the GA then works to remove them).
-// If nobody/nowhere qualifies, it returns -1 placeholders.
+// rules; the times are random (on the hour, or ending at 8:30 PM), which is
+// where double-bookings can appear (the GA then works to remove them).
+// If nobody/nowhere qualifies, or a meeting fits no day, it returns -1 placeholders.
 // ---------------------------------------------------------------------
-// A section with a FIXED day/period (section.fixedSlotId) always gets that slot;
-// only its teacher and room are chosen.
+// A section with a FIXED day/period (section.fixedSlotId) always starts its first meeting there.
 function randomGene(faculty, rooms, timeSlots, section) {
-  const qf = qualifiedFaculty(faculty, section);
-  const qr = validRooms(rooms, section);
-  const slotId = section.fixedSlotId != null ? section.fixedSlotId : randInt(timeSlots.length);
-  if (qf.length === 0 || qr.length === 0) return { facultyId: -1, roomId: -1, slotId };
-  return { facultyId: choice(qf), roomId: choice(qr), slotId };
+  const qf = qualifiedFaculty(faculty, section), qr = validRooms(rooms, section);
+  if (!qf.length || !qr.length || !fitsTheDay(section)) return { facultyId: -1, roomId: -1, slotId: -1 };
+  const needs = needsOf(section);
+  const starts = needs.map((n, k) => (k === 0 && section.fixedSlotId != null ? startOfPeriod(section.fixedSlotId) : choice(startsFor(n.halves))));
+  return geneFor(needs, choice(qf), choice(qr), starts);
 }
 // ---------------------------------------------------------------------
 // greedySeed(faculty, rooms, timeSlots, sections)   — the CSP seed step
 // Builds ONE schedule by walking through the sections in order. Each section
 // goes to the qualified teacher with the most room left (byRoomForUnits:
 // teachers who can take it without going over their maximum hours first,
-// least loaded first). Of the times when that teacher is free and available,
-// the section (its students) has no other class and a suitable room is free,
-// it takes the one that spreads the week best: a day the teacher prefers,
-// then the day this section has the fewest classes on, then the day this
-// teacher has the fewest classes on, then the period of the day (P1 7:00 AM
-// to P9 7:00 PM) with the fewest classes so far across the week, then the time
-// with the fewest classes school-wide, then the earliest. This respects the
+// least loaded first). Each meeting (lecture, then lab) takes the start when
+// that teacher is free and available, the section (its students) has no other
+// class and, for a lab, a suitable room is free, that spreads the week best: a
+// day the teacher prefers, then the day this section has the fewest meetings
+// on, then the day this teacher has the fewest on, then the period of the day
+// (P1 7:00 AM to P9 7:00 PM) with the fewest meetings so far across the week,
+// then the start with the fewest meetings school-wide, then the earliest. This respects the
 // hard constraints wherever possible and spreads the teaching load and the
 // classes over the whole week and the whole day, giving the GA a strong
 // starting individual. (Taking the first free time instead put most classes on
@@ -410,60 +563,52 @@ function randomGene(faculty, rooms, timeSlots, section) {
 // keep[i] (optional): a gene that stays as it is; its teacher, room, time and hours are taken before any other class.
 // ---------------------------------------------------------------------
 function greedySeed(faculty, rooms, timeSlots, sections, keep) {
-  // "facultyId-slotId", "roomId-slotId" and "sectionKey@slotId" strings already taken, used to avoid double-booking.
-  const facultySlotUsed = new Set();
-  const roomSlotUsed = new Set();
-  const sectionSlotUsed = new Set();
+  const board = makeBoard(sections, rooms);          // what is taken, to avoid double-booking
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const load = {};                                   // hours given to each teacher so far
-  const placedCount = {};                            // classes so far per section-day ("s…"), teacher-day ("f…"),
-                                                     // period of the day across the week ("p…") and time slot ("t…")
-  const count = k => placedCount[k] || 0;
+  const placedCount = {};                            // meetings so far per section-day ("s…"), teacher-day ("f…"),
+                                                     // period of the day across the week ("p…") and start ("t…")
+  const count = k => placedCount[k] || 0, add = k => { placedCount[k] = count(k) + 1; };
   const genes = [];
   // The classes fewest teachers can take (qualified, with a maximum that holds the class) go first, the bigger first: a
   // 15-hour laboratory only a few full-timers can teach is not left until every one of them is full (2026-12-12).
   const can = sec => qualifiedFaculty(faculty, sec).filter(id => facultyById[id].maxUnits >= hoursOf(sec)).length;
   const order = sections.map((sec, i) => ({ i, can: can(sec), hours: hoursOf(sec) })).sort((a, b) => a.can - b.can || b.hours - a.hours || a.i - b.i);
-  // Records class `sec` at `g` as taken, for the classes placed after it.
-  const occupy = (sec, g) => {
-    const { day, period } = timeSlots.find(t => t.id === g.slotId), skey = keyOf(sec);
-    placedCount["p" + period] = count("p" + period) + 1;
-    facultySlotUsed.add(g.facultyId + "-" + g.slotId);
-    roomSlotUsed.add(g.roomId + "-" + g.slotId);
-    if (skey !== null) { sectionSlotUsed.add(skey + "@" + g.slotId); placedCount["s" + skey + "|" + day] = count("s" + skey + "|" + day) + 1; }
-    placedCount["f" + g.facultyId + "|" + day] = count("f" + g.facultyId + "|" + day) + 1;
-    placedCount["t" + g.slotId] = count("t" + g.slotId) + 1;
+  // Records class i at `g` as taken, for the classes placed after it.
+  const occupy = (i, g) => {
+    const sec = sections[i], skey = keyOf(sec);
+    board.add(i, g);
+    meetingsOf(sec, g).forEach(m => {
+      const day = DAYS[Math.floor(m.start / HALVES)];
+      add("p" + periodOfStart(m.start) % PERIODS);
+      if (skey !== null) add("s" + skey + "|" + day);
+      add("f" + g.facultyId + "|" + day);
+      add("t" + m.start);
+    });
     load[g.facultyId] = (load[g.facultyId] || 0) + hoursOf(sec);
   };
-  (keep || []).forEach((g, i) => { if (g) { genes[i] = g; if (g.facultyId !== -1 && g.slotId !== -1) occupy(sections[i], g); } });
+  (keep || []).forEach((g, i) => { if (g) { genes[i] = g; if (hasPlace(g)) occupy(i, g); } });
   for (const { i } of order) {
     if (genes[i]) continue;                            // kept
-    const sec = sections[i];
+    const sec = sections[i], skey = keyOf(sec);
     const teachers = qualifiedFaculty(faculty, sec).sort(byRoomForUnits(load, facultyById, hoursOf(sec)));
     const qr = validRooms(rooms, sec);
-    const skey = keyOf(sec);
-    // A section with a fixed day/period only tries its fixed slot.
-    const candidateSlots = sec.fixedSlotId != null ? timeSlots.filter(t => t.id === sec.fixedSlotId) : timeSlots;
     let placed = null;
     for (const fid of teachers) {
       const fac = facultyById[fid], preferred = fac.preferredDays || [];
-      let bestRank = null;
-      for (const slot of candidateSlots) {
-        // Skip times the teacher already teaches, has marked unavailable
-        // or that are outside their teaching time, and times when this section already has a class.
-        if (facultySlotUsed.has(fid + "-" + slot.id) || !availableAt(fac, slot)) continue;
-        if (skey !== null && sectionSlotUsed.has(skey + "@" + slot.id)) continue;
-        const rid = qr.find(r => r === ONLINE_ROOM_ID || !roomSlotUsed.has(r + "-" + slot.id));
-        if (rid === undefined) continue;             // every suitable room is taken at this time
-        const rank = [preferred.includes(slot.day) ? 0 : 1, skey !== null ? count("s" + skey + "|" + slot.day) : 0,
-          count("f" + fid + "|" + slot.day), count("p" + slot.period), count("t" + slot.id)];
-        if (!bestRank || lexLess(rank, bestRank)) { bestRank = rank; placed = { facultyId: fid, roomId: rid, slotId: slot.id }; }
-      }
+      const rank = t => {
+        const day = DAYS[Math.floor(t / HALVES)];
+        return [preferred.includes(day) ? 0 : 1, skey !== null ? count("s" + skey + "|" + day) : 0,
+          count("f" + fid + "|" + day), count("p" + periodOfStart(t) % PERIODS), count("t" + t)];
+      };
+      // best start first; a section with a fixed day/period only tries it for its first meeting
+      const starts = (need, isFirst) => (isFirst && sec.fixedSlotId != null ? [startOfPeriod(sec.fixedSlotId)] : sortedBy(startsFor(need.halves), rank));
+      placed = placeFor(board, sections, i, fac, qr, starts);
       if (placed) break;
     }
     if (placed) {
       genes[i] = placed;
-      occupy(sec, placed);
+      occupy(i, placed);
     } else genes[i] = randomGene(faculty, rooms, timeSlots, sec);
   }
   return genes;
@@ -491,59 +636,105 @@ function greedySeed(faculty, rooms, timeSlots, sections, keep) {
 //                       (reported, not in `total`)
 // `total` is the number used to decide if a schedule is "conflict-free".
 // ---------------------------------------------------------------------
-// canBePlaced(faculty, rooms, section): is there at least one qualified teacher AND one
-// suitable room (or online) for this section? If not, no schedule can ever place it.
+// canBePlaced(faculty, rooms, section): is there at least one qualified teacher AND one suitable room (or online) for
+// this section, and can its meetings fit a day (and start at its fixed time)? If not, no schedule can ever place it.
 function canBePlaced(faculty, rooms, section) {
-  return qualifiedFaculty(faculty, section).length > 0 && validRooms(rooms, section).length > 0;
+  return qualifiedFaculty(faculty, section).length > 0 && validRooms(rooms, section).length > 0 && fitsTheDay(section);
+}
+// faults(sec, g, meetings, fac, room): the rules one class breaks by itself (double-bookings need the others: clashes),
+// as [{ rule, ...details }], rule being the name of its count in countViolations. unavailable is one per class: why says
+// "unavailable" (marked), "teachingTime" (outside: true), "elsewhere" (busy for another department) or "late" (past 8:30 PM).
+function faults(sec, g, meetings, fac, room) {
+  const out = [];
+  if (!fac || !fac.specializations.includes(sec.requiredSpecialization)) out.push({ rule: "unqualified", facultyId: g.facultyId });
+  for (const m of meetings) {
+    const why = !fits(m.start, m.halves) ? "late" : blockedAt(fac, m.start, m.halves);
+    if (why) { out.push({ rule: "unavailable", facultyId: g.facultyId, start: m.start, halves: m.halves, why, outside: why === "teachingTime" }); break; }
+  }
+  for (const m of meetings) {                        // a room another department holds then (room.busy)
+    const held = m.roomId !== ONLINE_ROOM_ID && room && (room.busy || []).find(b => overlaps(m.start, m.halves, b.start, b.halves));
+    if (held) {
+      const start = Math.max(m.start, held.start);
+      out.push({ rule: "roomConflicts", roomId: m.roomId, start, halves: Math.min(endOf(m.start, m.halves), endOf(held.start, held.halves)) - start });
+    }
+  }
+  if (sec.fixedSlotId != null) {                     // the first meeting is the one with the fixed time
+    const needs = needsOf(sec), first = needs.length > 1 ? g.lectureSlotId : g.slotId;
+    if (first >= 0 && first !== startOfPeriod(sec.fixedSlotId)) out.push({ rule: "fixedSlot", start: first, halves: needs[0].halves });
+  }
+  if (isOnline(sec)) {
+    if (g.roomId !== ONLINE_ROOM_ID) out.push({ rule: "roomTypeMismatch", roomId: g.roomId });   // online class wrongly given a room
+  } else {
+    if (!room || room.type !== sec.roomTypeRequired) out.push({ rule: "roomTypeMismatch", roomId: g.roomId });
+    if (room && room.capacity < sec.enrolledStudents) out.push({ rule: "capacityViol", roomId: g.roomId });
+  }
+  return out;
+}
+// book(booked, sec, g, meetings, i): each meeting of class i under its teacher ("f…"), its room unless online ("r…") and
+// its section ("s…"), for clashes().
+function book(booked, sec, g, meetings, i) {
+  const key = keyOf(sec);
+  const put = (k, who, m) => {
+    const entry = { i, who, start: m.start, halves: m.halves }, list = booked.get(k);
+    if (list) list.push(entry); else booked.set(k, [entry]);
+  };
+  meetings.forEach(m => {
+    put("f" + g.facultyId, g.facultyId, m);
+    if (m.roomId !== ONLINE_ROOM_ID) put("r" + m.roomId, m.roomId, m);
+    if (key !== null) put("s" + key, null, m);
+  });
+}
+const CLASH_RULES = { f: "facultyConflicts", r: "roomConflicts", s: "sectionConflicts" };
+// clashes(list): the double-bookings among one teacher's, room's or section's meetings: those that overlap one another,
+// chained, each as { indices, count (meetings too many), start, halves (the time the first two share) }.
+function clashes(list) {
+  if (list.length < 2) return [];
+  list.sort((a, b) => a.start - b.start || a.i - b.i);
+  const out = [];
+  let group = [list[0]], end = endOf(list[0].start, list[0].halves);
+  const close = () => {
+    if (group.length < 2) return;
+    const [a, b] = group;
+    out.push({ indices: Array.from(new Set(group.map(x => x.i))), count: group.length - 1,
+      start: b.start, halves: Math.min(endOf(a.start, a.halves), endOf(b.start, b.halves)) - b.start });
+  };
+  for (let k = 1; k < list.length; k++) {
+    const m = list[k];
+    if (m.start < end) { group.push(m); end = Math.max(end, endOf(m.start, m.halves)); }
+    else { close(); group = [m]; end = endOf(m.start, m.halves); }
+  }
+  close();
+  return out;
 }
 function countViolations(faculty, rooms, sections, timeSlots, genes) {
   // Lookup tables so we can find a faculty member / room by id quickly.
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
-  let facultyConflicts = 0, roomConflicts = 0, sectionConflicts = 0, unqualified = 0, unavailable = 0, roomTypeMismatch = 0, capacityViol = 0, unscheduled = 0, waiting = 0, fixedSlot = 0, unplaceable = 0;
-  // facSlot["3-12"] = how many classes faculty 3 has in slot 12 (same idea for rooms and sections).
-  const facSlot = {}, roomSlot = {}, secSlot = {};
+  const n = { facultyConflicts: 0, roomConflicts: 0, sectionConflicts: 0, unqualified: 0, unavailable: 0, roomTypeMismatch: 0, capacityViol: 0, fixedSlot: 0, unplaceable: 0 };
+  let unscheduled = 0, waiting = 0;
+  const booked = new Map();                          // teacher, room and section -> their meetings
   const unitsPerFaculty = {};
   faculty.forEach(f => unitsPerFaculty[f.id] = 0);
   genes.forEach((g, i) => {
-    const sec = sections[i];
-    // A gene with -1 is a class with no place. If the section COULD be placed, it is new and
-    // still waiting (isNew), or an admin removed it on purpose (both tracked separately, not a
-    // conflict). If it cannot be placed at all (no qualified teacher / no big-enough lab), that
-    // IS a problem to report.
-    if (g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) {
-      if (sec && !canBePlaced(faculty, rooms, sec)) unplaceable++; else if (g.isNew) waiting++; else unscheduled++;
-      return;
+    const sec = sections[i], meetings = sec ? meetingsOf(sec, g) : [];
+    // A class without all its meetings. If it COULD be placed, it is new or has a lecture still to be placed (waiting),
+    // or an admin removed it on purpose (both tracked separately, not a conflict). If it cannot be placed at all (no
+    // qualified teacher / no big-enough lab / too long), that IS a problem to report.
+    if (!sec || !meetings.length || meetings.length < needsOf(sec).length) {
+      if (sec && !canBePlaced(faculty, rooms, sec)) n.unplaceable++; else if (g.isNew || meetings.length) waiting++; else unscheduled++;
+      if (!meetings.length) return;
     }
-    const fkey = g.facultyId + "-" + g.slotId, rkey = g.roomId + "-" + g.slotId;
-    facSlot[fkey] = (facSlot[fkey] || 0) + 1;
-    // Online classes don't occupy a room, so many can run in the same slot.
-    if (g.roomId !== ONLINE_ROOM_ID) roomSlot[rkey] = (roomSlot[rkey] || 0) + 1;
-    // ...but a section's students can only be in one class at a time, online or not.
-    const skey = keyOf(sec);
-    if (skey !== null) { const k = skey + "@" + g.slotId; secSlot[k] = (secSlot[k] || 0) + 1; }
-    const fac = facultyById[g.facultyId], room = roomById[g.roomId];
-    if (!fac || !fac.specializations.includes(sec.requiredSpecialization)) unqualified++;
-    else unitsPerFaculty[fac.id] += hoursOf(sec);
-    // Marked unavailable then, or outside their teaching time.
-    if (fac && ((fac.unavailableSlotIds || []).includes(g.slotId) || !canTeachAt(fac, timeSlots[g.slotId]))) unavailable++;
-    if (sec.fixedSlotId != null && g.slotId !== sec.fixedSlotId) fixedSlot++;
-    if (isOnline(sec)) {
-      if (g.roomId !== ONLINE_ROOM_ID) roomTypeMismatch++;          // online class wrongly given a room
-    } else {
-      if (!room || room.type !== sec.roomTypeRequired) roomTypeMismatch++;
-      if (room && room.capacity < sec.enrolledStudents) capacityViol++;
-    }
+    book(booked, sec, g, meetings, i);
+    const fac = facultyById[g.facultyId];
+    faults(sec, g, meetings, fac, roomById[g.roomId]).forEach(f => { n[f.rule]++; });
+    if (fac && fac.specializations.includes(sec.requiredSpecialization)) unitsPerFaculty[fac.id] += hoursOf(sec);
   });
-  // Any count above 1 is a double-booking. 3 classes in one slot = 2 conflicts.
-  Object.values(facSlot).forEach(c => { if (c > 1) facultyConflicts += c - 1; });
-  Object.values(roomSlot).forEach(c => { if (c > 1) roomConflicts += c - 1; });
-  Object.values(secSlot).forEach(c => { if (c > 1) sectionConflicts += c - 1; });
+  booked.forEach((list, key) => { clashes(list).forEach(c => { n[CLASH_RULES[key[0]]] += c.count; }); });
   // overload: the hours over the teachers' maximums; overloaded: how many teachers are over (one conflict each).
   const overload = faculty.reduce((s, f) => s + Math.max(0, unitsPerFaculty[f.id] - f.maxUnits), 0);
   const overloaded = faculty.filter(f => unitsPerFaculty[f.id] > f.maxUnits).length;
-  const total = facultyConflicts + roomConflicts + sectionConflicts + unqualified + unavailable + roomTypeMismatch + capacityViol + fixedSlot + unplaceable + overloaded;
-  return { facultyConflicts, roomConflicts, sectionConflicts, unqualified, unavailable, roomTypeMismatch, capacityViol, fixedSlot, unplaceable, overloaded, overload, unscheduled, waiting, total };
+  const total = Object.values(n).reduce((a, b) => a + b, overloaded);
+  return Object.assign(n, { overloaded, overload, unscheduled, waiting, total });
 }
 // hoursByTeacher(faculty, sections, genes): each teacher's hours, as countViolations counts them: classes with a place and
 // a teacher who is in the list and qualified for them. Classes with no place, a removed teacher's and unqualified ones
@@ -597,35 +788,24 @@ function noRoomFor(faculty, sections, genes) {
   });
 }
 // listConflicts(faculty, rooms, sections, timeSlots, genes): the conflicts countViolations counts, one entry each, so
-// Conflict Detection can name them: { rule, indices, count, facultyId, roomId, slotId, outside }. rule is the name of the
-// count in countViolations, and a rule's counts add up to it (three classes of one teacher at one time: one entry, count 2).
-// unavailable: outside is true for a time outside the teacher's teaching time, false for one they marked unavailable.
+// Conflict Detection can name them: { rule, indices, count, facultyId, roomId, start, halves, outside, why }. rule is the
+// name of the count in countViolations, and a rule's counts add up to it (three classes of one teacher at one time: one
+// entry, count 2). start and halves are a meeting's time (for a double-booking, the time shared); why and outside: faults.
 function listConflicts(faculty, rooms, sections, timeSlots, genes) {
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
-  const out = [], groups = new Map();         // double-bookings: rule and key -> the classes at that time
-  const one = (rule, i, more) => out.push(Object.assign({ rule, indices: [i], count: 1 }, more));
-  const group = (rule, key, i, more) => {
-    if (!groups.has(rule + "|" + key)) groups.set(rule + "|" + key, Object.assign({ rule, indices: [] }, more));
-    groups.get(rule + "|" + key).indices.push(i);
-  };
+  const out = [], booked = new Map();
   genes.forEach((g, i) => {
-    const sec = sections[i];
-    if (g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) {
-      if (sec && !canBePlaced(faculty, rooms, sec)) one("unplaceable", i);
-      return;
-    }
-    const fac = facultyById[g.facultyId], room = roomById[g.roomId], skey = keyOf(sec), marked = !!fac && (fac.unavailableSlotIds || []).includes(g.slotId);
-    group("facultyConflicts", g.facultyId + "-" + g.slotId, i, { facultyId: g.facultyId, slotId: g.slotId });
-    if (g.roomId !== ONLINE_ROOM_ID) group("roomConflicts", g.roomId + "-" + g.slotId, i, { roomId: g.roomId, slotId: g.slotId });
-    if (skey !== null) group("sectionConflicts", skey + "@" + g.slotId, i, { slotId: g.slotId });
-    if (!fac || !fac.specializations.includes(sec.requiredSpecialization)) one("unqualified", i, { facultyId: g.facultyId });
-    if (fac && (marked || !canTeachAt(fac, timeSlots[g.slotId]))) one("unavailable", i, { facultyId: g.facultyId, slotId: g.slotId, outside: !marked });
-    if (sec.fixedSlotId != null && g.slotId !== sec.fixedSlotId) one("fixedSlot", i, { slotId: g.slotId });
-    if (isOnline(sec) ? g.roomId !== ONLINE_ROOM_ID : !room || room.type !== sec.roomTypeRequired) one("roomTypeMismatch", i, { roomId: g.roomId });
-    if (!isOnline(sec) && room && room.capacity < sec.enrolledStudents) one("capacityViol", i, { roomId: g.roomId });
+    const sec = sections[i], meetings = sec ? meetingsOf(sec, g) : [];
+    if (sec && (!meetings.length || meetings.length < needsOf(sec).length) && !canBePlaced(faculty, rooms, sec)) out.push({ rule: "unplaceable", indices: [i], count: 1 });
+    if (!meetings.length) return;
+    book(booked, sec, g, meetings, i);
+    faults(sec, g, meetings, facultyById[g.facultyId], roomById[g.roomId]).forEach(f => out.push(Object.assign({ indices: [i], count: 1 }, f)));
   });
-  groups.forEach(e => { if (e.indices.length > 1) out.push(Object.assign(e, { count: e.indices.length - 1 })); });
+  booked.forEach((list, key) => {
+    const who = key[0] === "f" ? { facultyId: list[0].who } : key[0] === "r" ? { roomId: list[0].who } : {};
+    clashes(list).forEach(c => out.push(Object.assign({ rule: CLASH_RULES[key[0]] }, who, c)));
+  });
   // A teacher over their maximum: one entry, with the classes an update would give to others (hours: how many over).
   overMaximum(faculty, sections, genes).forEach(o => out.push({ rule: "overloaded", indices: o.indices, count: 1, facultyId: o.facultyId, hours: o.over }));
   return out;
@@ -640,15 +820,18 @@ function averageUnits(faculty, sections, genes) {
   const total = genes.reduce((sum, g, i) => (ids.has(g.facultyId) && sections[i] ? sum + hoursOf(sections[i]) : sum), 0);
   return total / faculty.length;
 }
-// preferredDayCounts(genes, facultyById, timeSlots): of the placed classes (a teacher and a time), how many are on a
+// preferredDayCounts(genes, facultyById, timeSlots): of the placed meetings (a teacher and a time), how many are on a
 // day their teacher prefers, and how many on another day. The fitness scores the first; Class Schedules shows both.
 // Removed classes, unplaced ones and a deleted teacher's are in neither.
 function preferredDayCounts(genes, facultyById, timeSlots) {
   let preferred = 0, other = 0;
   genes.forEach(g => {
-    const fac = facultyById[g.facultyId], slot = timeSlots[g.slotId];
-    if (!fac || !slot) return;
-    if ((fac.preferredDays || []).includes(slot.day)) preferred++; else other++;
+    const fac = facultyById[g.facultyId];
+    if (!fac) return;
+    [g.lectureSlotId, g.slotId].forEach(t => {
+      if (!(t >= 0)) return;
+      if ((fac.preferredDays || []).includes(DAYS[Math.floor(t / HALVES)])) preferred++; else other++;
+    });
   });
   return { preferred, other };
 }
@@ -660,7 +843,7 @@ function preferredDayCounts(genes, facultyById, timeSlots) {
 //   score = - (hard violations × 1000)      must-follow rules
 //           - (hours over maximums × 300)    keep every teacher within their maximum hours
 //           - (workload variance × 2)        spread teaching hours evenly
-//           + (preferred-day share × 50)     honour faculty day preferences
+//           + (preferred-day share × 50)     honour faculty day preferences (each meeting counts)
 //           - (average empty seats × 0.5)    don't waste big rooms on small classes
 //   UPDATE mode only (repairSchedule), for each re-placed class:
 //           - stability: teacher changed 20, room changed 3, time changed 1
@@ -690,7 +873,8 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
   const variance = loads.reduce((a,b)=>a+(b-mean)*(b-mean),0) / (loads.length || 1);
   // 3) Preferences: fraction of classes placed on the teacher's preferred days (0..1).
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
-  const prefScore = preferredDayCounts(genes, facultyById, timeSlots).preferred / (genes.length || 1);
+  const days = preferredDayCounts(genes, facultyById, timeSlots);
+  const prefScore = days.preferred / (days.preferred + days.other || 1);
   // 4) Room efficiency: average number of empty seats per class.
   const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
   let waste = 0;
@@ -713,8 +897,11 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
       if (g.facultyId !== a.facultyId) changePenalty += 20;
       if (g.roomId !== a.roomId) changePenalty += 3;
       if (g.slotId !== a.slotId) changePenalty += 1;
-      if (a.facultyId !== -1 && g.facultyId === a.facultyId)
-        placementScore += PLACEMENT_STEP * placementRank(facultyById[g.facultyId], timeSlots[g.slotId], a.slotId, timeSlots);
+      if (g.lectureSlotId !== a.lectureSlotId) changePenalty += 1;
+      if (a.facultyId !== -1 && g.facultyId === a.facultyId) {
+        const fac = facultyById[g.facultyId];
+        placementScore += PLACEMENT_STEP * (placementRank(fac, g.slotId, a.slotId) + placementRank(fac, g.lectureSlotId, a.lectureSlotId));
+      }
     });
   }
   return -hardPenalty - v.overload * OVERLOAD_PENALTY - variance * 2.0 + prefScore * 50.0 - avgWaste * 0.5
@@ -852,11 +1039,13 @@ function runGA(faculty, rooms, sections, timeSlots, opts) {
 // findConflictingIndices(faculty, rooms, sections, timeSlots, genes)
 // Returns the positions of the classes that currently break a hard rule —
 // these are the ONLY classes an update is allowed to move.
-//   Pass 1: rules about a single class (teacher unqualified or unavailable,
-//           wrong room/too small, fixed time not respected).
+//   Pass 1: a class missing a meeting (its units changed), or breaking a rule
+//           by itself (teacher unqualified or unavailable, wrong room/too
+//           small, fixed time not respected, a meeting outside the day).
 //   Pass 2: double-bookings (a teacher, a room or a section's students in two
-//           classes at once). When two classes clash, the first one keeps its
-//           place and only the later one is marked, so we move as few as possible.
+//           meetings at once, or the class's own lecture and lab). When two
+//           classes clash, the first one keeps its place and only the later one
+//           is marked, so we move as few as possible.
 //   Pass 3: a teacher over their maximum hours: the classes overMaximum names,
 //           counting the hours left once the marked classes have moved.
 // Manually removed classes (-1) are left alone, and so is a class waiting for a
@@ -868,24 +1057,17 @@ function findConflictingIndices(faculty, rooms, sections, timeSlots, genes) {
   const bad = new Set(), noRoom = new Set(noRoomFor(faculty, sections, genes));
   genes.forEach((g, i) => {
     if (g.isNew) { if (!noRoom.has(i)) bad.add(i); return; }     // subject added after generation, or too many for its teacher: to be placed
-    if (g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) return;
-    const sec = sections[i], fac = facultyById[g.facultyId], room = roomById[g.roomId];
-    if (!fac || !fac.specializations.includes(sec.requiredSpecialization)) bad.add(i);
-    if (fac && ((fac.unavailableSlotIds || []).includes(g.slotId) || !canTeachAt(fac, timeSlots[g.slotId]))) bad.add(i);
-    if (sec.fixedSlotId != null && g.slotId !== sec.fixedSlotId) bad.add(i);
-    if (isOnline(sec)) { if (g.roomId !== ONLINE_ROOM_ID) bad.add(i); }
-    else if (!room || room.type !== sec.roomTypeRequired || room.capacity < sec.enrolledStudents) bad.add(i);
+    if (!hasPlace(g)) return;
+    const sec = sections[i];
+    // missing a meeting (its lab units changed), or breaking a rule by itself
+    if (!isPlaced(sec, g) || faults(sec, g, meetingsOf(sec, g), facultyById[g.facultyId], roomById[g.roomId]).length) bad.add(i);
   });
-  const facSeen = {}, roomSeen = {}, secSeen = {};
+  const board = makeBoard(sections);
   genes.forEach((g, i) => {
-    if (bad.has(i) || g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) return;
-    const fk = g.facultyId + "-" + g.slotId, rk = g.roomId + "-" + g.slotId;
-    const skey = keyOf(sections[i]), sk = skey !== null ? skey + "@" + g.slotId : null;
-    const clash = facSeen[fk] || (g.roomId !== ONLINE_ROOM_ID && roomSeen[rk]) || (sk !== null && secSeen[sk]);
-    if (clash) { bad.add(i); return; }
-    facSeen[fk] = true;
-    if (g.roomId !== ONLINE_ROOM_ID) roomSeen[rk] = true;
-    if (sk !== null) secSeen[sk] = true;
+    if (bad.has(i) || !hasPlace(g)) return;
+    const [a, b] = meetingsOf(sections[i], g);
+    if ((b && overlaps(a.start, a.halves, b.start, b.halves)) || board.holders(i, g).size) bad.add(i);
+    else board.add(i, g);
   });
   const staying = genes.map((g, i) => (bad.has(i) ? { facultyId: -1, roomId: -1, slotId: -1 } : g));
   overMaximum(faculty, sections, staying).forEach(o => o.indices.forEach(i => bad.add(i)));
@@ -893,62 +1075,79 @@ function findConflictingIndices(faculty, rooms, sections, timeSlots, genes) {
 }
 
 // ---------------------------------------------------------------------
-// whyNotAt(faculty, rooms, sections, timeSlots, genes, i, facultyId, slotId)
-// What stops class i, taught by `facultyId`, from being at `slotId`, given where
-// every OTHER class is in `genes`? Returns a list, empty when nothing does:
-//   { kind: "unavailable" }      the teacher marked that time unavailable
-//   { kind: "teachingTime", times }  the time is outside the teacher's teaching time
+// whyNotAt(faculty, rooms, sections, timeSlots, genes, i, facultyId, start)
+// What stops class i, taught by `facultyId`, from having its first meeting at `start` (a half-hour number), given
+// where every OTHER class is in `genes`? Returns a list, empty when nothing does:
+//   { kind: "tooLong" }          the meeting would end after 8:30 PM
+//   { kind: "unavailable" }      the teacher marked part of that time unavailable
+//   { kind: "teachingTime", times }  part of it is outside the teacher's teaching time
 //                                (times: the ones they teach in, e.g. ["Evening"])
-//   { kind: "fixed" }            the subject has a fixed day/period, and this is not it
+//   { kind: "elsewhere" }        the teacher teaches for another department then
+//   { kind: "fixed" }            the subject has a fixed day/period, and this is not its start
 //   { kind: "teacher", index }   the teacher already teaches class `index` then
 //   { kind: "section", index }   the class's section already has class `index` then
-//   { kind: "room" }             a laboratory class, and every suitable lab is taken then
+//   { kind: "room" }             a class with only a lab, and every suitable lab is taken then
 // The app uses it to explain why a class cannot be at its fixed time.
 // ---------------------------------------------------------------------
-function whyNotAt(faculty, rooms, sections, timeSlots, genes, i, facultyId, slotId) {
-  const sec = sections[i], fac = faculty.find(f => f.id === facultyId), out = [];
-  const others = [];                         // the other classes held at that time
-  genes.forEach((g, k) => { if (k !== i && g.slotId === slotId && g.facultyId !== -1 && g.roomId !== -1) others.push(k); });
-  if (fac && (fac.unavailableSlotIds || []).includes(slotId)) out.push({ kind: "unavailable" });
-  if (fac && !canTeachAt(fac, timeSlots[slotId])) out.push({ kind: "teachingTime", times: fac.teachingTimes.slice() });
-  if (sec && sec.fixedSlotId != null && sec.fixedSlotId !== slotId) out.push({ kind: "fixed" });
-  const t = others.find(k => genes[k].facultyId === facultyId);
-  if (t !== undefined) out.push({ kind: "teacher", index: t });
+function whyNotAt(faculty, rooms, sections, timeSlots, genes, i, facultyId, start) {
+  const sec = sections[i], fac = faculty.find(f => f.id === facultyId), needs = sec ? needsOf(sec) : [], out = [];
+  if (!needs.length) return out;
+  const halves = needs[0].halves;
+  const others = [];                         // the other classes' meetings at that time, with their class
+  genes.forEach((g, k) => {
+    if (k !== i && sections[k]) meetingsOf(sections[k], g).forEach(m => { if (overlaps(start, halves, m.start, m.halves)) others.push({ k, facultyId: g.facultyId, roomId: m.roomId }); });
+  });
+  if (!fits(start, halves)) out.push({ kind: "tooLong" });
+  if (fac) {
+    if (blockedAt({ unavailableSlotIds: fac.unavailableSlotIds }, start, halves)) out.push({ kind: "unavailable" });
+    if (blockedAt({ teachingTimes: fac.teachingTimes }, start, halves)) out.push({ kind: "teachingTime", times: fac.teachingTimes.slice() });
+    if (blockedAt({ busy: fac.busy }, start, halves)) out.push({ kind: "elsewhere" });
+  }
+  if (sec.fixedSlotId != null && startOfPeriod(sec.fixedSlotId) !== start) out.push({ kind: "fixed" });
+  const t = others.find(o => o.facultyId === facultyId);
+  if (t) out.push({ kind: "teacher", index: t.k });
   const key = keyOf(sec);
-  const s = key === null ? undefined : others.find(k => keyOf(sections[k]) === key);
-  if (s !== undefined) out.push({ kind: "section", index: s });
-  if (sec && !isOnline(sec) && !validRooms(rooms, sec).some(r => !others.some(k => genes[k].roomId === r))) out.push({ kind: "room" });
+  const s = key === null ? undefined : others.find(o => keyOf(sections[o.k]) === key);
+  if (s) out.push({ kind: "section", index: s.k });
+  const held = r => (rooms.find(x => x.id === r).busy || []).some(b => overlaps(start, halves, b.start, b.halves));   // by another department
+  if (needs.length === 1 && !isOnline(sec) && !validRooms(rooms, sec).some(r => !held(r) && !others.some(o => o.roomId === r))) out.push({ kind: "room" });
   return out;
 }
 
 // ---------------------------------------------------------------------
-// suggestTeachers(faculty, sections, genes, index, slot, busy) -> [{ id, ok, problem, over, prefers, hours, max, reason }]
+// suggestTeachers(faculty, sections, genes, index, times, busy) -> [{ id, ok, problem, over, prefers, hours, max, reason }]
 // The AI's suggestions in Edit Assignment (panel revision, 2026-12-12): the teachers qualified for class `index`, best
-// first, by the GA's own rules for that class at `slot` (a time slot; null when none is chosen):
+// first, by the GA's own rules for that class at `times` ({ slotId, lectureSlotId }, as in its gene; null when none is
+// chosen):
 //   1. free then: no other class of theirs then, not busy for another department (busy: a Dean's or Program Chair's
-//      list of other departments' classes), not marked unavailable, within their teaching time (`problem` says which);
+//      list of other departments' meetings, { facultyId, slotId, halves }), not marked unavailable, within their
+//      teaching time (`problem` says which);
 //   2. within their maximum hours with this class (`over` when not);
-//   3. a day they prefer (`prefers`);
+//   3. a day they prefer (`prefers`, the lab's day, or the only meeting's);
 //   4. the lighter load, as a share of their maximum. Ties keep the list's order.
 // hours: what they teach now without class `index` (a shared teacher's hours elsewhere included). ok: free and not over.
 // ---------------------------------------------------------------------
-function suggestTeachers(faculty, sections, genes, index, slot, busy) {
+function suggestTeachers(faculty, sections, genes, index, times, busy) {
   const sec = sections[index], add = hoursOf(sec), hours = {};
+  const mine = times ? meetingsOf(sec, { facultyId: 0, roomId: 0, slotId: times.slotId, lectureSlotId: times.lectureSlotId }) : [];
   faculty.forEach(f => { hours[f.id] = f.unitsElsewhere || 0; });
   genes.forEach((g, i) => { if (i !== index && g.facultyId in hours && sections[i]) hours[g.facultyId] += hoursOf(sections[i]); });
-  const teachesThen = id => genes.some((g, i) => i !== index && g.facultyId === id && g.roomId !== -1 && g.slotId === slot.id);
+  const clash = (start, halves) => mine.some(m => overlaps(m.start, m.halves, start, halves));
+  const teachesThen = id => genes.some((g, i) => i !== index && g.facultyId === id && sections[i] && meetingsOf(sections[i], g).some(m => clash(m.start, m.halves)));
   const share = s => s.hours / Math.max(1, s.max);
+  const day = mine.length ? DAYS[Math.floor(mine[mine.length - 1].start / HALVES)] : null;
   return qualifiedFaculty(faculty, sec).map(id => {
     const f = faculty.find(x => x.id === id), max = f.maxUnits, h = hours[id], days = f.preferredDays || [];
-    const problem = !slot ? null
+    const blocked = part => mine.some(m => blockedAt(part, m.start, m.halves));
+    const problem = !mine.length ? null
       : teachesThen(id) ? "Teaches another class at this time"
-      : (busy || []).some(b => b.facultyId === id && b.slotId === slot.id) ? "Teaches for another department at this time"
-      : (f.unavailableSlotIds || []).includes(slot.id) ? "Can't teach at this time"
-      : !canTeachAt(f, slot) ? "Teaches only in the " + f.teachingTimes.join(" and ")
+      : (busy || []).some(b => b.facultyId === id && clash(b.slotId, b.halves)) ? "Teaches for another department at this time"
+      : blocked({ unavailableSlotIds: f.unavailableSlotIds }) ? "Can't teach at this time"
+      : blocked({ teachingTimes: f.teachingTimes }) ? "Teaches only in the " + f.teachingTimes.join(" and ")
       : null;
     const over = h + add > max;
-    const prefers = slot && days.length < DAYS.length && days.includes(slot.day) ? DAY_NAMES[slot.day] : "";   // all days: no preference
-    const reason = problem || [slot ? "Free at this time" : "", h + " of " + max + " hours", over ? "over the maximum with this class" : "",
+    const prefers = day && days.length < DAYS.length && days.includes(day) ? DAY_NAMES[day] : "";   // all days: no preference
+    const reason = problem || [mine.length ? "Free at this time" : "", h + " of " + max + " hours", over ? "over the maximum with this class" : "",
       prefers ? "prefers " + prefers : ""].filter(Boolean).join(" · ");
     return { id, ok: !problem && !over, problem, over, prefers: !!prefers, hours: h, max, reason };
   }).sort((a, b) => !!a.problem - !!b.problem || a.over - b.over || b.prefers - a.prefers || share(a) - share(b));
@@ -992,107 +1191,90 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
   }
   const affectedSet = new Set(affected);
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
-  const slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
 
-  // Step 2: occupancy maps — which class holds a teacher / room / section at a slot.
-  // facOcc["3-12"] = index of the class teacher 3 teaches in slot 12;
-  // secOcc["bsit|bsit-1a|…@12"] = index of the class that section has in slot 12.
+  // Step 2: the board holds who has which teacher, room and section half hour; load, each teacher's hours.
   const cur = genes.slice();        // working copy of the schedule
-  const facOcc = {}, roomOcc = {}, secOcc = {};
-  const secAt = (k, slotId) => { const s = keyOf(sections[k]); return s !== null ? s + "@" + slotId : null; };
+  let board = makeBoard(sections, rooms);
   const load = {};
   faculty.forEach(f => { load[f.id] = 0; });
   function occupy(k, g) {
     cur[k] = g;
-    facOcc[g.facultyId + "-" + g.slotId] = k;
-    if (g.roomId !== ONLINE_ROOM_ID) roomOcc[g.roomId + "-" + g.slotId] = k;
-    const sk = secAt(k, g.slotId);
-    if (sk !== null) secOcc[sk] = k;
+    board.add(k, g);
     load[g.facultyId] = (load[g.facultyId] || 0) + hoursOf(sections[k]);
   }
   function vacate(k) {
     const g = cur[k];
-    if (facOcc[g.facultyId + "-" + g.slotId] === k) delete facOcc[g.facultyId + "-" + g.slotId];
-    if (roomOcc[g.roomId + "-" + g.slotId] === k) delete roomOcc[g.roomId + "-" + g.slotId];
-    const sk = secAt(k, g.slotId);
-    if (sk !== null && secOcc[sk] === k) delete secOcc[sk];
+    board.remove(k, g);
     load[g.facultyId] = (load[g.facultyId] || 0) - hoursOf(sections[k]);
   }
   genes.forEach((g, i) => {       // frozen classes keep their places
-    if (affectedSet.has(i) || g.facultyId === -1 || g.roomId === -1 || g.slotId === -1) return;
+    if (affectedSet.has(i) || !hasPlace(g)) return;
     occupy(i, g);   // (placeholders for new subjects are affected, so never occupy here)
   });
 
-  // Every rule-abiding (teacher, time, room) option for class i, best first:
-  // the class's current teacher first, then the teachers who still have room
-  // for it (least loaded, as a share of their maximum, first); never a teacher
-  // it would take over their maximum. For each teacher the times in
-  // placementRank order (the class's old time if still allowed, their preferred
-  // days, then the rest; ties in week order);
-  // the current room first. Times the teacher is unavailable are never offered.
-  function options(i) {
-    const sec = sections[i], old = genes[i];
-    const byRoom = byRoomForUnits(load, facultyById, hoursOf(sec));
-    const teachers = qualifiedFaculty(faculty, sec).sort((a, b) =>
-      (a === old.facultyId ? -1 : 0) - (b === old.facultyId ? -1 : 0) || byRoom(a, b));
-    const roomsToTry = validRooms(rooms, sec).sort((a, b) => (a === old.roomId ? -1 : 0) - (b === old.roomId ? -1 : 0));
-    const slotsToTry = sec.fixedSlotId != null ? [sec.fixedSlotId] : timeSlots.map(t => t.id);
-    const out = [];
-    teachers.forEach(fid => {
-      const fac = facultyById[fid];
-      if (load[fid] + hoursOf(sec) > fac.maxUnits) return;
-      const rank = sid => placementRank(fac, slotById[sid], old.slotId, timeSlots);
-      slotsToTry.slice()
-        .sort((a, b) => rank(b) - rank(a))
-        .forEach(sid => {
-          if (!availableAt(fac, slotById[sid])) return;                 // unavailable, or outside their teaching time
-          roomsToTry.forEach(rid => out.push({ facultyId: fid, roomId: rid, slotId: sid }));
-        });
-    });
-    return out;
+  // What to try for class i, best first: the class's current teacher first, then the teachers who still have room for
+  // it (least loaded, as a share of their maximum, first); never a teacher it would take over their maximum. For each
+  // teacher the starts of each meeting in placementRank order (its old start if still allowed, their preferred days,
+  // then the rest; ties in week order); the current room first. Times the teacher cannot teach are never used (placeFor).
+  function teachersFor(i) {
+    const sec = sections[i], old = genes[i], byRoom = byRoomForUnits(load, facultyById, hoursOf(sec));
+    return qualifiedFaculty(faculty, sec).sort((a, b) =>
+      (a === old.facultyId ? -1 : 0) - (b === old.facultyId ? -1 : 0) || byRoom(a, b))
+      .filter(fid => load[fid] + hoursOf(sec) <= facultyById[fid].maxUnits);
   }
-  // Option o is free for class i when the teacher, the room (unless online) and
-  // the class's section are all unused at that time.
-  const isFree = (i, o) => {
-    if (facOcc[o.facultyId + "-" + o.slotId] != null) return false;
-    if (o.roomId !== ONLINE_ROOM_ID && roomOcc[o.roomId + "-" + o.slotId] != null) return false;
-    const sk = secAt(i, o.slotId);
-    return sk === null || secOcc[sk] == null;
-  };
+  const roomsFor = i => validRooms(rooms, sections[i]).sort((a, b) => (a === genes[i].roomId ? -1 : 0) - (b === genes[i].roomId ? -1 : 0));
+  function startsOf(i, fac) {
+    const sec = sections[i], old = genes[i], two = needsOf(sec).length > 1;
+    return (need, isFirst) => {
+      if (isFirst && sec.fixedSlotId != null) return [startOfPeriod(sec.fixedSlotId)];
+      const was = two && need.kind === "lecture" ? old.lectureSlotId : old.slotId;
+      return sortedBy(startsFor(need.halves, was), t => [-placementRank(fac, t, was)]);
+    };
+  }
 
-  // Place class i in the first free option. Returns true if it fit.
+  // Place class i in the first free place. Returns true if it fit.
   function placeFree(i) {
-    const o = options(i).find(opt => isFree(i, opt));
-    if (!o) return false;
-    occupy(i, o);
-    return true;
+    const rids = roomsFor(i);
+    for (const fid of teachersFor(i)) {
+      const o = placeFor(board, sections, i, facultyById[fid], rids, startsOf(i, facultyById[fid]));
+      if (o) { occupy(i, o); return true; }
+    }
+    return false;
   }
 
-  // "Make room": when class i has no free option, try an option that is
-  // blocked by up to three OTHER classes (holding the teacher, the room and/or
-  // the section's students at that time), move those blockers to a free place
-  // of their own, then put i in.
-  // If a blocker can't be moved, everything is put back exactly as it was.
+  // "Make room": when class i has no free place, try one that is blocked by up to three OTHER classes (holding the
+  // teacher, the room and/or the section's students then), move those blockers to a free place of their own, then put
+  // i in. If a blocker can't be moved, everything is put back exactly as it was.
   const bumped = new Set();
+  function tryAt(i, o) {
+    const blockers = board.holders(i, o);
+    if (blockers.size > 3 || blockers.has(-1)) return false;
+    if (blockers.size === 0) { occupy(i, o); return true; }
+    const saved = Array.from(blockers).map(k => ({ k, g: cur[k] }));
+    saved.forEach(({ k }) => vacate(k));
+    occupy(i, o);
+    const moved = [];
+    const ok = saved.every(({ k }) => { const fit = placeFree(k); if (fit) moved.push(k); return fit; });
+    if (ok) { moved.forEach(k => bumped.add(k)); return true; }
+    // Undo this attempt completely.
+    vacate(i); cur[i] = genes[i];
+    moved.forEach(k => vacate(k));
+    saved.forEach(({ k, g }) => occupy(k, g));
+    return false;
+  }
   function placeWithBump(i) {
-    for (const o of options(i)) {
-      const blockers = new Set();
-      const fk = facOcc[o.facultyId + "-" + o.slotId];
-      if (fk != null) blockers.add(fk);
-      if (o.roomId !== ONLINE_ROOM_ID) { const rk = roomOcc[o.roomId + "-" + o.slotId]; if (rk != null) blockers.add(rk); }
-      const sk = secAt(i, o.slotId);
-      if (sk !== null && secOcc[sk] != null) blockers.add(secOcc[sk]);
-      if (blockers.size === 0) { occupy(i, o); return true; }
-      const saved = Array.from(blockers).map(k => ({ k, g: cur[k] }));
-      saved.forEach(({ k }) => vacate(k));
-      occupy(i, o);
-      const moved = [];
-      const ok = saved.every(({ k }) => { const fit = placeFree(k); if (fit) moved.push(k); return fit; });
-      if (ok) { moved.forEach(k => bumped.add(k)); return true; }
-      // Undo this attempt completely.
-      vacate(i); cur[i] = genes[i];
-      moved.forEach(k => vacate(k));
-      saved.forEach(({ k, g }) => occupy(k, g));
+    const needs = needsOf(sections[i]), main = needs[needs.length - 1], two = needs.length > 1, rids = roomsFor(i);
+    for (const fid of teachersFor(i)) {
+      const fac = facultyById[fid], starts = startsOf(i, fac);
+      const usable = (need, isFirst) => starts(need, isFirst).filter(t => fits(t, need.halves) && !blockedAt(fac, t, need.halves));
+      const lectures = two ? usable(needs[0], true) : [];
+      for (const t of usable(main, !two)) {
+        const apart = lectures.filter(l => !overlaps(l, needs[0].halves, t, main.halves));
+        if (two && !apart.length) continue;
+        // the lecture: the best one that is free, else the best one (its blockers move too)
+        const lecture = two ? [apart.find(l => board.free(i, fid, { start: l, halves: needs[0].halves, roomId: ONLINE_ROOM_ID })) ?? apart[0]] : [];
+        for (const rid of rids) if (tryAt(i, geneFor(needs, fid, rid, lecture.concat(t)))) return true;
+      }
     }
     return false;
   }
@@ -1103,11 +1285,11 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
     // Each round places the affected classes around everything that stays, the stuck ones included;
     // when one more fits nowhere it stays too, and the round starts again.
     for (;;) {
-      [facOcc, roomOcc, secOcc, load].forEach(map => Object.keys(map).forEach(k => { delete map[k]; }));
+      board = makeBoard(sections, rooms);
       faculty.forEach(f => { load[f.id] = 0; });
       genes.forEach((g, i) => {
         cur[i] = g;
-        if ((!affectedSet.has(i) || stuck.has(i)) && g.facultyId !== -1 && g.roomId !== -1 && g.slotId !== -1) occupy(i, g);
+        if ((!affectedSet.has(i) || stuck.has(i)) && hasPlace(g)) occupy(i, g);
       });
       const failed = affected.filter(i => !stuck.has(i) && !placeFree(i));
       if (!failed.length) break;
@@ -1124,7 +1306,7 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
   // too many for their teacher wait for one (withinMaximums).
   const mayGo = i => affectedSet.has(i) || bumped.has(i);
   const changesTo = out => out.map((g, i) => ({ index: i, from: genes[i], to: g }))
-    .filter(c => c.to.facultyId !== c.from.facultyId || c.to.roomId !== c.from.roomId || c.to.slotId !== c.from.slotId);
+    .filter(c => c.to.facultyId !== c.from.facultyId || c.to.roomId !== c.from.roomId || c.to.slotId !== c.from.slotId || c.to.lectureSlotId !== c.from.lectureSlotId);
   if (mutableIdx.length === 0) {      // keepOthers, and every affected class is stuck
     const out = withinMaximums(faculty, sections, genes, mayGo), violations = countViolations(faculty, rooms, sections, timeSlots, out);
     return { genes: out.slice(), fitness: fitness(faculty, rooms, sections, timeSlots, out), convergence: [], violations, feasible: violations.total === 0,
@@ -1177,60 +1359,50 @@ function isLocked(schedule) { return !!schedule && schedule.approvalStatus === "
 function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId, opts) {
   const locked = !!(opts && opts.locked);
   const me = faculty.find(f => f.id === teacherId), others = faculty.filter(f => f.id !== teacherId);
-  const facultyById = Object.fromEntries(faculty.map(f => [f.id, f])), slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
+  const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const capacity = Object.fromEntries(rooms.map(r => [r.id, r.capacity]));
   const all = sections.map((s, i) => genes[i] || { facultyId: -1, roomId: -1, slotId: -1, isNew: true });   // a subject added later has no class yet
-  const placed = g => g.facultyId !== -1 && g.roomId !== -1 && g.slotId !== -1;
-  const load = {}, mySlots = new Set(), roomAt = new Set(), studentsAt = new Set();
+  const board = makeBoard(sections, rooms);           // every class's teacher, room and students, half hour by half hour
+  const load = {};
   faculty.forEach(f => { load[f.id] = 0; });
-  function occupy(i, g) {
-    if (g.roomId !== ONLINE_ROOM_ID) roomAt.add(g.roomId + "-" + g.slotId);
-    const key = keyOf(sections[i]);
-    if (key !== null) studentsAt.add(key + "@" + g.slotId);
-  }
   all.forEach((g, i) => {
-    if (!placed(g)) return;
-    occupy(i, g);
+    if (!hasPlace(g)) return;
+    board.add(i, g);
     if (g.facultyId in load) load[g.facultyId] += hoursOf(sections[i]);
-    if (g.facultyId === me.id) mySlots.add(g.slotId);
   });
   const before = load[me.id], max = Math.max(1, me.maxUnits);
   let mine = before;
   const picks = [], taken = new Set();
   const open = i => !taken.has(i) && all[i].facultyId !== me.id && me.specializations.includes(sections[i].requiredSpecialization);
-  const fits = i => mine + hoursOf(sections[i]) <= me.maxUnits;
-  const free = slotId => !mySlots.has(slotId) && !!slotById[slotId] && availableAt(me, slotById[slotId]);
-  const liked = slotId => ((me.preferredDays || []).includes(slotById[slotId].day) ? 0 : 1);
+  const roomFor = i => mine + hoursOf(sections[i]) <= me.maxUnits;
+  // class i as it is now could be mine: each of its meetings fits a day, I can teach then and I teach nothing else then
+  const free = i => meetingsOf(sections[i], all[i]).every(m => fits(m.start, m.halves) && !blockedAt(me, m.start, m.halves) && board.teacherFree(me.id, m));
+  const liked = t => ((me.preferredDays || []).includes(DAYS[Math.floor(t / HALVES)]) ? 0 : 1);
   const byTime = (a, b) => liked(all[a].slotId) - liked(all[b].slotId) || all[a].slotId - all[b].slotId || a - b;
   const share = f => load[f.id] / Math.max(1, f.maxUnits);
-  const waits = i => !placed(all[i]) && (!!all[i].isNew || !canBePlaced(others, rooms, sections[i]));
+  const waits = i => !hasPlace(all[i]) && (!!all[i].isNew || !canBePlaced(others, rooms, sections[i]));
   function take(i, to, why) {
     picks.push({ index: i, from: all[i], to, why });
-    taken.add(i); mySlots.add(to.slotId); mine += hoursOf(sections[i]);
-    if (!placed(all[i])) occupy(i, to);
-    else if (all[i].facultyId in load) load[all[i].facultyId] -= hoursOf(sections[i]);
+    taken.add(i); mine += hoursOf(sections[i]);
+    if (hasPlace(all[i]) && all[i].facultyId in load) load[all[i].facultyId] -= hoursOf(sections[i]);
+    board.add(i, to);
   }
-  const keepPlace = i => ({ facultyId: me.id, roomId: all[i].roomId, slotId: all[i].slotId });
+  const keepPlace = i => Object.assign({}, all[i], { facultyId: me.id });
   const index = sections.map((_, i) => i);
   // 1. classes nobody could teach
   index.filter(waits).forEach(i => {
-    const s = sections[i], key = keyOf(s);
-    if (!open(i) || !fits(i)) return;
-    const times = s.fixedSlotId != null ? [s.fixedSlotId] : timeSlots.map(t => t.id).sort((a, b) => liked(a) - liked(b) || a - b);
+    const s = sections[i];
+    if (!open(i) || !roomFor(i)) return;
     const labs = validRooms(rooms, s).sort((a, b) => (capacity[a] || 0) - (capacity[b] || 0));
-    for (const slotId of times) {
-      if (!free(slotId) || (key !== null && studentsAt.has(key + "@" + slotId))) continue;
-      const roomId = labs.find(r => r === ONLINE_ROOM_ID || !roomAt.has(r + "-" + slotId));
-      if (roomId === undefined) continue;
-      take(i, { facultyId: me.id, roomId, slotId }, "noTeacher");
-      return;
-    }
+    const starts = (need, isFirst) => (isFirst && s.fixedSlotId != null ? [startOfPeriod(s.fixedSlotId)] : sortedBy(startsFor(need.halves), t => [liked(t)]));
+    const place = placeFor(board, sections, i, me, labs, starts);
+    if (place) take(i, place, "noTeacher");
   });
   // 2. classes whose teacher is gone
-  index.filter(i => placed(all[i]) && !facultyById[all[i].facultyId]).sort(byTime)
-    .forEach(i => { if (open(i) && fits(i) && free(all[i].slotId)) take(i, keepPlace(i), "left"); });
+  index.filter(i => hasPlace(all[i]) && !facultyById[all[i].facultyId]).sort(byTime)
+    .forEach(i => { if (open(i) && roomFor(i) && free(i)) take(i, keepPlace(i), "left"); });
   // 3. and 4.: the classes of a teacher that could be taken over now, best first
-  const classesOf = f => index.filter(i => placed(all[i]) && all[i].facultyId === f.id && open(i) && fits(i) && free(all[i].slotId)).sort(byTime);
+  const classesOf = f => index.filter(i => hasPlace(all[i]) && all[i].facultyId === f.id && open(i) && roomFor(i) && free(i)).sort(byTime);
   const busiest = list => list.slice().sort((a, b) => share(b) - share(a));   // ties keep the list's order
   for (;;) {
     const from = !locked && busiest(others.filter(f => load[f.id] > f.maxUnits)).map(classesOf).find(list => list.length);
@@ -1253,9 +1425,9 @@ function giveClasses(faculty, rooms, sections, timeSlots, genes, teacherId, opts
   }
   let none = null;
   if (!picks.length) {
-    const inArea = index.filter(i => open(i) && (placed(all[i]) || waits(i)));
-    none = !inArea.length ? "area" : !inArea.some(fits) ? "full" : locked ? "locked"
-      : !inArea.some(i => fits(i) && (!placed(all[i]) || free(all[i].slotId))) ? "time" : "even";
+    const inArea = index.filter(i => open(i) && (hasPlace(all[i]) || waits(i)));
+    none = !inArea.length ? "area" : !inArea.some(roomFor) ? "full" : locked ? "locked"
+      : !inArea.some(i => roomFor(i) && (!hasPlace(all[i]) || free(i))) ? "time" : "even";
   }
   return { picks, load: before, max: me.maxUnits, target: Math.round(fair() * me.maxUnits * 10) / 10, none };
 }
@@ -1541,4 +1713,5 @@ window.SchedEngine = {
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
   scheduleStage, dayText, shortWhen, loadSentence, andList, pageNumbers,
+  HALVES, startOfPeriod, periodOfStart, fits, overlaps, timeOf, needsOf, meetingsOf, isPlaced, blockedAt, timeText, lanes,
 };

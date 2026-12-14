@@ -819,34 +819,23 @@
     eq(JSON.stringify(r.genes[0]), JSON.stringify(genes[0]), "class 0 stays where it is");
   });
 
-  // Teacher A asked to move class 0 from Monday P2 to Wednesday P2, but A already teaches
-  // class 1 (another section) at Wednesday P2. Both classes are online.
-  function askedOntoWednesday(preferredDays) {
+  // Leave and availability requests were removed (2026-12-14). A teacher may still hold the times an old request asked
+  // for (preferredSlotIds): they no longer count. Teacher A's class 0 at Monday P2 must move (A can no longer teach then);
+  // A once asked for Wednesday P2, where A teaches class 1. Monday is A's preferred day.
+  test("repairSchedule and fitness: times once asked for in a request no longer count (2026-12-14)", () => {
     const d = {
-      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [slotAt("Mon", 2)], preferredSlotIds: [slotAt("Wed", 2)], preferredDays }],
+      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [slotAt("Mon", 2)], preferredSlotIds: [slotAt("Wed", 2)], preferredDays: ["Mon"] }],
       rooms: [],
       sections: [sec({ id: 0, roomTypeRequired: "online", sectionName: "BSIT-1A" }), sec({ id: 1, roomTypeRequired: "online", sectionName: "BSIT-1B" })],
     };
     const genes = [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 2) }, { facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Wed", 2) }];
-    return { d, genes };
-  }
-
-  test("repairSchedule: a class asked onto Wednesday stays on Wednesday when the exact time is taken", () => {
-    // Monday and Wednesday are both preferred days; Monday comes first in the week, which used to win.
-    const { d, genes } = askedOntoWednesday(["Mon", "Wed"]);
-    const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, genes, GA);
-    eq(brokenRules(d, r.genes).join(", "), "", "broke a rule");
-    eq(SLOTS[r.genes[0].slotId].day, "Wed", "class 0 should stay on the day asked for, went to " + SLOTS[r.genes[0].slotId].label);
-    eq(JSON.stringify(r.genes[1]), JSON.stringify(genes[1]), "class 1 stays where it is");
-  });
-
-  test("repairSchedule: the update's polish does not pull a moved class back to a preferred day", () => {
-    // Only Monday is a preferred day: the Genetic Algorithm's polish used to undo the move to Wednesday.
-    const { d, genes } = askedOntoWednesday(["Mon"]);
     for (let run = 0; run < 3; run++) {
       const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, genes, GA);
-      eq(SLOTS[r.genes[0].slotId].day, "Wed", "run " + run + ": class 0 went to " + SLOTS[r.genes[0].slotId].label);
+      eq(brokenRules(d, r.genes).join(", "), "", "broke a rule");
+      eq(SLOTS[r.genes[0].slotId].day, "Mon", "run " + run + ": the preferred day, not the day once asked for; went to " + SLOTS[r.genes[0].slotId].label);
     }
+    const score = more => E.fitness([Object.assign({}, d.faculty[0], more)], d.rooms, d.sections, SLOTS, genes);
+    eq(score({}), score({ preferredSlotIds: [] }), "the same score with or without them");
   });
 
   test("repairSchedule: a class whose time is still allowed keeps its time when only its room must change", () => {
@@ -862,18 +851,6 @@
     eq(JSON.stringify(r.genes[0]), JSON.stringify({ facultyId: 0, roomId: 1, slotId: slotAt("Tue", 3) }), "same teacher and time, new room");
   });
 
-  // Teacher A's class on Tuesday P2 has to move (A can no longer teach then). A prefers Mondays,
-  // but A cannot teach on Monday in the daytime, so Monday's only free times are in the evening.
-  function mondayEveningOnly(preferredSlotIds) {
-    const mondayDaytime = [1, 2, 3, 4, 5, 6].map(p => slotAt("Mon", p));
-    const d = {
-      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, preferredDays: ["Mon"], preferredSlotIds,
-                  unavailableSlotIds: mondayDaytime.concat([slotAt("Tue", 2)]) }],
-      rooms: [], sections: [sec({ id: 0, roomTypeRequired: "online", sectionName: "BSIT-1A" })],
-    };
-    return { d, genes: [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Tue", 2) }] };
-  }
-
   test("repairSchedule: a moved class stays inside its teacher's teaching time", () => {
     // Teacher A teaches only in the evening; A's class on Mon P8 must move (A can no longer teach then).
     const d = {
@@ -884,12 +861,6 @@
     const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 8) }], GA);
     eq(brokenRules(d, r.genes).join(", "), "", "broke a rule");
     assert(SLOTS[r.genes[0].slotId].period >= 7, "went outside the evening: " + SLOTS[r.genes[0].slotId].label);
-  });
-
-  test("repairSchedule: an evening time the teacher asked for is still used first", () => {
-    const { d, genes } = mondayEveningOnly([slotAt("Mon", 8)]);
-    const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, genes, GA);
-    eq(SLOTS[r.genes[0].slotId].label, "Mon 5:30-7:00 PM", "the time asked for");
   });
 
   test("whyNotAt: names what stops a class from being at a time", () => {
@@ -971,21 +942,8 @@
     eq(E.describeSlots([slotAt("Tue", 3), 9999], byId), "Tue P3", "an unknown time is left out");
   });
 
-  test("requestTimesText: the times a request blocks, and the times it prefers", () => {
-    const byId = Object.fromEntries(SLOTS.map(s => [s.id, s]));
-    const wed = SLOTS.filter(s => s.day === "Wed").map(s => s.id);
-    eq(E.requestTimesText({ type: "Leave Request", slotIds: [slotAt("Mon", 1)], preferredSlotIds: [] }, byId), "Away: Mon P1");
-    eq(E.requestTimesText({ type: "Availability Change", slotIds: [slotAt("Mon", 1)], preferredSlotIds: wed }, byId), "Can't teach: Mon P1 · Prefers: Wed (all day)");
-    eq(E.requestTimesText({ type: "Availability Change", slotIds: [], preferredSlotIds: [] }, byId), "No time slots selected");
-  });
-
-  test("requestSubject and newRequestText: the subject a request is about, and the notice about a new one", () => {
-    const byId = Object.fromEntries(SLOTS.map(s => [s.id, s]));
-    eq(E.requestSubject({ subjectText: "IT302 · BSIT-3A" }), "IT302 · BSIT-3A");
-    [{}, { subjectText: null }, { subjectText: 5 }, null, undefined].forEach(r => eq(E.requestSubject(r), "", JSON.stringify(r)));
-    const times = { slotIds: [slotAt("Mon", 1)], preferredSlotIds: [] };
-    eq(E.newRequestText({ type: "Availability Change", ...times }, "Ana Cruz", byId), "New availability change from Ana Cruz: Can't teach: Mon P1.", "without a subject: as before");
-    eq(E.newRequestText({ type: "Leave Request", ...times, subjectText: "IT302 · BSIT-3A" }, "Ana Cruz", byId), "New leave request from Ana Cruz for IT302 · BSIT-3A: Away: Mon P1.");
+  test("leave and availability requests are gone (2026-12-14): the engine has nothing for them", () => {
+    ["requestTimesText", "requestSubject", "newRequestText", "requestAsk", "leaveAt", "leaveText", "putBack"].forEach(k => eq(typeof E[k], "undefined", k));
   });
 
   test("averageUnits: all assigned units divided by the number of teachers", () => {
@@ -1202,8 +1160,8 @@
     eq(by(1).reason, "Free at this time · 0 of 21 hours", "its own class: not busy, not counted");
     eq(by(2).problem, "Can't teach at this time"); eq(by(3).problem, "Teaches only in the Evening");
     eq(by(4).problem, "Teaches for another department at this time"); eq(by(4).hours, 3);
-    eq(by(5).reason, "Free at this time · 6 of 21 hours · prefers this time", "a shared teacher's hours elsewhere count");
-    eq(order(s.filter(x => x.ok)), "5,1");
+    eq(by(5).reason, "Free at this time · 6 of 21 hours", "a shared teacher's hours elsewhere count; a time once asked for in a request is no preference (2026-12-14)");
+    eq(order(s.filter(x => x.ok)), "1,5", "the lighter load first");
     eq(E.suggestTeachers(faculty, sections, genes, 0, null)[0].reason, "0 of 21 hours", "no time chosen: nothing is said about one");
   });
 
@@ -1215,32 +1173,6 @@
     eq(why(teach(9, ["Programming"], 12, { teachingTimes: ["Evening"] })), "time", "never free when they are");
     eq(why(teach(9, ["Programming"], 3), [at(1, "Mon", 1), at(9, "Tue", 1)]), "full", "already at the maximum");
     eq(why(teach(9, ["Programming"], 6), [at(1, "Mon", 1), at(9, "Tue", 1)]), "even", "nobody carries more");
-  });
-
-  // ---- an ended leave: its classes go back (putBack) ----
-  test("an ended leave: its classes go back to where they were, unless that breaks a rule there; the others are left alone", () => {
-    const rooms = [{ id: 0, name: "Lab 1", type: "laboratory", capacity: 40 }];
-    const lab = n => cls(n, { roomTypeRequired: "laboratory" }), none = { facultyId: -1, roomId: -1, slotId: -1 };
-    const faculty = [teach(1, ["Programming"], 30, { unavailableSlotIds: [slotAt("Tue", 3)] }), teach(2, ["Programming"], 30)];
-    const sections = [lab(0), lab(1), cls(2), cls(3), lab(4), cls(5), cls(6)];
-    // The leave moved teacher 1's Tuesday classes to Wednesday. Since then class 3 went to teacher 2, class 5 was taken off
-    // the schedule, and teacher 2's class 4 took Lab 1 at Tue P2. Teacher 1 is still unavailable at Tue P3 (another request).
-    const genes = [at(1, "Wed", 1, 0), at(1, "Wed", 2, 0), at(1, "Wed", 3), at(2, "Wed", 4), at(2, "Tue", 2, 0), none, at(1, "Tue", 6)];
-    const before = [[0, "Tue", 1, 0], [1, "Tue", 2, 0], [2, "Tue", 3], [3, "Tue", 4], [5, "Tue", 5], [6, "Tue", 6], [99, "Tue", 7]]
-      .map(([subjectId, day, period, roomId]) => ({ subjectId, roomId: roomId == null ? E.ONLINE_ROOM_ID : roomId, slotId: slotAt(day, period) }));
-    const r = E.putBack(faculty, rooms, sections, SLOTS, genes, 1, before);
-    eq(r.changes.map(c => c.index).join(), "0", "only class 0 can go back");
-    eq(JSON.stringify(r.changes[0]), JSON.stringify({ index: 0, from: genes[0], to: at(1, "Tue", 1, 0) }));
-    eq(r.stays.map(x => x.index).join(), "1,2", "Lab 1 is taken at Tue P2, and the teacher is still unavailable at Tue P3");
-    eq(JSON.stringify(r.stays[0].to), JSON.stringify(at(1, "Tue", 2, 0)), "where it would have gone");
-    eq(JSON.stringify(r.genes[0]), JSON.stringify(at(1, "Tue", 1, 0)));
-    r.genes.forEach((g, i) => { if (i !== 0) assert(g === genes[i], "class " + i + " is untouched"); });
-    eq(brokenRules({ faculty, rooms, sections }, r.genes).length, 0);
-    // By the subjects' ids, not their positions.
-    const rev = E.putBack(faculty, rooms, sections.slice().reverse(), SLOTS, genes.slice().reverse(), 1, before);
-    eq(rev.changes.map(c => c.index).join() + " " + rev.stays.map(x => x.index).join(), "6 5,4");
-    // Nothing recorded (a leave approved before this version), or nothing moved: nothing to do.
-    eq(JSON.stringify(E.putBack(faculty, rooms, sections, SLOTS, genes, 1, undefined)), JSON.stringify({ genes, changes: [], stays: [] }));
   });
 
   // ---------------- the Overview's sentences (engine.js, used by app.jsx) ----------------
@@ -1285,33 +1217,11 @@
     eq(E.loadSentence(b({ "Balanced": 1 }), 1), "Most teachers have a balanced load.");
   });
 
-  test("lists in sentences, and what a request asks for", () => {
+  test("lists in sentences", () => {
     eq(E.andList([]), "");
     eq(E.andList(["Mon"]), "Mon");
     eq(E.andList(["Mon", "Tue"]), "Mon and Tue");
     eq(E.andList(["Mon", "Tue", "Wed", "Fri", "Sat"]), "Mon, Tue, Wed, Fri and Sat");
-    eq(E.requestAsk("Leave Request"), "asks for leave");
-    eq(E.requestAsk("Availability Change"), "asks to change their availability");
-  });
-
-  test("a leave covers its teacher's classes at its times until its last day, and says when", () => {
-    const L = { id: 1, type: "Leave Request", status: "Approved", facultyId: 7, slotIds: [3, 4], dateFrom: "2026-12-10", dateTo: "2026-12-12" };
-    const others = [{ ...L, id: 2, status: "Pending" }, { ...L, id: 3, type: "Availability Change" }, { ...L, id: 4, status: "Ended" }];
-    eq(E.leaveAt(others.concat([L]), 7, 3, "2026-12-08"), L, "approved: shown from before it starts");
-    eq(E.leaveAt([L], 7, 4, "2026-12-12"), L, "its last day");
-    eq(E.leaveAt([L], 7, 3, "2026-12-13"), null, "the week after: the normal schedule");
-    eq(E.leaveAt([L], 7, 5, "2026-12-10"), null, "another time");
-    eq(E.leaveAt([L], 8, 3, "2026-12-10"), null, "another teacher");
-    eq(E.leaveAt(others, 7, 3, "2026-12-10"), null, "pending, an availability change, an ended leave");
-    eq(E.leaveAt(undefined, 7, 3, "2026-12-10"), null, "no requests");
-    const open = { ...L, dateTo: "" };
-    eq(E.leaveAt([open], 7, 3, "2027-06-01"), open, "no last day: until it is ended");
-    eq(E.leaveText(L), "On leave Dec 10–12");
-    eq(E.leaveText({ ...L, dateTo: "2026-12-10" }), "On leave Dec 10");
-    eq(E.leaveText({ ...L, dateTo: "2027-01-02" }), "On leave Dec 10–Jan 2");
-    eq(E.leaveText(open), "On leave from Dec 10");
-    eq(E.leaveText({ ...L, dateFrom: "" }), "On leave until Dec 12");
-    eq(E.leaveText({ ...L, dateFrom: "", dateTo: "" }), "On leave");
   });
 
   test("page buttons: every page up to 7, otherwise the first, the last, the current one and its neighbours, with … for a gap", () => {
@@ -1343,6 +1253,18 @@
     const r = E.preferredDayCounts(genes, facultyById, slots);
     eq(r.preferred, 1, "on a preferred day");
     eq(r.other, 1, "on another day");
+  });
+
+  // Department approval: Full Regenerate keeps the approved departments' classes and builds the others again around them.
+  test("keepGenes: the kept classes stay, the others are built again around them without conflicts", () => {
+    const s = E.generateSyntheticData(20, 48, 12, 1), settings = { generations: 140, popSize: 50 };
+    const first = E.runGA(s.faculty, s.rooms, s.sections, s.timeSlots, settings);
+    const keepGenes = first.genes.map((g, i) => (i % 2 === 0 ? g : null));
+    const again = E.runGA(s.faculty, s.rooms, s.sections, s.timeSlots, Object.assign({ keepGenes }, settings));
+    keepGenes.forEach((g, i) => { if (g) eq(JSON.stringify(again.genes[i]), JSON.stringify(g), "class " + i + " moved"); });
+    const rebuilt = again.genes.filter((g, i) => !keepGenes[i] && JSON.stringify(g) !== JSON.stringify(first.genes[i])).length;
+    assert(rebuilt > 0, "nothing was built again");
+    assert(again.violations.total <= first.violations.total, "conflicts went up: " + first.violations.total + " → " + again.violations.total);
   });
 
   // ---------------- run everything ----------------

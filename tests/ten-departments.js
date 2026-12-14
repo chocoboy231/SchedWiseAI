@@ -10,11 +10,11 @@
   // The ten departments of the list; those without a program code get one here, so every one of them has classes.
   const DEPTS = () => D.DEFAULT_DEPARTMENTS.map(d => Object.assign(clone(d), d.programs.length ? {} : { programs: ["P_" + d.id] }));
   // A school with all of them. Of each department: two teachers of its own, six classes (two sections; one of them General
-  // Education), a request and notices. Shared: three General Education teachers, and one who can teach for the first two
+  // Education) and notices. Shared: three General Education teachers, and one who can teach for the first two
   // departments. In no department: a class of the program NONE with its teacher, a class without a program, a teacher of
   // an area nobody needs. Every name and code says whose it is. Three laboratories, used by all.
   function school() {
-    const depts = DEPTS(), faculty = [], sections = [], genes = [], requests = [], notes = [];
+    const depts = DEPTS(), faculty = [], sections = [], genes = [], notes = [];
     const teacher = (name, areas, more) => { faculty.push(Object.assign({ id: 100 + faculty.length, name, idNumber: "ID_" + name.replace(/ /g, "_"), specializations: areas, maxUnits: 30, preferredDays: E.DAYS.slice(),
       teachingTimes: [], unavailableSlotIds: [], preferredSlotIds: [], employmentStatus: "Full-time" }, more)); return faculty[faculty.length - 1]; };
     const used = new Set(), rooms = [1, 2, 3].map(n => ({ id: n, name: "Lab " + n, type: "laboratory", capacity: 50 }));
@@ -34,10 +34,8 @@
         add(Object.assign({ subjectCode: "C_" + d.id + "_2", requiredSpecialization: "Area_" + d.id }, base, { roomTypeRequired: "laboratory" }), k < 2 && j === 1 ? both : own[1]);
         add(Object.assign({ subjectCode: "G_" + d.id + "_3", requiredSpecialization: "General Education" }, base), ge[(k + j) % 3]);
       });
-      requests.push({ id: 9000 + k, facultyId: own[0].id, type: "Leave Request", status: "Pending", description: "Reason_" + d.id, slotIds: [50], preferredSlotIds: [], addedSlotIds: [], addedPreferredSlotIds: [], createdAt: "2026-12-01T00:00:00.000Z" });
       notes.push({ id: 7000 + k, message: "Notice_" + d.id, timestamp: "2026-12-01T00:00:00.000Z", readBy: [], facultyId: own[0].id });
     });
-    requests.push({ id: 9900, facultyId: ge[0].id, type: "Leave Request", status: "Pending", description: "Reason_shared", slotIds: [51], preferredSlotIds: [], addedSlotIds: [], addedPreferredSlotIds: [] });
     notes.push({ id: 7900, message: "Notice_shared", timestamp: "2026-12-01T00:00:00.000Z", readBy: [], facultyId: ge[0].id }, { id: 7901, message: "News_all", timestamp: "2026-12-01T00:00:00.000Z", readBy: [], audience: "all" },
       { id: 7902, message: "System_notice", timestamp: "2026-12-01T00:00:00.000Z", readBy: [] });
     add({ subjectCode: "N_none_1", sectionName: "Sec_none_1A", program: "NONE", requiredSpecialization: "Area_none" }, teacher("Own_none_1", ["Area_none"]));
@@ -46,7 +44,7 @@
     const slots = E.buildTimeSlots(), violations = E.countViolations(faculty, rooms, sections, slots, genes);
     const result = { id: 1, kind: "full", generatedAt: "2026-12-01T00:00:00.000Z", approvalStatus: "Pending Review", approvalComment: "", genes, violations, feasible: violations.total === 0, fitness: 12.5,
       convergence: [{ best: 1, avg: 0 }], elapsedMs: 5, settings: { generations: 1, popSize: 2 }, needsRegeneration: null, updateSummary: null };
-    const data = { faculty, rooms, sections, result, leaveRequests: requests, notifications: notes, scheduleHistory: [clone(result), Object.assign(clone(result), { id: 0 })],
+    const data = { faculty, rooms, sections, result, notifications: notes, scheduleHistory: [clone(result), Object.assign(clone(result), { id: 0 })],
       activityLog: [{ id: 1, kind: "Export", detail: "Activity_x", timestamp: "2026-12-01T00:00:00.000Z" }], chairDept: "All", datasetKind: "school", datasetInfo: { fileName: "school.xlsx", uploadedAt: "2026-12-01T00:00:00.000Z" }, sampleChosen: false, periodsPerDay: E.PERIODS };
     return { depts, data, ge, both, of: id => ({ dept: depts.find(d => d.id === id), classes: sections.filter(s => (depts.find(d => d.id === id).programs).includes(s.program)), teachers: faculty.filter(f => f.name.startsWith("Own_" + id + "_")) }) };
   }

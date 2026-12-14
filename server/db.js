@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------
    One SQLite file (node:sqlite, built into Node.js; nothing to install).
    Every kind of information has its own table, and the lists inside a
-   record (a teacher's subject areas, the times of a request) have their
+   record (a teacher's subject areas, a schedule's classes) have their
    own small tables, so every column holds one value. The diagram is in
    docs/superpowers/specs/2026-11-29-server-database-design.md.
 
@@ -76,14 +76,8 @@ CREATE TABLE IF NOT EXISTS schedule_classes (
 -- One row per class in a schedule, so a class can never have a second teacher.
 CREATE UNIQUE INDEX IF NOT EXISTS one_teacher_per_class ON schedule_classes (schedule_row_id, subject_id);
 
-CREATE TABLE IF NOT EXISTS requests (
-  id TEXT PRIMARY KEY, position INTEGER NOT NULL, faculty_id INTEGER NOT NULL, type TEXT NOT NULL, status TEXT NOT NULL,
-  reason TEXT, date_from TEXT, date_to TEXT, created_at TEXT, decided_at TEXT, ended_at TEXT, extra TEXT,
-  subject_id INTEGER, subject_text TEXT);
-CREATE TABLE IF NOT EXISTS request_slots (
-  request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('blocked', 'preferred', 'added', 'added-preferred')), position INTEGER NOT NULL, slot_id INTEGER NOT NULL,
-  PRIMARY KEY (request_id, kind, position));
+-- Leave and availability requests were removed on 2026-12-14. A file made before keeps its requests and request_slots
+-- tables as they are: nothing reads or writes them, and nothing refers to them.
 
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL, faculty_name TEXT,
@@ -113,7 +107,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
 
 // Columns that came after the first version of the database. A new database has them from SCHEMA; a file made
 // before gets them when it is opened (its rows have no value there), and keeps everything it holds.
-const ADDED_COLUMNS = [["requests", "subject_id", "INTEGER"], ["requests", "subject_text", "TEXT"], ["faculty", "id_number", "TEXT"],
+const ADDED_COLUMNS = [["faculty", "id_number", "TEXT"],
   ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"],
   ["accounts", "department", "TEXT"], ["faculty", "last_name", "TEXT"], ["faculty", "first_name", "TEXT"], ["faculty", "middle_name", "TEXT"],
   ["subjects", "lab_units", "INTEGER"]];
@@ -163,9 +157,6 @@ const SUBJECT_FIELDS = ["id", "subjectCode", "subjectName", "sectionName", "prog
   "yearLevel", "semester", "schoolYear", "category", "fixedSlotId", "prerequisiteCode", "orangeAppsCode", "classInCode"];
 const SCHEDULE_FIELDS = ["id", "kind", "generatedAt", "approvalStatus", "approvalComment", "fitness", "feasible", "elapsedMs", "settings", "violations",
   "convergence", "needsRegeneration", "updateSummary", "genes"];
-const REQUEST_FIELDS = ["id", "facultyId", "type", "status", "description", "dateFrom", "dateTo", "createdAt", "decidedAt", "endedAt",
-  "slotIds", "preferredSlotIds", "addedSlotIds", "addedPreferredSlotIds", "subjectId", "subjectText"];
-const REQUEST_LISTS = [["slotIds", "blocked"], ["preferredSlotIds", "preferred"], ["addedSlotIds", "added"], ["addedPreferredSlotIds", "added-preferred"]];
 const NOTIFICATION_FIELDS = ["id", "message", "timestamp", "audience", "facultyId", "request", "read", "readBy"];
 const ACTIVITY_FIELDS = ["id", "kind", "detail", "timestamp"];
 const SETTING_KEYS = ["chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
@@ -229,7 +220,7 @@ function saveSchoolData(db, d) {
     if ((list || []).some(x => !Number.isInteger(x.id))) throw Object.assign(new Error(what + " ids must be whole numbers."), { badData: true });
   }
   return transaction(db, () => {
-    db.exec("DELETE FROM faculty; DELETE FROM rooms; DELETE FROM subjects; DELETE FROM schedules; DELETE FROM requests; DELETE FROM activity_log;");
+    db.exec("DELETE FROM faculty; DELETE FROM rooms; DELETE FROM subjects; DELETE FROM schedules; DELETE FROM activity_log;");
     const addF = db.prepare("INSERT INTO faculty (id, position, name, max_units, employment_status, academic_rank, extra, id_number, last_name, first_name, middle_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     const addArea = db.prepare("INSERT INTO faculty_subject_areas (faculty_id, position, area) VALUES (?, ?, ?)");
     const addDay = db.prepare("INSERT INTO faculty_days (faculty_id, position, day) VALUES (?, ?, ?)");
@@ -255,15 +246,6 @@ function saveSchoolData(db, d) {
       s.fixedSlotId ?? null, s.prerequisiteCode ?? null, extraOf(s, SUBJECT_FIELDS), s.orangeAppsCode || null, s.classInCode || null, s.labUnits ?? null));
     if (d.result) insertSchedule(db, d.result, "current", 0, subjects);
     (d.scheduleHistory || []).forEach((h, i) => insertSchedule(db, h, "version", i, subjects));
-    const addQ = db.prepare(`INSERT INTO requests (id, position, faculty_id, type, status, reason, date_from, date_to, created_at, decided_at, ended_at, extra,
-      subject_id, subject_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    const addQSlot = db.prepare("INSERT INTO request_slots (request_id, kind, position, slot_id) VALUES (?, ?, ?, ?)");
-    (d.leaveRequests || []).forEach((r, i) => {
-      const id = idText(r.id);
-      addQ.run(id, i, r.facultyId, r.type, r.status, r.description ?? null, r.dateFrom ?? null, r.dateTo ?? null, r.createdAt ?? null,
-        r.decidedAt ?? null, r.endedAt ?? null, extraOf(r, REQUEST_FIELDS), r.subjectId ?? null, r.subjectText ?? null);
-      REQUEST_LISTS.forEach(([field, kind]) => (r[field] || []).forEach((x, k) => addQSlot.run(id, kind, k, x)));
-    });
     // Notifications are updated in place, so the read marks of those that stay are kept.
     const notes = d.notifications || [];
     const upsert = db.prepare(`INSERT INTO notifications (id, position, message, created_at, audience, faculty_id, about_request, legacy_read, extra)
@@ -309,11 +291,6 @@ const dataVersion = db => getSetting(db, "data.version", 0);
 function outdateCopies(db) { if (dataVersion(db)) setSetting(db, "data.version", dataVersion(db) + 1); }
 // The program of every subject, in order: [{ program }].
 const subjectPrograms = db => db.prepare("SELECT program FROM subjects ORDER BY position").all().map(r => ({ program: r.program }));
-// The approval status of the saved schedule, or null when there is none.
-function scheduleStatus(db) {
-  const row = db.prepare("SELECT approval_status FROM schedules WHERE role = 'current'").get();
-  return row ? row.approval_status : null;
-}
 
 // loadSchoolData(db, { readerId }) -> { data, version }; data is null when nothing has been saved yet.
 // Each notification's readBy is [readerId] when that account has read it, otherwise []. A notification
@@ -354,15 +331,6 @@ function loadSchoolData(db, options) {
     put(o, "orangeAppsCode", s.orangeapps_code); put(o, "classInCode", s.classin_code);
     return withExtra(o, s.extra);
   });
-  const qslots = lists("SELECT * FROM request_slots ORDER BY request_id, kind, position", "request_id");
-  const leaveRequests = db.prepare("SELECT * FROM requests ORDER BY position").all().map(r => {
-    const o = { id: idValue(r.id), facultyId: r.faculty_id, type: r.type, status: r.status };
-    put(o, "description", r.reason); put(o, "dateFrom", r.date_from); put(o, "dateTo", r.date_to);
-    put(o, "createdAt", r.created_at); put(o, "decidedAt", r.decided_at); put(o, "endedAt", r.ended_at);
-    put(o, "subjectId", r.subject_id); put(o, "subjectText", r.subject_text);
-    REQUEST_LISTS.forEach(([field, kind]) => { o[field] = (qslots.get(r.id) || []).filter(x => x.kind === kind).map(x => x.slot_id); });
-    return withExtra(o, r.extra);
-  });
   const read = new Set(readerId ? db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(readerId).map(r => r.notification_id) : []);
   const notifications = db.prepare("SELECT * FROM notifications ORDER BY position").all().map(n => {
     const o = { id: idValue(n.id), message: n.message };
@@ -374,7 +342,7 @@ function loadSchoolData(db, options) {
   });
   const activityLog = db.prepare("SELECT * FROM activity_log ORDER BY position").all()
     .map(a => withExtra(put({ id: idValue(a.id), kind: a.kind, detail: a.detail }, "timestamp", a.at), a.extra));
-  const data = Object.assign({ faculty, rooms, sections }, loadSchedules(db), { leaveRequests, notifications, activityLog });
+  const data = Object.assign({ faculty, rooms, sections }, loadSchedules(db), { notifications, activityLog });
   SETTING_KEYS.forEach(k => { data[k] = getSetting(db, "data." + k, null); });
   return { data, version };
 }
@@ -471,7 +439,7 @@ function markRead(db, accountId, ids) {
 const readIdsOf = (db, accountId) => db.prepare("SELECT notification_id FROM notification_reads WHERE account_id = ?").all(accountId).map(r => idValue(r.notification_id));
 
 module.exports = {
-  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, scheduleStatus, loadSchoolData,
+  LOG_MAX, prepareDatabase, openDatabase, transaction, getSetting, setSetting, saveSchoolData, dataVersion, outdateCopies, subjectPrograms, loadSchoolData,
   insertAccount, updateAccount, findAccountById, findAccountByUsername, listAccounts, deleteAccount,
   createSession, findSession, hasNewerSignIn, touchSession, updateSession, deleteSession, deleteSessionsOf, deleteStaleSessions,
   loadGuard, saveGuard, addLogEntry, listLog, markRead, readIdsOf,

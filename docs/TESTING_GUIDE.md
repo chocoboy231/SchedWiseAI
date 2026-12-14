@@ -15,7 +15,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 7. [F. Subjects, rooms and platform codes](#f-subjects-rooms-and-platform-codes)
 8. [G. CSV import and export](#g-csv-import-and-export)
 9. [H. Teaching load and departments](#h-teaching-load-and-departments)
-10. [I. Availability and leave](#i-availability-and-leave)
+10. [I. Unavailable times](#i-unavailable-times)
 11. [J. History, reports and notifications](#j-history-reports-and-notifications)
 12. [K. Saving, backup and reset](#k-saving-backup-and-reset)
 13. [L. Devices, browsers and performance](#l-devices-browsers-and-performance)
@@ -45,6 +45,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 - To start a test from a known state: sign in as **Super Admin**, open **Settings → Testing tools → Standard sample** and confirm. That gives 9 faculty, 18 subjects and 6 labs, with no schedule yet. Sign-in accounts are not part of the data: loading a sample keeps every account.
 - **A schedule is generated only from data someone put in:** the school's uploaded workbook (section N), or a sample loaded in Testing tools or with Reset Data. On the sample a new database starts with, Generate Schedule is replaced by **Upload school data** (test N10), so load the Standard sample as above before the tests that generate.
 - **An approved schedule is locked** (tests B13 to B19). When a test loads a sample, regenerates, edits a class or uploads a workbook, and the schedule is approved, press **Unlock…** on Class Schedules first (Super Admin).
+- **To approve a schedule** (B5), every department with classes answers **Approve** in the **Schedule status** card: its Dean or Program Chair (Information Technology: `chair1` or `dean1`), or the Super Admin for a department without one and for **Other classes**. While only some have approved, loading a sample or resetting waits too: the Super Admin presses **Reopen** first.
 
 **Roles**
 
@@ -56,7 +57,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 
 Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only the Super Admin also sees **Reset Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The **Excel importer** card is on the right of **Class Schedules** for the Super Admin. All of these rules come from one permission table (README, *Roles and access*).
 
-**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department) and a Faculty Member (`teacher1`) linked to any teacher in the Faculty list. Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
+**Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department) and a Faculty Member linked to any teacher in the Faculty list (its username is that teacher's ID number; this guide calls it `teacher1`). Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
 
 **How to record results**
 
@@ -66,7 +67,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 - *Schedule*: the generated weekly timetable. *Gene* or *class*: one subject section placed at a day, period, teacher and room.
 - *Conflict*: a rule the schedule breaks, such as one teacher in two places at once.
-- *Pending Review / Approved / Rejected*: the approval status of the current schedule. An approved schedule is *locked* (B13).
+- *Pending Review / Approved*: the approval status of the current schedule. Each department answers **Approve** or **Not yet** for its own classes; when all have approved, the schedule is *Approved* and *locked* (B13).
 
 ---
 
@@ -82,10 +83,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A2. One account per role**
-1. Open **Accounts** and press **Add account**. Make a *Program Chair* account (the employee number `chair1`, the department **Information Technology**), a *Dean* account (`dean1`, the same department) and a *Faculty Member* account `teacher1` with any teacher. For each, type a temporary password or press **Suggest**, and write it down.
-2. Try to make a second account with the username `TEACHER1`, and another Faculty Member account for the same teacher.
+1. Open **Accounts** and press **Add account**. Make a *Program Chair* account (the employee number `chair1`, the department **Information Technology**), a *Dean* account (`dean1`, the same department) and a *Faculty Member* account for any teacher: once the teacher is chosen, the form shows **Username:** with their ID number, and there is no name or username to type. This guide calls that account `teacher1`. For each, type a temporary password or press **Suggest**, and write it down with the username.
+2. Try to make a *Super Admin* account with the username `CHAIR1`, and another Faculty Member account for the same teacher.
 
-*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` shows its teacher, and `chair1` and `dean1` their department (the employee number is the username); the Role column says Program Chair and Dean. The yellow note "Only one account can manage accounts…" stays: only a Super Admin manages accounts, and there is one. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
+*Expected:* (1) Each account is listed with its role and the status "Must choose a password"; `teacher1` has the teacher's name and ID number and shows its teacher, and `chair1` and `dean1` their department (the employee number is the username); the Role column says Program Chair and Dean. The yellow note "Only one account can manage accounts…" stays: only a Super Admin manages accounts, and there is one. (2) Both are refused with a red message (the username is taken, ignoring capitals; the teacher already has an account).
 ☐ Pass ☐ Fail
 
 **A3. Signing in and choosing your own password**
@@ -93,7 +94,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. On *Choose your own password*, type the temporary password again twice and press **Save and continue**. Then type a new password twice and press it again.
 3. Do the same for `chair1` and `dean1`.
 
-*Expected:* (1) A wrong password shows "Wrong username or password."; the temporary one opens *Choose your own password*. (2) Reusing the temporary password is refused; the new one opens the person's own Overview, greeted by first name. (3) Each role lands on its own Overview: the Faculty page shows that person's own classes and requests, and the Dean or Program Chair page its department view.
+*Expected:* (1) A wrong password shows "Wrong username or password."; the temporary one opens *Choose your own password*. (2) Reusing the temporary password is refused; the new one opens the person's own Overview, greeted by first name. (3) Each role lands on its own Overview: the Faculty page shows that person's own classes and details, and the Dean or Program Chair page its department view.
 ☐ Pass ☐ Fail
 
 **A4. Sidebar pages per role**
@@ -106,7 +107,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. As Super Admin, generate a schedule (test B1).
 2. Sign out, then sign in as `teacher1`. On the **Overview**, press **View My Full Schedule** (in **My week**).
 
-*Expected:* Only that teacher's classes are shown. There are no Approve, Reject, Generate or Full Regenerate buttons.
+*Expected:* Only that teacher's classes are shown. There are no Approve, Not yet, Reopen, Generate or Full Regenerate buttons, and no list of departments.
 ☐ Pass ☐ Fail
 
 **A6. Staying signed in, and closing the browser**
@@ -151,19 +152,18 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) No accounts, passwords, hashes or school data: Local Storage holds at most `schedwiseai_course_view_v1` (which course each account last looked at), and the only cookie is `sid`, with **HttpOnly** ticked. (2) `''` (empty): page scripts cannot read the session cookie. The accounts, with a salt and a hash instead of each password, are kept by the server.
 ☐ Pass ☐ Fail
 
-**A12. A faculty member's Overview: This week, the next class, My requests, My details, My week and My Full Schedule**
+**A12. A faculty member's Overview: This week, the next class, My details, My week and My Full Schedule**
 1. With a generated schedule, sign in as `teacher1` and look at the **Overview**.
 2. In **My week** press **View My Full Schedule**, then **My Schedule**, then close the window (× or Esc). In the search box at the top, type the code of one of the teacher's subjects and pick it.
-3. Send requests with **Request Availability Change / Leave** until **My requests** has more than three (or use a teacher who has), then press **See more…** under them.
 
-*Expected:* (1) The heading greets the teacher by first name, with today's date and a **Request Availability Change / Leave** button, the only one on the page; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week**, to the left of the next class, gives the number of classes, the hours out of the teacher's maximum, the load and how many classes fall on preferred days. **My requests** (the three newest, newest first) and **My details** follow, with no request buttons of their own, and **My week** comes last. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum hours, preferred days, teaching time and unavailable times as the school has them, with a note on who changes the other details. (2) A window **My Full Schedule** opens on the Weekly Grid with only this teacher's classes, in one column: the *Schedule status* card (the approval status), then the tabs with **Export CSV** and **Print / Save PDF** on their right (on paper only the grid, landscape); **My Schedule** lists each class with its OrangeApps and ClassIn codes and **Copy** buttons. The search result opens the same window on **My Schedule**. The sidebar has no Class Schedules page. (3) **See more…** appears only when there are more than three requests. It opens a window **My requests** with all of them, newest first, 10 a page (**Previous**, the page numbers, **Next**).
+*Expected:* (1) The heading greets the teacher by first name, with today's date and no button beside them; while the schedule waits for review a note says "The current schedule is still pending review and may change." A large card shows the **Next class**: its day ("Today", "Tomorrow" or the weekday) and time, the class and section, the subject, the room (or Online) and its OrangeApps and ClassIn codes with **Copy** buttons; during a class it is titled **Class in progress** and says "Now, until …". **This week**, to the left of the next class, gives the number of classes, the hours out of the teacher's maximum, the load and how many classes fall on preferred days. **My details** follows, and **My week** comes last. **My week** shows Monday to Saturday with today marked *Today*; today's finished classes are grey and marked *Done*, the one in progress *Now* and the next one *Next*. On Sunday My week says "Today is Sunday, so there are no classes today." and the next class is "Tomorrow" (Monday). On a phone the whole next class is on the first screen, and the days without classes fold into one sentence ("No classes on …"). **My details** lists the ID number, employment, subject areas, maximum hours, preferred days, teaching time and unavailable times as the school has them, with a note on who changes them. (2) A window **My Full Schedule** opens on the Weekly Grid with only this teacher's classes, in one column: the *Schedule status* card (the approval status), then the tabs with **Export CSV** and **Print / Save PDF** on their right (on paper only the grid, landscape); **My Schedule** lists each class with its OrangeApps and ClassIn codes and **Copy** buttons. The search result opens the same window on **My Schedule**. The sidebar has no Class Schedules page.
 ☐ Pass ☐ Fail
 
-**A13. Each role sees only what its work needs** *(with a generated schedule, and a pending request from `teacher1`)*
+**A13. Each role sees only what its work needs** *(with a generated schedule)*
 1. Sign in as `teacher1` and press **View My Full Schedule** on the Overview: the **Weekly Grid**, then **Export CSV**.
-2. Sign in as `chair1` and open **Faculty → Leave & Availability**, then **Settings**.
+2. Sign in as `chair1` and open **Faculty**, then **Settings**.
 
-*Expected:* (1) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (2) The Dean or Program Chair can **Approve** or **Deny** the request; Settings has only *Your account* and *About this prototype*.
+*Expected:* (1) The grid shows only `teacher1`'s classes, and the CSV holds only their rows. (2) **Faculty** is the list of teachers, with no tabs; Settings has only *Your account* and *About this prototype*.
 ☐ Pass ☐ Fail
 
 **A14. Too many wrong passwords lock the username**
@@ -220,10 +220,10 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. As `msantos`, open **Settings**. Under **Privacy notice**, press **Read the privacy notice** and read it; close it.
 2. Under *The school's Data Protection Officer*, type a name and a contact, and press **Save officer details**. Open the notice again.
 3. Sign out. On the *Sign in* screen press **Privacy notice**.
-4. Sign in as `chair1` and open **Settings**. Then open **Faculty → Leave & Availability → New Request**.
+4. Sign in as `chair1` and open **Settings**.
 5. As `msantos`, open **Accounts → Security log** and choose **Privacy** in the kind list.
 
-*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including teachers' ID numbers and request reasons) and what is not (contact details, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Dean or Program Chair can read the notice but has no officer fields. Under **Reason**, the request form says "Keep it short. Do not write health or other sensitive details." (5) The acceptance at set-up and the change of officer are listed.
+*Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including teachers' ID numbers) and what is not (contact details, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Dean or Program Chair can read the notice but has no officer fields. (5) The acceptance at set-up and the change of officer are listed.
 ☐ Pass ☐ Fail
 
 **A21. Starting the server, and when it is not running**
@@ -375,16 +375,20 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* No two classes of that section share a day and period. The section's classes are on several days, not all on Monday. Conflict Detection shows **Section double-booking 0**.
 ☐ Pass
 
-**B5. Approve a schedule**
-1. In the **Schedule status** card, type a comment and press **Approve**.
+**B5. Each department approves its own classes** *(Standard sample, generated)*
+1. As Super Admin, look at the **Schedule status** card.
+2. Sign in as `chair1`, open **Class Schedules** and press **Approve** beside Information Technology.
 
-*Expected:* A line under the buttons says that approving locks the schedule. The status changes to **Approved · locked** with "by" your name, the date and the time, and your comment is shown. A notification says the schedule was approved. (B13 shows what locked means.)
+*Expected:* (1) "0 of 1 departments approved"; Information Technology says "Waiting", and the Super Admin has no Approve button for it, because it has a Program Chair. (2) "1 of 1 departments approved" and **Approved · locked** "by All departments", with the date and time; the row says "Approved by" the Program Chair's name and the time. A notification says "Schedule approved: every department agreed." and the security log has "Information Technology approved the schedule". (B13 shows what locked means.)
 ☐ Pass
 
-**B6. Reject a schedule**
-1. Press **Unlock…** and confirm (B5 left it approved). Type a comment and press **Reject**.
+**B6. Not yet, with a reason** *(B5 done)*
+1. As Super Admin, press **Reopen** beside Information Technology.
+2. As `chair1`, press **Not yet**: **Send** cannot be pressed while the box is empty. Write a reason and press **Send**.
+3. As Super Admin open **Overview**; then sign in as `teacher1` and open it too.
+4. As `chair1`, press **Approve**.
 
-*Expected:* The status changes to **Rejected** with your comment, and a notification says so.
+*Expected:* (1) **Pending Review**, "0 of 1 departments approved". (2) The row says Not yet, with your reason, in red. (3) Under **Waiting for you**, "Information Technology says Not yet" with the reason, and **See answers**; the teacher is told nothing of it. (4) **Approved · locked** again.
 ☐ Pass
 
 **B7. A change returns the schedule to Pending Review**
@@ -435,31 +439,31 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **B13. An approved schedule is locked** *(Expanded multi-program sample, after Generate Schedule, as Super Admin)*
-1. In **Settings → Testing tools**, press **Teacher double-booking**. On Class Schedules type a comment and press **Approve**: read the question and press **Cancel**. Press **Approve** again and **OK**.
+1. In **Settings → Testing tools**, press **Teacher double-booking**. Sign in as `chair1`, press **Approve** beside Information Technology on Class Schedules, read the question and press **Cancel**. Press **Approve** again and **OK**, then sign in as Super Admin again.
 2. Look at the **Schedule status** card. Click a class in the **Weekly Grid** and in **By Faculty**, and look for **Full Regenerate**.
 3. Open **Overview**, the **Schedule history** window (Class Schedules) and **Settings → Testing tools**, and press **Reset Data** in the sidebar.
 4. On Class Schedules, choose a correct workbook (N3) in the **Excel importer** card.
 5. Change a teacher's maximum units, add a room, and add an online subject for any section. Reload the page.
 6. Sign in as `chair1` and look for the same things.
 
-*Expected:* (1) "1 conflict remains. Approve and lock it anyway?" Cancel changes nothing and keeps your comment. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but in the window **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. **Schedule status** says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing.
+*Expected:* (1) A question that classes of Information Technology still have a conflict or wait for a place, ending "Approve anyway?". Cancel changes nothing. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but in the window **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. **Schedule status** says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing.
 ☐ Pass ☐ Fail
 
 **B14. Unlock**
 1. As Super Admin, press **Unlock…** on Class Schedules and **Cancel**; press it again and **OK**.
 2. Look at the bell (also as `teacher1`) and, as Super Admin, at the security log (**Accounts**).
-3. Edit a class (D1), press **Update affected classes**, then **Approve** the schedule again.
+3. Edit a class (D1), press **Update affected classes**, then approve it again (B5).
 
-*Expected:* (1) The question says that it goes back to Pending Review and that any class can be changed until it is approved again. Cancel changes nothing. After OK: **Pending Review**, classes open again, Full Regenerate is back. (2) "Schedule unlocked: it is under review again and may change." for everyone; the log has "Schedule — Unlocked the approved schedule", with who and when. (3) Everything works as before the lock existed; approving locks it again.
+*Expected:* (1) The question says that it goes back to Pending Review and that any class can be changed until it is approved again. Cancel changes nothing. After OK: **Pending Review**, classes open again, Full Regenerate is back, and every department is waiting again. (2) "Schedule unlocked: it is under review again and may change." for everyone; the log has "Schedule — Unlocked the approved schedule", with who and when. (3) Everything works as before the lock existed; approving locks it again.
 ☐ Pass ☐ Fail
 
 **B15. Changing a locked schedule: you see it first** *(approved, no conflicts)*
-1. Approve a request that blocks a time when a teacher has a class (I2). Press **Update affected classes** and read the window.
+1. In **Faculty → Edit**, press a time that shows one of a teacher's classes (it turns *Can't teach*, as in I1) and save. Press **Update affected classes** and read the window.
 2. Press **Cancel**. Press **Update affected classes** again, then **Apply**.
 3. Look at the **Schedule status** card, **See what changed** in the *What changed* card, the **Schedule history** window, the security log, and the bell of the teacher concerned and of another teacher.
 4. Do steps 1 and 2 for a new online subject, for a deleted teacher who has classes, and for a deleted room that is in use.
 
-*Expected:* (1) "Changes to the locked schedule" says why, lists each class that would change (from → to) and how many do not change; the timetable behind it has not changed. (2) Cancel changes nothing. Apply makes exactly the changes that were shown; every other class is where it was. (3) Still **Approved · locked**, by the same person as before; "What changed" lists the same classes; one more version; the log has "Changed the locked schedule: … class(es)" with the classes; everyone is told that the schedule was updated, and only the teacher concerned (and the staff) also "Schedule change for …". (4) Each time only the classes of that subject, teacher or room change.
+*Expected:* (1) "Changes to the locked schedule" lists each class that would change (from → to) and how many do not change (for a new subject, a deleted teacher or a deleted room it also says why); the timetable behind it has not changed. (2) Cancel changes nothing. Apply makes exactly the changes that were shown; every other class is where it was. (3) Still **Approved · locked**, by All departments, as before; "What changed" lists the same classes; one more version; the log has "Changed the locked schedule: … class(es)" with the classes; everyone is told that the schedule was updated, and only the teacher concerned (and the staff) also "Schedule change for …". (4) Each time only the classes of that subject, teacher or room change.
 ☐ Pass ☐ Fail
 
 **B16. A class that fits nowhere** *(approved and locked)*
@@ -500,6 +504,15 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 3. Choose one **Section** and print it. Choose **All courses** again.
 
 *Expected:* (1) **Include platform codes** is ticked. Each section's page has its timetable as in B10 and below it "<section> — Classes and platform codes": Code, Course, Units, Day, Time, Room, OrangeApps, ClassIn and Teacher, in week order, with the right codes (compare one with its subject's form). A missing code, and the day, time and room of a class that is not scheduled, show "—". The table is on the same page when it fits, otherwise whole on the next; nothing is cut off. (2) Only the timetable, and no code. (3) That section only. With All courses there is nothing to print by section, and no tick.
+☐ Pass ☐ Fail
+
+**B21. An approved department is locked before the whole schedule is**
+1. As Super Admin, **Accounts → Departments…**: take BSCS out of Information Technology, type it beside Business Administration (after BSBA) and **Save departments**. In **Settings → Testing tools** load the **Expanded multi-program sample** and generate.
+2. As `chair1`, press **Approve** beside Information Technology.
+3. As Super Admin, click a BSIT class on the Weekly Grid; press **Full Regenerate**; press **Reset Data** in the sidebar.
+4. Press **Reopen** beside Information Technology. Put BSCS back into Information Technology (**Departments…**).
+
+*Expected:* (1) Two departments are asked; Business Administration has no Program Chair, so the Super Admin answers it. (2) "1 of 2 departments approved". (3) "Information Technology approved this class. Reopen it first (Class Schedules)." and no edit window. Full Regenerate asks "Departments that approved keep their classes. The others are built again. Continue?"; afterwards every BSIT and BSIS class is where it was, BSCS classes have moved and there are no conflicts. Reset Data changes nothing and says "Some departments have approved their classes. Reopen or unlock first (Class Schedules)." (4) The classes can be edited again.
 ☐ Pass ☐ Fail
 
 ---
@@ -549,7 +562,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass
 
 **C7. A subject that cannot be scheduled**
-1. In **Subjects → Add Subject**, add a subject with **Lab units** `1` (a laboratory class) and **99** enrolled students (more than any lab seats). Save.
+1. In **Subjects → Add Subject**, add a subject (**New subject…** with any code and name, and any section) with **Lab units** `1` (a laboratory class) and **99** enrolled students (more than any lab seats). Save.
 2. Open **Class Schedules** and press **Update affected classes**. Then open **Conflict Detection**.
 3. Edit the subject, set **Lecture units** to `3` and **Lab units** to `0` (now an online class), save, and press **Update affected classes** again.
 
@@ -626,7 +639,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **E5. Profile and schedule links**
 1. In the Faculty list, press **View Profile**, then **View Schedule** for a teacher.
 
-*Expected:* The profile shows employment status, rank, maximum hours (Full-time 24, Part-time 12), current load, specializations, preferred days, teaching time, unavailable times and requested preferred times. View Schedule opens Class Schedules on that teacher.
+*Expected:* The profile shows employment status, rank, maximum hours (Full-time 24, Part-time 12), current load, specializations, preferred days, teaching time and unavailable times. View Schedule opens Class Schedules on that teacher.
 ☐ Pass ☐ Fail
 
 **E6. Form messages and limits**
@@ -676,7 +689,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ## F. Subjects, rooms and platform codes
 
 **F1. Add an online subject**
-1. Open **Subjects → Add Subject**. Fill in the fields (code, name, section such as `BSIT-2A`, **Lecture units** `3`, **Lab units** `0`, subject area, students) and save.
+1. Open **Subjects → Add Subject**. Choose **New subject…** and type a code and a name, choose a section such as `BSIT-2A` from the list, set **Lecture units** `3` and **Lab units** `0`, choose the subject area, type the students, and save.
 
 *Expected:* Under the units the form reads "3 hours a week in the teacher's load · Online: no room needed". The subject appears in the list, and is still there after you reload the page. If a schedule exists, a banner says the new subject needs to be placed (also after a reload). **Update affected classes** places it without moving other classes.
 ☐ Pass ☐ Fail
@@ -718,8 +731,8 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **F8. Subject form messages**
-1. Open **Add Subject**. Enter the code and section of a subject already in the list (for example its code in small letters) and press **Save**.
-2. Change the section to a new one. Set **Lecture units** and **Lab units** to `0` and save; then set Lecture units to `2`, Lab units to `1` and **Enrolled Students** to `2.5` and save.
+1. Open **Add Subject**. Choose the subject and the section of a class already in the list and press **Save**. Then choose **New subject…**, type the same code in small letters and press **Save** again.
+2. Choose **New section…** and type a new section name. Set **Lecture units** and **Lab units** to `0` and save; then set Lecture units to `2`, Lab units to `1` and **Enrolled Students** to `2.5` and save.
 
 *Expected:* Red messages: "<code> is already offered to section <section>.", "Lecture units and Lab units together must be 1 to 10." (also under the units as you type), "Enrolled students must be a whole number." With 2 and 1 the line under the units reads "5 hours a week in the teacher's load · Laboratory: needs a lab room". Nothing is saved until the values are valid.
 ☐ Pass ☐ Fail
@@ -754,6 +767,15 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. Sign in as `chair1` and `teacher1`.
 
 *Expected:* (1) The window says how many classes have both codes. The list has one row per class with its program, subject, section, teacher, day, time and codes. With **only classes without both codes** ticked (shown when there are any) it has only those. (2) It says how many codes are new, changed and as they were, and lists each change (class, platform, from → to). The emptied cell is not in it: an empty cell leaves the code as it is. Nothing changes until Apply; then exactly those codes, and `00077` keeps its zeros. (3) "Row …, Subject code: There is no class …", and "… is on row … already."; Apply cannot be pressed, and nothing changes. The photo "could not be read as an Excel workbook (.xlsx)". (4) The same, and it stays **Approved · locked**. Each teacher concerned has one notification about their own classes (everybody gets one notice instead when more than ten teachers are concerned), and the log has "Added or changed the codes of … class(es) (list …)". No code is in any of them. (5) The Dean or Program Chair has the window; the teacher does not.
+☐ Pass ☐ Fail
+
+**F13. The subject and the section come from the list**
+1. Open **Subjects → Add Subject** and open **Subject Code**, then **Section Name**.
+2. Choose a laboratory subject from the list (one with a lab unit), and look at the fields below it.
+3. Choose **New subject…**, then that subject again. Choose **New section…**.
+4. Close the form and press **Edit** on a subject in the list.
+
+*Expected:* (1) The lists have the subject codes (with their names) and the sections already in the data, and **New subject…** / **New section…** at the end. (2) The subject name, Lecture units, Lab units, subject area, category, year level, semester, prerequisite and program are that subject's; they can still be changed. (3) **New subject…** shows a **New subject code** box and empties the name; choosing the subject again hides the box. **New section…** shows a **New section name** box. (4) The form shows that class's own subject, section and units.
 ☐ Pass ☐ Fail
 
 ---
@@ -819,75 +841,14 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 ---
 
-## I. Availability and leave
+## I. Unavailable times
 
-**I1. A faculty member asks for a change**
-1. Sign in as `teacher1` (the Faculty Member account from A2). On the **Overview** press **Request Availability Change / Leave**, choose **Availability Change** as the request type, pick the day-and-period times you cannot teach, add a "prefer instead" time, and submit.
+**I1. Unavailable times are set by the school, not asked for** *(a generated schedule that is not approved)*
+1. As `teacher1`, `chair1` and `msantos`, look at the **Overview**, at **Faculty** (not for `teacher1`) and at the Weekly Grid (**Class Schedules**; for `teacher1`, **View My Full Schedule**).
+2. As `msantos`, **Faculty → Edit** a teacher who has classes. In the day-and-period grid, press a time that shows one of their classes, and save.
+3. Open **Class Schedules** and press **Update affected classes**, then **See what changed**.
 
-*Expected:* Before you submit: if a "prefer instead" time is one when you already teach, a red ⚠ line under the summary says no class can move there. After you submit: a message at the bottom says the request was sent for approval and that the schedule changes only after a Dean, a Program Chair or a Super Admin approves it. The request is listed as **Pending**. A notification is created. Nothing about the schedule changes yet, and there is no update button (nothing has been approved).
-☐ Pass ☐ Fail
-
-**I2. Approve a request that clashes with a class**
-1. As Super Admin open **Faculty → Leave & Availability**. Approve a request that blocks a time when that teacher has a class.
-2. Sign in as that teacher and look at the **Overview**; then as a Faculty Member linked to another teacher.
-
-*Expected:* (1) The status becomes **Approved**. An orange banner "Schedule needs an update" ("… availability changed … N current class(es) now clash") appears right there on the Leave & Availability tab, with an **Update affected classes** button. The same banner is on Class Schedules, and the conflict count shows the clashes. (2) The teacher whose request it was sees "Your approved request affects some of your classes. Only those classes will be moved in the next update." The other teacher sees "The schedule is being updated after recent changes. Only the affected classes will be moved.", which names nobody. (A test conflict, a removed teacher or room, or a new subject gives every teacher that second line.)
-☐ Pass ☐ Fail
-
-**I3. Update affected classes after an approval**
-1. Press **Update affected classes** in that banner (on the Leave & Availability tab or on Class Schedules).
-
-*Expected:* Class Schedules opens. The teacher's clashing classes move to the "prefer instead" times when those are free, otherwise to another free time on the same day, and the others stay. The *What changed* list (**See what changed**) confirms the approved request is now respected, and for any class that missed the time asked for it says why (for example "Wed P2: … already teaches … then"). (On an approved, locked schedule the changes are shown first: B15.)
-☐ Pass ☐ Fail
-
-**I4. Approve a request that does not clash**
-1. Approve a request for a time when the teacher has no class.
-
-*Expected:* The notification says none of their classes are at those times, so the schedule did not need to change. No update banner appears.
-☐ Pass ☐ Fail
-
-**I5. Undo an approved availability change**
-1. In **Leave & Availability**, find an approved *Availability Change* and press **Undo change**. Confirm.
-
-*Expected:* The confirmation names the times that will be freed. The status becomes **Ended**. The teacher's blocked times from that request (and the preferred times it saved) are removed (check **View Profile → Unavailable Times**); the current schedule is unchanged and not flagged. A **Full Regenerate** may now use those times.
-☐ Pass ☐ Fail
-
-**I6. A leave keeps the schedule, then ends**
-1. Start a **Leave Request** for a day when the teacher has classes, from today to two days from now. First submit it without dates, then with both.
-2. As Super Admin approve it. Look at the notification, **Class Schedules → Weekly Grid**, and the teacher's **View Profile → Unavailable Times**.
-3. Press **End Leave** and confirm.
-4. Start another **Leave Request** with *Leave until* before *Leave from*, and submit it.
-
-*Expected:* (1) Without dates the form says "Give the first and the last day of the leave." and nothing is filed. Before you submit, it says the schedule stays as it is and those classes are shown as not held until the last day of the leave. (2) The notification says "… was approved — the schedule stays as it is. On leave Dec 8–10: 2 classes are not held; 2 rooms are free." (your dates and numbers; an online class frees no room). No class moves, no update banner appears, and the unavailable times are the same as before. On the Weekly Grid (also the teacher's own) those classes say **On leave Dec 8–10 · room free** (an online class only **On leave Dec 8–10**); after the last day the label is gone by itself. (3) The confirmation says its classes are shown as held again. Status **Ended**, the labels are gone, and the timetable is unchanged. (4) The form says "“Leave until” cannot be before “Leave from”." and nothing is filed. (A leave approved before 2026-12-08 still blocks its times until it is ended; then End Leave first shows its classes going back to their old times, and **Apply** moves them.)
-☐ Pass ☐ Fail
-
-**I7. Overlapping requests**
-1. Approve two requests for the same teacher that share one time. Undo the first one.
-
-*Expected:* The shared time stays blocked (the other request still covers it). Undo the second one and the time becomes available.
-☐ Pass ☐ Fail
-
-**I8. Deny a request**
-1. Deny a pending request.
-
-*Expected:* The status becomes **Denied**. The teacher's blocked times do not change.
-☐ Pass ☐ Fail
-
-**I9. Faculty cannot approve**
-1. As Faculty Member look at your own requests.
-
-*Expected:* You see each request's status, but there are no Approve, Deny, Undo or End buttons.
-☐ Pass ☐ Fail
-
-**I10. The subject of a request** *(a schedule exists)*
-1. Sign in as `teacher1`. On the **Overview** press **Request Availability Change / Leave** and open the **Subject** list.
-2. Choose one of the subjects, mark a time, give a reason and submit. Look at the request in My Schedule and on the Overview.
-3. File another request and leave **All my subjects** chosen.
-4. As Super Admin (and as Dean or Program Chair) look at the Overview, **Faculty → Leave & Availability** and the notifications. Approve the first request, then look at the notification about it and at the security log (**Accounts**).
-5. In **Faculty → Leave & Availability** press **New Request**, choose a teacher and a subject, then choose another teacher.
-6. Delete the subject of the first request in **Subjects**, and look at the request again.
-
-*Expected:* (1) **All my subjects** is first and chosen; below it are exactly your classes in the current schedule, in week order, with section, day and time (for example "IT302 · BSIT-3A (Tue 7:00-8:30 AM)"). Before any schedule exists there is only the first choice, with "Classes appear here once a schedule exists." (2) The request shows "Subject: …" under its type. (3) This one has no Subject line and reads as before. (4) The Subject line is there for the Super Admin and the Dean or Program Chair; the notification says "New availability change from … for IT302 · BSIT-3A: …" (the other one has no subject). Approving works by the times, as in I2 and I4; the notification about the decision and the security log's line name the subject. (5) The list holds the chosen teacher's classes, with **All their subjects** first; choosing another teacher sets it back to that. (6) The request still says which subject it was about.
+*Expected:* (1) Leave and availability requests were removed on 2026-12-14: there is no **Request Availability Change / Leave** button, no *My requests*, no *Leave & Availability* tab, no Approve or Deny for a request and no "On leave" on the grid. (2) The grid's key has only *Can't teach* and *Current class*; the time you pressed turns red and says "Can't teach" over the class. (3) Before the update an orange banner says "Conflicts found in this schedule". After it the banner is gone, *What changed* says "This update moved 1 class; … stayed where they were.", and **See what changed** lists that class (from → to); the other classes stay where they were.
 ☐ Pass ☐ Fail
 
 ---
@@ -942,13 +903,13 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **J8. Notifications are personal** *(needs two Faculty Member accounts, linked to two different teachers, A and B)*
 1. Sign in as a Super Admin and, on a sample from Testing tools or the school's data, press **Generate Schedule** (or **Full Regenerate**). In Settings → Testing tools, press any test-conflict button.
-2. Sign in as teacher A. On the **Overview**, press **Request Availability Change / Leave** and send a request.
+2. Change a platform code of one of teacher A's classes (**Subjects → Edit**, as in F10).
 3. Sign in as teacher B and open the bell.
-4. Sign in as the Super Admin, open the bell, then approve teacher A's request (Faculty → Leave & Availability). Note the red unread count.
+4. Sign in as the Super Admin and open the bell. Note the red unread count.
 5. Sign in as teacher A, open the bell and press **Mark all read**. Then sign in as the Super Admin again.
 6. As the Super Admin, load a sample (Settings → Testing tools) or upload a workbook. Then sign in as teacher B and open the bell.
 
-*Expected:* (3) Teacher B's bell lists the schedule news ("New schedule generated …") but not teacher A's request and not the test conflict. (4) The Super Admin sees every notification, including teacher A's request and the test conflict. (5) Teacher A's bell lists the schedule news, their own request and its approval, and nothing about other teachers or the test conflict. After Mark all read, teacher A's count is zero, but the Super Admin's unread count is the same as in step 4: each person has their own read marks. (6) Teacher B's bell shows none of the earlier notifications (they were about the old data); the Super Admin still sees them all.
+*Expected:* (3) Teacher B's bell lists the schedule news ("New schedule generated …") but not the code change of teacher A's class and not the test conflict. (4) The Super Admin sees every notification, including "Platform codes changed for …" (teacher A) and the test conflict. (5) Teacher A's bell lists the schedule news and the code change of their class, and nothing about other teachers or the test conflict. After Mark all read, teacher A's count is zero, but the Super Admin's unread count is the same as in step 4: each person has their own read marks. (6) Teacher B's bell shows none of the earlier notifications (they were about the old data); the Super Admin still sees them all.
 ☐ Pass ☐ Fail
 
 **J9. The Overview's notifications, three and See more…** *(Super Admin)*
@@ -960,18 +921,18 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **J10. Live notifications** *(two browsers, or a normal and a private window: the Super Admin in one, a Faculty Member in the other)*
-1. Leave the Super Admin on the **Overview**. As the Faculty Member, send a request.
-2. Watch the Super Admin's window for 5 seconds without reloading. Then approve the request and watch the teacher's window.
-3. As the Super Admin open a window (for example **Add Faculty** on Faculty) and have the teacher send another request. Close the window after 10 seconds.
+1. Leave the Faculty Member on the **Overview**. As the Super Admin, press **Generate Schedule** (or **Full Regenerate**).
+2. Watch the teacher's window for 5 seconds without reloading.
+3. As the teacher open **View My Full Schedule** and have the Super Admin generate again. Close the window after 10 seconds.
 4. Leave a signed-in page open without touching it for 15 minutes.
 
-*Expected:* (1)–(2) Within about 5 seconds the Super Admin's bell count goes up, a message "New notification: New … request from …" appears at the bottom, and the request is on **Faculty → Leave & Availability**; the teacher's bell shows the approval the same way. (3) Nothing changes while the window is open; within 5 seconds after it closes, the new request appears. (4) The page still signs out after 15 minutes ("15 minutes without activity"): the checks do not count as activity.
+*Expected:* (1)–(2) Within about 5 seconds the teacher's bell count goes up, a message "New notification: New schedule generated …" appears at the bottom, and the Overview shows the new schedule. (3) Nothing changes while the window is open; within 5 seconds after it closes, the new notification appears. (4) The page still signs out after 15 minutes ("15 minutes without activity"): the checks do not count as activity.
 ☐ Pass ☐ Fail
 
 **J11. Back and Forward**
-1. Open **Overview**, then **Faculty**, press its **Leave & Availability** tab, then open **Reports**. Press the browser's **Back** button twice, then **Forward**.
+1. Open **Overview**, then **Class Schedules**, press its **By Faculty** tab, then open **Reports**. Press the browser's **Back** button twice, then **Forward**.
 
-*Expected:* Back opens Faculty, then Overview (the tab was not a step); Forward opens Faculty again. SchedWiseAI stays open the whole time.
+*Expected:* Back opens Class Schedules, then Overview (the tab was not a step); Forward opens Class Schedules again. SchedWiseAI stays open the whole time.
 ☐ Pass ☐ Fail
 
 ---
@@ -1017,7 +978,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. As Super Admin, press **Reset Data** in the sidebar and confirm.
 2. Upload a school's data (N3 and N4), then press **Reset Data** again and read the confirmation before confirming.
 
-*Expected:* New sample data of the same kind replaces everything: no schedule, no history and no requests. Cancelling the confirmation changes nothing. With the school's data loaded, the confirmation names the uploaded file and suggests downloading a backup first; after confirming, the standard sample is loaded, the Overview shows "You are looking at sample data." again, and the **Excel importer** card on Class Schedules says "Currently loaded: sample data (standard sample)".
+*Expected:* New sample data of the same kind replaces everything: no schedule and no history. Cancelling the confirmation changes nothing. With the school's data loaded, the confirmation names the uploaded file and suggests downloading a backup first; after confirming, the standard sample is loaded, the Overview shows "You are looking at sample data." again, and the **Excel importer** card on Class Schedules says "Currently loaded: sample data (standard sample)".
 ☐ Pass ☐ Fail
 
 **K7. A changed backup is refused**
@@ -1087,7 +1048,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. From the project folder run `node tests/engine.test.js`, `node tests/importer.test.js`, `node tests/datacheck.test.js`, `node tests/accounts.test.js`, `node tests/cipher.test.js` and `node tests/server.test.js`.
 2. With the server running, also open `http://localhost:8080/tests/run.html`. It runs the five browser test files.
 
-*Expected:* Lists of `ok` lines. The engine tests end with `82 passed, 0 failed`, the importer tests with `46 passed, 0 failed`, the data checks with `12 passed, 0 failed`, the accounts tests with `69 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `143 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five. A line starting `FAIL` shows which check broke.
+*Expected:* Lists of `ok` lines. The engine tests end with `96 passed, 0 failed`, the importer tests with `55 passed, 0 failed`, the data checks with `15 passed, 0 failed`, the accounts tests with `75 passed, 0 failed`, the encryption tests with `10 passed, 0 failed`, and the server tests with `161 passed, 0 failed` (they use temporary databases, never `data\schedwiseai.db`). The page in step 2 shows the same numbers for its five, but the engine one less (`95`): one engine test reads the files on disk, so it runs only in Node. A line starting `FAIL` shows which check broke.
 ☐ Pass ☐ Fail
 
 **M2. The ready-compiled app is up to date**
@@ -1132,7 +1093,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Press **Replace my data with this file** again, then **Download a backup first**.
 3. Press **Replace my data**. Then reload the page (F5).
 
-*Expected:* The dialog "Replace your data?" says the faculty, subjects and rooms will be replaced by the 2 teachers, 3 subjects and 1 room in Our-School.xlsx, and that the schedule, its saved versions and all requests will be cleared. Cancel changes nothing. *Download a backup first* asks for a backup password inside the dialog (as in K2); after it, a locked backup downloads, a green message shows, and the dialog stays open. After **Replace my data**, the windows close, a message says "Your school's data is in: 2 teachers, 3 subjects, 1 room. Press Generate Schedule to build their timetable.", and Class Schedules shows no schedule and a **Generate Schedule** button, with the card on its right. Faculty lists only Ana Cruz and Ben Lim; the Schedule history window is empty; the bell has "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room."; the card says "Currently loaded: your school's data, uploaded <date and time> from Our-School.xlsx". After the reload all of this is still there. (Restoring the backup from step 2 brings the sample back; see K3.)
+*Expected:* The dialog "Replace your data?" says the faculty, subjects and rooms will be replaced by the 2 teachers, 3 subjects and 1 room in Our-School.xlsx, and that the schedule and its saved versions will be cleared. Cancel changes nothing. *Download a backup first* asks for a backup password inside the dialog (as in K2); after it, a locked backup downloads, a green message shows, and the dialog stays open. After **Replace my data**, the windows close, a message says "Your school's data is in: 2 teachers, 3 subjects, 1 room. Press Generate Schedule to build their timetable.", and Class Schedules shows no schedule and a **Generate Schedule** button, with the card on its right. Faculty lists only Ana Cruz and Ben Lim; the Schedule history window is empty; the bell has "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room."; the card says "Currently loaded: your school's data, uploaded <date and time> from Our-School.xlsx". After the reload all of this is still there. (Restoring the backup from step 2 brings the sample back; see K3.)
 ☐ Pass ☐ Fail
 
 **N5. Generate from the uploaded data**
@@ -1152,7 +1113,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 **N7. The forms use the school's subject areas**
 1. Open **Faculty → Add Faculty**. Look at the subject areas. Type `accounting` in the box under them and press **Add**. Close the form with Esc.
 2. Edit **Ana Cruz** and look at Employment Status and Academic Rank. Press **Save** without changing anything. Edit **Ben Lim** and look at Academic Rank.
-3. Open **Subjects → Add Subject**. Look at **Program** and **Subject area**. Choose **New subject area…**, type `Midwifery`, fill in code `MID101`, a name and section `BSM-1A`, and save. Open **Faculty → Add Faculty** again.
+3. Open **Subjects → Add Subject**. Look at **Program** and **Subject area**. Choose **New subject area…** and type `Midwifery`; choose **New subject…** and type the code `MID101` and a name; choose **New section…** and type `BSM-1A`; save. Open **Faculty → Add Faculty** again.
 4. Open **Departments**.
 
 *Expected:* (1) The list shows the school's areas, Accounting, Nursing and Programming, and none is ticked; typing `accounting` ticks the existing Accounting instead of adding a second one. (2) Ana Cruz shows Part-time (the file said Contractual) and Dean, and still has Dean after saving; Employment Status offers Full-time and Part-time only; Ben Lim's rank shows "— (none)". (3) Program lists BSA, BSIT and BSN first and starts on BSA; Subject area lists the school's areas and **New subject area…**; MID101 is saved with Midwifery, and Add Faculty now lists Midwifery too. (4) Departments lists exactly the school's areas, including Midwifery.
@@ -1280,40 +1241,40 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 3. Sign in as `2001-15` (Information Technology) and do the same.
 4. Sign in as `2009-01` (Pharmacy, which has no program), then as Super Admin.
 
-*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** button. The Overview's heading says "Nursing ·" and the date, and *Waiting for your decision* ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
+*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** button. The Overview's heading says "Nursing ·" and the date, and *Problems to fix* ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
 ☐ Pass ☐ Fail
 
 **O7. A Dean or Program Chair changes only what is theirs**
-1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Approve**, **Reject**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Data**. Open **Rooms**.
+1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Reopen**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Data**. Open **Rooms**.
 2. On **Faculty**, look at the buttons of Nina Reyes and of Gina Santos. Press **Edit** on Nina Reyes and look at the subject areas.
 3. On **Subjects** press **Add Subject** and look at **Program**; close it. Edit **NUR102**, change its name and save.
 4. On **Class Schedules** click the class of Gina Santos (GE101) and open **Time Slot**; then click NUR101 and open it there.
 5. Move GE101 to a free time and save. As Super Admin, look at Class Schedules.
 
-*Expected:* (1) None of them is there. Rooms lists Lab 101 to read, and says that only a Super Admin changes the rooms. (2) Nina Reyes has Edit and Delete; Gina Santos has neither, only the profile (without ID number), her schedule and **Give classes**. General Education is not offered for Nina Reyes, and the form says that only a Super Admin can give a teacher an area that other departments need too. (3) Only BSN. The name is saved. (4) The time when Gina Santos teaches BSIT-1A cannot be chosen: "teaches for another department"; for NUR101 neither can the time when IT101 is in Lab 101: "laboratory used by another department". Neither says which class it is. (5) Saved: **Pending Review**, and exactly that class has moved; the classes of BSIT-1A and BSA-1A are where they were.
+*Expected:* (1) None of them is there; on Class Schedules **Approve** and **Not yet** are beside Nursing only, and the other departments show their answer without a name or reason. Rooms lists Lab 101 to read, and says that only a Super Admin changes the rooms. (2) Nina Reyes has Edit and Delete; Gina Santos has neither, only the profile (without ID number), her schedule and **Give classes**. General Education is not offered for Nina Reyes, and the form says that only a Super Admin can give a teacher an area that other departments need too. (3) Only BSN. The name is saved. (4) The time when Gina Santos teaches BSIT-1A cannot be chosen: "teaches for another department"; for NUR101 neither can the time when IT101 is in Lab 101: "laboratory used by another department". Neither says which class it is. (5) Saved: **Pending Review**, and exactly that class has moved; the classes of BSIT-1A and BSA-1A are where they were.
 ☐ Pass ☐ Fail
 
 **O8. A Dean's or Program Chair's update moves only their own classes**
-1. As `2003-08`, **Faculty → Leave & Availability → New Request**: open the list of teachers; choose Nina Reyes and block the time of NUR101. Approve the request and press **Update affected classes**.
+1. As `2003-08`, **Faculty → Edit** Nina Reyes, press the time of NUR101 in the day-and-period grid (it turns *Can't teach*) and save. On **Class Schedules** press **Update affected classes**.
 2. As Super Admin, look at Class Schedules, its **Schedule history** window, the bell and the security log. Compare the classes with O7.
 3. As `2003-08`, add an online subject `NUR103` for BSN-1A with the subject area Nursing and a **Fixed Day & Period** when BSN-1A already has a class, and press **Update affected classes**. Delete NUR103 afterwards.
 
-*Expected:* (1) The list has Nina Reyes only: the requests of shared teachers are the Super Admin's. After the update the *What changed* card's **See what changed** lists NUR101, and the schedule is conflict-free. (2) Only NUR101 has another time. One more version; the bell says "Schedule updated (Nursing): 1 class(es) moved, …"; the log says that `2003-08` updated the schedule, with the class. (3) A window says that the class cannot be placed without moving another one, why, and that a Super Admin can; nothing has changed.
+*Expected:* (1) After the update the *What changed* card's **See what changed** lists NUR101, and the schedule is conflict-free. (2) Only NUR101 has another time. One more version; the bell says "Schedule updated (Nursing): 1 class(es) moved, …"; the log says that `2003-08` updated the schedule, with the class. (3) A window says that the class cannot be placed without moving another one, why, and that a Super Admin can; nothing has changed.
 ☐ Pass ☐ Fail
 
-**O9. Requests go to whom they concern**
-1. As Super Admin make or reset the accounts of Nina Reyes and Gina Santos (O2 made them). As each, send an availability request.
-2. Look at the bell and at **Faculty → Leave & Availability** as `2003-08`, as `2001-15` and as Super Admin.
+**O9. Notices go to whom they concern**
+1. As Super Admin, change a platform code of NUR101 (Nina Reyes's class) and of GE101 (Gina Santos's) in **Subjects → Edit**, as in F10.
+2. Look at the bell as `2003-08`, as `2001-15` and as Super Admin.
 
-*Expected:* `2003-08` sees the request of Nina Reyes and can approve or deny it, and nothing of Gina Santos's, who is shared. `2001-15` sees neither. The Super Admin sees both and decides them.
+*Expected:* `2003-08` sees "Platform codes changed for Nina Reyes: NUR101 · …", and nothing about Gina Santos, who is shared. `2001-15` sees neither. The Super Admin sees both.
 ☐ Pass ☐ Fail
 
 **O10. An approved schedule and a Dean or Program Chair**
-1. As Super Admin, approve the schedule. As `2003-08`, open **Overview** and **Class Schedules** and click a class.
+1. Approve the schedule (B5): each department's Dean or Program Chair presses **Approve** beside their own, the Super Admin beside each without one. As `2003-08`, open **Overview** and **Class Schedules** and click a class.
 2. Add an online subject `NUR104` for BSN-1A with the subject area Nursing. Press **Update affected classes**, read the window and press **Apply**.
 3. As Super Admin look at the **Schedule status** card, the bell and the security log.
 
-*Expected:* (1) **Approved · locked** with the Super Admin's name; no Unlock; the class does not open. The Overview says that a Super Admin approves the timetable. (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked** by the Super Admin; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
+*Expected:* (1) **Approved · locked** by All departments; no Unlock; the class does not open. The Overview says that each department approves its own classes. (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked**; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
 ☐ Pass ☐ Fail
 
 **O11. The server keeps the departments apart** *(developer test: needs the browser's developer tools)*
@@ -1335,15 +1296,15 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 Run these after the individual tests. Each should work from start to finish without errors.
 
 **S1. Planning a semester (Super Admin)**
-1. Load the Standard sample. Add one teacher and two subjects. Generate. Check Conflict Detection. Approve with a comment. Export the timetable to CSV and print it to PDF. Download a backup (choose its password).
+1. Load the Standard sample. Add one teacher and two subjects. Generate. Check Conflict Detection. Approve it (B5). Export the timetable to CSV and print it to PDF. Download a backup (choose its password).
 
 *Expected:* Every step succeeds and the final schedule is conflict-free and **Approved · locked**.
 ☐ Pass ☐ Fail
 
-**S2. A teacher goes on leave mid-semester**
-1. Faculty Member submits a leave from today to two days from now, for a day when they teach. Super Admin approves it. Look at the Weekly Grid. End the leave afterwards.
+**S2. A teacher can no longer teach at one time (mid-semester)**
+1. Approve a generated schedule. In **Faculty → Edit**, press a time that shows one of a teacher's classes (it turns *Can't teach*) and save. On **Class Schedules** press **Update affected classes**, then **Apply**.
 
-*Expected:* The timetable does not change and no update is asked for; the teacher's classes on that day say **On leave … · room free** until the leave's last day (or until it is ended), and the following weeks are the normal schedule.
+*Expected:* Only that class moves, to another time and with the same teacher; the schedule stays **Approved · locked**, and that teacher's bell says "Schedule change for …".
 ☐ Pass ☐ Fail
 
 **S3. Moving to another computer**
@@ -1359,7 +1320,7 @@ Run these after the individual tests. Each should work from start to finish with
 ☐ Pass ☐ Fail
 
 **S5. After the schedule is approved (Super Admin)**
-1. Approve a generated schedule. Add a new teacher and give them classes (B17). Approve a leave and apply the update (B15). Delete a teacher who has classes and apply the update. Open Conflict Detection after each.
+1. Approve a generated schedule. Add a new teacher and give them classes (B17). Mark a teacher's class time as *Can't teach* and apply the update (B15). Delete a teacher who has classes and apply the update. Open Conflict Detection after each.
 
 *Expected:* After each step only the classes in the window have changed, there are no conflicts, the schedule is still **Approved · locked**, and the Schedule history window has one more version. The teachers concerned, and nobody else among the teachers, are told what changed for them.
 ☐ Pass ☐ Fail
@@ -1400,14 +1361,14 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | Section | Tests | Passed | Failed | Notes |
 |---|---:|---:|---:|---|
 | A. Sign-in, accounts, access, security, privacy and the server | 33 | | | |
-| B. Generation, approval and the locked schedule | 20 | | | |
+| B. Generation, approval and the locked schedule | 21 | | | |
 | C. Conflicts | 8 | | | |
 | D. Manual editing | 4 | | | |
 | E. Faculty | 10 | | | |
-| F. Subjects, rooms and platform codes | 12 | | | |
+| F. Subjects, rooms and platform codes | 13 | | | |
 | G. CSV | 5 | | | |
 | H. Teaching load and departments | 3 | | | |
-| I. Availability and leave | 10 | | | |
+| I. Unavailable times | 1 | | | |
 | J. History, reports, notifications, search | 11 | | | |
 | K. Saving, backup, reset | 8 | | | |
 | L. Devices and performance | 6 | | | |
@@ -1415,7 +1376,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | N. Setting up with a school's data | 15 | | | |
 | O. Departments and their Deans and Program Chairs | 11 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **163** | | | |
+| **Total** | **156** | | | |
 
 **Defect log**
 

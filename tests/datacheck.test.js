@@ -27,7 +27,7 @@
   }
 
   // A complete, correct dataset like the one the app saves: a sample, its schedule (also kept as a
-  // version), a request, a notification, an activity entry and the settings.
+  // version), a notification, an activity entry and the settings.
   function sample() {
     const s = E.generateSyntheticData(9, 18, 6, 7);
     const r = E.runGA(s.faculty, s.rooms, s.sections, s.timeSlots);
@@ -35,7 +35,6 @@
     const sched = Object.assign({}, r, { id: 1, generatedAt: t0, approvalStatus: "Pending Review", kind: "full" });
     return JSON.parse(JSON.stringify({
       faculty: s.faculty, rooms: s.rooms, sections: s.sections, result: sched, scheduleHistory: [sched],
-      leaveRequests: [{ id: 5, facultyId: s.faculty[0].id, type: "Leave Request", status: "Pending", slotIds: [0], preferredSlotIds: [], description: "x" }],
       notifications: [{ id: 7, message: "Hello", timestamp: t0, audience: "all", readBy: [] }],
       activityLog: [{ id: 9, kind: "Upload", detail: "x", timestamp: t0 }],
       chairDept: "All", datasetKind: "standard", datasetInfo: null, sampleChosen: true, periodsPerDay: E.PERIODS,
@@ -67,11 +66,17 @@
     eq(given("Juan Cruz"), null); eq(given(undefined), null); eq(given({ name: "x" }), bad);
   });
 
-  test("a request may name the subject it is about (also one that is no longer in the list)", () => {
-    eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: d.sections[0].id, subjectText: "IT101 · BSIT-1A" }); })), null);
-    eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: 987654, subjectText: "IT999 · BSIT-9Z" }); })), null);
-    eq(D.checkData(damaged(d => { Object.assign(d.leaveRequests[0], { subjectId: null, subjectText: null }); })), null);
-    eq(D.checkData(damaged(d => { d.leaveRequests[0].classesBefore = [{ subjectId: d.sections[0].id, roomId: -2, slotId: 3 }]; })), null, "where a leave's classes were");
+  test("department answers are checked: each is approved or notyet, with text for who, when and why", () => {
+    const set = signoffs => D.checkData(damaged(d => { d.result.signoffs = signoffs; }));
+    eq(set({ it: { status: "approved", by: "A", at: "2026-12-14T00:00:00.000Z", comment: "" }, _other: { status: "notyet", comment: "Labs overlap" } }), null);
+    eq(set(undefined), null); eq(set({}), null);
+    const bad = "The saved schedule in the data does not match its subject list, or is damaged.";
+    for (const x of [[], "x", { it: "approved" }, { it: { status: "maybe" } }, { it: { status: "approved", comment: 5 } }, { it: null }]) eq(set(x), bad);
+  });
+
+  test("leave and availability requests are gone (2026-12-14): an old backup's list of them is not looked at, even a damaged one", () => {
+    eq(D.checkData(damaged(d => { d.leaveRequests = [{ id: 5, facultyId: "x", type: "Leave Request", status: "Pending", slotIds: ["x"] }]; })), null);
+    eq(D.checkData(damaged(d => { d.leaveRequests = "damaged"; })), null);
   });
 
   test("a teacher may have no ID number (older data), or one as text", () => {
@@ -87,7 +92,7 @@
   });
 
   test("lists that may be empty can be left out", () => {
-    eq(D.checkData(damaged(d => { delete d.leaveRequests; delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
+    eq(D.checkData(damaged(d => { delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
   });
 
   test("a teacher's name parts may be there, as text (2026-12-12)", () => {
@@ -115,10 +120,6 @@
       [d => { d.scheduleHistory = "x"; }, "The schedule history in the data is missing or damaged."],
       [d => { d.notifications[0].message = {}; }, "Entry 1 of the notification list in the data is damaged."],
       [d => { d.datasetKind = "weird"; }, "The settings part of the data is damaged."],
-      [d => { d.leaveRequests[0].facultyId = "x"; }, "Entry 1 of the request list in the data is damaged."],
-      [d => { d.leaveRequests[0].subjectId = "x"; }, "Entry 1 of the request list in the data is damaged."],
-      [d => { d.leaveRequests[0].subjectText = {}; }, "Entry 1 of the request list in the data is damaged."],
-      [d => { d.leaveRequests[0].classesBefore = [{ subjectId: "x", roomId: 0, slotId: 0 }]; }, "Entry 1 of the request list in the data is damaged."],
       [d => { d.rooms[0].capacity = "big"; }, "Entry 1 of the room list in the data is damaged."],
       [d => { d.activityLog[0].kind = 3; }, "Entry 1 of the activity log list in the data is damaged."],
       [d => { d.faculty[0].teachingTimes = ["Midnight"]; }, "Entry 1 of the faculty list in the data is damaged."],
@@ -146,7 +147,7 @@
   });
 
   test("it does not change what it checks", () => {
-    const d = damaged(x => { delete x.leaveRequests; x.faculty[0].preferredDays = undefined; });
+    const d = damaged(x => { delete x.notifications; x.faculty[0].preferredDays = undefined; });
     const before = JSON.stringify(d);
     D.checkData(d);
     eq(JSON.stringify(d), before);

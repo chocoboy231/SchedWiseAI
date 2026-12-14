@@ -17,8 +17,9 @@
    ===================================================================== */
 (function () {
   const E = window.SchedEngine;
-  const OPTIONAL_LISTS = ["leaveRequests", "notifications", "scheduleHistory", "activityLog"];   // left out = empty
-  const NAMES = { faculty: "faculty", rooms: "room", sections: "subject", leaveRequests: "request", notifications: "notification", activityLog: "activity log" };
+  // An old backup's leaveRequests (leave and availability requests, removed 2026-12-14) is not looked at: nothing reads it.
+  const OPTIONAL_LISTS = ["notifications", "scheduleHistory", "activityLog"];   // left out = empty
+  const NAMES = { faculty: "faculty", rooms: "room", sections: "subject", notifications: "notification", activityLog: "activity log" };
 
   function checkData(d, options) {
     const where = (options && options.where) || "the data";
@@ -43,10 +44,6 @@
         && opt(x => Number.isInteger(x) && x >= 0 && x <= s.units)(s.labUnits)   // lab units (2026-12-13); none in older data
         && optNum(s.yearLevel) && optStr(s.semester) && slotId(s.fixedSlotId) && optStr(s.prerequisiteCode)
         && optStr(s.program) && optStr(s.schoolYear) && optStr(s.category) && E.PLATFORMS.every(p => optStr(s[p.key])),
-      leaveRequests: r => id(r.id) && num(r.facultyId) && str(r.type) && str(r.status) && optNumArr(r.slotIds) && optNumArr(r.preferredSlotIds)
-        && optNumArr(r.addedSlotIds) && optNumArr(r.addedPreferredSlotIds) && optStr(r.description) && optStr(r.dateFrom) && optStr(r.dateTo)
-        && optStr(r.decidedAt) && optStr(r.endedAt) && optNum(r.subjectId) && optStr(r.subjectText)
-        && opt(arrOf(p => obj(p) && num(p.subjectId) && num(p.roomId) && p.slotId != null && slotId(p.slotId)))(r.classesBefore),
       notifications: n => id(n.id) && str(n.message) && optStr(n.timestamp) && opt(x => typeof x === "boolean")(n.read)
         && opt(x => x === "all")(n.audience) && optNum(n.facultyId) && opt(strArr)(n.readBy) && opt(x => typeof x === "boolean")(n.request),
       activityLog: a => id(a.id) && str(a.kind) && str(a.detail) && optStr(a.timestamp),
@@ -71,13 +68,15 @@
     const change = c => obj(c) && Number.isInteger(c.index) && c.index >= 0 && c.index < n && gene(c.from) && gene(c.to);
     const summary = u => obj(u) && arrOf(change)(u.changes) && optNum(u.moved) && optNum(u.unchanged) && optNum(u.shifted)
       && opt(arrOf(honoured))(u.honoured) && opt(strArr)(u.reasons) && optStr(u.gaveTo);
+    // result.signoffs: each department's answer for the schedule (departments.js).
+    const answers = x => obj(x) && Object.values(x).every(a => obj(a) && ["approved", "notyet"].includes(a.status) && optStr(a.by) && optStr(a.at) && optStr(a.comment));
     const schedule = s => obj(s) && Array.isArray(s.genes) && s.genes.length <= n && s.genes.every(gene)
       && arrOf(c => obj(c) && num(c.best) && num(c.avg))(s.convergence) && num(s.fitness)
       && opt(v => obj(v) && Object.values(v).every(num) && num(v.total))(s.violations)
       && optStr(s.approvalStatus) && optStr(s.approvalComment) && optStr(s.approvedAt) && optStr(s.approvedBy) && optStr(s.generatedAt) && optStr(s.kind) && opt(id)(s.id)
       && optNum(s.elapsedMs) && opt(obj)(s.settings)
       && opt(r => obj(r) && optStr(r.reason) && opt(arrOf(trigger))(r.triggers))(s.needsRegeneration)
-      && opt(summary)(s.updateSummary);
+      && opt(summary)(s.updateSummary) && opt(answers)(s.signoffs);
     if (d.result != null && !schedule(d.result)) return "The saved schedule in " + where + " does not match its subject list, or is damaged.";
     const history = list("scheduleHistory");
     if (!Array.isArray(history)) return "The schedule history in " + where + " is missing or damaged.";

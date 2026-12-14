@@ -44,8 +44,7 @@
      4. Saving & loading ............. dataFromServer, freshData, backups
      5. Form building blocks ......... Modal, Field, CheckboxGroup
      6. Forms (modals) ............... Faculty, Subject, Room, Assignment,
-                                       Profile, SlotPicker + Availability/Leave
-                                       request, CSV Import
+                                       Profile, SlotPicker, CSV Import
      7. Sign-in, accounts & notifications .. SetupScreen, SignInScreen,
                                        ChangePasswordScreen, AccountsPage,
                                        YourAccountCard, NotificationPanel
@@ -151,7 +150,6 @@ const IconDownload = (p) => <Icon {...p} d={<g><path d="M12 3v12"/><path d="M7 1
 const IconUpload = (p) => <Icon {...p} d={<g><path d="M12 21V9"/><path d="M7 14l5-5 5 5"/><path d="M4 3h16"/></g>} />;
 const IconPrinter = (p) => <Icon {...p} d={<g><rect x="6" y="9" width="12" height="7" rx="1"/><path d="M6 9V4h12v5"/><path d="M6 17v3h12v-3"/></g>} />;
 const IconCalendarPlus = (p) => <Icon {...p} d={<g><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M12 11v6M9 14h6"/></g>} />;
-const IconCalendarX = (p) => <Icon {...p} d={<g><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M10 14l4 4M14 14l-4 4"/></g>} />;
 const IconCheck = (p) => <Icon {...p} d={<path d="M5 12.5l4.5 4.5L19 7.5"/>} />;
 const IconInfo = (p) => <Icon {...p} d={<g><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></g>} />;
 const IconLock = (p) => <Icon {...p} d={<g><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>} />;
@@ -271,11 +269,6 @@ function classTypeLabel(section) {
 const YEAR_LABELS = { 1: "1st Year", 2: "2nd Year", 3: "3rd Year", 4: "4th Year" };
 function yearLabel(n) { return YEAR_LABELS[n] || "—"; }
 
-// requestTimesText(request, slotById) -> "Can't teach: Mon (all day) · Prefers: Wed (all day)"
-// The times a request blocks, plus any "Prefer instead" times it asks for. It lives in engine.js,
-// because the server writes the same text in the notification about a new request.
-function requestTimesText(r, slotById) { return E.requestTimesText(r, slotById); }
-
 // Teaching time (see E.TEACHING_TIMES): Morning, Afternoon and Evening with their hours.
 //   teachingTimeHint()              -> "Morning 7:00-11:30 AM · Afternoon 11:30 AM-4:00 PM · Evening 4:00-8:30 PM."
 //   teachingTimesOrAny(["Evening"]) -> ["Evening"]; none or all three -> [] (any time)
@@ -298,16 +291,15 @@ function describeTeachingTime(times) {
 }
 
 // whyNotText(reasons, sections, teacher): the reasons from E.whyNotAt in plain words,
-// e.g. "Maria Garcia already teaches IT101 · BSIT-2B then". `teacher` is a name, or "you".
+// e.g. "Maria Garcia already teaches IT101 · BSIT-2B then". `teacher` is a name.
 function whyNotText(reasons, sections, teacher) {
-  const you = teacher === "you";
   return reasons.map(b => {
     const other = b.index != null ? sections[b.index] : null;
-    if (b.kind === "unavailable") return (you ? "you are" : teacher + " is") + " unavailable then";
-    if (b.kind === "elsewhere") return (you ? "you teach" : teacher + " teaches") + " for another department then";
-    if (b.kind === "teachingTime") return (you ? "you teach" : teacher + " teaches") + " only in the " + b.times.join(" and ");
+    if (b.kind === "unavailable") return teacher + " is unavailable then";
+    if (b.kind === "elsewhere") return teacher + " teaches for another department then";
+    if (b.kind === "teachingTime") return teacher + " teaches only in the " + b.times.join(" and ");
     if (b.kind === "fixed") return "the subject has a fixed time";
-    if (b.kind === "teacher") return (you ? "you already teach " : teacher + " already teaches ") + other.subjectCode + " · " + other.sectionName + " then";
+    if (b.kind === "teacher") return teacher + " already teaches " + other.subjectCode + " · " + other.sectionName + " then";
     if (b.kind === "section") return other.sectionName + " already has " + other.subjectCode + " then";
     return "no suitable lab is free then";
   }).join(", and ");
@@ -348,9 +340,6 @@ function changeTexts(c, { facultyById, slotById, roomById }) {
   return [c.from, c.to].map(g => (!held(g) ? "not scheduled"
     : [slotById[g.slotId] ? slotById[g.slotId].label : "—", facultyById[g.facultyId] ? facultyById[g.facultyId].name : "a removed teacher", withRoom && room(g.roomId)].filter(Boolean).join(" · ")));
 }
-// placeText(g, tables): where a class is held, "Tue 11:30 AM-1:00 PM · Lab 203" (an online class: the time only).
-const placeText = (g, { slotById, roomById }) => slotById[g.slotId].label
-  + (g.roomId === E.ONLINE_ROOM_ID ? "" : " · " + (roomById[g.roomId] ? roomLabel(g.roomId, roomById) : "a removed room"));
 const nameOfClass = sec => sec.subjectCode + " · " + sec.sectionName;
 // namesText(["A", "B", ...]): the first eight names, and how many more there are.
 const namesText = names => names.slice(0, 8).join(", ") + (names.length > 8 ? " and " + (names.length - 8) + " more" : "");
@@ -363,8 +352,8 @@ const codeValues = sec => E.PLATFORMS.map(p => sec[p.key] || "");
 function describeSlots(slotIds, slotById) { return E.describeSlots(slotIds, slotById); }
 
 // upgradeSlots(data)
-// Times (teachers' unavailable and asked-for times, fixed times, the classes of the
-// schedule and its saved versions, requests) are stored as slot numbers. Data saved
+// Times (teachers' unavailable times, fixed times, the classes of the schedule and
+// its saved versions) are stored as slot numbers. Data saved
 // before the evening periods were added had six periods a day and no `periodsPerDay`;
 // every time is converted so it keeps its day and period, and a whole old day
 // becomes the whole new day (see E.upgradeSlotId / E.upgradeSlotList). Data that
@@ -387,9 +376,7 @@ function upgradeSlots(d) {
     faculty: Array.isArray(d.faculty) ? d.faculty.map(f => ({ ...f, unavailableSlotIds: list(f.unavailableSlotIds), preferredSlotIds: list(f.preferredSlotIds) })) : d.faculty,
     sections: Array.isArray(d.sections) ? d.sections.map(s => (s.fixedSlotId == null ? s : { ...s, fixedSlotId: one(s.fixedSlotId) })) : d.sections,
     result: schedule(d.result),
-    scheduleHistory: Array.isArray(d.scheduleHistory) ? d.scheduleHistory.map(schedule) : d.scheduleHistory,
-    leaveRequests: Array.isArray(d.leaveRequests) ? d.leaveRequests.map(r => ({ ...r, slotIds: list(r.slotIds), preferredSlotIds: list(r.preferredSlotIds),
-      addedSlotIds: list(r.addedSlotIds), addedPreferredSlotIds: list(r.addedPreferredSlotIds) })) : d.leaveRequests };
+    scheduleHistory: Array.isArray(d.scheduleHistory) ? d.scheduleHistory.map(schedule) : d.scheduleHistory };
 }
 
 // normalizeData(data)
@@ -401,7 +388,7 @@ function upgradeSlots(d) {
 //   • old "lecture" rooms become laboratory rooms (the only rooms still used)
 //   • schedule genes for online classes get roomId -2, and conflicts are
 //     re-counted so the numbers on screen are accurate
-//   • old leave requests without time slots get an empty slot list
+//   • leave and availability requests (removed 2026-12-14) are left out
 //   • teachers lose their academic rank (none since the panel revisions, 2026-12-12)
 //   • a teacher's maximum hours come from their employment status (E.maxHoursOf: Full-time 24, Part-time 12), whatever
 //     was saved; a shared teacher's in a chair's copy is the server's, less their hours elsewhere (departments.js)
@@ -430,9 +417,10 @@ function normalizeData(d, options) {
   const timeSlots = E.buildTimeSlots();
   function fixSchedule(res, isCurrent) {
     if (!res || !res.genes || res.genes.length !== sections.length) return res;
-    // The current schedule, when it is locked, changes only through a change that says so: there, only the classes
-    // of an old file's "lecture" subjects lose their room (not those of a subject changed to online since).
-    const keep = isCurrent && E.isLocked(res);
+    // The current schedule, when it is locked (or a department has approved: options.held), changes only through a change
+    // that says so: there, only the classes of an old file's "lecture" subjects lose their room (not those of a subject
+    // changed to online since).
+    const keep = isCurrent && (E.isLocked(res) || !!(options && options.held));
     const toOnline = i => E.isOnline(sections[i]) && (!keep || d.sections[i].roomTypeRequired === "lecture");
     const genes = res.genes.map((g, i) => toOnline(i) && g.facultyId !== -1 ? { ...g, roomId: E.ONLINE_ROOM_ID } : g);
     if (keepCounts) return { ...res, genes };
@@ -443,7 +431,6 @@ function normalizeData(d, options) {
     ...d, sections, rooms, faculty, timeSlots,
     result: fixSchedule(d.result, true),
     scheduleHistory: (d.scheduleHistory || []).map(h => fixSchedule(h, false)),
-    leaveRequests: (d.leaveRequests || []).map(r => ({ ...r, slotIds: r.slotIds || [], preferredSlotIds: r.preferredSlotIds || [] })),
   };
 }
 
@@ -631,7 +618,7 @@ const SAVE_ACTIONS = ["editSchedule", "uploadData", "resetData", "backup"];
 // canSaveData(role): this role saves the data it receives (the server's rule too).
 const canSaveData = role => SAVE_ACTIONS.some(action => SA.can(role, action));
 
-// dataFromServer({ data, version }, role) -> { initial, version, averageUnits }: the data as the
+// dataFromServer({ data, version, approvals }, role) -> { initial, version, approvals, averageUnits }: the data as the
 // app uses it. Before anything is saved (data null), a role that saves starts from the first-visit
 // sample, which SchoolApp then saves; a Faculty Member starts with nothing to show. (A Dean or Program Chair
 // always gets a copy, perhaps an empty one; its conflict counts go by the busy times, so they are kept.)
@@ -639,7 +626,8 @@ function dataFromServer(answer, role) {
   const canSave = canSaveData(role);
   const raw = answer.data ? upgradeSlots(answer.data)              // upgradeSlots: data saved with six periods a day
     : canSave ? freshData() : { faculty: [], rooms: [], sections: [], result: null };
-  return { initial: normalizeData(raw, { keepCounts: !canSave || SA.isScoped(role) }), version: answer.version,
+  const held = (answer.approvals || []).some(a => a.status === "approved");   // their classes keep their rooms (normalizeData)
+  return { initial: normalizeData(raw, { keepCounts: !canSave || SA.isScoped(role), held }), version: answer.version, approvals: answer.approvals || [],
     averageUnits: answer.data && typeof answer.data.averageUnits === "number" ? answer.data.averageUnits : null };
 }
 
@@ -647,7 +635,7 @@ function dataFromServer(answer, role) {
    4b. BACKUP & RESTORE (Settings → Backup and restore)
    All data lives in the server's database on this computer. A backup is a
    small .json file the user keeps (or moves to another computer). It holds the
-   data (faculty, subjects, rooms, schedule, history, requests, notifications)
+   data (faculty, subjects, rooms, schedule, history, notifications)
    but NOT who is signed in. It holds personal information and leaves the
    computer, so it is always saved locked with a password the person chooses
    (cipher.js); backups made before that are plain and still restore.
@@ -657,7 +645,7 @@ function dataFromServer(answer, role) {
 const BACKUP_APP = "SchedWiseAI";
 const BACKUP_VERSION = 1;
 const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
-const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "leaveRequests", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
+const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
 
 // makeBackup(state): the object that is written to the .json file. `periodsPerDay` says how
 // the times in it are numbered (a backup without it was made with six periods a day).
@@ -832,7 +820,7 @@ function parseBackup(text) {
   // message is an object) would stop the whole app from drawing.
   const problem = SchedData.checkData(d, { where: "the backup" });
   if (problem) return { error: problem };
-  for (const k of ["leaveRequests", "notifications", "scheduleHistory", "activityLog"]) d[k] = d[k] == null ? [] : d[k];
+  for (const k of ["notifications", "scheduleHistory", "activityLog"]) d[k] = d[k] == null ? [] : d[k];
   d.faculty = d.faculty.map(f => ({ ...f, preferredDays: f.preferredDays || [] }));
   const u = upgradeSlots(d);                         // a backup made when days had six periods
   const hasViolations = !!u.result && !!u.result.violations && typeof u.result.violations === "object" && !Array.isArray(u.result.violations);
@@ -1043,7 +1031,7 @@ const choicesOf = (...lists) => Array.from(new Set([].concat(...lists).filter(v 
 // account; onSave's second argument says whether it is ticked.
 // otherAreas: subject areas that only a Super Admin can give a teacher (a Dean's or Program Chair's form: other departments'
 // classes need them too, so the teacher would be shared).
-// The exact times a teacher can't teach (unavailableSlotIds, also set by approved requests) are marked on the week's grid;
+// The exact times a teacher can't teach (unavailableSlotIds) are marked on the week's grid;
 // timeSlots, sections and result show their classes on it.
 function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAccount, timeSlots, sections, result, onSave, onClose }) {
   const [error, setError] = useState("");
@@ -1134,7 +1122,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
         <p className="text-xs text-slate-500 mt-1">{teachingTimeHint()} None ticked: any time. Classes are never scheduled outside the ticked times.</p>
       </Field>
       <Field label="Times they can't teach (click cells, or a day name for the whole day)">
-        <SlotPicker timeSlots={timeSlots} selected={blocked} onToggle={toggleBlocked} onToggleDay={toggleBlockedDay} unavailable={[]} classSlots={classSlots} selectedLabel="Can't teach" />
+        <SlotPicker timeSlots={timeSlots} selected={blocked} onToggle={toggleBlocked} onToggleDay={toggleBlockedDay} classSlots={classSlots} />
         <p className="text-xs text-slate-500 mt-1">Can't teach: {blocked.length ? describeSlots(blocked, slotById) : "none, so any time within their teaching time"}.</p>
         {hit > 0 && <p className="text-xs text-orange-700 mt-1">{countOf(hit, "of their classes is", "of their classes are")} at these times: {hit === 1 ? "it shows" : "they show"} on Conflict Detection until moved.</p>}
       </Field>
@@ -1170,8 +1158,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
             : otherAreas && specs.some(s => otherAreas.some(a => sameText(a, s))) ? "Only a Super Admin can give a teacher a subject area that other departments need too (" + specs.filter(s => otherAreas.some(a => sameText(a, s))).join(", ") + ")."
             : "";
           if (problem) { setError(problem); return; }
-          // Start from the existing record, so fields this form does not edit are kept:
-          // unavailable times and "prefer instead" times from approved requests. Its name parts are the form's.
+          // Start from the existing record, so fields this form does not edit are kept. Its name parts are the form's.
           const { lastName: _l, firstName: _f, middleName: _m, ...kept } = initial || { unavailableSlotIds: [], preferredSlotIds: [] };
           const tidy = s => s.trim().replace(/\s+/g, " ");
           onSave({
@@ -1202,6 +1189,12 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
   const [subjectCode, setSubjectCode] = useState(initial ? initial.subjectCode : "");
   const [subjectName, setSubjectName] = useState(initial ? initial.subjectName : "");
   const [sectionName, setSectionName] = useState(initial ? initial.sectionName : "");
+  // The subject code and the section: one already in the data, or a new one typed after choosing "New subject…" / "New section…".
+  const byName = (a, b) => a.localeCompare(b);
+  const codeChoices = choicesOf((allSections || []).map(s => s.subjectCode), initial ? [initial.subjectCode] : []).sort(byName);
+  const sectionChoices = choicesOf((allSections || []).map(s => s.sectionName), initial ? [initial.sectionName] : []).sort(byName);
+  const [typingCode, setTypingCode] = useState(codeChoices.length === 0);
+  const [typingSection, setTypingSection] = useState(sectionChoices.length === 0);
   // Lecture and lab units (2026-12-13): a lab unit is 3 hours a week and a lecture unit 1 (E.hoursOf); lab units make it a
   // laboratory class. A class saved before has no lab units: a laboratory class's units were all lab units (E.labUnitsOf).
   const [lectureUnits, setLectureUnits] = useState(initial ? initial.units - E.labUnitsOf(initial) : 3);
@@ -1238,6 +1231,17 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
   const uniqueSubjectCodes = Array.from(new Set((allSections || [])
     .map(s => s.subjectCode)
     .filter(code => !initial || code !== initial.subjectCode)));
+  const nameOfCode = Object.fromEntries((allSections || []).map(s => [s.subjectCode, s.subjectName]));
+  // A subject from the data brings its details from one of its classes, so its classes keep the same hours (all stay editable).
+  function pickSubject(value) {
+    if (value === "__new__") { setTypingCode(true); setSubjectCode(""); setSubjectName(""); return; }
+    setTypingCode(false); setSubjectCode(value);
+    const s = (allSections || []).find(x => x.subjectCode === value);
+    if (!s) return;
+    setSubjectName(s.subjectName); setLectureUnits(s.units - E.labUnitsOf(s)); setLabUnits(E.labUnitsOf(s));
+    setSpec(s.requiredSpecialization); setTypingArea(false); setCategory(s.category || "Major");
+    setYearLevel(s.yearLevel); setSemester(s.semester); setPrerequisiteCode(s.prerequisiteCode || ""); if (s.program) setProgram(s.program);
+  }
 
   return (
     <Modal title={initial ? "Edit Subject" : "Add Subject"} onClose={onClose}>
@@ -1259,9 +1263,24 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
           {programOptions.map(pr => <option key={pr} value={pr}>{pr}</option>)}
         </select>
       </Field>
-      <Field label="Subject Code"><input className={inputCls} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="IT101" /></Field>
+      <Field label="Subject Code">
+        <select className={inputCls} value={typingCode ? "__new__" : subjectCode} onChange={e => pickSubject(e.target.value)}>
+          <option value="" disabled>Choose a subject…</option>
+          {codeChoices.map(c => <option key={c} value={c}>{c}{nameOfCode[c] ? " — " + nameOfCode[c] : ""}</option>)}
+          <option value="__new__">New subject…</option>
+        </select>
+      </Field>
+      {typingCode && <Field label="New subject code"><input className={inputCls} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="IT101" /></Field>}
       <Field label="Subject Name"><input className={inputCls} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Introduction to Computing" /></Field>
-      <Field label="Section Name"><input className={inputCls} value={sectionName} onChange={e=>setSectionName(e.target.value)} placeholder="BSIT-2A" /></Field>
+      <Field label="Section Name">
+        <select className={inputCls} value={typingSection ? "__new__" : sectionName}
+          onChange={e => { const v = e.target.value; setTypingSection(v === "__new__"); setSectionName(v === "__new__" ? "" : v); }}>
+          <option value="" disabled>Choose a section…</option>
+          {sectionChoices.map(n => <option key={n} value={n}>{n}</option>)}
+          <option value="__new__">New section…</option>
+        </select>
+      </Field>
+      {typingSection && <Field label="New section name"><input className={inputCls} value={sectionName} onChange={e=>setSectionName(e.target.value)} placeholder="BSIT-2A" /></Field>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Lecture units"><input type="number" min="0" max="10" className={inputCls} value={lectureUnits} onChange={e=>setLectureUnits(e.target.value)} /></Field>
         <Field label="Lab units"><input type="number" min="0" max="10" className={inputCls} value={labUnits} onChange={e=>setLabUnits(e.target.value)} /></Field>
@@ -1331,8 +1350,8 @@ function SectionModal({ initial, allSections, subjectAreas, programs, onSave, on
       <button
         className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2"
         onClick={() => {
-          const problem = !subjectCode.trim() ? "Enter the subject code (for example IT101)."
-            : !sectionName.trim() ? "Enter the section name (for example BSIT-2A)."
+          const problem = !subjectCode.trim() ? "Choose the subject, or type a new subject code (for example IT101)."
+            : !sectionName.trim() ? "Choose the section, or type a new section name (for example BSIT-2A)."
             : (allSections || []).some(s => (!initial || s.id !== initial.id) && sameText(s.subjectCode, subjectCode) && sameText(s.sectionName, sectionName))
               ? subjectCode.trim() + " is already offered to section " + sectionName.trim() + "."
             : unitsError || wholeNumberError(enrolled, 1, 300, "Enrolled students")
@@ -1476,9 +1495,8 @@ function AssignmentModal({ assignment, faculty, rooms, sections, timeSlots, gene
 
 // ChangePreviewModal: what an update would change, before anything is changed (the schedule is locked, or it is a Department
 // Chair's update that cannot place every class). `changes` is what Apply makes, exactly; `unplaced` ([{ index, why }]) the
-// classes that could not be placed without moving another one (unplacedTitle: other words for that box). department: a
-// chair's, whose classes these are.
-function ChangePreviewModal({ changes, unplaced, unplacedTitle, reasons, sections, tables, locked, department, onApply, onClose }) {
+// classes that could not be placed without moving another one. department: a chair's, whose classes these are.
+function ChangePreviewModal({ changes, unplaced, reasons, sections, tables, locked, department, onApply, onClose }) {
   const n = changes.length, rest = sections.length - n;
   return (
     <Modal title={locked ? "Changes to the locked schedule" : "Changes to the schedule"} onClose={onClose} wide>
@@ -1502,7 +1520,7 @@ function ChangePreviewModal({ changes, unplaced, unplacedTitle, reasons, section
       )}
       {unplaced.length > 0 && (
         <div className="bg-orange-50 border border-orange-200 text-orange-900 rounded-xl px-4 py-3 text-sm mb-3">
-          <div className="font-semibold mb-1">{unplacedTitle || countOf(unplaced.length, "class", "classes") + " cannot be placed without moving another one:"}</div>
+          <div className="font-semibold mb-1">{countOf(unplaced.length, "class", "classes") + " cannot be placed without moving another one:"}</div>
           <ul className="space-y-1">{unplaced.map(u => <li key={u.index}><span className="font-medium">{nameOfClass(sections[u.index])}</span>: {u.why}</li>)}</ul>
           {department && <p className="mt-2">Only a Super Admin can move other departments' classes.</p>}
         </div>
@@ -1520,7 +1538,7 @@ function ChangePreviewModal({ changes, unplaced, unplacedTitle, reasons, section
 
 // GiveClassesModal: the classes E.giveClasses would give a teacher, before anything is changed. Each line can be unticked
 // (`off` holds the unticked ones); the numbers follow, and no other line is added.
-function GiveClassesModal({ teacher, give, off, onToggle, sections, result, locked, tables, onApply, onClose }) {
+function GiveClassesModal({ teacher, give, off, onToggle, sections, result, locked, held, tables, onApply, onClose }) {
   const chosen = give.picks.filter(p => !off.includes(p.index)), n = chosen.length, rest = sections.length - n;
   // A shared teacher (a Dean's or Program Chair's list) has hours in other departments too: they count against the maximum.
   const elsewhere = teacher.unitsElsewhere || 0, load = give.load + elsewhere, max = teacher.shared ? teacher.maxUnits : give.max;
@@ -1540,13 +1558,13 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
     full: teacher.name + " teaches " + load + " of at most " + max + " hours, so there is no room for another class.",
     time: teacher.name + " is not free at the time of any class in their subject areas (already teaching, unavailable, or outside their teaching time).",
     even: "The loads are about even already: nobody who teaches these subjects carries enough more than " + teacher.name + " to give a class away.",
-    locked: "The schedule is approved and locked, so a class keeps its teacher. Only a class without a teacher, or whose teacher has left the list, can be given, and none of those fits " + teacher.name + " now." }[give.none];
+    locked: (locked ? "The schedule is approved and locked" : "Some departments have approved their classes") + ", so a class keeps its teacher. Only a class without a teacher, or whose teacher has left the list, can be given, and none of those fits " + teacher.name + " now." }[give.none];
   return (
     <Modal title={"Give classes to " + teacher.name} onClose={onClose} wide>
       <p className="text-sm text-slate-700">{areas} · maximum {max} hours · now {load}{elsewhere > 0 ? " (" + elsewhere + " for other departments)" : ""}</p>
       {none ? <p className="text-sm text-slate-700 bg-slate-100 rounded-lg px-4 py-3 my-4">{none}</p> : (
         <>
-          {!locked && <p className="text-sm text-slate-700 mb-3">Fair share: about {countOf(give.target + elsewhere, "hour")}, like the others who teach these subjects</p>}
+          {!locked && !held && <p className="text-sm text-slate-700 mb-3">Fair share: about {countOf(give.target + elsewhere, "hour")}, like the others who teach these subjects</p>}
           <ul className="border border-slate-200 rounded-xl divide-y divide-slate-100 mb-2">
             {give.picks.map(p => (
               <li key={p.index} data-class={sections[p.index].id}>
@@ -1559,7 +1577,7 @@ function GiveClassesModal({ teacher, give, off, onToggle, sections, result, lock
               </li>
             ))}
           </ul>
-          <p className="text-xs text-slate-500 mb-3">{locked ? "The schedule is approved, so only classes that nobody teaches, or whose teacher has left the list, can be given: a class keeps a teacher who can keep it."
+          <p className="text-xs text-slate-500 mb-3">{locked || held ? (locked ? "The schedule is approved" : "Some departments have approved") + ", so only classes that nobody teaches, or whose teacher has left the list, can be given: a class keeps a teacher who can keep it."
             : "First classes that nobody teaches, then those of teachers over their maximum, then those of the busiest, until the loads are about even."}
             {" "}A class that somebody teaches keeps its day, time and room. Untick a line to leave that class as it is.</p>
           <p className="text-sm font-medium text-slate-900 mb-1">{teacher.name}: {load} → {total} hours. {countOf(n, "class", "classes")} {n === 1 ? "goes" : "go"} to {teacher.name}. {rest} {rest === 1 ? "does" : "do"} not change.</p>
@@ -1712,28 +1730,20 @@ function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
         <div className="text-xs text-slate-400 mb-1">Unavailable Times</div>
         <div className="text-sm text-slate-700">{(faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None"}</div>
       </div>
-      <div className="mt-3">
-        <div className="text-xs text-slate-400 mb-1">Requested Preferred Times</div>
-        <div className="text-sm text-slate-700">{(faculty.preferredSlotIds || []).length ? describeSlots(faculty.preferredSlotIds, slotById) : "None"}</div>
-      </div>
     </Modal>
   );
 }
 
 // ---------------------------------------------------------------------
-// SlotPicker — the weekly day-and-period picker.
-// Shows Mon–Sat × periods 1–6 (plus a greyed-out Sunday column, since no
+// SlotPicker — the Faculty form's weekly day-and-period picker of the times a teacher can't teach.
+// Shows Mon–Sat × periods (plus a greyed-out Sunday column, since no
 // classes run on Sunday). Each cell can show:
-//   • grey  "Unavailable" — already blocked from an earlier approved request
-//   • rose  "Requested"   — selected in THIS request (click to toggle)
+//   • rose  "Can't teach" — selected (click to toggle)
 //   • a blue subject code — the teacher currently has a class at that time
 // Clicking a day's name selects/clears that whole day.
 // ---------------------------------------------------------------------
-// selected  = times being marked as blocked ("Can't teach" / "Away")
-// preferred = times the teacher would like to teach instead (Availability Change only)
-function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, classSlots, preferred, selectedLabel }) {
-  preferred = preferred || [];
-  const selLabel = selectedLabel || "Requested";
+function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, classSlots }) {
+  const selLabel = "Can't teach";
   const periods = Array.from({ length: E.PERIODS }, (_, i) => i + 1);
   // slotAt["Fri"][4] -> the slot object for Friday period 4
   const slotAt = {};
@@ -1762,21 +1772,16 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, c
                 {E.CALENDAR_DAYS.map(d => {
                   if (d === "Sun") return <td key={d} className="p-0.5"><div className="h-10 rounded bg-slate-100" title="No classes on Sunday" /></td>;
                   const t = slotAt[d][p];
-                  const isBlocked = unavailable.includes(t.id);
                   const isSel = selected.includes(t.id);
-                  const isPref = preferred.includes(t.id);
                   const cls = classSlots[t.id];
-                  let look = "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
-                  if (isBlocked) look = "bg-slate-200 border-slate-300 text-slate-600 cursor-not-allowed";
-                  else if (isSel) look = "bg-rose-600 border-rose-600 text-white cursor-pointer";
-                  else if (isPref) look = "bg-emerald-700 border-emerald-700 text-white cursor-pointer";
+                  const look = isSel ? "bg-rose-600 border-rose-600 text-white cursor-pointer" : "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
                   return (
                     <td key={d} className="p-0.5">
-                      <button type="button" disabled={isBlocked} onClick={() => onToggle(t.id)}
+                      <button type="button" onClick={() => onToggle(t.id)}
                         className={"w-full h-10 rounded border text-[11px] leading-tight font-medium " + look}
-                        aria-label={t.label + (isSel ? " " + selLabel : isPref ? " prefer instead" : "")}>
-                        {isBlocked ? "Unavailable" : isSel ? selLabel : isPref ? "Prefer" : ""}
-                        {cls && <div className={isSel || isPref ? "text-white" : "text-blue-800"}>{cls.join(", ")}</div>}
+                        aria-label={t.label + (isSel ? " " + selLabel : "")}>
+                        {isSel ? selLabel : ""}
+                        {cls && <div className={isSel ? "text-white" : "text-blue-800"}>{cls.join(", ")}</div>}
                       </button>
                     </td>
                   );
@@ -1788,194 +1793,9 @@ function SlotPicker({ timeSlots, selected, onToggle, onToggleDay, unavailable, c
       </table>
       <div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-500">
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-rose-600 inline-block" /> {selLabel}</span>
-        {preferred.length > 0 && <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-700 inline-block" /> Prefer instead</span>}
-        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block" /> Already unavailable</span>
         <span className="flex items-center gap-1"><span className="text-blue-800 font-semibold">IT101</span> Current class</span>
       </div>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------
-// AvailabilityRequestModal — request an Availability Change or Leave by
-// picking time slots on the weekly grid.
-//   Availability Change = a lasting change to the teacher's weekly hours.
-//   Leave Request       = temporary, from one date to another; once approved the schedule stays as it is, and until
-//                         the last day the teacher's classes at those times show as not held, their rooms free
-//                         ("End Leave" ends it early). A leave approved before that blocked its times and moved its
-//                         classes; "End Leave" puts those back where they were (an availability change: "Undo change").
-// "Subject" says which of the teacher's classes the request is about (or all of them). It is
-// information for whoever decides: approving goes by the times marked, with or without it.
-// If lockedFacultyId is set (Faculty role) the request is for that person
-// only; otherwise a dropdown lets an admin file on someone's behalf.
-// Nothing changes until an Admin/Chair approves — see handleRequestDecision in App().
-// ---------------------------------------------------------------------
-// busy: a Dean's or Program Chair's other departments' classes (departments.js), which count when a time is checked.
-function AvailabilityRequestModal({ faculty, lockedFacultyId, timeSlots, sections, rooms, result, busy, onSave, onClose }) {
-  const locked = lockedFacultyId != null;
-  const [facultyId, setFacultyId] = useState(locked ? lockedFacultyId : (faculty[0] ? faculty[0].id : null));
-  const [type, setType] = useState("Availability Change");
-  const [description, setDescription] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [slotIds, setSlotIds] = useState([]);       // times blocked: "Can't teach" (or "Away" for leave)
-  const [preferIds, setPreferIds] = useState([]);   // "Prefer instead" times (Availability Change only)
-  const [mode, setMode] = useState("block");        // which kind of cell a click marks
-  const [subjectId, setSubjectId] = useState("");   // the class it is about: a subject's id as text; "" = all of them
-  const [error, setError] = useState("");
-  const isChange = type === "Availability Change";
-
-  const fac = faculty.find(f => f.id === facultyId);
-  // Times this teacher cannot be given: marked unavailable, or outside their teaching time.
-  const unavailable = fac ? timeSlots.filter(t => (fac.unavailableSlotIds || []).includes(t.id) || !E.canTeachAt(fac, t)).map(t => t.id) : [];
-
-  // Which slots this teacher currently teaches in, so they can see what a request would affect.
-  const classSlots = {};
-  if (result) result.genes.forEach((g, i) => {
-    if (g.facultyId === facultyId && g.slotId >= 0) (classSlots[g.slotId] = classSlots[g.slotId] || []).push(sections[i].subjectCode);
-  });
-  const affected = slotIds.filter(id => classSlots[id]).length;
-  const slotById = Object.fromEntries(timeSlots.map(t => [t.id, t]));
-  // This teacher's classes in the current schedule, in week order, for the Subject list.
-  const myClasses = result ? result.genes.map((g, i) => ({ section: sections[i], slot: slotById[g.slotId], facultyId: g.facultyId }))
-    .filter(c => c.section && c.slot && c.facultyId === facultyId).sort((a, b) => a.slot.id - b.slot.id) : [];
-  const about = myClasses.find(c => String(c.section.id) === subjectId);
-
-  // "Prefer instead" times that cannot take a class this request would move, and why (the update
-  // would then use another time, so say so now). One line per time when the teacher is busy then
-  // (that stops every class); otherwise one line per class that cannot go there.
-  const moving = result && isChange ? result.genes.map((g, i) => i).filter(i => result.genes[i].facultyId === facultyId && slotIds.includes(result.genes[i].slotId)) : [];
-  const preferProblems = [];
-  preferIds.slice().sort((a, b) => a - b).forEach(p => {
-    const whys = moving.map(i => ({ i, why: whyNotAt({ faculty, rooms: rooms || [], sections, busy }, timeSlots, result.genes, i, facultyId, p) })).filter(x => x.why.length);
-    const teaching = whys.find(x => x.why.some(b => b.kind === "teacher"));
-    if (teaching) preferProblems.push(describeSlots([p], slotById) + ": " + whyNotText(teaching.why.filter(b => b.kind === "teacher"), sections, "you") + ", so no class can move there.");
-    else whys.forEach(({ i, why }) => preferProblems.push(describeSlots([p], slotById) + " can't take " + sections[i].subjectCode + " · " + sections[i].sectionName + ": " + whyNotText(why, sections, "you") + "."));
-  });
-
-  // A click marks the cell in the current mode, and clears it from the other mode
-  // (a time can't be both "can't teach" and "prefer instead").
-  const marking = isChange && mode === "prefer";
-  function toggle(id) {
-    const [mine, setMine, setOther] = marking ? [preferIds, setPreferIds, setSlotIds] : [slotIds, setSlotIds, setPreferIds];
-    setMine(mine.includes(id) ? mine.filter(x => x !== id) : mine.concat([id]));
-    setOther(prev => prev.filter(x => x !== id));
-  }
-  // Whole-day toggle: if every open slot that day is already marked, clear them; otherwise mark them all.
-  function toggleDay(day) {
-    const daySlots = timeSlots.filter(t => t.day === day && !unavailable.includes(t.id)).map(t => t.id);
-    const [mine, setMine, setOther] = marking ? [preferIds, setPreferIds, setSlotIds] : [slotIds, setSlotIds, setPreferIds];
-    const allPicked = daySlots.every(id => mine.includes(id));
-    setMine(allPicked ? mine.filter(id => !daySlots.includes(id)) : Array.from(new Set(mine.concat(daySlots))));
-    if (!allPicked) setOther(prev => prev.filter(id => !daySlots.includes(id)));
-  }
-
-  return (
-    <Modal title="Request Availability Change / Leave" onClose={onClose} wide>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field label="Faculty Member">
-          {locked ? (
-            <div className="text-sm font-medium text-slate-800 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">{fac ? fac.name : "—"}</div>
-          ) : (
-            <select className={inputCls} value={facultyId} onChange={e => { setFacultyId(Number(e.target.value)); setSlotIds([]); setPreferIds([]); setSubjectId(""); }}>
-              {faculty.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-            </select>
-          )}
-        </Field>
-        <Field label="Request Type">
-          <select className={inputCls} value={type} onChange={e => { setType(e.target.value); if (e.target.value !== "Availability Change") { setPreferIds([]); setMode("block"); } }}>
-            <option>Availability Change</option>
-            <option>Leave Request</option>
-          </select>
-        </Field>
-      </div>
-      <Field label="Subject">
-        <select className={inputCls} value={about ? subjectId : ""} onChange={e => setSubjectId(e.target.value)}>
-          <option value="">{locked ? "All my subjects" : "All their subjects"}</option>
-          {myClasses.map(c => (
-            <option key={c.section.id} value={c.section.id}>{c.section.subjectCode} · {c.section.sectionName} ({c.slot.day} {c.slot.time})</option>
-          ))}
-        </select>
-      </Field>
-      {myClasses.length === 0 && (
-        <p className="text-xs text-slate-500 -mt-2 mb-3">{result ? "No classes in the current schedule." : "Classes appear here once a schedule exists."}</p>
-      )}
-      {type === "Leave Request" && (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Leave from"><input type="date" className={inputCls} value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></Field>
-          <Field label="Leave until"><input type="date" className={inputCls} value={dateTo} onChange={e => setDateTo(e.target.value)} /></Field>
-        </div>
-      )}
-      {isChange && (
-        <div className="mb-3">
-          <div className="text-xs font-medium text-slate-600 mb-1">What does a click mark?</div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setMode("block")} aria-pressed={mode === "block"}
-              className={"text-xs font-semibold px-3 py-1.5 rounded-lg border " + (mode === "block" ? "bg-rose-600 border-rose-600 text-white" : "bg-white border-slate-200 text-slate-700")}>
-              Can't teach (the old times)
-            </button>
-            <button type="button" onClick={() => setMode("prefer")} aria-pressed={mode === "prefer"}
-              className={"text-xs font-semibold px-3 py-1.5 rounded-lg border " + (mode === "prefer" ? "bg-emerald-700 border-emerald-700 text-white" : "bg-white border-slate-200 text-slate-700")}>
-              Prefer instead (the new times)
-            </button>
-          </div>
-          <div className="text-xs text-slate-500 mt-1">To move from Monday to Wednesday: mark Monday as <span className="font-semibold">Can't teach</span>, then Wednesday as <span className="font-semibold">Prefer instead</span>.</div>
-        </div>
-      )}
-      <Field label={type === "Leave Request" ? "Times you'll be away (click cells, or a day name for the whole day)" : "Click cells, or a day name for the whole day"}>
-        <SlotPicker timeSlots={timeSlots} selected={slotIds} preferred={preferIds} onToggle={toggle} onToggleDay={toggleDay}
-          unavailable={unavailable} classSlots={classSlots} selectedLabel={isChange ? "Can't teach" : "Away"} />
-      </Field>
-      <div className="text-xs text-slate-600 bg-slate-50 rounded-lg px-3 py-2 mb-3 space-y-1">
-        <div><span className="font-semibold">{isChange ? "Can't teach:" : "Away:"}</span> {slotIds.length ? describeSlots(slotIds, slotById) : "none"}</div>
-        {isChange && <div><span className="font-semibold">Prefer instead:</span> {preferIds.length ? describeSlots(preferIds, slotById) : "none"}</div>}
-        {affected > 0 && (isChange ? (
-          <div className="text-orange-700">
-            {affected} of these time(s) currently have a class. If approved, those classes will be moved
-            {preferIds.length ? ": into your preferred times first when they are free, then other free times on those days." : ". Add \"Prefer instead\" times to choose where they go."}
-          </div>
-        ) : (
-          <div className="text-orange-700">
-            {affected} of these time(s) currently have a class. If approved, the schedule stays as it is: until the last day of
-            the leave those classes are shown as not held, and their rooms as free.
-          </div>
-        ))}
-        {preferProblems.map((t, k) => <div key={k} className="text-rose-700">⚠ {t}</div>)}
-        {isChange && slotIds.length > 0 && affected === 0 && result && (
-          <div className="text-orange-700">None of your classes are at the times you can't teach, so approving this will not move any class. If these are the times you WANT to teach, switch to <span className="font-semibold">Prefer instead</span>.</div>
-        )}
-        {isChange && slotIds.length === 0 && preferIds.length > 0 && (
-          <div className="text-orange-700">Preferred times only guide where classes go when they have to move. To move classes off a day, also mark it as <span className="font-semibold">Can't teach</span>.</div>
-        )}
-      </div>
-      <Field label="Reason">
-        <textarea className={inputCls} rows={2} value={description} onChange={e => setDescription(e.target.value)}
-          placeholder={type === "Leave Request" ? "e.g. Attending a conference" : "e.g. New Friday afternoon admin duties"} />
-      </Field>
-      {/* Data Privacy Act: a leave reason can be sensitive personal information, so ask for only what is needed. */}
-      <p className="text-xs text-slate-500 -mt-2 mb-3">Keep it short. Do not write health or other sensitive details.</p>
-      {error && <div className="text-xs text-rose-700 mb-2">{error}</div>}
-      <button
-        className="w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-1"
-        onClick={() => {
-          if (facultyId == null) return setError("Choose a faculty member.");
-          if (slotIds.length === 0 && preferIds.length === 0) return setError("Pick at least one time slot on the grid.");
-          if (!isChange && (!dateFrom || !dateTo)) return setError("Give the first and the last day of the leave.");
-          if (!isChange && dateTo < dateFrom) return setError("“Leave until” cannot be before “Leave from”.");
-          if (!description.trim()) return setError("Please give a reason.");
-          onSave({
-            id: Date.now(), facultyId, type, description: description.trim(),
-            slotIds: slotIds.slice().sort((a, b) => a - b),
-            preferredSlotIds: isChange ? preferIds.slice().sort((a, b) => a - b) : [],
-            dateFrom: type === "Leave Request" ? dateFrom : "", dateTo: type === "Leave Request" ? dateTo : "",
-            status: "Pending", createdAt: new Date().toISOString(),
-            // The text is kept too, so the request stays readable if the subject is deleted later.
-            ...(about ? { subjectId: about.section.id, subjectText: about.section.subjectCode + " · " + about.section.sectionName } : {}),
-          });
-          onClose();
-        }}
-      >Submit Request</button>
-    </Modal>
   );
 }
 
@@ -2189,17 +2009,15 @@ function PrivacyNotice({ privacy }) {
       <h4 className={h}>What SchedWiseAI keeps</h4>
       <ul className={p + " list-disc pl-5 space-y-1"}>
         <li><strong>About teachers:</strong> name, the school's ID number, subject areas, employment status, maximum hours, preferred days,
-          teaching time and unavailable times; their availability and leave requests, with the reason they write and the decision;
-          and the classes and rooms they are given.</li>
+          teaching time and unavailable times; and the classes and rooms they are given.</li>
         <li><strong>About people with an account:</strong> full name, username (a teacher's is often the ID number, a Dean's or Program Chair's is
           the employee number), role, and a Dean's or Program Chair's department; a scrambled form of the password (never the
           password itself); the two-step sign-in key, if they turn it on; and a security log of sign-ins and important actions.</li>
-        <li>It does not keep contact details or health information. Please keep request reasons short, without health or
-          other sensitive details.</li>
+        <li>It does not keep contact details or health information.</li>
       </ul>
       <h4 className={h}>Why</h4>
       <p className={p}>
-        Only to build and manage class schedules and teaching loads, to handle availability and leave requests, and to keep the system
+        Only to build and manage class schedules and teaching loads, and to keep the system
         secure. It is not used for anything else, and it is not shared with anyone outside the school.
       </p>
       <h4 className={h}>Where it is kept</h4>
@@ -2214,7 +2032,7 @@ function PrivacyNotice({ privacy }) {
       <p className={p}>
         Each role sees only what its work needs. The Super Admin sees the scheduling information, a Dean or Program Chair that of
         their own department (and when a teacher they share with another department, or a laboratory, is taken there). A
-        Faculty Member sees their own classes, details and requests.
+        Faculty Member sees their own classes and details.
       </p>
       <h4 className={h}>How long it is kept</h4>
       <p className={p}>
@@ -2486,6 +2304,10 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
   const [busy, setBusy] = useState(false);
   const teacherNames = faculty.map(f => f.name).sort((a, b) => a.localeCompare(b));
   const idOf = Object.fromEntries(faculty.map(f => [f.name, f.idNumber]));
+  // A teacher's new account takes the teacher's name and the username "Make their accounts" gives: the ID number when it can be one.
+  const auto = !editing && role === "faculty";
+  const chosen = auto && teacher ? faculty.find(f => f.name === teacher) || { name: teacher } : null;
+  const autoUsername = chosen ? SA.teacherUsername(chosen, new Set(accounts.map(a => a.username))) : "";
   // The other account already linked to this teacher, if any.
   const takenBy = n => accounts.find(a => a.role === "faculty" && (!editing || a.id !== initial.id) && SA.canonicalName(a.facultyName) === SA.canonicalName(n));
   async function save(e) {
@@ -2508,16 +2330,13 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
     }
     setBusy(true); setError("");
     const err = await onSave(editing ? { name: name.trim().replace(/\s+/g, " "), role, facultyName: role === "faculty" ? teacher : null, ...(chair ? { department, username } : {}) }
-      : { name, username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
+      : { name: auto ? teacher.trim().slice(0, 80) : name, username: auto ? autoUsername : username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
     setBusy(false);
     if (err) setError(err);
   }
   return (
     <Modal title={editing ? "Edit account — " + initial.username : "Add account"} onClose={onClose}>
       <form onSubmit={save} noValidate>
-        <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>
-        <Field label={chair ? "Employee number (it is also the username)" : "Username"}><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} disabled={editing && !chair}
-          autoCapitalize="none" spellCheck={false} placeholder={chair ? "e.g. 2026-0145" : "e.g. acruz"} /></Field>
         <Field label="Role">
           <select className={inputCls} value={role} onChange={e => setRole(e.target.value)} disabled={self}>
             {/* Only the roles this person may give (only a Super Admin gives the Super Admin role). */}
@@ -2525,6 +2344,9 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
             {!SA.ROLE_KEYS.includes(role) && <option value={role}>{roleLabelOf(role)}</option>}
           </select>
         </Field>
+        {!auto && <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>}
+        {!auto && <Field label={chair ? "Employee number (it is also the username)" : "Username"}><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} disabled={editing && !chair}
+          autoCapitalize="none" spellCheck={false} placeholder={chair ? "e.g. 2026-0145" : "e.g. acruz"} /></Field>}
         {role === "faculty" && (
           <Field label="Teacher (from the Faculty list)">
             <select className={inputCls} value={teacher} onChange={e => setTeacher(e.target.value)}>
@@ -2535,6 +2357,8 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
             </select>
           </Field>
         )}
+        {chosen && <p className="text-xs text-slate-500 -mt-1 mb-3">Username: <strong className="text-slate-700">{autoUsername}</strong>
+          {autoUsername === SA.usernameFromId(chosen.idNumber) ? " (their ID number)" : " (from their name: their ID number is empty or already used)"}</p>}
         {chair && (
           <Field label="Department">
             <select className={inputCls} value={department} onChange={e => setDepartment(e.target.value)}>
@@ -3124,7 +2948,7 @@ const NO_TEACHERS = [];                              // the Faculty list is only
 
 // The kinds of entries in the security log (its "What" column and filter). Refused: a Dean or Program Chair reached outside their
 // department.
-const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Request", "Data", "Backup", "Privacy"];
+const SECURITY_KINDS = ["Sign-in", "Failed sign-in", "Locked out", "Refused", "Sign-out", "Password", "Two-step", "Account", "Schedule", "Data", "Backup", "Privacy"];
 const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k === "Refused" ? "bg-rose-50 text-rose-700"
   : k === "Sign-in" ? "bg-emerald-50 text-emerald-700" : k === "Sign-out" ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-800";
 
@@ -3492,7 +3316,7 @@ function GlobalSearch({ role, faculty, sections, rooms, result, myFacultyId, onO
 }
 
 // Toast: a short message at the bottom of the screen that tells the user what just
-// happened and what comes next (for example after submitting a request). It closes by
+// happened and what comes next (for example after a save). It closes by
 // itself after 8 seconds or with its close button; screen readers announce it.
 function Toast({ message, onClose }) {
   useEffect(() => {
@@ -3511,8 +3335,8 @@ function Toast({ message, onClose }) {
 }
 
 // Who a notification is for (see SA.canSeeNotification in accounts.js). Schedule news
-// (generated, updated, checked, approved or rejected, restored) is for everyone; a
-// request's notifications carry the teacher's id; anything else is for the staff only.
+// (generated, updated, checked, approved or rejected, restored) is for everyone; a notice
+// about one teacher's classes or codes carries the teacher's id; anything else is for the staff only.
 const SCHEDULE_NEWS = { audience: "all" };
 
 // NotificationPanel: the drop-down list under the bell icon. It gets only the
@@ -3805,7 +3629,7 @@ function BarChart({ data, colorFn, maxOverride }) {
    ServerDownScreen says how to start it.
 
    SchoolApp holds ALL of the app's data (faculty, rooms, sections, the
-   current schedule, requests, notifications, history...) and all the
+   current schedule, notifications, history...) and all the
    actions that change it. Every page component receives just the pieces
    it needs as props. The page shown is chosen by the `page` state value.
    It starts afresh for each sign-in.
@@ -3945,7 +3769,7 @@ function SchoolLoader(props) {
       </AuthCard>
     );
   }
-  return <SchoolApp {...props} initial={loaded.initial} initialVersion={loaded.version} averageUnits={loaded.averageUnits} />;
+  return <SchoolApp {...props} initial={loaded.initial} initialVersion={loaded.version} initialApprovals={loaded.approvals} averageUnits={loaded.averageUnits} />;
 }
 
 // The part of a Dean's or Program Chair's copy that is only read (departments.js, DEP.forChair): other departments' classes as busy
@@ -3959,12 +3783,12 @@ const LIVE_CHECK_MS = 5000;   // how often an open page asks the server whether 
 // answer after a change to your own account; onSignOut signs out; onSignedOut(message) is for a call
 // the server refused because the session has ended. averageUnits: the school's average load, sent to
 // a Faculty Member (who does not receive the other teachers' records) for their load status.
-function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedOut, initial, initialVersion, averageUnits }) {
+function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedOut, initial, initialVersion, initialApprovals, averageUnits }) {
   // The data as loaded from the server (SchoolLoader; normalizeData upgraded anything older).
   const init = initial;
   const role = me.role;                                   // the account decides the role
   // Whether this account saves the data it has: the whole of it (Super Admin), or their department's copy, which the
-  // server merges (a Dean or Program Chair). A Faculty Member's copy holds only their own teacher record, requests and notices.
+  // server merges (a Dean or Program Chair). A Faculty Member's copy holds only their own teacher record and notices.
   const canSave = canSaveData(role);
 
   // ---- Core data ----
@@ -3976,6 +3800,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // DEP.conflicts, DEP.affected and DEP.repair): the other departments' classes hold their teachers and laboratories, and are
   // never moved, counted or saved.
   const [chair, setChair] = useState(() => chairPart(init));
+  // Who answers for the current schedule and what each has answered (departments.js approvals, from the server).
+  const [approvals, setApprovals] = useState(initialApprovals || []);
   const dataNow = { faculty, rooms, sections, busy: chair ? chair.busy : undefined };
   const [storedResult, setResult] = useState(init.result);   // the CURRENT schedule (output of the GA), or null
   // `result` is what every page reads. Its conflict counts are recalculated from the
@@ -4011,11 +3837,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [selectedFacultyId, setSelectedFacultyId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // ---- Feature data (the `|| []` fallbacks keep older saved data working) ----
-  const [leaveRequests, setLeaveRequests] = useState(init.leaveRequests || []);
   const [facultyProfileModal, setFacultyProfileModal] = useState(null);
   const [assignmentModal, setAssignmentModal] = useState(null);
-  const [leaveRequestModal, setLeaveRequestModal] = useState(false);
-  const [facultyTab, setFacultyTab] = useState("list");
   const [notifications, setNotifications] = useState(init.notifications || []);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [scheduleHistory, setScheduleHistory] = useState(init.scheduleHistory || []);
@@ -4036,7 +3859,6 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [codesOpen, setCodesOpen] = useState(false);   // the Class codes window (ClassCodesModal)
   const [activityLog, setActivityLog] = useState(init.activityLog || []);   // imports, exports, uploads and backups, kept with the data (only the removed IT overview showed them); account changes are in the security log
   const [chairDept, setChairDept] = useState(init.chairDept || "All");       // department filter (Chair overview)
-  const [leaveRequestLockedTo, setLeaveRequestLockedTo] = useState(null);    // faculty id a request form is locked to
 
   // ---- Saving to the server ----
   // Every change is sent to the server (PUT /api/data) half a second after the last one, with the
@@ -4045,7 +3867,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // saved, so nobody's work is overwritten without a word. A security-log line (audit) and a
   // renamed teacher (whose account must follow) travel with the save they belong to, so the log
   // records only what was really saved. A Faculty Member's browser never saves the whole data:
-  // their requests and read marks have their own calls.
+  // their read marks have their own call.
   const [saveTick, setSaveTick] = useState(0);          // asks for a save without a change in the data (a log line, a retry)
   const versionRef = useRef(initialVersion);
   const savedJsonRef = useRef(null);                     // the data as the server has it (JSON), to tell a real change
@@ -4069,16 +3891,16 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   }
   const savingRef = useRef(false), againRef = useRef(false), offlineRef = useRef(false), retryRef = useRef(null), dirtyRef = useRef(false);
   function dataSnapshot() {
-    return { faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS };
+    return { faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS };
   }
   // Records a sensitive action in the security log (the server adds who did it), with the save it belongs to.
   function audit(kind, detail) { pendingAuditRef.current.push({ kind, detail }); setSaveTick(t => t + 1); }
   // The newest data from the server replaces what is on screen (after a refused save).
   function applyData(answer) {
-    const { initial: d, version } = dataFromServer(answer, role);
-    adoptRef.current = true; versionRef.current = version;
+    const { initial: d, version, approvals: answered } = dataFromServer(answer, role);
+    adoptRef.current = true; versionRef.current = version; setApprovals(answered);
     setFaculty(d.faculty); setRooms(d.rooms); setSections(d.sections); setResult(d.result || null);
-    setLeaveRequests(d.leaveRequests || []); setNotifications(d.notifications || []); setScheduleHistory(d.scheduleHistory || []);
+    setNotifications(d.notifications || []); setScheduleHistory(d.scheduleHistory || []);
     setActivityLog(d.activityLog || []); setChairDept(d.chairDept || "All"); setChair(chairPart(d));
     setDatasetKind(d.datasetKind === "expanded" || d.datasetKind === "school" ? d.datasetKind : "standard");
     setDatasetInfo(d.datasetInfo || null); setSampleChosen(d.sampleChosen === true);
@@ -4146,7 +3968,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     editsRef.current += 1;
     const timer = setTimeout(() => save(snapshot, json), 500);
     return () => clearTimeout(timer);
-  }, [faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the page (closing it, reloading) while a change is not saved yet: the browser asks first.
   useEffect(() => {
     function onLeave(e) { if (dirtyRef.current || savingRef.current) { e.preventDefault(); e.returnValue = ""; } }
@@ -4214,7 +4036,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
   // Adds a new notification to the top of the bell list, unread for everyone.
   // `about` says who it is for (see SA.canSeeNotification): SCHEDULE_NEWS for everyone,
-  // { facultyId } for one teacher's request; left out, only the staff see it.
+  // { facultyId } for one teacher (news about their classes); left out, only the staff see it.
   // Math.random() is added to the id so two notifications in the same
   // millisecond still get unique ids.
   function pushNotification(message, about) {
@@ -4227,6 +4049,18 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const locked = E.isLocked(result);
   const lockedWhy = locked ? lockedText(role) : "";
   function refuseLocked() { if (locked) setToast(lockedWhy); return locked; }
+  // Before the whole schedule is approved, the classes of the departments that have approved are locked (departments.js),
+  // and anything that replaces the data waits.
+  const lockedIds = locked ? new Set() : DEP.lockedSubjects(approvals, sections);
+  const anyApproved = lockedIds.size > 0;
+  const dataLockedWhy = lockedWhy || (anyApproved ? "Some departments have approved their classes. Reopen or unlock first (Class Schedules)." : "");
+  function refuseDataChange() { if (dataLockedWhy) setToast(dataLockedWhy); return !!dataLockedWhy; }
+  // Says why, and returns true, when class `index` is one an approved department holds.
+  function refuseHeld(index) {
+    const part = sections[index] && lockedIds.has(sections[index].id) && approvals.find(a => a.status === "approved" && DEP.lockedSubjects([a], [sections[index]]).size);
+    if (part) setToast(part.name + " approved this class. " + (SA.can(role, "approveSchedule") ? "Reopen it first" : "Choose Not yet first") + " (Class Schedules).");
+    return !!part;
+  }
 
   // ------------------------------------------------------------------
   // handleGenerate: runs the AI Optimization Engine.
@@ -4239,11 +4073,14 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // ------------------------------------------------------------------
   function handleGenerate() {
     if (!mayGenerate || refuseLocked()) return;   // the right data, and the role that builds the timetable (the buttons say so)
+    if (anyApproved && !confirm("Departments that approved keep their classes. The others are built again. Continue?")) return;
     setGenerating(true);
     setTimeout(() => {
       const settings = { generations: 140, popSize: 50 };
+      // Departments that approved keep their classes: the others are built again around them (E.runGA keepGenes).
+      const keep = anyApproved && { keepGenes: sections.map((s, i) => (lockedIds.has(s.id) ? result.genes[i] || { facultyId: -1, roomId: -1, slotId: -1, isNew: true } : null)) };
       const t0 = performance.now();
-      const r = E.runGA(faculty, rooms, sections, timeSlots, settings);
+      const r = E.runGA(faculty, rooms, sections, timeSlots, { ...settings, ...keep });
       const elapsedMs = Math.round(performance.now() - t0);
       const stamped = { ...r, id: Date.now(), generatedAt: new Date().toISOString(), approvalStatus: "Pending Review", approvalComment: "",
         elapsedMs, settings: { generations: settings.generations, popSize: settings.popSize }, kind: "full" };
@@ -4264,10 +4101,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
   // ------------------------------------------------------------------
   // handleUpdateSchedule: UPDATE only the classes that now break a rule
-  // (after approved availability/leave, a new subject, or a fixed time).
+  // (after a teacher's times change, a new subject, or a fixed time).
   // Uses E.repairSchedule, so every class that is still valid stays exactly
-  // where it is. Afterwards it checks that each approved "blocked times"
-  // request is actually respected, and records exactly what moved.
+  // where it is, and records exactly what moved.
   // On a locked schedule no other class moves to make room (keepOthers), and the
   // changes are shown first (ChangePreviewModal): applyUpdate makes exactly those.
   // A Dean's or Program Chair's update moves only their own classes that need it, never another one; what it
@@ -4278,34 +4114,13 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     setGenerating(true);
     setTimeout(() => {
       const t0 = performance.now();
-      const { unplaced, ...r } = DEP.repair(dataNow, result.genes, { generations: 100, popSize: 40, keepOthers: locked });
+      const { unplaced, ...r } = DEP.repair(dataNow, result.genes, { generations: 100, popSize: 40, keepOthers: locked || anyApproved });
       const elapsedMs = Math.round(performance.now() - t0);
       const triggers = (result.needsRegeneration && result.needsRegeneration.triggers) || [];
-      const honoured = triggers.filter(t => t.kind === "blocked").map(t => {
-        const fac = faculty.find(f => f.id === t.facultyId);
-        const clashes = r.genes.filter(g => g.facultyId === t.facultyId && t.slotIds.includes(g.slotId)).length;
-        // Of this teacher's classes that moved, how many landed in the "Prefer instead" times?
-        const pref = t.preferredSlotIds || [];
-        const movedHere = r.changes.filter(c => r.genes[c.index].facultyId === t.facultyId);
-        const inPref = movedHere.filter(c => pref.includes(r.genes[c.index].slotId)).length;
-        // Each moved class that did not get an asked-for time: where it went, and what was in
-        // the way at those times (at most three are named), e.g. "Wed P2: Maria Garcia already
-        // teaches IT101 · BSIT-2B then."
-        const teacherName = fac ? fac.name : "the teacher";
-        const notes = movedHere.filter(c => pref.length && !pref.includes(r.genes[c.index].slotId)).map(c => {
-          const s = sections[c.index];
-          const why = pref.map(p => ({ p, why: whyNotAt(dataNow, timeSlots, r.genes, c.index, t.facultyId, p) })).filter(x => x.why.length);
-          const shown = why.slice(0, 3).map(x => describeSlots([x.p], slotById) + ": " + whyNotText(x.why, sections, teacherName) + ".");
-          return s.subjectCode + " · " + s.sectionName + " went to " + describeSlots([r.genes[c.index].slotId], slotById) + " instead. "
-            + shown.join(" ") + (why.length > 3 ? " (" + (why.length - 3) + " more asked-for times were taken too.)" : "");
-        });
-        return { facultyId: t.facultyId, name: fac ? fac.name : "Faculty", slots: describeSlots(t.slotIds, slotById), clashes,
-          prefSlots: pref.length ? describeSlots(pref, slotById) : "", moved: movedHere.length, inPref, notes };
-      });
       setGenerating(false);
-      const why = locked || chair ? unplaced.map(index => ({ index, why: whyUnplaced(index, { ...dataNow, timeSlots, genes: r.genes }) })) : [];
+      const why = locked || anyApproved || chair ? unplaced.map(index => ({ index, why: whyUnplaced(index, { ...dataNow, timeSlots, genes: r.genes }) })) : [];
       if (r.changes.length === 0 && why.length === 0) {
-        // Nothing had to move (e.g. a leave ended): keep this version, just clear the flag.
+        // Nothing had to move: keep this version, just clear the flag.
         // Keep r.genes: it has one entry per subject, including a new subject that could not be
         // placed. (With the old genes, shorter than the subject list, it would not be counted as one that cannot be scheduled.)
         setResult({ ...result, genes: r.genes, violations: r.violations, feasible: r.feasible, needsRegeneration: null });
@@ -4315,8 +4130,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       const stamped = { ...r, id: Date.now(), generatedAt: new Date().toISOString(), approvalStatus: "Pending Review", approvalComment: "",
         elapsedMs, settings: { generations: 100, popSize: 40 }, kind: "update",
         updateSummary: { changes: r.changes, moved: r.changes.length, unchanged: r.genes.length - r.changes.length,
-          shifted: r.shiftedToMakeRoom || 0, honoured, reasons: triggers.map(t => t.reason) } };
-      if (locked || why.length) {
+          shifted: r.shiftedToMakeRoom || 0, reasons: triggers.map(t => t.reason) } };
+      if (locked || why.length || r.changes.some(c => lockedIds.has(sections[c.index].id))) {
         const { approvalStatus, approvalComment, approvedAt, approvedBy } = result;
         setChange({ kind: "update", version: locked ? { ...stamped, approvalStatus, approvalComment, approvedAt, approvedBy } : stamped, changes: r.changes, unplaced: why, reasons: triggers.map(t => t.reason), inputs: changeInputs });
         return;
@@ -4351,7 +4166,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     const stamped = { ...version, id: Date.now(), generatedAt: new Date().toISOString() };
     setResult(stamped);
     setScheduleHistory(prev => [stamped, ...prev].slice(0, 20));
-    if (locked) wantLock({ kind: "change", subjects: changes.map(c => sections[c.index].id) });
+    if (locked || anyApproved) wantLock({ kind: "change", subjects: changes.map(c => sections[c.index].id) });
     changeNotes(changes).forEach(n => pushNotification(n.message, { facultyId: n.facultyId }));
     pushNotification(news, SCHEDULE_NEWS);
     audit("Schedule", line + " (" + namesText(changes.map(c => nameOfClass(sections[c.index]))) + ")");
@@ -4384,7 +4199,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     if (!result || !SA.can(role, "editSchedule")) return;
     setGivePrompt(null);
     const v = DEP.engineView(dataNow);
-    setChange({ kind: "give", teacherId, off: [], give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId, { locked }), inputs: changeInputs });
+    setChange({ kind: "give", teacherId, off: [], give: E.giveClasses(v.faculty, v.rooms, v.sections, timeSlots, v.genes(result.genes), teacherId, { locked: locked || anyApproved }), inputs: changeInputs });
   }
   function toggleGive(index) {
     setChange(c => ({ ...c, off: c.off.includes(index) ? c.off.filter(i => i !== index) : c.off.concat(index) }));
@@ -4395,12 +4210,12 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     const genes = E.withPicks(result.genes, sections, picks), n = picks.length;
     const violations = DEP.conflicts(dataNow, genes);
     const { changes: _changes, affectedCount: _affected, shiftedToMakeRoom: _shifted, ...base } = result;   // an earlier update's figures
-    // The flag that an update is needed stays only while something still is (another request, another new subject).
+    // The flag that an update is needed stays only while something still is (another teacher's times, another new subject).
     const open = DEP.affected(dataNow, genes).length > 0;
     const changes = picks.map(({ index, from, to }) => ({ index, from, to }));
     commitChange({ ...base, kind: "update", genes, violations, feasible: violations.total === 0, fitness: E.fitness(faculty, rooms, sections, timeSlots, genes),
       needsRegeneration: open ? result.needsRegeneration : null,
-      updateSummary: { changes, moved: n, unchanged: genes.length - n, shifted: 0, honoured: [], reasons: [], gaveTo: teacher.name } }, changes,
+      updateSummary: { changes, moved: n, unchanged: genes.length - n, shifted: 0, reasons: [], gaveTo: teacher.name } }, changes,
       scheduleUpdated + countOf(n, "class", "classes") + (n === 1 ? " has" : " have") + " a new teacher, " + (genes.length - n) + " unchanged.",
       (locked ? "Changed the locked schedule: gave " : "Gave ") + countOf(n, "class", "classes") + " to " + teacher.name);
   }
@@ -4531,20 +4346,27 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     setResult({ ...result, genes: newGenes, violations, feasible: violations.total === 0, approvalStatus: "Pending Review" });
   }
 
-  // Approve / Reject the current schedule (Super Admin only; the buttons
-  // aren't shown to other roles). Also sends a notification. Approving locks it, so it asks first
-  // when something is still open. Returns whether the decision was made.
-  function handleApprovalDecision(status, comment) {
-    if (!result || locked || !SA.can(role, "approveSchedule")) return false;
-    const left = result.violations.total, waiting = waitingCount(result, sections);
-    const open = [left > 0 && countOf(left, "conflict") + (left === 1 ? " remains" : " remain"),
-      waiting > 0 && countOf(waiting, "class", "classes") + (waiting === 1 ? " is" : " are") + " waiting to be placed"].filter(Boolean);
-    if (status === "Approved" && open.length && !confirm(open.join(" and ") + ". Approve and lock it anyway?")) return false;
-    const { approvedAt, approvedBy, ...rest } = result;
-    setResult({ ...rest, approvalStatus: status, approvalComment: comment || "", ...(status === "Approved" ? { approvedAt: new Date().toISOString(), approvedBy: me.name } : {}) });
-    pushNotification("Schedule " + (status === "Approved" ? "approved" : "rejected") + (comment ? " — \"" + comment + "\"" : "") + ".", SCHEDULE_NEWS);
-    audit("Schedule", (status === "Approved" ? "Approved" : "Rejected") + " the schedule" + (comment ? " — “" + comment + "”" : ""));
-    return true;
+  // A department's answer for this schedule (POST /api/signoff), or a Super Admin reopening one ("reopen"). The answer is
+  // given for what is on screen, so a change still being saved goes first. Returns whether it was recorded.
+  async function handleSignoff(department, answer, comment) {
+    if (!result) return false;
+    if (dirtyRef.current || savingRef.current) { setToast("Your last change is still being saved. Try again in a moment."); return false; }
+    const part = approvals.find(a => a.id === department);
+    if (answer === "approved" && part) {
+      const theirs = DEP.lockedSubjects([{ ...part, status: "approved" }], sections);
+      const left = DEP.affected(dataNow, result.genes).filter(i => theirs.has(sections[i].id)).length;
+      if (left && !confirm(countOf(left, "class", "classes") + " of " + part.name + (left === 1 ? " still has a conflict or waits for a place." : " still have conflicts or wait for a place.") + " Approve anyway?")) return false;
+    }
+    try {
+      await api.send("POST", "/api/signoff", { department, answer, comment, version: versionRef.current });
+      applyData(await api.get("/api/data"));
+      return true;
+    } catch (e) {
+      if (e.body && e.body.signedOut) { onSignedOut(e.message); return false; }
+      if (e.status === 409) { try { applyData(await api.get("/api/data")); } catch (e2) { /* the next check tries again */ } }
+      setToast(e.message);
+      return false;
+    }
   }
 
   // Unlock the approved schedule (Super Admin): it goes back to Pending Review, and everything works as before.
@@ -4560,7 +4382,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
   // Make an older saved version the current schedule again.
   function handleRestoreHistory(entry) {
-    if (refuseLocked()) return;
+    if (refuseDataChange()) return;
     // Re-check the old version against TODAY's data (e.g. availability may have
     // changed since it was generated), so its conflict count is accurate.
     const violations = E.countViolations(faculty, rooms, sections, timeSlots, entry.genes);
@@ -4577,194 +4399,21 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     setPage("schedules");
   }
 
-  // ------------------------------------------------------------------
-  // AVAILABILITY / LEAVE REQUESTS
-  // ------------------------------------------------------------------
-
-  // A new request was submitted from the picker. It stays "Pending" and
-  // changes nothing until an Admin or Chair decides on it.
-  async function handleSubmitRequest(req) {
-    const isLeave = req.type === "Leave Request";
-    if (!canSave) {
-      // A Faculty Member: the server files it for their own teacher and writes the notification.
-      try {
-        const r = await api.send("POST", "/api/requests", { type: req.type, description: req.description, slotIds: req.slotIds,
-          preferredSlotIds: req.preferredSlotIds, dateFrom: req.dateFrom, dateTo: req.dateTo, subjectId: req.subjectId });
-        setLeaveRequests(prev => [r.request, ...prev]);
-        setNotifications(prev => [r.notification, ...prev].slice(0, 100));
-        setToast(isLeave ? "Leave request sent for approval. The schedule stays as it is: once it is approved, your classes at those times show as not held until its last day."
-          : "Request sent for approval. Your schedule changes only after a Dean, a Program Chair or a Super Admin approves it.");
-      } catch (e) {
-        if (e.body && e.body.signedOut) onSignedOut(e.message); else setToast("The request was not sent: " + e.message);
-      }
-      return;
-    }
-    setLeaveRequests(prev => [req, ...prev]);
-    const fac = faculty.find(f => f.id === req.facultyId);
-    pushNotification(E.newRequestText(req, fac ? fac.name : "faculty", slotById), { facultyId: req.facultyId });
-    // Say what happens next: nothing changes until the request is approved (a leave changes no class even then).
-    setToast(isLeave ? "Leave request saved as Pending. Approve it in Faculty → Leave & Availability: the schedule stays as it is, and the classes at those times show as not held until its last day."
-      : "Request saved as Pending. Approve it in Faculty → Leave & Availability; if it clashes with a class, an Update affected classes button then appears there.");
-  }
-
-  // After a teacher's availability changes, the current schedule may now put
-  // them in a class at a time they can't teach. This re-counts conflicts with
-  // the updated teacher list, flags the schedule as needing regeneration, and
-  // sends it back to "Pending Review" so it gets looked at again. (A locked schedule
-  // stays approved: the update that follows changes only the classes concerned.)
-  // `trigger` = { kind, reason, facultyId?, slotIds? } describing WHY. Triggers
-  // pile up until the next update, so several approvals can be handled at once,
-  // and the update can then confirm each blocked-times request was respected.
-  function flagForUpdate(nextFaculty, nextSections, trigger, nextRooms) {
-    if (!result) return;
-    const violations = DEP.conflicts({ ...dataNow, faculty: nextFaculty, rooms: nextRooms || rooms, sections: nextSections }, result.genes);
-    const prev = result.needsRegeneration;
-    const triggers = ((prev && prev.triggers) || []).concat([trigger]);
-    setResult({ ...result, violations, feasible: violations.total === 0, approvalStatus: locked ? result.approvalStatus : "Pending Review",
-      needsRegeneration: { reason: trigger.reason, triggers, at: new Date().toISOString() } });
-  }
-
-  // Approve or deny a request (Admin/Chair). On APPROVAL of an availability change the requested slots
-  // are added to the teacher's unavailableSlotIds — the same list the AI
-  // engine reads — so the next generated schedule avoids those times.
-  // `addedSlotIds` remembers which slots THIS request added, so it can
-  // be undone precisely later without touching other blocked times.
-  // An approved LEAVE changes nothing in the timetable: until its last day the teacher's classes at its times are shown as
-  // not held, their rooms free (E.leaveAt on the Weekly Grid), and the weeks after are the normal schedule.
-  function handleRequestDecision(id, status) {
-    if (!SA.can(role, "decideRequests")) return;    // the buttons are hidden for the other roles too
-    const req = leaveRequests.find(r => r.id === id);
-    if (!req) return;
-    const fac = faculty.find(f => f.id === req.facultyId);
-    const isLeave = req.type === "Leave Request";
-    let addedSlotIds = [];
-    let addedPreferredSlotIds = [];
-    let clashes = 0;
-    // A leave: its teacher's classes at its times, and the rooms they leave free (an online class has none).
-    const held = isLeave && result ? result.genes.filter(g => g.facultyId === req.facultyId && (req.slotIds || []).includes(g.slotId)) : [];
-    const freed = held.filter(g => g.roomId >= 0).length;
-    if (status === "Approved" && fac && !isLeave) {
-      const current = fac.unavailableSlotIds || [];
-      addedSlotIds = (req.slotIds || []).filter(sid => !current.includes(sid));
-      const blockedNow = current.concat(addedSlotIds);
-      // "Prefer instead" times are saved on the teacher (minus any time now blocked).
-      // The engine places this teacher's moved classes there first.
-      const preferredNow = Array.from(new Set((fac.preferredSlotIds || []).concat(req.preferredSlotIds || []))).filter(sid => !blockedNow.includes(sid));
-      // Remember which preferred times THIS request added, so undoing it can take back exactly those.
-      addedPreferredSlotIds = preferredNow.filter(sid => !(fac.preferredSlotIds || []).includes(sid));
-      const updatedFaculty = faculty.map(f => f.id === fac.id ? { ...f, unavailableSlotIds: blockedNow, preferredSlotIds: preferredNow } : f);
-      setFaculty(updatedFaculty);
-      // How many of this teacher's current classes now fall in a blocked slot?
-      const inThem = result ? result.genes.map((g, i) => i).filter(i => result.genes[i].facultyId === fac.id && addedSlotIds.includes(result.genes[i].slotId)) : [];
-      clashes = inThem.length;
-      // Flag the schedule ONLY when a class actually has to move. (Before, it was flagged
-      // every time, so "Update affected classes" could run and change nothing.)
-      if (clashes > 0) {
-        flagForUpdate(updatedFaculty, sections, {
-          kind: "blocked", facultyId: fac.id, slotIds: req.slotIds || [], preferredSlotIds: req.preferredSlotIds || [],
-          reason: fac.name + "'s availability changed (" + describeSlots(addedSlotIds, slotById) + ") — " + clashes + " current class(es) now clash.",
-        });
-      }
-    }
-    setLeaveRequests(prev => prev.map(r => r.id === id ? { ...r, status, addedSlotIds, addedPreferredSlotIds, decidedAt: new Date().toISOString() } : r));
-    const subject = E.requestSubject(req);
-    audit("Request", status + " the " + req.type.toLowerCase() + " of " + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : "") + " (" + requestTimesText(req, slotById) + ")");
-    pushNotification(req.type + " for " + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + " was " + status.toLowerCase() +
-      (status !== "Approved" ? "." :
-        isLeave ? " — the schedule stays as it is. " + E.leaveText(req) + ": " + (held.length ? countOf(held.length, "class", "classes") + (held.length === 1 ? " is" : " are")
-          + " not held" + (freed ? "; " + countOf(freed, "room") + (freed === 1 ? " is" : " are") + " free." : ".") : "none of their classes are at those times.") :
-        clashes > 0 ? " — " + clashes + " class(es) must move, so the schedule needs an update." :
-        result ? " — none of their classes are at those times, so the schedule did not need to change." + ((req.preferredSlotIds || []).length ? " Their preferred times are saved and will guide future moves." : "") :
-        "."), { facultyId: req.facultyId });
-  }
-
-  // End an approved request: a LEAVE that is over (or ends early), or an AVAILABILITY CHANGE that is undone.
-  // Removes ONLY what that request added (its blocked times and the preferred times it
-  // saved; a leave approved since leaves keep the schedule added none), so the teacher can be given classes in those times by the next full regenerate.
-  // A time that another still-approved request of the same teacher also blocks stays blocked.
-  // A leave's classes go back to where they were before it, where that breaks no rule (DEP.putBack): they are shown
-  // first, like an update, and Apply calls this again with that list (`back`), which ends the leave and moves them.
-  function handleEndRequest(id, back) {
-    if (!SA.can(role, "decideRequests")) return;
-    const req = leaveRequests.find(r => r.id === id);
-    if (!req || req.status !== "Approved") return;
-    const isLeave = req.type === "Leave Request";
-    const fac = faculty.find(f => f.id === req.facultyId);
-    // The teacher's other requests that hold blocked times: approved availability changes, and leaves approved while
-    // leaves still blocked times (those added some). A leave approved since then blocks nothing.
-    const blocks = o => o.id !== id && o.facultyId === req.facultyId && o.status === "Approved" && (o.type !== "Leave Request" || (o.addedSlotIds || []).length > 0);
-    const stillBlocked = new Set();
-    leaveRequests.forEach(o => { if (blocks(o)) (o.slotIds || []).forEach(s => stillBlocked.add(s)); });
-    const remove = (req.addedSlotIds || []).filter(sid => !stillBlocked.has(sid));
-    const removePref = req.addedPreferredSlotIds || [];
-    // A time kept because another approved request also blocks it now belongs to THAT request,
-    // so ending that one later frees it (otherwise it would stay blocked for good).
-    const handOver = {};
-    (req.addedSlotIds || []).filter(sid => stillBlocked.has(sid)).forEach(sid => {
-      const o = leaveRequests.find(x => blocks(x) && (x.slotIds || []).includes(sid));
-      if (o) (handOver[o.id] = handOver[o.id] || []).push(sid);
-    });
-    const updatedFaculty = faculty.map(f => fac && f.id === fac.id
-      ? { ...f, unavailableSlotIds: (f.unavailableSlotIds || []).filter(sid => !remove.includes(sid)),
-          preferredSlotIds: (f.preferredSlotIds || []).filter(sid => !removePref.includes(sid)) } : f);
-    const after = { ...dataNow, faculty: updatedFaculty };
-    const put = back || (isLeave && fac && result ? DEP.putBack(after, result.genes, fac.id, req.classesBefore) : { changes: [], stays: [] });
-    if (!back && put.changes.length) {
-      setChange({ kind: "back", requestId: id, genes: put.genes, changes: put.changes, stays: put.stays, inputs: changeInputs,
-        reasons: [fac.name + "'s leave ends, so the classes it moved go back to where they were" + (remove.length ? " (" + describeSlots(remove, slotById) + " is free again)." : ".")] });
-      return;
-    }
-    if (!back && !confirm((isLeave ? "End this leave" : "Undo this availability change") + (fac ? " for " + fac.name : "") + "?\n\n"
-      + (remove.length ? describeSlots(remove, slotById) + " will be available again."
-        : isLeave && !(req.addedSlotIds || []).length ? "Its classes are shown as held again."   // a leave that blocked no times
-        : "No times will be freed (another approved request still blocks them).")
-      + put.stays.map(x => "\n" + nameOfClass(sections[x.index]) + " stays where it is: " + placeText(x.to, { slotById, roomById }) + " is not free now.").join("")
-      + "\nThe current schedule is not changed." + (locked || !remove.length ? "" : " Use Full Regenerate if you want the AI to use these times again."))) return;
-    // The schedule is NOT flagged: freeing a time cannot create a conflict, so "Update affected classes" would have
-    // nothing to move. A full regenerate is what can use the freed times (a leave's own classes go back, above).
-    if (fac) setFaculty(updatedFaculty);
-    setLeaveRequests(prev => prev.map(r => r.id === id ? { ...r, status: "Ended", endedAt: new Date().toISOString() }
-      : handOver[r.id] ? { ...r, addedSlotIds: (r.addedSlotIds || []).concat(handOver[r.id]) } : r));
-    const subject = E.requestSubject(req), n = back ? back.changes.length : 0, k = put.stays.length;
-    audit("Request", (isLeave ? "Ended the leave of " : "Undid the availability change of ") + (fac ? fac.name : "a teacher") + (subject ? " for " + subject : ""));
-    // The teacher reads this too: what happened to their classes, and nothing for them to do.
-    pushNotification((isLeave ? "Leave ended for " : "Availability change undone for ") + (fac ? fac.name : "faculty") + (subject ? " (" + subject + ")" : "") + "."
-      + (n ? " " + countOf(n, "class", "classes") + (n === 1 ? " is" : " are") + " back at " + (n === 1 ? "its" : "their") + " old time." : "")
-      + (k ? " " + countOf(k, "class", "classes") + " moved for it " + (k === 1 ? "stays where it is: its" : "stay where they are: their") + " old time is not free now." : ""), { facultyId: req.facultyId });
-    if (back) {
-      const { genes, changes } = back, violations = DEP.conflicts(after, genes);
-      const { changes: _changes, affectedCount: _affected, shiftedToMakeRoom: _shifted, ...base } = result;   // an earlier update's figures
-      commitChange({ ...base, kind: "update", genes, violations, feasible: violations.total === 0, fitness: E.fitness(updatedFaculty, rooms, sections, timeSlots, genes),
-        needsRegeneration: DEP.affected(after, genes).length > 0 ? result.needsRegeneration : null,
-        updateSummary: { changes, moved: n, unchanged: genes.length - n, shifted: 0, honoured: [], reasons: back.reasons } }, changes,
-        scheduleUpdated + countOf(n, "class", "classes") + " back where " + (n === 1 ? "it was" : "they were") + " before the leave, " + (genes.length - n) + " unchanged.",
-        (locked ? "Changed the locked schedule: " : "Updated the schedule: ") + countOf(n, "class", "classes") + " back after the leave of " + fac.name);
-    }
-  }
-
-  // Opens the picker. lockedId = the only faculty member the request may be for
-  // (used for the Faculty role). Faculty always file from their schedule page.
-  function openRequestPicker(lockedId) {
-    setLeaveRequestLockedTo(lockedId == null ? null : lockedId);
-    setLeaveRequestModal(true);
-    if (lockedId != null) { setScheduleTab("faculty"); setPage("schedules"); }
-  }
-
   // Replace all data with fresh sample data (asks for confirmation first).
   // `kind` = "standard" or "expanded"; the sidebar's Reset keeps whichever sample is loaded,
   // and after an upload (kind "school") it loads the standard sample.
   function resetDemoData(kind) {
-    if (!SA.can(role, "resetData") || refuseLocked()) return;   // only roles the permission table allows (the button is hidden for the others)
+    if (!SA.can(role, "resetData") || refuseDataChange()) return;   // only roles the permission table allows (the button is hidden for the others)
     const k = kind === "expanded" || kind === "standard" ? kind : (datasetKind === "expanded" ? "expanded" : "standard");
     const label = k === "expanded" ? "the expanded multi-program sample (about 22 faculty, 48 subjects, 10 labs)" : "the standard sample (9 faculty, 18 subjects, 6 labs)";
     const question = datasetKind === "school"
       ? "Replace your school's data" + (datasetInfo ? " (uploaded from " + datasetInfo.fileName + ")" : "") + " with " + label + "?\n\n"
-        + "This clears your faculty, subjects, rooms, requests, history and the current schedule, and cannot be undone. "
+        + "This clears your faculty, subjects, rooms, history and the current schedule, and cannot be undone. "
         + "If you may need your school's data later, press Cancel and download a backup first (Settings → Backup and restore)."
-      : "Replace all data with " + label + "? This clears faculty, subjects, rooms, requests, history and the current schedule.";
+      : "Replace all data with " + label + "? This clears faculty, subjects, rooms, history and the current schedule.";
     if (!confirm(question)) return;
     const d = normalizeData(freshData(k));
-    setFaculty(d.faculty); setRooms(d.rooms); setSections(d.sections); setResult(null); setLeaveRequests([]); setScheduleHistory([]); setActivityLog([]);
+    setFaculty(d.faculty); setRooms(d.rooms); setSections(d.sections); setResult(null); setScheduleHistory([]); setActivityLog([]);
     setDatasetKind(k); setDatasetInfo(null); setTestLog([]);
     setSampleChosen(true);                                  // loaded on purpose, so it may be scheduled
     setNotifications(prev => prev.map(SA.forStaffOnly));   // new teachers may reuse old teacher numbers
@@ -4792,16 +4441,16 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       .then(() => logActivity("Export", name + " (" + faculty.length + " faculty, " + sections.length + " subjects, " + rooms.length + " rooms)"));
   }
   // Replaces the data with a checked upload, all at once. Like Reset Data it clears the
-  // schedule, its saved versions and the requests; notifications and the activity log are kept,
+  // schedule and its saved versions; notifications and the activity log are kept,
   // but earlier notifications become staff-only (new teachers may reuse old teacher numbers).
   // accounts ({ make, follow, chairs }, from "Replace your data?"): the accounts are made by the server in the same save.
   function handleApplySchoolData(data, fileName, accounts) {
-    if (!SA.can(role, "uploadData") || refuseLocked()) return;
+    if (!SA.can(role, "uploadData") || refuseDataChange()) return;
     if (accounts && SA.can(role, "manageAccounts") && (accounts.make || accounts.follow.length || accounts.chairs || accounts.deleteAccounts))
       wantAccounts({ make: accounts.make ? "all" : null, follow: accounts.follow, chairs: accounts.chairs, deleteAccounts: accounts.deleteAccounts });
     const d = normalizeData({ faculty: data.faculty, sections: data.sections, rooms: data.rooms });
     setFaculty(d.faculty); setSections(d.sections); setRooms(d.rooms);
-    setResult(null); setScheduleHistory([]); setLeaveRequests([]); setTestLog([]);
+    setResult(null); setScheduleHistory([]); setTestLog([]);
     setNotifications(prev => prev.map(SA.forStaffOnly));
     setChairDept("All"); setSelectedFacultyId(null);
     setDatasetKind("school"); setDatasetInfo({ fileName, uploadedAt: new Date().toISOString() });
@@ -4818,7 +4467,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   async function handleDownloadBackup(password) {
     if (!SA.can(role, "backup")) return { ok: false, message: "Your role cannot download backups." };
     const name = "schedwiseai-backup-" + new Date().toISOString().slice(0, 10) + ".json";
-    const backup = makeBackup({ faculty, rooms, sections, result, leaveRequests, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen });
+    const backup = makeBackup({ faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen });
     let file;
     try { file = await SC.protectText(JSON.stringify(backup), password); }
     catch (e) { return { ok: false, message: "The backup could not be locked, so nothing was downloaded (" + e.message + ")." }; }
@@ -4851,7 +4500,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     const n = p.data;
     wantLock({ kind: "restore" });                 // a backup may replace a locked schedule, and may hold an approved one
     setFaculty(n.faculty); setRooms(n.rooms); setSections(n.sections); setResult(n.result || null);
-    setLeaveRequests(n.leaveRequests); setNotifications(n.notifications);
+    setNotifications(n.notifications);
     setScheduleHistory(n.scheduleHistory); setActivityLog(n.activityLog); setChairDept(n.chairDept || "All");
     setDatasetKind(n.datasetKind === "expanded" || n.datasetKind === "school" ? n.datasetKind : "standard");
     setDatasetInfo(n.datasetKind === "school" ? (n.datasetInfo || null) : null);
@@ -4874,7 +4523,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // The result is recounted, sent back to "Pending Review", and flagged so testers can
   // try "Update affected classes" on it. Each step is logged and notified.
   function handleCreateTestConflict(kind) {
-    if (!result || !SA.can(role, "makeTestConflicts") || refuseLocked()) return;
+    if (!result || !SA.can(role, "makeTestConflicts") || refuseDataChange()) return;
     const kinds = kind === "all" ? TEST_CONFLICT_KINDS.map(k => k[0]) : [kind];
     let data = { faculty, rooms, sections, timeSlots, genes: result.genes };
     const messages = [];
@@ -4911,7 +4560,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const myFaculty = role === "faculty" ? SA.linkedFaculty(me, faculty) : null;
   const currentUserName = me ? me.name : "";
   // The notifications this person may see (SA.canSeeNotification): a Faculty Member gets
-  // schedule news and their own requests; the Super Admin
+  // schedule news and news about their own classes; the Super Admin
   // all of them, a Chair those the server gave them (their department's). Read marks are per account.
   const myFacultyId = myFaculty ? myFaculty.id : null;
   const canSee = n => SA.canSeeNotification(n, role, myFacultyId);
@@ -4984,27 +4633,27 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const schoolDataCard = (
     <SchoolDataCard wanted={importerWanted} onShown={() => setImporterWanted(false)}
       datasetKind={datasetKind} datasetInfo={datasetInfo} faculty={faculty} canMakeAccounts={SA.can(role, "manageAccounts")} meId={me ? me.id : null}
-      onDownloadTemplate={handleDownloadTemplate} onDownloadCurrent={handleDownloadCurrentData} lockedWhy={lockedWhy}
+      onDownloadTemplate={handleDownloadTemplate} onDownloadCurrent={handleDownloadCurrentData} lockedWhy={dataLockedWhy}
       codesLost={next => (datasetKind === "school" ? SchedImport.codesLost(sections, next) : 0)}
       onApply={handleApplySchoolData} onDownloadBackup={handleDownloadBackup} />
   );
   // Class Schedules: the page, or for a Faculty Member the My Full Schedule window (their Overview's My week).
   const schedulesPage = (
     <SchedulesPage result={result} sections={sections} facultyById={facultyById} roomById={roomById}
-      slotById={slotById} timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate} leaveRequests={leaveRequests}
+      slotById={slotById} timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
       canGenerate={canGenerate} onOpenSetup={() => setImporterWanted(true)} department={chair ? chair.department : null}
       importer={SA.can(role, "uploadData") ? schoolDataCard : null}
       tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
       focus={conflictFocus} onBackToConflicts={() => goToPage("conflicts")}
       selectedFacultyId={selectedFacultyId} setSelectedFacultyId={setSelectedFacultyId}
-      onEditAssignment={(index, gene) => setAssignmentModal({ index, gene })}
-      onApprovalDecision={handleApprovalDecision} onUnlock={handleUnlock}
+      onEditAssignment={(index, gene) => refuseHeld(index) || setAssignmentModal({ index, gene })}
+      approvals={approvals} onSignoff={handleSignoff} onUnlock={handleUnlock}
       onGiveClasses={SA.can(role, "editSchedule") ? openGive : null}
       onClassCodes={SA.can(role, "editSchedule") ? () => setCodesOpen(true) : null}
       onUpdateSchedule={handleUpdateSchedule}
       myFacultyId={myFaculty ? myFaculty.id : null}
       accountId={me ? me.id : null}
-      history={SA.can(role, "viewHistory") ? scheduleHistory : null} onRestoreHistory={handleRestoreHistory} restoreLockedWhy={lockedWhy}
+      history={SA.can(role, "viewHistory") ? scheduleHistory : null} onRestoreHistory={handleRestoreHistory} restoreLockedWhy={dataLockedWhy}
     />
   );
 
@@ -5124,35 +4773,26 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
             <DashboardPage role={role} userName={currentUserName}
               faculty={faculty} rooms={rooms} sections={sections} result={result} slotById={slotById}
               generating={generating} onGenerate={handleGenerate} canGenerate={canGenerate} lockedWhy={lockedWhy} department={chair ? chair.department : null}
-              leaveRequests={leaveRequests} notifications={myNotifications} onSeeAllNotifications={() => setAllNoticesOpen(true)} scheduleHistory={scheduleHistory}
+              approvals={approvals}
+              notifications={myNotifications} onSeeAllNotifications={() => setAllNoticesOpen(true)} scheduleHistory={scheduleHistory}
               activityLog={activityLog} myFaculty={myFaculty} averageUnits={averageUnits}
               onNavigate={goToPage}
-              onOpenRequests={() => { setFacultyTab("requests"); goToPage("faculty"); }}
               datasetKind={datasetKind} onOpenSetup={openSchoolData}
               onUpdateSchedule={handleUpdateSchedule}
-              onApprovalDecision={handleApprovalDecision}
-              onUpdateRequestStatus={handleRequestDecision}
-              onNewRequest={openRequestPicker}
               onOpenMySchedule={() => { setScheduleTab("grid"); setMyScheduleOpen(true); }}
             />
           )}
 
           {onPage("faculty") && (
-            <FacultyPage faculty={faculty} sections={sections} result={result} role={role}
-              leaveRequests={leaveRequests}
+            <FacultyPage faculty={faculty} sections={sections} result={result}
               onImport={SA.can(role, "uploadData") ? () => setCsvImportKind("faculty") : null}
-              tab={facultyTab} setTab={setFacultyTab}
               onAdd={() => setFacultyModal("new")}
               onEdit={f => setFacultyModal(f)}
               onDelete={handleDeleteFaculty}
               onViewProfile={f => setFacultyProfileModal(f)}
               onViewSchedule={f => { setSelectedFacultyId(f.id); setScheduleTab("faculty"); setPage("schedules"); }}
               onGiveClasses={result && SA.can(role, "editSchedule") ? f => openGive(f.id) : null}
-              onNewRequest={() => openRequestPicker(null)}
-              onUpdateRequestStatus={handleRequestDecision}
-              onEndRequest={handleEndRequest}
-              canEdit={SA.can(role, "editSchedule")} generating={generating} onGenerate={handleGenerate} canGenerate={mayGenerate} onUpdateSchedule={handleUpdateSchedule}
-              slotById={slotById} department={chair ? chair.department : null}
+              department={chair ? chair.department : null}
             />
           )}
 
@@ -5194,7 +4834,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           )}
 
           {onPage("settings") && (
-            <SettingsPage role={role} me={me} hasSchedule={!!result} datasetKind={datasetKind} lockedWhy={lockedWhy}
+            <SettingsPage role={role} me={me} hasSchedule={!!result} datasetKind={datasetKind} lockedWhy={dataLockedWhy}
               onSession={onSession} onSignedOut={onSignedOut}
               violationsTotal={result ? result.violations.total : 0}
               onLoadDataset={resetDemoData} onCreateTestConflict={handleCreateTestConflict}
@@ -5250,15 +4890,9 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         <AssignmentModal assignment={assignmentModal} faculty={faculty} rooms={rooms} sections={sections} timeSlots={timeSlots} genes={result ? result.genes : []} busy={dataNow.busy}
           onSave={handleEditAssignment} onDelete={handleDeleteAssignment} onClose={() => setAssignmentModal(null)} />
       )}
-      {leaveRequestModal && (
-        <AvailabilityRequestModal faculty={chair ? faculty.filter(f => !f.shared) : faculty} lockedFacultyId={leaveRequestLockedTo}
-          timeSlots={timeSlots} sections={sections} rooms={rooms} result={result} busy={dataNow.busy}
-          onSave={handleSubmitRequest}
-          onClose={() => setLeaveRequestModal(false)} />
-      )}
       {givePrompt !== null && result && facultyById[givePrompt] && (
         <Modal title={facultyById[givePrompt].name + " was added"} onClose={() => setGivePrompt(null)}>
-          <p className="text-sm text-slate-700 mb-4">Give them classes now? {locked ? "The schedule is approved, so only classes without a teacher, or whose teacher has left the list, can be theirs. " : ""}You see the list first, and only the classes you leave ticked get a new teacher{locked ? "; the schedule stays approved" : ""}.
+          <p className="text-sm text-slate-700 mb-4">Give them classes now? {locked || anyApproved ? (locked ? "The schedule is approved" : "Some departments have approved") + ", so only classes without a teacher, or whose teacher has left the list, can be theirs. " : ""}You see the list first, and only the classes you leave ticked get a new teacher{locked ? "; the schedule stays approved" : ""}.
             You can also do it later: Faculty → Give classes.</p>
           <div className="flex gap-2 justify-end">
             <button onClick={() => setGivePrompt(null)} className="border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg">Not now</button>
@@ -5270,14 +4904,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
         <ChangePreviewModal changes={change.changes} unplaced={change.unplaced} reasons={change.reasons} sections={sections} tables={{ facultyById, slotById, roomById }} locked={locked} department={chair ? chair.department.name : null}
           onApply={applyUpdate} onClose={() => setChange(null)} />
       )}
-      {change && change.kind === "back" && (
-        <ChangePreviewModal changes={change.changes} reasons={change.reasons} sections={sections} tables={{ facultyById, slotById, roomById }} locked={locked} department={chair ? chair.department.name : null}
-          unplaced={change.stays.map(x => ({ index: x.index, why: "its old place (" + placeText(x.to, { slotById, roomById }) + ") is not free now" }))}
-          unplacedTitle={countOf(change.stays.length, "class", "classes") + " cannot go back, so " + (change.stays.length === 1 ? "it stays where it is:" : "they stay where they are:")}
-          onApply={() => handleEndRequest(change.requestId, change)} onClose={() => setChange(null)} />
-      )}
       {change && change.kind === "give" && facultyById[change.teacherId] && (
-        <GiveClassesModal teacher={facultyById[change.teacherId]} give={change.give} off={change.off} onToggle={toggleGive} sections={sections} result={result} locked={locked}
+        <GiveClassesModal teacher={facultyById[change.teacherId]} give={change.give} off={change.off} onToggle={toggleGive} sections={sections} result={result} locked={locked} held={anyApproved}
           tables={{ facultyById, slotById, roomById }} onApply={applyGive} onClose={() => setChange(null)} />
       )}
       {codesOpen && <ClassCodesModal sections={sections} onDownload={handleDownloadCodes} onApply={handleApplyCodes} onClose={() => setCodesOpen(false)} />}
@@ -5307,10 +4935,10 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
    Instead of one generic page, each role gets its own version that
    surfaces the information that role actually acts on:
 
-     Admin   -> approvals, leave requests, system-wide issues, load snapshot
-     Chair   -> approval queue with quick actions, leave decisions inline,
-                department-level workload (filterable by department)
-     Faculty -> my classes this week, my load, my requests, preference match
+     Admin   -> approvals, system-wide issues, load snapshot
+     Chair   -> the schedule and its issues, department-level workload
+                (filterable by subject area)
+     Faculty -> my classes this week, my load, preference match
 
    DashboardPage below is only a "dispatcher": it looks at the current
    role and renders the matching overview component.
@@ -5346,8 +4974,6 @@ const OV_MAIN_BTN = "inline-flex items-center gap-2 h-[46px] px-5 rounded-[10px]
 const OV_BTN = "inline-flex items-center gap-2 h-[42px] px-[18px] rounded-[10px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-[15px] font-medium disabled:opacity-60";
 const OV_SMALL_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-slate-50 text-[#2F3A58] text-sm font-medium disabled:opacity-60";
 const OV_LINK = "text-sm font-medium text-[#2448C6] hover:underline";
-const OV_YES_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#047857] bg-[#047857] hover:bg-[#065F46] text-white text-sm font-semibold disabled:opacity-60";
-const OV_NO_BTN = "inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] border border-[#D5DCE7] bg-white hover:bg-rose-50 text-[#BE123C] text-sm font-medium disabled:opacity-60";
 
 // The date under an Overview's greeting: "Thursday, December 3".
 const todayText = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -5482,7 +5108,7 @@ function ScheduleCard({ result, canGenerate, generating, lockedWhy, datasetKind,
     title = "Ready for your review";
     text = [countOf(counts.sections, "class", "classes") + " for " + countOf(counts.faculty, "teacher") + " in " + countOf(counts.rooms, "room") + ", " +
       (conflicts ? "with " + countOf(conflicts, "conflict") + " left to fix." : "with no conflicts."),
-      "Look it over on Class Schedules, then approve it there. Approving locks the schedule: after that, a change moves only the classes it affects."]
+      "Each department approves its own classes on Class Schedules. When every department has approved, the schedule is locked: after that, a change moves only the classes it affects."]
       .concat(pendingVersions > 1 ? [pendingVersions + " saved versions are waiting for review. Schedule history on Class Schedules shows them all."] : []);
     actions = <>{openSchedules("Review the schedule", true)}{generate("Generate again", false)}</>;
   } else if (stage === "rejected") {
@@ -5491,7 +5117,7 @@ function ScheduleCard({ result, canGenerate, generating, lockedWhy, datasetKind,
     actions = <>{generate("Generate again", true)}{openSchedules("Open Class Schedules", false)}</>;
   } else if (stage === "approved") {
     title = "Approved and locked";
-    text = ["Teachers see this schedule as final. When something changes, such as an approved leave or a new teacher, only the classes it affects move."]
+    text = ["Teachers see this schedule as final. When something changes, such as a teacher's new times or a new teacher, only the classes it affects move."]
       .concat(conflicts ? ["It still has " + countOf(conflicts, "conflict") + "."] : []);
     actions = openSchedules("Open Class Schedules", false);
     aside = "To make a new schedule, unlock it on Class Schedules first.";
@@ -5553,24 +5179,6 @@ function TodoButtons({ children }) {
   return <div className="flex flex-wrap items-center gap-2 shrink-0 ml-[52px] sm:ml-0 sm:self-center">{children}</div>;
 }
 
-// RequestTodo: a pending request said as a sentence ("Ana Mendoza asks for leave"), with its subject, its times and
-// the teacher's reason; children: its buttons.
-function RequestTodo({ request, faculty, slotById, children }) {
-  const fac = faculty.find(f => f.id === request.facultyId);
-  const subject = E.requestSubject(request);
-  return (
-    <li className={TODO_LI}>
-      <TodoIcon><IconCalendarX size={19} /></TodoIcon>
-      <TodoText title={(fac ? fac.name : "A teacher") + " " + E.requestAsk(request.type)}>
-        {subject && <span className={TODO_LINE}>Subject: {subject}</span>}
-        <span className={TODO_LINE}>{requestTimesText(request, slotById)}</span>
-        {request.description && <span className={TODO_LINE}>“{request.description}”</span>}
-      </TodoText>
-      <TodoButtons>{children}</TodoButtons>
-    </li>
-  );
-}
-
 // IssueLines: the problems found, each with a dot (red: high, orange: medium), the first few, then how many more.
 function IssueLines({ issues, max = 3 }) {
   return (
@@ -5586,28 +5194,16 @@ function IssueLines({ issues, max = 3 }) {
   );
 }
 
-// WaitingForYou: the requests that wait for the Super Admin's decision (up to 4, then how many more), and the problems
-// found across the school, or a sentence that says what was checked and found right.
-function WaitingForYou({ pending, faculty, slotById, issues, hasSchedule, onOpenRequests, onNavigate }) {
-  const MAX = 4;
+// WaitingForYou: the problems found across the school, or a sentence that says what was checked and found right.
+function WaitingForYou({ issues, answers, hasSchedule, onNavigate }) {
   return (
-    <Panel title="Waiting for you" count={pending.length + issues.length}>
+    <Panel title="Waiting for you" count={issues.length + answers.length}>
       <ul>
-        {pending.length === 0 && (
+        {answers.length > 0 && (
           <li className={TODO_LI}>
-            <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>
-            <TodoText title="No requests waiting"><span className={TODO_LINE}>Teachers' leave and availability requests appear here.</span></TodoText>
-          </li>
-        )}
-        {pending.slice(0, MAX).map(r => (
-          <RequestTodo key={r.id} request={r} faculty={faculty} slotById={slotById}>
-            <button onClick={onOpenRequests} className={OV_SMALL_BTN}>Open requests</button>
-          </RequestTodo>
-        ))}
-        {pending.length > MAX && (
-          <li className={TODO_LI + " text-sm text-slate-500"}>
-            <span>And {countOf(pending.length - MAX, "more request")}.</span>
-            <button onClick={onOpenRequests} className={OV_LINK}>Open requests</button>
+            <TodoIcon><IconCalendar size={19} /></TodoIcon>
+            <TodoText title="Department approval"><IssueLines issues={answers} max={5} /></TodoText>
+            <TodoButtons><button onClick={() => onNavigate("schedules")} className={OV_LINK}>See answers</button></TodoButtons>
           </li>
         )}
         <li className={TODO_LI}>
@@ -5694,14 +5290,16 @@ function NotificationsPanel({ notifications, onSeeAll }) {
 }
 
 function AdminOverview(props) {
-  const { userName, faculty, rooms, sections, result, generating, onGenerate, canGenerate, leaveRequests, notifications, scheduleHistory, onNavigate, onOpenRequests, datasetKind, onOpenSetup } = props;
+  const { userName, faculty, rooms, sections, result, generating, onGenerate, canGenerate, notifications, scheduleHistory, onNavigate, datasetKind, onOpenSetup } = props;
   const { issues } = computeAllDepartments(faculty, sections, result);
   // Prerequisite problems are also institution-wide, so they are merged into the admin's issue list.
   const allIssues = issues.concat(validateCurriculumSequence(sections).map(i => ({ severity: "medium", text: i.text })));
   const buckets = computeLoadBuckets(faculty, sections, result);
-  const pendingLeave = leaveRequests.filter(r => r.status === "Pending");
   // Every saved version still waiting for a decision (the current one included).
   const pendingVersions = scheduleHistory.filter(h => (h.approvalStatus || "Pending Review") === "Pending Review").length;
+  // What the departments' answers ask of the Super Admin: every Not yet, and each part only they can answer.
+  const answers = result && !E.isLocked(result) ? (props.approvals || []).flatMap(a => (a.status === "notyet" ? [{ severity: "medium", text: a.name + " says Not yet: “" + a.comment + "”" }]
+    : !a.status && a.canAnswer ? [{ severity: "medium", text: a.name + " waits for your answer." }] : [])) : [];
 
   return (
     <div className="space-y-5">
@@ -5711,8 +5309,7 @@ function AdminOverview(props) {
         counts={{ faculty: faculty.length, sections: sections.length, rooms: rooms.length }} pendingVersions={pendingVersions}
         onGenerate={onGenerate} onOpenSetup={onOpenSetup} onNavigate={onNavigate} onUpdateSchedule={props.onUpdateSchedule} />
       <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start">
-        <WaitingForYou pending={pendingLeave} faculty={faculty} slotById={props.slotById} issues={allIssues} hasSchedule={!!result}
-          onOpenRequests={onOpenRequests} onNavigate={onNavigate} />
+        <WaitingForYou issues={allIssues} answers={answers} hasSchedule={!!result} onNavigate={onNavigate} />
         <TeachingLoadPanel buckets={buckets} total={faculty.length} hasSchedule={!!result} onNavigate={onNavigate} />
       </div>
       <NotificationsPanel notifications={notifications} onSeeAll={props.onSeeAllNotifications} />
@@ -5733,13 +5330,12 @@ function OverviewNote({ userName, children }) {
 }
 
 // ---------- DEAN AND PROGRAM CHAIR OVERVIEW ----------
-// Focus: the requests that wait for their decision (with Approve and Deny), then their own department (props.department):
-// its schedule, its load by subject area and its problems. Everything here is counted from the copy of the data the
+// Focus: their own department (props.department): its problems, its schedule and its load by subject area. Everything here is counted from the copy of the data the
 // server gives them, which holds nothing else. The Super Admin builds and approves the timetable.
-// A filter narrows the requests, the workload and the problems to one subject area.
+// A filter narrows the workload and the problems to one subject area.
 const someOf = (n, word, plural) => (n ? countOf(n, word, plural) : "no " + (plural || word + "s"));
 function ChairOverview(props) {
-  const { userName, faculty, sections, result, generating, leaveRequests, department, onNavigate, onUpdateRequestStatus } = props;
+  const { userName, faculty, sections, result, generating, department, onNavigate } = props;
   const [chairDept, setChairDept] = useState("All");
   const { allSpecs, deptStats, issues } = computeAllDepartments(faculty, sections, result);
 
@@ -5747,10 +5343,6 @@ function ChairOverview(props) {
   const inDept = (spec) => chairDept === "All" || spec === chairDept;
   const visibleDepts = deptStats.filter(d => inDept(d.spec));
   const visibleIssues = issues.filter(i => inDept(i.spec));
-  const deptFacultyIds = new Set(faculty.filter(f => chairDept === "All" || f.specializations.includes(chairDept)).map(f => f.id));
-  const allPending = leaveRequests.filter(r => r.status === "Pending");
-  const pendingLeave = allPending.filter(r => deptFacultyIds.has(r.facultyId));
-  const hidden = allPending.length - pendingLeave.length;          // waiting too, from teachers outside the chosen subject area
   const own = faculty.filter(f => !f.shared).length, shared = faculty.length - own;
   const conflicts = result ? result.violations.total : 0;
   const where = chairDept === "All" ? "" : " in " + chairDept;
@@ -5759,6 +5351,8 @@ function ChairOverview(props) {
     + (department.programs.length ? " (" + E.andList(department.programs) + ")" : "") + " and " + someOf(own, "teacher")
     + (shared ? ", plus " + shared + " shared with other departments" : "") + ". "
     + (!result ? "There is no schedule yet." : "The schedule has " + someOf(conflicts, "conflict") + ".");
+  // Their part of the department approval, while it still waits for them.
+  const ownPart = result && !E.isLocked(result) ? (props.approvals || []).find(a => a.id === department.id && a.status !== "approved") : null;
 
   return (
     <div className="space-y-5">
@@ -5779,28 +5373,30 @@ function ChairOverview(props) {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start">
-        {/* The requests of the chosen subject area's teachers, each with Approve and Deny. */}
-        <Panel title="Waiting for your decision" count={pendingLeave.length}>
-          <ul>
-            {pendingLeave.length === 0 && (
+        {/* What needs fixing in the chosen subject area, then the department in two sentences. */}
+        <Panel title="Problems to fix" count={visibleIssues.length}>
+          {ownPart && (
+            <ul className="mb-3.5">
+              <li className={TODO_LI}>
+                <TodoIcon><IconCalendar size={19} /></TodoIcon>
+                <TodoText title={ownPart.status === "notyet" ? "You answered Not yet" : "Your answer is wanted"}>
+                  <span className={TODO_LINE}>{ownPart.status === "notyet" ? "“" + ownPart.comment + "” Approve on Class Schedules once it is fixed."
+                    : "Approve " + department.name + "'s classes on Class Schedules, or answer Not yet."}</span>
+                </TodoText>
+              </li>
+            </ul>
+          )}
+          {visibleIssues.length ? <IssueLines issues={visibleIssues} max={5} /> : (
+            <ul>
               <li className={TODO_LI}>
                 <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>
-                <TodoText title={"No requests waiting" + where}><span className={TODO_LINE}>Teachers' leave and availability requests appear here for you to approve or deny.</span></TodoText>
+                <TodoText title={"No problems found" + where}>
+                  <span className={TODO_LINE}>{result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher."
+                    : "Every subject area has a qualified teacher."}</span>
+                </TodoText>
               </li>
-            )}
-            {pendingLeave.map(r => (
-              <RequestTodo key={r.id} request={r} faculty={faculty} slotById={props.slotById}>
-                <button onClick={() => onUpdateRequestStatus(r.id, "Approved")} className={OV_YES_BTN}>Approve</button>
-                <button onClick={() => onUpdateRequestStatus(r.id, "Denied")} className={OV_NO_BTN}>Deny</button>
-              </RequestTodo>
-            ))}
-            {hidden > 0 && (
-              <li className={TODO_LI + " text-sm text-slate-500"}>
-                <span>And {countOf(hidden, "more request")} in other subject areas.</span>
-                <button onClick={() => setChairDept("All")} className={OV_LINK}>Show all</button>
-              </li>
-            )}
-          </ul>
+            </ul>
+          )}
           <p className="text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]">{deptSentence}</p>
         </Panel>
 
@@ -5819,7 +5415,7 @@ function ChairOverview(props) {
                   </button>
                 </div>
               )}
-              <p className="text-sm text-slate-500 mt-3.5">A Super Admin approves the timetable: it is the whole school's, and approving locks all of it.</p>
+              <p className="text-sm text-slate-500 mt-3.5">Each department approves its own classes on Class Schedules. Once every department has approved, the schedule is locked.</p>
             </>
           )}
         </Panel>
@@ -5849,26 +5445,12 @@ function ChairOverview(props) {
           </div>
         )}
       </Panel>
-
-      <Panel title="Problems to fix" count={visibleIssues.length}>
-        {visibleIssues.length ? <IssueLines issues={visibleIssues} max={5} /> : (
-          <ul>
-            <li className={TODO_LI}>
-              <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>
-              <TodoText title={"No problems found" + where}>
-                <span className={TODO_LINE}>{result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher."
-                  : "Every subject area has a qualified teacher."}</span>
-              </TodoText>
-            </li>
-          </ul>
-        )}
-      </Panel>
     </div>
   );
 }
 
 // ---------- FACULTY OVERVIEW ----------
-// Focus: "what is my next class, what does my week look like, and did my requests go through?"
+// Focus: "what is my next class, and what does my week look like?"
 // Faculty never generate schedules, so there is no Generate button here.
 // todayAndNext(classes, now): a teacher's classes today and their next class, read from the
 // weekly timetable (classes = [{ g, sec, slot }]). The week repeats, so after Saturday the
@@ -5896,29 +5478,19 @@ function todayAndNext(classes, now) {
 }
 
 // The colours of the notice under a teacher's greeting (orange: the schedule may still change, green: final, red:
-// rejected) and of a request's status.
+// rejected).
 const NOTICE_CLS = { wait: "bg-[#FFF4E8] border-[#FCDDBA] text-[#9A3412]", final: "bg-[#E9F7EF] border-[#BFE6CF] text-[#065F46]",
   rejected: "bg-[#FFF1F2] border-[#FECDD3] text-[#9F1239]" };
-const REQUEST_STATUS_CLS = { Approved: "bg-[#E3F5EA] text-[#065F46]", Denied: "bg-[#FFE4E6] text-[#9F1239]", Ended: "bg-[#E8EBF1] text-[#4A5470]",
-  Pending: "bg-[#FFF1E2] text-[#9A3412]" };
 
-// updateNoticeFor(needsRegeneration, facultyId): what a teacher's Overview says while the schedule
-// waits for "Update affected classes". Their own approved request is named (it is only flagged
-// when it clashes with their classes); any other cause (a test conflict, a removed teacher or
-// room, a new subject, another teacher's request) gets a general line that names nobody.
-function updateNoticeFor(needsRegeneration, facultyId) {
-  const triggers = (needsRegeneration && needsRegeneration.triggers) || [];
-  const mine = facultyId != null && triggers.some(t => t && t.kind === "blocked" && t.facultyId === facultyId);
-  return mine
-    ? "Your approved request affects some of your classes. Only those classes will be moved in the next update."
-    : "The schedule is being updated after recent changes. Only the affected classes will be moved.";
-}
+// What a teacher reads while the schedule waits for "Update affected classes": a general line that names nobody,
+// whatever the cause (a test conflict, a removed teacher or room, a new subject, a teacher's new times).
+const UPDATE_NOTICE = "The schedule is being updated after recent changes. Only the affected classes will be moved.";
 
 // ScheduleNotice: under a teacher's greeting, whether their schedule is final or may still change.
-function ScheduleNotice({ result, facultyId }) {
+function ScheduleNotice({ result }) {
   const approval = result.approvalStatus || "Pending Review";
   const kind = result.needsRegeneration ? "wait" : approval === "Approved" ? "final" : approval === "Rejected" ? "rejected" : "wait";
-  const text = result.needsRegeneration ? updateNoticeFor(result.needsRegeneration, facultyId)
+  const text = result.needsRegeneration ? UPDATE_NOTICE
     : approval === "Approved" ? "Your schedule has been approved and is final."
     : approval === "Rejected" ? "The current schedule was rejected and is being revised."
     : "The current schedule is still pending review and may change.";
@@ -6028,51 +5600,8 @@ function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
   );
 }
 
-// MyRequestsPanel: the teacher's requests, newest first: the 3 newest (as many as the bell shows), each with its status,
-// its subject, its times and the reason given; "See more…" opens all of them, 10 a page. A new request starts from the
-// button at the top of the Overview.
-function MyRequestsPanel({ requests, slotById }) {
-  const [allOpen, setAllOpen] = useState(false);
-  return (
-    <Panel title="My requests">
-      {requests.length === 0 ? <p className="text-base text-[#1A2340]">You haven't submitted any requests.</p> : (
-        <>
-          <RequestList requests={requests.slice(0, NOTICES_SHOWN)} slotById={slotById} />
-          {requests.length > NOTICES_SHOWN && <button onClick={() => setAllOpen(true)} className={OV_LINK + " mt-4"}>See more…</button>}
-        </>
-      )}
-      {allOpen && (
-        <Modal title="My requests" onClose={() => setAllOpen(false)} wide>
-          <Paged items={requests} per={10} label="Pages of requests">{shown => <RequestList requests={shown} slotById={slotById} />}</Paged>
-        </Modal>
-      )}
-    </Panel>
-  );
-}
-// RequestList: a teacher's requests, each with its status, its subject, its times and the reason given.
-function RequestList({ requests, slotById }) {
-  return (
-    <ul>
-      {requests.map(r => {
-        const subject = E.requestSubject(r);
-        return (
-          <li key={r.id} className="py-3 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0">
-            <div className="flex items-center justify-between gap-2.5">
-              <b className="min-w-0 text-base font-semibold text-[#0B1D4A]">{r.type}</b>
-              <span className={"shrink-0 text-[13px] font-semibold px-2.5 py-px rounded-full " + (REQUEST_STATUS_CLS[r.status] || REQUEST_STATUS_CLS.Pending)}>{r.status}</span>
-            </div>
-            {subject && <span className={TODO_LINE}>Subject: {subject}</span>}
-            <span className={TODO_LINE}>{requestTimesText(r, slotById)}</span>
-            {r.description && <span className={TODO_LINE}>“{r.description}”</span>}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only). Availability changes are asked
-// for with the button at the top of the Overview; other details are changed by a Dean, a Program Chair or a Super Admin.
+// MyDetailsPanel: what the school has on record for the signed-in teacher (read-only). A Dean, a Program Chair or a
+// Super Admin changes it.
 function MyDetailsPanel({ myFaculty, slotById }) {
   const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
   const rows = [
@@ -6083,7 +5612,7 @@ function MyDetailsPanel({ myFaculty, slotById }) {
     ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")],
     ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)],
     ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true],
-  ].concat((myFaculty.preferredSlotIds || []).length ? [["Times you asked for", describeSlots(myFaculty.preferredSlotIds, slotById), true]] : []);
+  ];
   return (
     <Panel title="My details">
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
@@ -6094,13 +5623,13 @@ function MyDetailsPanel({ myFaculty, slotById }) {
           </div>
         ))}
       </dl>
-      <p className="text-[13px] text-slate-500 mt-3.5">To change your subject areas, maximum hours or teaching time, ask your Dean or Program Chair, or a Super Admin.</p>
+      <p className="text-[13px] text-slate-500 mt-3.5">To change your subject areas, maximum hours, teaching time or unavailable times, ask your Dean or Program Chair, or a Super Admin.</p>
     </Panel>
   );
 }
 
 function FacultyOverview(props) {
-  const { myFaculty, sections, result, slotById, leaveRequests, onNewRequest, onOpenMySchedule } = props;
+  const { myFaculty, sections, result, slotById, onOpenMySchedule } = props;
   // The Overview keeps its own clock and refreshes every minute, so the next class, Now and Done stay right while the
   // page is open.
   const [now, setNow] = useState(() => new Date());
@@ -6116,16 +5645,12 @@ function FacultyOverview(props) {
   const { next } = todayAndNext(myClasses, now);
   // How many of the classes fall on one of the teacher's preferred days.
   const prefHits = myClasses.filter(c => myFaculty.preferredDays.includes(c.slot.day)).length;
-  const myRequests = leaveRequests.filter(r => r.facultyId === myFaculty.id);
-  const newRequest = () => onNewRequest(myFaculty.id);
 
   return (
     <div className="space-y-5">
-      <OverviewHeading title={"Welcome back, " + firstName(myFaculty.name)} sub={todayText()}>
-        <button onClick={newRequest} className={OV_BTN}><IconPlus size={16} />Request Availability Change / Leave</button>
-      </OverviewHeading>
-      {result && <ScheduleNotice result={result} facultyId={myFaculty.id} />}
-      {/* This week, then the next class (still the wider of the two); then requests and details; then the week. */}
+      <OverviewHeading title={"Welcome back, " + firstName(myFaculty.name)} sub={todayText()} />
+      {result && <ScheduleNotice result={result} />}
+      {/* This week, then the next class (still the wider of the two); then the details; then the week. */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.55fr] gap-5 items-start">
         <WeekSummary classes={myClasses.length} prefHits={prefHits} status={status} maxUnits={myFaculty.maxUnits} />
         <section className="min-w-0">
@@ -6137,10 +5662,7 @@ function FacultyOverview(props) {
           )}
         </section>
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        <MyRequestsPanel requests={myRequests} slotById={slotById} />
-        <MyDetailsPanel myFaculty={myFaculty} slotById={slotById} />
-      </div>
+      <MyDetailsPanel myFaculty={myFaculty} slotById={slotById} />
       <MyWeek myClasses={myClasses} roomById={roomById} now={now} hasSchedule={!!result} onOpenMySchedule={onOpenMySchedule} />
     </div>
   );
@@ -6273,12 +5795,8 @@ function loadStatusFor(facultyMember, sections, result, faculty, average) {
     reason: ofText + ". Below the " + cut + "% cutoff and at least half the average load per teacher." };
 }
 
-// FacultyPage: two tabs.
-//   "Faculty List" — table with the load (hours and a bar in the colour of the load status), the Status (Full-time or
-//                    Part-time), and View Profile / View Schedule / Edit / Delete actions per row.
-//   "Leave & Availability" — all requests with the requested time slots.
-//                            Admin/Chair can Approve (blocks those slots for the
-//                            teacher), Deny, or End an approved leave.
+// FacultyPage: the faculty list — a table with the load (hours and a bar in the colour of the load status), the Status
+// (Full-time or Part-time), and View Profile / View Schedule / Edit / Delete actions per row.
 // ---------------------------------------------------------------------
 // Faculty List: search, filters and sorting, and the summary cards above it.
 //   filterFaculty(faculty, statusById, filter) -> the matching teachers, sorted.
@@ -6399,8 +5917,7 @@ function FacultySummary({ faculty, statusById, hasSchedule, filter, setFilter })
   );
 }
 
-function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setTab, onImport, onAdd, onEdit, onDelete, onViewProfile, onViewSchedule, onGiveClasses, onNewRequest, onUpdateRequestStatus, onEndRequest, slotById, canEdit, generating, onGenerate, canGenerate, onUpdateSchedule, department }) {
-  const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
+function FacultyPage({ faculty, sections, result, onImport, onAdd, onEdit, onDelete, onViewProfile, onViewSchedule, onGiveClasses, department }) {
   // Each teacher's load status, worked out once per change (the list, the filters and the cards all use it).
   const statusById = useMemo(() => Object.fromEntries(faculty.map(f => [f.id, loadStatusFor(f, sections, result, faculty)])), [faculty, sections, result]);
   const [filter, setFilter] = useState(NO_FACULTY_FILTER);
@@ -6411,156 +5928,89 @@ function FacultyPage({ faculty, sections, result, role, leaveRequests, tab, setT
   const set = (key, value) => setFilter({ ...filter, [key]: value });
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <button onClick={()=>setTab("list")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="list"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Faculty List</button>
-        <button onClick={()=>setTab("requests")} className={"text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-1.5 " + (tab==="requests"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>
-          Leave &amp; Availability
-          {leaveRequests.filter(r=>r.status==="Pending").length > 0 && (
-            <span className={"text-[10px] font-semibold rounded-full w-5 h-5 flex items-center justify-center " + (tab==="requests" ? "bg-white/20 text-white" : "bg-rose-600 text-white")}>
-              {leaveRequests.filter(r=>r.status==="Pending").length}
-            </span>
-          )}
-        </button>
-      </div>
-
       {/* A Dean's or Program Chair's list: their own teachers, and those shared with other departments, who are only read. */}
-      {tab === "list" && department && faculty.some(f => f.shared) && (
+      {department && faculty.some(f => f.shared) && (
         <p className="text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3">
-          <span className="font-medium text-slate-900">{countOf(faculty.filter(f => !f.shared).length, "teacher")} of {department.name}</span>, and {countOf(faculty.filter(f => f.shared).length, "teacher")} <SharedBadge /> who also {faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach"} for other departments: you can give them classes, and only a Super Admin changes them or decides their requests.
+          <span className="font-medium text-slate-900">{countOf(faculty.filter(f => !f.shared).length, "teacher")} of {department.name}</span>, and {countOf(faculty.filter(f => f.shared).length, "teacher")} <SharedBadge /> who also {faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach"} for other departments: you can give them classes, and only a Super Admin changes them.
         </p>
       )}
-      {tab === "list" && faculty.length > 0 && (
+      {faculty.length > 0 && (
         <FacultySummary faculty={faculty} statusById={statusById} hasSchedule={!!result} filter={filter} setFilter={setFilter} />
       )}
 
-      {tab === "list" && (
-        <TableShell title={"Faculty (" + faculty.length + ")"} onAdd={onAdd} addLabel="Add Faculty" onImport={onImport}
-          onExport={() => downloadCSV("faculty.csv",
-            ["Name","ID Number","Specializations","Max Hours","Current Load (hours)","Load Status","Preferred Days","Teaching Time","Employment Status"],
-            shown.map(f => { const st = statusById[f.id]; return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""]; }))}>
-          {/* Search, filters and sort. Export CSV exports the teachers shown. */}
-          <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print">
-            <input type="search" className={filterCls + " w-full sm:w-56"} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
-              value={filter.text} onChange={e => set("text", e.target.value)} />
-            <select className={filterCls} aria-label="Subject area" value={filter.area} onChange={e => set("area", e.target.value)}>
-              <option value="">All subject areas</option>
-              {areas.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
-            <select className={filterCls} aria-label="Teaching time" value={filter.time} onChange={e => set("time", e.target.value)}>
-              <option value="">All teaching times</option>
-              {E.TEACHING_TIMES.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
-              <option value="Any time">Any time (none set)</option>
-            </select>
-            <select className={filterCls} aria-label="Employment status" value={filter.employment} onChange={e => set("employment", e.target.value)}>
-              <option value="">All employment</option>
-              {employment.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select className={filterCls} aria-label="Load status" value={filter.status} onChange={e => set("status", e.target.value)}
-              disabled={!result} title={result ? "" : "Generate a schedule first"}>
-              <option value="">All load statuses</option>
-              {LOAD_STATUS_FILTERS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-            </select>
-            <select className={filterCls} aria-label="Sort" value={filter.sort} onChange={e => set("sort", e.target.value)}>
-              {FACULTY_SORTS.map(([v, label]) => <option key={v} value={v}>Sort: {label}</option>)}
-            </select>
-            <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {faculty.length}</span>
-            {filtered && (
-              <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>
-            )}
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-                <th className="px-6 py-3 font-medium">Name</th><th className="px-6 py-3 font-medium whitespace-nowrap">ID Number</th><th className="px-6 py-3 font-medium">Specializations</th>
-                <th className="px-6 py-3 font-medium">Current Load</th><th className="px-6 py-3 font-medium">Status</th>
-                <th className="px-6 py-3 font-medium">Preferred Days</th><th className="px-6 py-3 font-medium">Teaching Time</th><th className="px-6 py-3 font-medium"></th>
-              </tr></thead>
-              <tbody>
-                {shown.length === 0 && (
-                  <tr><td colSpan={8} className="px-6 py-10 text-center text-sm text-slate-400">
-                    {faculty.length === 0 ? (department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules.") : "No teacher matches these filters."}
-                    {filtered && <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="ml-2 text-blue-800 hover:underline">Clear filters</button>}
-                  </td></tr>
-                )}
-                {shown.map(f => {
-                  const status = statusById[f.id];
-                  return (
-                    <tr key={f.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                      <td className="px-6 py-3 font-medium text-slate-900">{listName(f)}{f.shared && <SharedBadge />}</td>
-                      <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{f.idNumber || "—"}</td>
-                      <td className="px-6 py-3 text-slate-500">{f.specializations.join(", ")}</td>
-                      <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} hours{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} /></td>
-                      <td className="px-6 py-3"><EmploymentPill status={f.employmentStatus} /></td>
-                      <td className="px-6 py-3 text-slate-500">{f.preferredDays.join(", ")}</td>
-                      <td className="px-6 py-3 text-slate-500">{teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"}</td>
-                      <td className="px-6 py-3 text-right whitespace-nowrap">
-                        <button onClick={()=>onViewProfile(f)} title="View Profile" className="text-slate-400 hover:text-blue-800 p-1"><IconEye size={15}/></button>
-                        <button onClick={()=>onViewSchedule(f)} title="View Schedule" className="text-slate-400 hover:text-blue-600 p-1"><IconCalendar size={15}/></button>
-                        {onGiveClasses && <button onClick={()=>onGiveClasses(f)} title="Give classes" className="text-slate-400 hover:text-blue-600 p-1"><IconCalendarPlus size={15}/></button>}
-                        {!f.shared && <button onClick={()=>onEdit(f)} title="Edit" className="text-slate-400 hover:text-blue-600 p-1"><IconEdit size={15}/></button>}
-                        {!f.shared && <button onClick={()=>onDelete(f.id)} title="Delete" className="text-slate-400 hover:text-rose-700 p-1"><IconTrash size={15}/></button>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </TableShell>
-      )}
-
-      {/* After approving a request that clashes with a class, the update is offered right here
-          (the same banner as on Class Schedules), so nobody has to go looking for it. */}
-      {tab === "requests" && <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onUpdate={onUpdateSchedule} department={department} />}
-      {tab === "requests" && (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-            <h2 className="font-semibold text-slate-900">Leave / Availability Requests</h2>
-            <button onClick={onNewRequest} className="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-medium px-3.5 py-2 rounded-lg">
-              <IconPlus size={15} /> New Request
-            </button>
-          </div>
-          {leaveRequests.length === 0 ? (
-            <div className="px-6 py-10 text-center text-sm text-slate-400">No leave or availability requests yet.</div>
-          ) : (
-            <div className="divide-y divide-slate-50">
-              {leaveRequests.map(r => {
-                const fac = facultyById[r.facultyId];
-                const statusColor = r.status === "Approved" ? "text-emerald-700 bg-emerald-50" : r.status === "Denied" ? "text-rose-700 bg-rose-50"
-                  : r.status === "Ended" ? "text-slate-600 bg-slate-100" : "text-orange-700 bg-orange-50";
-                return (
-                  <div key={r.id} className="px-6 py-4 flex items-start justify-between gap-4">
-                    <div>
-                      <div className="font-medium text-slate-900 text-sm">{fac ? fac.name : "Unknown faculty"} — {r.type}
-                        {r.dateFrom && <span className="text-xs font-normal text-slate-500"> · {r.dateFrom}{r.dateTo ? " to " + r.dateTo : ""}</span>}
-                      </div>
-                      <RequestSubject request={r} />
-                      <div className="text-xs text-slate-700 mt-0.5"><span className="font-medium">Times:</span> {requestTimesText(r, slotById)}</div>
-                      <div className="text-sm text-slate-500 mt-0.5">{r.description}</div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className={"text-xs font-medium px-2 py-1 rounded-full " + statusColor}>{r.status}</span>
-                      {SA.can(role, "decideRequests") && r.status === "Pending" && (
-                        <>
-                          <button onClick={()=>onUpdateRequestStatus(r.id, "Approved")} className="text-xs font-medium text-emerald-700 hover:underline">Approve</button>
-                          <button onClick={()=>onUpdateRequestStatus(r.id, "Denied")} className="text-xs font-medium text-rose-700 hover:underline">Deny</button>
-                        </>
-                      )}
-                      {/* An approved request can be ended: a LEAVE is ended (early), an AVAILABILITY CHANGE is undone.
-                          Either way the time slots it blocked become available again (a leave approved now blocked none). */}
-                      {SA.can(role, "decideRequests") && r.status === "Approved" && (
-                        <button onClick={()=>onEndRequest(r.id)} className="text-xs font-medium text-slate-600 hover:underline">
-                          {r.type === "Leave Request" ? "End Leave" : "Undo change"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+      <TableShell title={"Faculty (" + faculty.length + ")"} onAdd={onAdd} addLabel="Add Faculty" onImport={onImport}
+        onExport={() => downloadCSV("faculty.csv",
+          ["Name","ID Number","Specializations","Max Hours","Current Load (hours)","Load Status","Preferred Days","Teaching Time","Employment Status"],
+          shown.map(f => { const st = statusById[f.id]; return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""]; }))}>
+        {/* Search, filters and sort. Export CSV exports the teachers shown. */}
+        <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print">
+          <input type="search" className={filterCls + " w-full sm:w-56"} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
+            value={filter.text} onChange={e => set("text", e.target.value)} />
+          <select className={filterCls} aria-label="Subject area" value={filter.area} onChange={e => set("area", e.target.value)}>
+            <option value="">All subject areas</option>
+            {areas.map(a => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <select className={filterCls} aria-label="Teaching time" value={filter.time} onChange={e => set("time", e.target.value)}>
+            <option value="">All teaching times</option>
+            {E.TEACHING_TIMES.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
+            <option value="Any time">Any time (none set)</option>
+          </select>
+          <select className={filterCls} aria-label="Employment status" value={filter.employment} onChange={e => set("employment", e.target.value)}>
+            <option value="">All employment</option>
+            {employment.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select className={filterCls} aria-label="Load status" value={filter.status} onChange={e => set("status", e.target.value)}
+            disabled={!result} title={result ? "" : "Generate a schedule first"}>
+            <option value="">All load statuses</option>
+            {LOAD_STATUS_FILTERS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+          <select className={filterCls} aria-label="Sort" value={filter.sort} onChange={e => set("sort", e.target.value)}>
+            {FACULTY_SORTS.map(([v, label]) => <option key={v} value={v}>Sort: {label}</option>)}
+          </select>
+          <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {faculty.length}</span>
+          {filtered && (
+            <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>
           )}
         </div>
-      )}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
+              <th className="px-6 py-3 font-medium">Name</th><th className="px-6 py-3 font-medium whitespace-nowrap">ID Number</th><th className="px-6 py-3 font-medium">Specializations</th>
+              <th className="px-6 py-3 font-medium">Current Load</th><th className="px-6 py-3 font-medium">Status</th>
+              <th className="px-6 py-3 font-medium">Preferred Days</th><th className="px-6 py-3 font-medium">Teaching Time</th><th className="px-6 py-3 font-medium"></th>
+            </tr></thead>
+            <tbody>
+              {shown.length === 0 && (
+                <tr><td colSpan={8} className="px-6 py-10 text-center text-sm text-slate-400">
+                  {faculty.length === 0 ? (department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules.") : "No teacher matches these filters."}
+                  {filtered && <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="ml-2 text-blue-800 hover:underline">Clear filters</button>}
+                </td></tr>
+              )}
+              {shown.map(f => {
+                const status = statusById[f.id];
+                return (
+                  <tr key={f.id} className="border-b border-slate-50 hover:bg-slate-50/50">
+                    <td className="px-6 py-3 font-medium text-slate-900">{listName(f)}{f.shared && <SharedBadge />}</td>
+                    <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{f.idNumber || "—"}</td>
+                    <td className="px-6 py-3 text-slate-500">{f.specializations.join(", ")}</td>
+                    <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} hours{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} /></td>
+                    <td className="px-6 py-3"><EmploymentPill status={f.employmentStatus} /></td>
+                    <td className="px-6 py-3 text-slate-500">{f.preferredDays.join(", ")}</td>
+                    <td className="px-6 py-3 text-slate-500">{teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"}</td>
+                    <td className="px-6 py-3 text-right whitespace-nowrap">
+                      <button onClick={()=>onViewProfile(f)} title="View Profile" className="text-slate-400 hover:text-blue-800 p-1"><IconEye size={15}/></button>
+                      <button onClick={()=>onViewSchedule(f)} title="View Schedule" className="text-slate-400 hover:text-blue-600 p-1"><IconCalendar size={15}/></button>
+                      {onGiveClasses && <button onClick={()=>onGiveClasses(f)} title="Give classes" className="text-slate-400 hover:text-blue-600 p-1"><IconCalendarPlus size={15}/></button>}
+                      {!f.shared && <button onClick={()=>onEdit(f)} title="Edit" className="text-slate-400 hover:text-blue-600 p-1"><IconEdit size={15}/></button>}
+                      {!f.shared && <button onClick={()=>onDelete(f.id)} title="Delete" className="text-slate-400 hover:text-rose-700 p-1"><IconTrash size={15}/></button>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </TableShell>
     </div>
   );
 }
@@ -6919,17 +6369,16 @@ function DepartmentsPage({ faculty, sections, result }) {
   );
 }
 
-// RegenerationBanner: shown when something (an approved availability change,
-// an ended leave, a new subject, a new fixed time) means the schedule should
-// be updated.
+// RegenerationBanner: shown when something (a teacher's new unavailable times,
+// a new subject, a new fixed time) means the schedule should be updated.
 //   "Update affected classes" — moves ONLY the classes that now break a rule
 //                               (recommended; everything else stays put).
 //   "Full regenerate"         — builds a brand-new schedule from scratch (not while it is locked).
 // Faculty are only told that an update is coming.
-// The staff read the exact reason (it can name a teacher and the times they blocked); someone
-// who cannot edit the schedule (a Faculty Member) reads the neutral line of updateNoticeFor.
+// The staff read the exact reason (it can name a removed teacher or room); someone
+// who cannot edit the schedule (a Faculty Member) reads UPDATE_NOTICE, which names nobody.
 // department: a Dean's or Program Chair's, whose update moves only their own classes that need it.
-function RegenerationBanner({ result, sections, faculty, canEdit, generating, onGenerate, canGenerate, onUpdate, myFacultyId, department }) {
+function RegenerationBanner({ result, sections, faculty, canEdit, generating, onGenerate, canGenerate, onUpdate, department }) {
   // Also shown when the live conflict count is above zero but nothing flagged a change
   // (for example a teacher or room was edited directly), so the fix is one click away; and, for
   // those who can update it, while a new subject still waits to be placed.
@@ -6955,7 +6404,7 @@ function RegenerationBanner({ result, sections, faculty, canEdit, generating, on
             : onlyWaiting ? countOf(waiting, "class", "classes") + " waiting to be placed" : "Conflicts found in this schedule"}</div>
           <div>{flagged
             ? (canEdit ? result.needsRegeneration.reason + (n > 1 ? " (+" + (n - 1) + " earlier change" + (n > 2 ? "s" : "") + ")" : "")
-              : updateNoticeFor(result.needsRegeneration, myFacultyId))
+              : UPDATE_NOTICE)
             : onlyImpossible
               ? impossible + " subject(s) have no qualified teacher or no laboratory big enough. Conflict Detection lists them and what to change."
               : onlyNoRoom ? "No teacher who can teach " + (waiting === 1 ? "it has room for it" : "them has room for them") + " within their maximum hours. Conflict Detection lists " + (waiting === 1 ? "it" : "them") + " and what to change."
@@ -6979,20 +6428,15 @@ function RegenerationBanner({ result, sections, faculty, canEdit, generating, on
 }
 
 // UpdateSummary: after an "Update affected classes", lists exactly which
-// classes moved (from → to), how many stayed put, and confirms that every
-// approved blocked-times request is respected. onlyFacultyId (a Faculty Member, who
-// does not see the whole timetable): only their own moved classes and their own request.
+// classes moved (from → to) and how many stayed put. onlyFacultyId (a Faculty Member, who
+// does not see the whole timetable): only their own moved classes.
 // inWindow: inside UpdateSummaryLine's pop-up, which has the heading, so no card and no heading of its own.
 const updateTitle = u => u.gaveTo ? "Classes given to " + u.gaveTo : "What changed in this update";
 function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId, inWindow }) {
   const all = result.updateSummary;
   if (result.kind !== "update" || !all) return null;
   const mine = g => g && g.facultyId === onlyFacultyId;
-  const u = onlyFacultyId === undefined ? all : {
-    ...all,
-    honoured: (all.honoured || []).filter(h => h.facultyId != null && h.facultyId === onlyFacultyId).map(h => ({ ...h, notes: [] })),
-    changes: all.changes.filter(c => mine(c.from) || mine(c.to)),
-  };
+  const u = onlyFacultyId === undefined ? all : { ...all, changes: all.changes.filter(c => mine(c.from) || mine(c.to)) };
   const where = (g) => {
     if (!g || g.slotId === -1 || g.isNew) return "not scheduled";
     const f = facultyById[g.facultyId];
@@ -7006,21 +6450,6 @@ function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId,
         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">{u.unchanged} unchanged</span>
         {u.shifted > 0 && <span className="text-xs text-slate-500">({u.shifted} shifted to make room)</span>}
       </div>
-      {u.honoured.map((h, i) => (
-        <div key={i} className={"text-xs rounded-lg px-3 py-1.5 mb-2 " + (h.clashes ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")}>
-          {h.clashes ? "⚠ " + h.name + " still has " + h.clashes + " class(es) in " + h.slots + (E.isLocked(result) ? "." : " — try Full regenerate.")
-            : "✓ " + h.name + "'s request is respected — no classes in " + h.slots + "."}
-          {!h.clashes && h.prefSlots && h.moved > 0 && (
-            <div className="mt-0.5">
-              {h.inPref === h.moved
-                ? "All " + h.moved + " moved class(es) went to the preferred times (" + h.prefSlots + ")."
-                : h.inPref + " of " + h.moved + " moved class(es) went to the preferred times (" + h.prefSlots + ")."
-                  + (h.notes ? "" : " The rest went elsewhere, because those times were taken by other classes or rooms.")}
-              {(h.notes || []).map((n, k) => <div key={k} className="mt-0.5">{n}</div>)}
-            </div>
-          )}
-        </div>
-      ))}
       {onlyFacultyId !== undefined && u.changes.length === 0 && <p className="text-sm text-slate-500">{gaveClasses(result) ? "None of your classes changed." : "None of your classes moved."}</p>}
       <ul className="divide-y divide-slate-50">
         {u.changes.map(c => {
@@ -7039,14 +6468,12 @@ function UpdateSummary({ result, sections, facultyById, slotById, onlyFacultyId,
 }
 
 // UpdateSummaryLine: for those who see the whole timetable, the "What changed" card of Class Schedules' right column:
-// the last update in one sentence, with the full list (UpdateSummary) in a pop-up. An approved request that still
-// clashes is said on the card, so it is not missed. Nothing after a full generation.
+// the last update in one sentence, with the full list (UpdateSummary) in a pop-up. Nothing after a full generation.
 function UpdateSummaryLine(props) {
   const { result } = props;
   const [open, setOpen] = useState(false);
   const u = result.updateSummary;
   if (result.kind !== "update" || !u) return null;
-  const clashes = (u.honoured || []).filter(h => h.clashes).length;
   return (
     <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2">
       <h3 className="font-semibold text-slate-900">What changed</h3>
@@ -7054,19 +6481,11 @@ function UpdateSummaryLine(props) {
         {gaveClasses(result) ? countOf(u.moved, "class", "classes") + " given to " + (u.gaveTo || "another teacher") + "."
           : "This update moved " + countOf(u.moved, "class", "classes") + "; " + countOf(u.unchanged, "class", "classes") + " stayed where they were."}
       </p>
-      {clashes > 0 && <p className="text-sm font-medium text-rose-700">⚠ {countOf(clashes, "approved request")} still {clashes === 1 ? "clashes" : "clash"} with classes.</p>}
       <button onClick={() => setOpen(true)} aria-haspopup="dialog"
         className="text-sm font-medium px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">See what changed</button>
       {open && <Modal title={updateTitle(u)} wide onClose={() => setOpen(false)}><UpdateSummary {...props} inWindow /></Modal>}
     </div>
   );
-}
-
-// RequestSubject: the line "Subject: IT302 · BSIT-3A" of a request that names one of the teacher's classes
-// (nothing for a request about all of them).
-function RequestSubject({ request }) {
-  const subject = E.requestSubject(request);
-  return subject ? <div className="text-xs text-slate-700 mt-0.5"><span className="font-medium">Subject:</span> {subject}</div> : null;
 }
 
 // ---------- Course and section views of the one timetable ----------
@@ -7232,7 +6651,7 @@ function ClassTime({ time }) {
 }
 
 // GridClassLines: the lines of one class card on the Weekly Grid, on screen and on paper: its time (with "Moved",
-// "New teacher" or "On leave … · room free" beside it, or under it when the card is too narrow), the class, the teacher and the room
+// "New teacher" or "In conflict" beside it, or under it when the card is too narrow), the class, the teacher and the room
 // (a laboratory with its seats taken: "Lab 201 · 38/45 seats", the class's students and the room's capacity).
 // The subject code and the section never break inside ("BSCS-" / "4A"): on screen the day's column grows instead.
 function GridClassLines({ cell, moved, roomById }) {
@@ -7280,7 +6699,7 @@ function WeeklyGridPrint({ grid, timeSlots, roomById, movedSet, movedLabel }) {
               <td key={d}>
                 {((grid[d] || {})[p] || []).map(cell => (
                   <div key={cell.index} className={"print-card " + classCardCls(cell.section, movedSet.has(cell.index))}>
-                    <GridClassLines cell={cell} moved={cell.leave || movedSet.has(cell.index) && movedLabel} roomById={roomById} />
+                    <GridClassLines cell={cell} moved={movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                   </div>
                 ))}
               </td>
@@ -7302,21 +6721,33 @@ function ClassCodesButton({ onClick }) {
   );
 }
 
-// ScheduleStatusCard: the schedule's state and the decisions on it (Class Schedules): Full Regenerate, the approval
-// status, what is still wrong, the AI's score (a department sees its classes instead), and Approve / Reject with a
-// comment while it waits for review, Unlock… once approved. In the right column; full width for a Faculty Member.
-function ScheduleStatusCard({ result, sections, faculty, department, role, generating, onGenerate, canGenerate, onApprovalDecision, onUnlock }) {
-  const [approvalComment, setApprovalComment] = useState("");
+// ScheduleStatusCard: the schedule's state and the departments' answers (Class Schedules): Full Regenerate, the approval
+// status, what is still wrong, the AI's score (a department sees its classes instead), and who has approved their classes:
+// Approve / Not yet for the part this account answers, Reopen for the Super Admin, Unlock… once every part has approved.
+// In the right column; full width for a Faculty Member.
+function ScheduleStatusCard({ result, sections, faculty, department, role, generating, onGenerate, canGenerate, approvals, onSignoff, onUnlock }) {
+  const [reason, setReason] = useState(null);        // { id, text }: the part whose "Not yet" reason is being written
+  const [sending, setSending] = useState(false);
   const canBuild = SA.can(role, "generateSchedule"), canApprove = SA.can(role, "approveSchedule");
-  const locked = E.isLocked(result), pending = (result.approvalStatus || "Pending Review") === "Pending Review";
+  const locked = E.isLocked(result);
   const unscheduledCount = result.violations.unscheduled || 0, waiting = waitingCount(result, sections);
   const chip = "text-xs font-medium px-2.5 py-1 rounded-lg";
+  const approved = approvals.filter(a => a.status === "approved").length;
+  const showParts = approvals.length > 0 && !(locked && !approvals.some(a => a.status));     // approved before answers: none to show
+  const btn = "text-xs font-medium px-2.5 py-1 rounded-lg disabled:opacity-60 ";
+  const plain = btn + "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700";
+  async function send(id, answer, comment) {
+    setSending(true);
+    const ok = await onSignoff(id, answer, comment);
+    setSending(false);
+    if (ok) setReason(null);
+  }
   return (
     <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h3 className="font-semibold text-slate-900 whitespace-nowrap">Schedule status</h3>
         {canBuild && canGenerate && !locked && (
-          <button onClick={onGenerate} disabled={generating} title="Builds a brand-new schedule from scratch; every class may move."
+          <button onClick={onGenerate} disabled={generating} title="Builds a brand-new schedule from scratch; the classes of departments that approved stay."
             className="shrink-0 flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-60">
             <IconRefresh size={14}/> {generating ? "Regenerating..." : "Full Regenerate"}
           </button>
@@ -7338,21 +6769,40 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
       </div>
       <p className="text-xs text-slate-500">{department ? department.name + " · " + countOf(sections.length, "class", "classes")
         : "Fitness score " + result.fitness.toFixed(1) + " after " + countOf(result.convergence.length, "generation")}</p>
-      {canApprove && pending && (
-        <div className="space-y-2">
-          <input className={inputCls + " w-full"} value={approvalComment} onChange={e => setApprovalComment(e.target.value)}
-            placeholder="Optional comment for this decision" />
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => { if (onApprovalDecision("Approved", approvalComment)) setApprovalComment(""); }}
-              className="flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-3 py-2 rounded-lg">
-              <IconThumbsUp size={15} /> Approve
-            </button>
-            <button onClick={() => { if (onApprovalDecision("Rejected", approvalComment)) setApprovalComment(""); }}
-              className="flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-3 py-2 rounded-lg">
-              <IconThumbsDown size={15} /> Reject
-            </button>
-          </div>
-          <p className="text-xs text-slate-500">Approving locks the schedule: after that, only the classes a change is really about can change, and you see them first.</p>
+      {showParts && (
+        <div className="border-t border-slate-100 pt-3">
+          <p className="text-sm font-medium text-slate-900">{approved} of {approvals.length} departments approved</p>
+          <ul className="divide-y divide-slate-100">
+            {approvals.map(a => {
+              const mine = a.canAnswer && !locked, yes = a.status === "approved";
+              const who = [a.by, a.at && dateAndTime(a.at)].filter(Boolean).join(", ");
+              return (
+                <li key={a.id} data-part={a.id} className="py-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm text-slate-900">{a.name}</div>
+                      <div className={"text-xs break-words " + (yes ? "text-emerald-700" : a.status === "notyet" ? "text-rose-700" : "text-slate-500")}>
+                        {yes ? "Approved" + (who && " by " + who) : a.status === "notyet" ? "Not yet" + (a.comment ? ": “" + a.comment + "”" : "") : "Waiting"}
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      {mine && !yes && <button onClick={() => send(a.id, "approved")} disabled={sending} className={btn + "bg-emerald-700 hover:bg-emerald-800 text-white"}>Approve</button>}
+                      {mine && !(canApprove && yes) && <button onClick={() => setReason(reason && reason.id === a.id ? null : { id: a.id, text: "" })} className={plain}>Not yet</button>}
+                      {canApprove && yes && <button onClick={() => send(a.id, "reopen")} disabled={sending} className={plain}>Reopen</button>}
+                    </div>
+                  </div>
+                  {mine && reason && reason.id === a.id && (
+                    <form onSubmit={e => { e.preventDefault(); send(a.id, "notyet", reason.text); }} className="mt-1.5 flex gap-1.5">
+                      <input className={inputCls + " flex-1 min-w-0"} value={reason.text} maxLength={200} autoFocus placeholder="Why not yet?"
+                        aria-label={"Why " + a.name + " is not okay yet"} onChange={e => setReason({ id: a.id, text: e.target.value })} />
+                      <button type="submit" disabled={sending || !reason.text.trim()} className={plain}>Send</button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {!locked && <p className="text-xs text-slate-500">An approved department's classes are locked. When every department has approved, the whole schedule is.</p>}
         </div>
       )}
       {locked && canApprove && (
@@ -7396,7 +6846,7 @@ function AiResultCard({ result, facultyById, timeSlots }) {
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
 // timetable, and the AI's figures, which are the whole school's, are the Super Admin's.
-function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, onApprovalDecision, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer, leaveRequests }) {
+function SchedulesPage({ result, sections, facultyById, roomById, slotById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, approvals, onSignoff, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
@@ -7448,7 +6898,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   });
 
   const statusCard = result && <ScheduleStatusCard result={result} sections={sections} faculty={faculty} department={department} role={role}
-    generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} onApprovalDecision={onApprovalDecision} onUnlock={onUnlock} />;
+    generating={generating} onGenerate={onGenerate} canGenerate={canGenerate} approvals={approvals || []} onSignoff={onSignoff} onUnlock={onUnlock} />;
   // For those who see the whole timetable, the cards go in a column on the right of it (under it below 1280 px);
   // they never print, and the timetable prints full width. A Faculty Member's page keeps one column.
   const twoColumns = seeWhole && (!!result || !!importer);
@@ -7501,19 +6951,13 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
   // different rooms (or online). Removed classes (slotId -1) are skipped.
   const grid = {};
   E.DAYS.forEach(d => grid[d] = {});
-  // A class whose teacher is on an approved leave at its time says so until the leave's last day: it is not held, and its
-  // room is free. The schedule itself is not changed.
-  const clock = new Date(), two = n => String(n).padStart(2, "0");
-  const today = clock.getFullYear() + "-" + two(clock.getMonth() + 1) + "-" + two(clock.getDate());   // "2026-12-08", this computer's date
   result.genes.forEach((g, i) => {
     const slot = slotById[g.slotId];
     if (!slot || g.facultyId === -1) return;   // removed or impossible classes have no place in the grid
     if (!shownGene(g)) return;                 // a Faculty Member's grid holds only their own classes
     if (!inView(i)) return;                    // the chosen course and section (Super Admin, Chair)
-    const leave = E.leaveAt(leaveRequests, g.facultyId, g.slotId, today);
     (grid[slot.day][slot.period] = grid[slot.day][slot.period] || []).push(
-      { section: sections[i], faculty: facultyById[g.facultyId], roomId: g.roomId, index: i, time: slot.time,
-        leave: leave && E.leaveText(leave) + (g.roomId === E.ONLINE_ROOM_ID ? "" : " · room free") });   // an online class has no room to free
+      { section: sections[i], faculty: facultyById[g.facultyId], roomId: g.roomId, index: i, time: slot.time });
   });
 
   // The grid is drawn in 30-minute rows (7:00 AM, 7:30 AM, ...), and each time is written on the line
@@ -7566,7 +7010,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
     {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} timeSlots={timeSlots} codes={printCodes} />}
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
       <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
-        myFacultyId={myFacultyId} department={department} />
+        department={department} />
       {withCards(
       <div className="min-w-0 space-y-5">
       {!seeWhole && <UpdateSummary result={result} sections={sections} facultyById={facultyById} slotById={slotById} onlyFacultyId={myFacultyId} />}
@@ -7683,7 +7127,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, slotById, time
                               onClick={() => canEditClass && onEditAssignment(cell.index, result.genes[cell.index])}
                               className={classCardCls(cell.section, movedSet.has(cell.index)) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " +
                                 (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")}>
-                              <GridClassLines cell={cell} moved={inConflict.has(cell.section.id) ? "In conflict" : cell.leave || movedSet.has(cell.index) && movedLabel} roomById={roomById} />
+                              <GridClassLines cell={cell} moved={inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                             </div>
                           ))}
                         </div>
@@ -8450,7 +7894,7 @@ function SchoolDataCard({ wanted, onShown, datasetKind, datasetInfo, faculty, ca
           <p className="text-sm text-slate-700 mb-2">
             Your faculty, subjects and rooms will be replaced by the {countOf(c.faculty, "teacher")}, {countOf(c.sections, "subject")} and {countOf(c.rooms, "room")} in <span className="font-medium">{fileName}</span>.
           </p>
-          <p className="text-sm text-slate-700 mb-2">The current schedule, its saved versions and all leave and availability requests will be cleared. Notifications and the activity log are kept.</p>
+          <p className="text-sm text-slate-700 mb-2">The current schedule and its saved versions will be cleared. Notifications and the activity log are kept.</p>
           <p className="text-sm text-slate-700 mb-4">This cannot be undone. If you may need the current data later, download a backup first.</p>
           {lost > 0 && (
             <p className="text-sm text-orange-800 bg-orange-50 rounded-lg px-3 py-2 mb-4">
@@ -8656,7 +8100,7 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button className={btn} onClick={() => { setBackupMsg(null); setDownloading(true); }}>
               <div className="font-medium">Download backup</div>
-              <div className="text-xs text-slate-500">Saves faculty, subjects, rooms, the schedule, history and requests as a .json file, locked with a password you choose.</div>
+              <div className="text-xs text-slate-500">Saves faculty, subjects, rooms, the schedule and history as a .json file, locked with a password you choose.</div>
             </button>
             <label className={btn + " cursor-pointer block focus-within:border-amber-400 focus-within:bg-amber-50"}>
               <div className="font-medium">Restore from backup file…</div>

@@ -102,7 +102,7 @@ function requirePermission(account, action, HttpError) {
 
 // Actions done in the browser that may add a security-log line (POST /api/audit, or with a save of
 // the data), and the permissions that allow each. Every other kind is written by the server itself.
-const AUDIT_KINDS = { Backup: ["backup"], Data: ["uploadData", "resetData", "backup"], Schedule: ["approveSchedule", "editSchedule"], Request: ["decideRequests"] };
+const AUDIT_KINDS = { Backup: ["backup"], Data: ["uploadData", "resetData", "backup"], Schedule: ["approveSchedule", "editSchedule"] };
 // checkAudit(account, audit, HttpError) -> { kind, detail } to log, or null when there is none.
 function checkAudit(account, audit, HttpError) {
   if (audit == null) return null;

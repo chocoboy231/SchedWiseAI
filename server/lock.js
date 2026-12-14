@@ -12,6 +12,7 @@
      { kind: "restore" }                   a backup replaces everything
    A declared change still keeps each class with its teacher: a class gets another teacher only when it has
    none, its teacher has left the list, or its teacher can no longer teach it there (takenFromTeacher).
+   Before that, the classes of a department that has approved (departments.js) are locked the same way: `held`.
    Whatever the lock, no save gives a class to a teacher who has no room for it (overMaximum).
    ===================================================================== */
 "use strict";
@@ -19,6 +20,7 @@ const { E, SA, SD } = require("./shared.js");
 
 const LOCKED = "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock).";
 const NOT_APPROVER = "Only a Super Admin can approve a schedule.";
+const DEPT_LOCKED = "Some of these classes are approved by their department and locked. Reopen that department first (Class Schedules).";
 const NEW_TEACHER = "The schedule is approved and locked, so a class keeps its teacher. It gets another teacher only when it has none, its teacher has left the list, or its teacher can no longer teach it then. Unlock it first (Class Schedules → Unlock).";
 const NO_CLASS = { facultyId: -1, roomId: -1, slotId: -1 };          // a subject without a class yet
 const SLOTS = E.buildTimeSlots();
@@ -48,20 +50,24 @@ function changedSubjects(before, after) {
   return Array.from(now.keys()).filter(id => !same(now.get(id), was.get(id) || NO_CLASS));
 }
 
-// checkLock(before, after, lock, role) -> null when the save may go ahead, otherwise why not.
+// checkLock(before, after, lock, role, held) -> null when the save may go ahead, otherwise why not.
 // before: the saved data (null when nothing is saved yet); after: the data this save brings.
-function checkLock(before, after, lock, role) {
+// held: the ids of the subjects of departments that have approved, while the whole schedule is not yet approved.
+function checkLock(before, after, lock, role, held = new Set()) {
   const kind = lock && typeof lock === "object" ? lock.kind : null;
   const approver = SA.can(role, "approveSchedule"), editor = SA.can(role, "editSchedule");
   if (kind === "restore" && SA.can(role, "backup")) return null;
-  if (!before || !E.isLocked(before.result)) return E.isLocked(after.result) && !approver ? NOT_APPROVER : null;
+  const whole = !!before && E.isLocked(before.result);
+  if (!whole && E.isLocked(after.result) && !approver) return NOT_APPROVER;
+  if (!whole && !held.size) return null;
   if (kind === "unlock" && approver) return null;
-  if (!E.isLocked(after.result)) return LOCKED;
-  const changed = changedSubjects(before, after);
+  if (whole && !E.isLocked(after.result)) return LOCKED;
+  if (!after.result) return DEPT_LOCKED;
+  const changed = changedSubjects(before, after).filter(id => whole || held.has(id));
   if (!changed.length) return null;
   const declared = new Set(kind === "change" && editor && Array.isArray(lock.subjects) ? lock.subjects : []);
-  if (!changed.every(id => declared.has(id))) return LOCKED;
-  return takenFromTeacher(before, after).length ? NEW_TEACHER : null;
+  if (!changed.every(id => declared.has(id))) return whole ? LOCKED : DEPT_LOCKED;
+  return takenFromTeacher(before, after).some(id => whole || held.has(id)) ? NEW_TEACHER : null;
 }
 
 // overMaximum(before, after) -> null when the save may go ahead, otherwise why not: it gives a class (one that had another
@@ -89,4 +95,4 @@ function lockEvent(before, after, lock) {
   return n ? "Changed the locked schedule: " + n + (n === 1 ? " class" : " classes") : null;
 }
 
-module.exports = { checkLock, lockEvent, changedSubjects, overMaximum, LOCKED, NOT_APPROVER, NEW_TEACHER };
+module.exports = { checkLock, lockEvent, changedSubjects, overMaximum, LOCKED, NOT_APPROVER, NEW_TEACHER, DEPT_LOCKED };

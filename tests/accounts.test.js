@@ -245,17 +245,17 @@
     eq(A.normalizeAccounts([admin, admin]).length, 1, "a repeated id is kept once");
   });
 
-  test("a Faculty Member sees schedule news and their own requests, nothing else", () => {
+  test("a Faculty Member sees schedule news and their own notices, nothing else", () => {
     const list = [
       { id: 1, message: "New schedule generated — no rule conflicts, awaiting approval.", audience: "all" },
-      { id: 2, message: "New leave request from Ana Cruz: Mon 7:00-8:30 AM.", facultyId: 3 },
-      { id: 3, message: "New leave request from Ben Lim: Tue 7:00-8:30 AM.", facultyId: 4 },
+      { id: 2, message: "Schedule change for Ana Cruz: IT101 · BSIT-1A moved to Mon 7:00-8:30 AM.", facultyId: 3 },
+      { id: 3, message: "Schedule change for Ben Lim: IT102 · BSIT-1B moved to Tue 7:00-8:30 AM.", facultyId: 4 },
       { id: 4, message: "Uploaded school data from Our-School.xlsx: 2 teachers, 3 subjects, 1 room." },
       { id: 5, message: "Leave Request for Ben Lim was approved.", read: false },   // saved before notifications said who they are for
     ];
     const seen = (role, facultyId) => list.filter(n => A.canSeeNotification(n, role, facultyId)).map(n => n.id).join(",");
-    eq(seen("faculty", 3), "1,2", "teacher 3 sees the schedule news and their own request");
-    eq(seen("faculty", 4), "1,3", "teacher 4 sees the schedule news and their own request");
+    eq(seen("faculty", 3), "1,2", "teacher 3 sees the schedule news and their own notice");
+    eq(seen("faculty", 4), "1,3", "teacher 4 sees the schedule news and their own notice");
     eq(seen("faculty", null), "1", "a Faculty Member account with no linked teacher sees only schedule news");
     for (const role of ["admin", "dean", "chair"]) eq(seen(role, null), "1,2,3,4,5", role + " sees every notification");
     eq(seen(null, null), "", "nobody signed in sees nothing");
@@ -327,7 +327,7 @@
     assert(A.PERMISSIONS.dean === A.PERMISSIONS.chair, "the very same row, so their access cannot drift apart");
     eq(JSON.stringify(A.DEPARTMENT_ROLES), JSON.stringify(["dean", "chair"]), "the roles that belong to one department");
     assert(Object.isFrozen(A.DEPARTMENT_ROLES), "a list nobody can change");
-    for (const action of ["editSchedule", "generateSchedule", "approveSchedule", "editRooms", "decideRequests", "seeRequestNotices", "seeWholeTimetable", "search", "manageAccounts", "uploadData", "viewHistory"])
+    for (const action of ["editSchedule", "generateSchedule", "approveSchedule", "editRooms", "seeAllNotices", "seeWholeTimetable", "search", "manageAccounts", "uploadData", "viewHistory"])
       eq(A.can("dean", action), A.can("chair", action), action);
     for (const page of A.PAGES) eq(A.canSeePage("dean", page), A.canSeePage("chair", page), page);
     eq([A.isScoped("dean"), A.isScoped("chair")].join(), "true,true", "both see their own department only");
@@ -357,8 +357,7 @@
     eq(who("approveSchedule"), "admin", "one approval locks the whole timetable");
     eq(who("editRooms"), "admin", "rooms are everybody's");
     eq(who("editDepartments"), "admin");
-    eq(who("decideRequests"), "admin dean chair");
-    eq(who("seeRequestNotices"), "admin dean chair", "notices about teachers' requests");
+    eq(who("seeAllNotices"), "admin dean chair", "every notice, also those about one teacher");
     eq(who("seeWholeTimetable"), "admin dean chair", "a Faculty Member sees only their own classes");
     eq(who("search"), "admin dean chair faculty");
     eq(who("uploadData"), "admin");
@@ -644,6 +643,15 @@
     eq(D.departmentByName(DEPTS(), " nutrition AND dietetics ").id, "nutrition"); eq(D.departmentByName(DEPTS(), "Nutrition"), null); eq(D.findDepartment(DEPTS(), "pt").name, "Physical Therapy"); eq(D.findDepartment(DEPTS(), "PT"), null); eq(D.findDepartment(DEPTS(), "__proto__"), null);
   });
 
+  test("leave and availability requests are gone (2026-12-14): no role decides them, no copy holds them, and the staff still see every notice", () => {
+    for (const action of ["decideRequests", "seeRequestNotices"]) eq(A.ROLE_KEYS.filter(r => A.can(r, action)).join(), "", action);
+    eq(A.ROLE_KEYS.filter(r => A.can(r, "seeAllNotices")).join(" "), "admin dean chair");
+    const { depts, data } = school();
+    data.leaveRequests = [{ id: 9000, facultyId: data.faculty[3].id, type: "Leave Request", status: "Pending", description: "Reason_old", slotIds: [50] }];   // as old data had it
+    eq(["leaveRequests" in D.forChair(data, depts, depts[0].id), "leaveRequests" in D.forChair(data, depts, "nothing")].join(), "false,false", "a department's copy, and an empty one");
+    eq([typeof D.putBack, typeof D.NOT_OWN_TEACHER].join(), "undefined,undefined");
+  });
+
   test("whose a teacher is: of every department whose classes need an area of theirs, or whose classes they teach", () => {
     const { depts, data, ge, both, of } = school(), who = D.teacherDepartments(data, depts);
     const is = f => Array.from(who.get(f.id)).sort().join();
@@ -673,13 +681,13 @@
         NAME_PARTS.forEach(k => eq(f[k], data.faculty.find(x => x.id === f.id)[k], "and the parts of the name, for the Faculty list: " + k));
         assert(f.specializations.every(a => a === "General Education" || a === "Area_" + d.id), "only the areas these classes need: " + f.specializations);
         eq(f.unitsElsewhere, data.result.genes.reduce((t, g, i) => t + (g.facultyId === f.id && D.departmentOf(data.sections[i], depts) !== d.id ? E.hoursOf(data.sections[i]) : 0), 0)); });   // hours (2026-12-12)
-      eq(c.leaveRequests.map(r => r.description).join(), "Reason_" + d.id); eq(c.notifications.map(n => n.message).sort().join(), ["News_all", "Notice_" + d.id].sort().join());
+      eq(c.notifications.map(n => n.message).sort().join(), ["News_all", "Notice_" + d.id].sort().join());
       eq(JSON.stringify([c.scheduleHistory, c.activityLog, c.result.convergence, c.result.fitness, c.datasetInfo]), "[[],[],[],0,null]", "no versions, no activity, no AI figures, no file name"); eq(JSON.stringify(c.rooms), JSON.stringify(data.rooms));
       eq(JSON.stringify(c.department), JSON.stringify({ id: d.id, name: d.name, programs: d.programs }));
       eq(c.averageUnits, E.averageUnits(data.faculty, data.sections, data.result.genes), "the school's average load, which a load is compared with"); eq(c.sharedAreas.join(), "General Education", "the subject areas of theirs that other departments need too");
       // nothing of any other department, by name, code, section, reason, notice, ID number or number
-      for (const o of depts.filter(x => x.id !== d.id).map(x => x.id).concat("none", "noprogram", "nobody")) for (const token of ["Own_" + o + "_", "C_" + o + "_", "G_" + o + "_", "N_" + o + "_", "Sec_" + o + "_", "Subject_" + o + "_", "Reason_" + o, "Notice_" + o, "ID_Own_" + o + "_", "Area_" + o]) assert(!json.includes(token + (token.endsWith("_") ? "" : "\"")) , d.id + " must not receive " + token);
-      for (const token of ["ID_Shared", "Rank_Shared", "Reason_shared", "Notice_shared", "Activity_x", "System_notice", "NONE"]) assert(!json.includes(token), d.id + " must not receive " + token);
+      for (const o of depts.filter(x => x.id !== d.id).map(x => x.id).concat("none", "noprogram", "nobody")) for (const token of ["Own_" + o + "_", "C_" + o + "_", "G_" + o + "_", "N_" + o + "_", "Sec_" + o + "_", "Subject_" + o + "_", "Notice_" + o, "ID_Own_" + o + "_", "Area_" + o]) assert(!json.includes(token + (token.endsWith("_") ? "" : "\"")) , d.id + " must not receive " + token);
+      for (const token of ["ID_Shared", "Rank_Shared", "Notice_shared", "Activity_x", "System_notice", "NONE"]) assert(!json.includes(token), d.id + " must not receive " + token);
       const hidden = new Set(data.faculty.map(f => f.id).filter(id => !c.faculty.some(f => f.id === id)));
       c.busy.forEach(b => { eq(Object.keys(b).sort().join(), "facultyId,roomId,slotId,units"); assert(!hidden.has(b.facultyId), "a hidden teacher's number"); assert(b.facultyId === -1 || ge.concat(both).some(f => f.id === b.facultyId)); if (b.facultyId === -1) eq(b.units, 0); });
       // the busy times are complete: every time of a shared teacher, and every use of a laboratory, in other departments
@@ -695,7 +703,7 @@
     eq(JSON.stringify(D.dataFor({ role: "chair", department: depts[3].id }, data, depts)), JSON.stringify(D.forChair(data, depts, depts[3].id)));
     // no department, an unknown one, or somebody else's kind of value: no data at all
     for (const x of [null, undefined, "", "nothing", "IT", ["it"], { id: "it" }, "__proto__"]) { const c = D.dataFor({ role: "chair", department: x }, data, depts);
-      eq(JSON.stringify([c.faculty, c.rooms, c.sections, c.result, c.leaveRequests, c.notifications, c.scheduleHistory, c.activityLog, c.busy, c.department]), "[[],[],[],null,[],[],[],[],[],null]", JSON.stringify(x)); }
+      eq(JSON.stringify([c.faculty, c.rooms, c.sections, c.result, c.notifications, c.scheduleHistory, c.activityLog, c.busy, c.department]), "[[],[],[],null,[],[],[],[],null]", JSON.stringify(x)); }
     eq(JSON.stringify(data), was, "nothing is changed");
   });
 
@@ -731,7 +739,6 @@
       const x = clone(c);
       x.sections[0].subjectName = "New name"; x.sections[0].orangeAppsCode = "NEW";
       x.faculty.find(f => f.name === "Own_" + d.id + "_1").maxUnits = 12;
-      x.leaveRequests[0].status = "Denied"; x.leaveRequests[0].decidedAt = "2026-12-02T00:00:00.000Z";
       x.sections.push(Object.assign({}, x.sections[0], { id: 88001, subjectCode: "C_new", program: mine.dept.programs[0] }));
       x.faculty.push(Object.assign({}, x.faculty.find(f => f.name === "Own_" + d.id + "_1"), { id: 88002, name: "New teacher", idNumber: "NEW-1" }));
       x.notifications = [{ id: 88003, message: "News", timestamp: "2026-12-02T00:00:00.000Z", readBy: [], audience: "all" }, { id: 88004, message: "To mine", readBy: [], facultyId: mine.teachers[0].id }].concat(x.notifications);
@@ -740,7 +747,6 @@
       const m = D.mergeChair(data, x, depts, d.id); eq(m.refused, undefined, d.id + " " + JSON.stringify(m.refused));
       const want = clone(was), k = want.sections.findIndex(s => s.id === mine.classes[0].id);
       want.sections[k].subjectName = "New name"; want.sections[k].orangeAppsCode = "NEW"; want.faculty.find(f => f.id === mine.teachers[0].id).maxUnits = 12;
-      Object.assign(want.leaveRequests.find(r => r.description === "Reason_" + d.id), { status: "Denied", decidedAt: "2026-12-02T00:00:00.000Z" });
       want.sections.push(x.sections[6]); want.faculty.push(x.faculty[x.faculty.length - 1]); want.notifications = x.notifications.slice(0, 2).concat(want.notifications); want.activityLog = x.activityLog.concat(want.activityLog);
       eq(JSON.stringify(m.data), JSON.stringify(want), d.id); eq(JSON.stringify(data), JSON.stringify(was), "the stored data is not changed in place");
       eq(D.scopeOf(m.data, depts, d.id).own.length, 3, "the new teacher is the department's");
@@ -767,9 +773,6 @@
       "a teacher with the name of one of its": (x, o) => { x.faculty.push(Object.assign({}, x.faculty.find(f => !f.shared), { id: 88013, name: " " + o.teachers[0].name.toUpperCase(), idNumber: "Z" })); },
       "an own teacher renamed to one of its": (x, o) => { x.faculty.find(f => !f.shared).name = o.teachers[0].name; },
       "the ID number of one of its teachers": (x, o) => { x.faculty.find(f => !f.shared).idNumber = o.teachers[0].idNumber.toLowerCase(); },
-      "a request for one of its teachers": (x, o) => { x.leaveRequests.push(Object.assign({}, x.leaveRequests[0], { id: 88014, facultyId: o.teachers[0].id })); },
-      "a request of its, decided": (x, o) => { x.leaveRequests.push(Object.assign({}, base.data.leaveRequests.find(r => r.facultyId === o.teachers[0].id), { status: "Approved" })); },
-      "an own request handed to its teacher": (x, o) => { x.leaveRequests[0].facultyId = o.teachers[0].id; },
       "a notice to one of its teachers": (x, o) => { x.notifications.unshift({ id: 88015, message: "Z", readBy: [], facultyId: o.teachers[0].id }); },
       "a notice of its, changed": (x, o) => { x.notifications.unshift(Object.assign({}, base.data.notifications.find(n => n.facultyId === o.teachers[0].id), { message: "Z", facultyId: undefined, audience: "all" })); },
       "a rename of one of its teachers": (x, o) => ({ renamed: [{ from: o.teachers[0].name, to: x.faculty.find(f => !f.shared).name }] }),
@@ -791,7 +794,6 @@
         "a shared teacher's maximum": x => { x.faculty.find(f => f.shared).maxUnits = 1; }, "a shared teacher's name": x => { x.faculty.find(f => f.shared).name = "Z"; },
         "a shared teacher's times": x => { x.faculty.find(f => f.shared).unavailableSlotIds = [3]; }, "a shared teacher's areas": x => { x.faculty.find(f => f.shared).specializations.push("Area_" + d.id); },
         "a shared teacher deleted": x => ({ removed: { faculty: [x.faculty.find(f => f.shared).id] } }), "a shared teacher made own": x => { const f = x.faculty.find(q => q.shared); delete f.shared; delete f.unitsElsewhere; f.maxUnits = 5; },
-        "a request for a shared teacher": x => { x.leaveRequests.push(Object.assign({}, x.leaveRequests[0], { id: 88020, facultyId: x.faculty.find(f => f.shared).id })); },
         "a room's size": x => { x.rooms[0].capacity = 999; }, "a new room": x => { x.rooms.push({ id: 77, name: "Z", type: "laboratory", capacity: 5 }); }, "a room gone": x => { x.rooms.pop(); },
         "a class where a shared teacher is busy": x => { const b = busyTeacher(x); x.result.genes[2] = { facultyId: b.facultyId, roomId: E.ONLINE_ROOM_ID, slotId: b.slotId }; },
         "a class in a laboratory another department uses then": x => { const b = busyLab(x); x.result.genes[1] = Object.assign({}, x.result.genes[1], { roomId: b.roomId, slotId: b.slotId }); },
@@ -818,7 +820,7 @@
       const { depts, data, of } = school(), mine = of(d.id);
       for (const cut of [x => { x.sections.splice(1, 1); x.result.genes.splice(1, 1); }, x => { x.faculty = x.faculty.filter(f => f.shared || f.id !== mine.teachers[1].id); }, x => { x.faculty = x.faculty.filter(f => !f.shared); }, x => { x.faculty = []; x.sections = []; x.result.genes = []; }, x => { x.result.genes.pop(); }]) {
         const x = clone(D.forChair(data, depts, d.id)); cut(x); const m = D.mergeChair(data, x, depts, d.id); assert(m.stale && !m.data && !m.refused, d.id + ": an incomplete copy is out of date, not a deletion"); }
-      const x = clone(D.forChair(data, depts, d.id)); x.leaveRequests = []; x.notifications = []; const kept = D.mergeChair(data, x, depts, d.id); eq(JSON.stringify(kept.data), JSON.stringify(data), "requests and notices are never removed by a save");
+      const x = clone(D.forChair(data, depts, d.id)); x.notifications = []; const kept = D.mergeChair(data, x, depts, d.id); eq(JSON.stringify(kept.data), JSON.stringify(data), "notices are never removed by a save");
       // declared: the class goes with its place, in the schedule and in every version; the teacher's classes stay and need a new teacher
       const y = clone(D.forChair(data, depts, d.id)), gone = y.sections[1].id, t = mine.teachers[0].id; y.sections.splice(1, 1); y.result.genes.splice(1, 1); y.faculty = y.faculty.filter(f => f.id !== t);
       const m = D.mergeChair(data, y, depts, d.id, { removed: { sections: [gone], faculty: [t] } }); eq(m.refused, undefined);
@@ -923,12 +925,11 @@
       eq(D.forChair(m1, depts, d.id).faculty.some(f => ge.some(g => g.id === f.id)), false);
       const b = clone(a); b.faculty.find(f => f.id === mine.teachers[0].id).maxUnits = 17; const m2 = save(m1, b); eq(m2.refused, undefined, d.id); eq(JSON.stringify(m2.data.faculty.filter(f => f.id !== mine.teachers[0].id)), JSON.stringify(m1.faculty.filter(f => f.id !== mine.teachers[0].id)), "nobody else is changed");
       for (const change of [f => { f.maxUnits = 1; }, f => { f.name = "Z"; }, f => { f.specializations = ["Area_" + d.id]; }, f => { f.unavailableSlotIds = [4]; }, f => { f.idNumber = "Z"; }]) { const c = clone(a); change(c.faculty.find(f => f.id === ge[0].id)); assert(save(m1, c).refused, "but not a change of somebody they no longer see"); }
-      // they delete all their classes: their own teachers are nobody's now, with the requests they had
+      // they delete all their classes: their own teachers are nobody's now
       const all = mine.classes, e = clone(open); e.sections = []; e.result.genes = []; const m3 = save(data, e, { removed: { sections: ids(all) } }).data; eq(D.forChair(m3, depts, d.id).faculty.length, 0);
       const again = save(m3, clone(e)); eq(again.refused, undefined); eq(JSON.stringify(again.data), JSON.stringify(m3));
-      const bare = clone(e); bare.leaveRequests.forEach(q => { delete q.addedSlotIds; }); const m9 = save(m3, bare); eq(m9.refused, undefined, "an empty list left out is no change"); eq(JSON.stringify(m9.data.leaveRequests), JSON.stringify(m3.leaveRequests), "and nothing of it is written back");
       const given = clone(a); Object.assign(given.result, { id: 778, kind: "update", generatedAt: "2026-12-02T00:00:00.000Z", updateSummary: { changes: [], moved: 0, unchanged: 4, shifted: 0, honoured: [], reasons: [], gaveTo: ge[0].name } }); eq(save(m1, given).data.result.updateSummary.gaveTo, undefined, "classes are not given to somebody they no longer see");
-      const f = clone(e); f.leaveRequests[0].status = "Denied"; assert(save(m3, f).refused, "a request of somebody they no longer see"); const g = clone(e); g.faculty.find(x => x.id === mine.teachers[1].id).maxUnits = 1; assert(save(m3, g).refused);
+      const g = clone(e); g.faculty.find(x => x.id === mine.teachers[1].id).maxUnits = 1; assert(save(m3, g).refused);
       const h = clone(e); h.faculty = h.faculty.filter(x => x.id !== mine.teachers[0].id); eq(save(m3, h, { removed: { faculty: [mine.teachers[0].id] } }).refused !== undefined, true, "nor their deletion"); eq(save(m3, h).refused, undefined, "left out: nothing");
       // a shared teacher's other area: after their own class needs it, the copy of before names fewer areas
       const extra = clone(data); extra.faculty.find(x => x.id === ge[0].id).specializations.push("Extra"); extra.sections.forEach(s => { if (s.program === "NONE") s.requiredSpecialization = "Extra"; });
@@ -943,16 +944,15 @@
     }
   });
 
-  test("EVERY DEPARTMENT: a new teacher cannot come under the number of one who was deleted, with their classes, requests or notices", () => {
+  test("EVERY DEPARTMENT: a new teacher cannot come under the number of one who was deleted, with their classes or notices", () => {
     for (const d of DEPTS()) {
       const { depts, data, of } = school(), o = depts.find(q => q.id !== d.id), gone = of(o.id).teachers[0];
       const add = (from, id) => { const x = clone(D.forChair(from, depts, d.id)); x.faculty.push(Object.assign({}, x.faculty.find(f => !f.shared), { id, name: "Z", idNumber: "Z" })); return D.mergeChair(from, x, depts, d.id); };
       const deleted = Object.assign(clone(data), { faculty: clone(data.faculty).filter(f => f.id !== gone.id) });
       assert(add(deleted, gone.id).refused, d.id + ": their classes"); assert(!add(deleted, 88060).refused, "a number nobody had");
-      const onlyClasses = clone(deleted); onlyClasses.leaveRequests = []; onlyClasses.notifications = []; assert(add(onlyClasses, gone.id).refused, "their classes only");
-      const without = id => { const x = clone(deleted); x.result.genes.concat(...x.scheduleHistory.map(h => h.genes)).forEach(g => { if (g.facultyId === gone.id) g.facultyId = -1; }); x.leaveRequests = []; x.notifications = []; return x; };
+      const onlyClasses = clone(deleted); onlyClasses.notifications = []; assert(add(onlyClasses, gone.id).refused, "their classes only");
+      const without = id => { const x = clone(deleted); x.result.genes.concat(...x.scheduleHistory.map(h => h.genes)).forEach(g => { if (g.facultyId === gone.id) g.facultyId = -1; }); x.notifications = []; return x; };
       assert(!add(without(), gone.id).refused, "nothing is left of them");
-      const request = without(); request.leaveRequests = clone(data.leaveRequests); assert(add(request, gone.id).refused, "their requests");
       const notice = without(); notice.notifications = clone(data.notifications); assert(add(notice, gone.id).refused, "their notices");
       const version = without(); version.scheduleHistory[1].genes[0].facultyId = gone.id; assert(add(version, gone.id).refused, "their classes in a saved version");
       const reason = without(); reason.result.needsRegeneration = { reason: "x", at: "2026-12-01T00:00:00.000Z", triggers: [{ kind: "blocked", reason: "x", facultyId: gone.id, slotIds: [] }] }; assert(add(reason, gone.id).refused, "a reason about them");
@@ -981,7 +981,7 @@
     const z = clone(D.forChair(m, depts, d.id)); z.result.needsRegeneration.triggers = [{ kind: "blocked", reason: "x", facultyId: theirs.facultyId, slotIds: [1], preferredSlotIds: [] }]; assert(D.mergeChair(m, z, depts, d.id).refused, "a reason about another department's teacher");
   });
 
-  test("EVERY DEPARTMENT: the engine gets stand-ins for what is busy, which never move, are never counted, and take no class back from a leave", () => {
+  test("EVERY DEPARTMENT: the engine gets stand-ins for what is busy, which never move and are never counted", () => {
     let tried = 0;
     for (const d of DEPTS()) {
       const { depts, data } = school(), slots = E.buildTimeSlots(), c = D.forChair(data, depts, d.id), v = D.engineView(c);
@@ -991,11 +991,6 @@
       const lab = c.busy.find(b => b.roomId >= 0 && !c.result.genes.some((g, i) => i !== 1 && g.slotId === b.slotId && (g.facultyId === c.result.genes[1].facultyId || c.sections[i].sectionName === c.sections[1].sectionName)) && !(c.faculty.find(f => f.id === c.result.genes[1].facultyId).shared && c.busy.some(q => q.facultyId === c.result.genes[1].facultyId && q.slotId === b.slotId)));
       const inLab = c.result.genes.map((g, i) => (i === 1 ? Object.assign({}, g, { roomId: lab.roomId, slotId: lab.slotId }) : g)); eq(count(inLab).roomConflicts, 1, "a laboratory in use"); eq(count(inLab).total, 1); eq(D.affected(c, inLab).join(), "1"); eq(D.affected(c, c.result.genes).length, 0);
       const t = c.result.genes[2].facultyId, busy = c.busy.find(b => b.facultyId === t && !c.result.genes.some((g, i) => i !== 2 && g.slotId === b.slotId && c.sections[i].sectionName === c.sections[2].sectionName)), atBusy = c.result.genes.map((g, i) => (i === 2 ? Object.assign({}, g, { slotId: busy.slotId }) : g)); eq(count(atBusy).unavailable, 1, "a shared teacher who is busy");
-      // an ended leave puts a class back only where no other department's class is
-      const was = (i, g) => [{ subjectId: c.sections[i].id, roomId: g.roomId, slotId: g.slotId }], f1 = c.result.genes[1].facultyId;
-      eq(D.putBack(c, c.result.genes, f1, was(1, inLab[1])).stays.map(x => x.index).join(), "1", "not into a laboratory in use");
-      eq(D.putBack(c, c.result.genes, t, was(2, atBusy[2])).stays.map(x => x.index).join(), "2", "not when the shared teacher is busy elsewhere");
-      const back = D.putBack(c, inLab, f1, was(1, c.result.genes[1])); eq(back.changes.map(x => x.index).join(), "1"); eq(back.genes.length, 6); eq(count(back.genes).total, 0);
       // an update repairs exactly the chair's own class, around everything else
       for (const genes of [inLab, atBusy]) { const r = D.repair(c, genes, { generations: 10, popSize: 6 }); eq(r.genes.length, 6); eq(r.changes.length, 1); eq(count(r.genes).total, 0, d.id + ": repaired"); eq(r.unplaced.length, 0);
         const x = clone(c); x.result.genes = r.genes; eq(D.mergeChair(data, x, depts, d.id).refused, undefined, "and the server takes it"); }
@@ -1015,7 +1010,7 @@
   test("a chair's permissions: no Generate, no approval, no rooms, no history; the Admin keeps everything", () => {
     const who = action => A.ROLE_KEYS.filter(r => A.can(r, action)).join(" ");
     eq(who("generateSchedule"), "admin"); eq(who("editRooms"), "admin"); eq(who("editDepartments"), "admin"); eq(who("approveSchedule"), "admin");
-    eq(who("editSchedule"), "admin dean chair"); eq(who("decideRequests"), "admin dean chair"); eq(A.isScoped("chair"), true); eq(A.isScoped("dean"), true); eq(["admin", "it", "faculty", null, "Dean", "other"].filter(A.isScoped).length, 0);
+    eq(who("editSchedule"), "admin dean chair"); eq(A.isScoped("chair"), true); eq(A.isScoped("dean"), true); eq(["admin", "it", "faculty", null, "Dean", "other"].filter(A.isScoped).length, 0);
     eq(A.canSeePage("chair", "history"), false); eq(A.canSeePage("dean", "history"), false); eq(A.PAGES.filter(p => !A.canSeePage("admin", p)).length, 0);
   });
 
@@ -1074,6 +1069,75 @@
     eq(A.normalizeAccounts([Object.assign({}, dean.account, { role: "faculty" })])[0].department, null, "a Dean made a Faculty Member keeps no department");
     eq((await A.makeAccount({ name: "T", username: "tt-1", role: "faculty", facultyName: "T", department: "it", password: "teacher-pass-1" }, [admin])).account.department, null);
     for (const no of ["", "12", "??", "日本", "EMP#12", "a@b.c", "2026,1"]) assert(/employee number/i.test(A.checkEmployeeNumber(no, [admin])), no); eq(A.checkEmployeeNumber("EMP 12", [admin]), null); assert(/already/.test(A.checkEmployeeNumber("MSANTOS", [admin])));
+  });
+
+  // ---------------- department approval (who answers, what is locked) ----------------
+  test("approvals: one part per department that has subjects, then Other classes; a disabled account is no head", () => {
+    const { data, depts } = school();
+    const accounts = [{ role: "chair", department: depts[0].id, disabled: false }, { role: "dean", department: depts[1].id, disabled: true }];
+    const list = D.approvals(data, depts, accounts);
+    eq(list.map(x => x.id).join(), depts.map(d => d.id).concat(D.OTHER).join());
+    eq(list[list.length - 1].name, "Other classes");
+    eq([list[0].hasHead, list[1].hasHead].join(), "true,false");
+    assert(list.every(x => x.status === null), "nobody has answered");
+    eq(D.approvals(Object.assign({}, data, { result: null }), depts, accounts).length, 0);
+    const placed = data.sections.filter(s => D.departmentOf(s, depts));
+    assert(!D.approvals(Object.assign({}, data, { sections: placed }), depts, accounts).some(x => x.id === D.OTHER), "no Other classes without such subjects");
+    assert(!depts.some(d => d.id === D.OTHER) && D.newDepartmentId("_other", depts) !== D.OTHER, "no department can have the id of Other classes");
+  });
+
+  test("approvalsFor: the Super Admin answers parts without a head, a chair sees only its own reasons, a teacher nothing", () => {
+    const { data, depts } = school();
+    const [a, b] = depts, at = "2026-12-14T00:00:00.000Z";
+    data.result.signoffs = { [a.id]: { status: "notyet", by: "Ana", at, comment: "Two labs overlap" }, [b.id]: { status: "approved", by: "Ben", at, comment: "" } };
+    const list = D.approvals(data, depts, [{ role: "chair", department: a.id }, { role: "chair", department: b.id }]);
+    const admin = D.approvalsFor(list, { role: "admin" });
+    eq(admin.map(x => x.canAnswer).join(), list.map(x => !x.hasHead).join());
+    eq(admin[0].comment, "Two labs overlap");
+    const chair = D.approvalsFor(list, { role: "chair", department: b.id });
+    eq([chair[0].status, chair[0].comment, chair[0].by, chair[0].at].join(), "notyet,,,", "another department's reason, name and time are left out");
+    eq([chair[1].by, chair[1].canAnswer, chair[0].canAnswer, chair[0].programs.length].join(), "Ben,true,false,0", "nor another department's programs");
+    eq(D.approvalsFor(list, { role: "faculty" }).length, 0);
+  });
+
+  test("lockedSubjects: the subjects of approved parts, whatever the capitals and spaces of their program", () => {
+    const { data, depts } = school();
+    const a = depts[0];
+    const first = data.sections.find(s => s.program === a.programs[0]);
+    first.program = "  " + a.programs[0].toLowerCase() + " ";
+    data.result.signoffs = { [a.id]: { status: "approved" } };
+    const locked = D.lockedSubjects(D.approvals(data, depts, []), data.sections);
+    eq(Array.from(locked).sort().join(), data.sections.filter(s => D.departmentOf(s, depts) === a.id).map(s => s.id).sort().join());
+    assert(locked.has(first.id), "also the one written another way");
+    data.result.signoffs = { [D.OTHER]: { status: "approved" } };
+    const rest = D.lockedSubjects(D.approvals(data, depts, []), data.sections);
+    eq(Array.from(rest).sort().join(), data.sections.filter(s => !D.departmentOf(s, depts)).map(s => s.id).sort().join());
+    assert(rest.size > 1, "the NONE class and the one without a program");
+  });
+
+  test("keptSignoffs: approved stays, Not yet goes when its own classes change, unlock clears, restore brings its own", () => {
+    const { data, depts } = school();
+    const [a, b] = depts, before = clone(data);
+    before.result.signoffs = { [a.id]: { status: "approved" }, [b.id]: { status: "notyet", comment: "x" } };
+    const move = (d, id) => { const k = d.sections.findIndex(s => D.departmentOf(s, depts) === id), g = d.result.genes[k]; d.result.genes[k] = Object.assign({}, g, { slotId: (g.slotId + 1) % 54 }); };
+    const kept = (after, kind) => D.keptSignoffs(before, after, depts, kind);
+    const inA = clone(before); move(inA, a.id);
+    eq(Object.keys(kept(inA)).sort().join(), [a.id, b.id].sort().join(), "approved survives its own change, and Not yet one elsewhere");
+    const inB = clone(before); move(inB, b.id);
+    inB.result.signoffs[D.OTHER] = { status: "approved" };       // what a browser sends is not looked at
+    eq(Object.keys(kept(inB)).join(), a.id);
+    eq(Object.keys(kept(clone(before), "unlock")).length, 0);
+    const restored = clone(before); restored.result.signoffs = { [b.id]: { status: "approved" } };
+    eq(Object.keys(kept(restored, "restore")).join(), b.id);
+    eq(kept(Object.assign(clone(before), { result: null })), undefined);
+  });
+
+  test("a schedule approved before department answers has none and locks no department", () => {
+    const { data, depts } = school();
+    data.result.approvalStatus = "Approved";
+    const list = D.approvals(data, depts, []);
+    assert(list.every(x => x.status === null));
+    eq(D.lockedSubjects(list, data.sections).size, 0);
   });
 
   // ---------------- run ----------------

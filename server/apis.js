@@ -12,5 +12,5 @@ module.exports = [
   require("./teacher-accounts.js"),   // accounts for teachers, several at a time (Administrator)
   require("./api-departments.js"),    // the list of departments (Administrator)
   require("./chair-accounts.js"),     // accounts for Department Chairs, several at a time (Administrator)
-  require("./api-data.js"),       // the school's data, requests and read marks
+  require("./api-data.js"),       // the school's data and read marks
 ];

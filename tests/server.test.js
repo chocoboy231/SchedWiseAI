@@ -1436,7 +1436,7 @@ function maximumPicks(d) {
   return { hours, roomy: pick((total, max) => total <= max), full: pick((total, max) => total > max), give };
 }
 
-test("a teacher's maximum hours: a save that gives a class to a teacher with no room for it is refused; one that leaves a teacher over is not", () => {
+test("a teacher's maximum hours: assignments and status changes cannot leave them above their employment cap", () => {
   const { overMaximum } = require("../server/lock.js"), d = richData(), { hours, roomy, full, give } = maximumPicks(d);
   assert.equal(overMaximum(d, give(d, roomy)), null, "a teacher with room");
   const why = full.f.name + " would teach " + full.total + " hours a week, more than their maximum of " + full.max + ". Give the class to a teacher with room.";
@@ -1445,17 +1445,18 @@ test("a teacher's maximum hours: a save that gives a class to a teacher with no 
   assert.equal(overMaximum(d, sneaky), why, "the maximum comes from the employment status, not from the save");
   const added = clone(d); added.sections.push(Object.assign({}, d.sections[full.k], { id: 99999, sectionName: "New" })); added.result.genes.push(Object.assign({}, d.result.genes[full.k], { facultyId: full.f.id }));
   assert.match(overMaximum(d, added) || "", /would teach/, "a new subject's class counts as given");
-  // A teacher already over keeps their classes: Conflict Detection shows it, and Update affected classes gives the extra ones to others.
+  // A lower status cannot be saved while existing assignments exceed its maximum.
   const busy = d.faculty.find(f => f.employmentStatus === "Full-time" && hours[f.id] > E.MAX_HOURS["Part-time"]);
   const partTime = clone(d); partTime.faculty.find(f => f.id === busy.id).employmentStatus = "Part-time";
-  assert.equal(overMaximum(d, partTime), null, "a teacher made Part-time");
+  const statusWhy = busy.name + " is assigned " + hours[busy.id] + " hours a week, above the Part-time maximum of 12. Resolve the schedule before changing their employment status.";
+  assert.equal(overMaximum(d, partTime), statusWhy, "status change alone cannot leave an over-limit schedule");
   const k = partTime.result.genes.findIndex(g => g.facultyId === busy.id), later = clone(partTime); later.result.genes[k] = Object.assign({}, later.result.genes[k], { slotId: (later.result.genes[k].slotId + 1) % 54 });
-  assert.equal(overMaximum(partTime, later), null, "and one of their classes at another time");
-  assert.equal(overMaximum(null, give(d, full)), why, "the first save is checked too");
+  assert.equal(overMaximum(d, later), statusWhy, "a combined status and time change still cannot leave an overage");
+  assert.match(overMaximum(null, give(d, full)) || "", /is assigned .* above the .* maximum/, "the first save is checked too");
   assert.equal(overMaximum(d, Object.assign(clone(d), { result: null })), null, "no schedule");
 });
 
-test("a teacher's maximum hours: the server refuses giving a class to a teacher with no room for it, but a backup may bring one", async () => {
+test("a teacher's maximum hours: the server refuses overages from assignments, status changes, and backups", async () => {
   const s = await startServer();
   try {
     const admin = await setUp(s), d = richData(), { roomy, full, give } = maximumPicks(d);
@@ -1465,8 +1466,51 @@ test("a teacher's maximum hours: the server refuses giving a class to a teacher 
     assert.equal(DB.loadSchoolData(s.db).data.result.genes[full.k].facultyId, d.result.genes[full.k].facultyId, "nothing saved");
     r = await admin.put("/api/data", { data: give(d, roomy), baseVersion: DB.dataVersion(s.db) });
     assert.equal(r.status, 200, JSON.stringify(r.body));
+    const hours = E.hoursByTeacher(d.faculty, d.sections, d.result.genes);
+    const target = d.faculty.find(f => f.employmentStatus === "Full-time" && hours[f.id] > E.MAX_HOURS["Part-time"]);
+    assert.ok(target, "the fixture has a Full-time teacher whose load exceeds the Part-time cap");
+    const partTime = clone(DB.loadSchoolData(s.db).data);
+    const partTimeTarget = partTime.faculty.find(f => f.id === target.id);
+    partTimeTarget.employmentStatus = "Part-time";
+    r = await admin.put("/api/data", { data: partTime, baseVersion: DB.dataVersion(s.db) });
+    assert.deepEqual([r.status, r.body.overMaximum], [403, true], "status-only update is refused");
+    const saved = DB.loadSchoolData(s.db).data, savedHours = E.hoursByTeacher(saved.faculty, saved.sections, saved.result.genes);
+    const repairTarget = saved.faculty.find(f => f.employmentStatus === "Full-time" && savedHours[f.id] > E.MAX_HOURS["Part-time"]);
+    assert.ok(repairTarget, "the saved fixture still has an over-12-hour Full-time teacher");
+    const invalidRepair = clone(saved), invalidFaculty = invalidRepair.faculty.find(f => f.id === repairTarget.id);
+    invalidFaculty.employmentStatus = "Part-time"; invalidFaculty.maxUnits = E.MAX_HOURS["Part-time"];
+    let invalidIndex = saved.result.genes.findIndex((g, i) => g.facultyId === repairTarget.id
+      && savedHours[repairTarget.id] - E.hoursOf(saved.sections[i]) <= E.MAX_HOURS["Part-time"]);
+    assert.ok(invalidIndex >= 0, "one class brings the target under the Part-time cap when removed");
+    invalidRepair.result.genes[invalidIndex].facultyId = -1;
+    // Make the final schedule invalid in a guaranteed way: two classes for one
+    // teacher occupy the same slot, so the server must reject the combined save.
+    let conflict = null;
+    for (let i = 0; i < saved.result.genes.length && !conflict; i++) {
+      const a = saved.result.genes[i];
+      if (a.facultyId < 0) continue;
+      for (let j = i + 1; j < saved.result.genes.length; j++) {
+        const b = saved.result.genes[j];
+        if (a.facultyId === b.facultyId) { conflict = { i, j }; break; }
+      }
+    }
+    assert.ok(conflict, "the fixture has two classes assigned to one teacher");
+    invalidRepair.result.genes[conflict.j].slotId = invalidRepair.result.genes[conflict.i].slotId;
+    assert.ok(E.countViolations(invalidRepair.faculty, invalidRepair.rooms, invalidRepair.sections, E.buildTimeSlots(), invalidRepair.result.genes).total > 0);
+    r = await admin.put("/api/data", { data: invalidRepair, baseVersion: DB.dataVersion(s.db) });
+    assert.deepEqual([r.status, r.body.statusRepairInvalid], [403, true], "the server refuses a status change that leaves classes unresolved");
+    const repaired = clone(saved), repairedTarget = repaired.faculty.find(f => f.id === repairTarget.id);
+    repairedTarget.employmentStatus = "Part-time"; repairedTarget.maxUnits = E.MAX_HOURS["Part-time"];
+    const proposal = E.repairSchedule(repaired.faculty, repaired.rooms, repaired.sections, E.buildTimeSlots(), saved.result.genes, { generations: 40, popSize: 30 });
+    assert.equal(proposal.violations.total, 0, "the fixture has a conflict-free workload repair");
+    repaired.result = { ...saved.result, genes: proposal.genes, violations: proposal.violations, feasible: true };
+    r = await admin.put("/api/data", { data: repaired, baseVersion: DB.dataVersion(s.db) });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(DB.loadSchoolData(s.db).data.faculty.find(f => f.id === repairTarget.id).employmentStatus, "Part-time", "status and repaired schedule save together");
     r = await admin.put("/api/data", { data: give(d, full), baseVersion: DB.dataVersion(s.db), lock: { kind: "restore" } });
-    assert.equal(r.status, 200, "a backup replaces everything: " + JSON.stringify(r.body));
+    assert.deepEqual([r.status, r.body.overMaximum], [403, true], "an over-limit backup is refused");
+    const still = DB.loadSchoolData(s.db).data;
+    assert.deepEqual(still.result.genes, repaired.result.genes, "refused backup keeps the repaired schedule");
   } finally { await s.close(); }
 });
 

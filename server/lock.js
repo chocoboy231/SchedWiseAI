@@ -70,17 +70,26 @@ function checkLock(before, after, lock, role, held = new Set()) {
   return takenFromTeacher(before, after).some(id => whole || held.has(id)) ? NEW_TEACHER : null;
 }
 
-// overMaximum(before, after) -> null when the save may go ahead, otherwise why not: it gives a class (one that had another
-// teacher, or none, in `before`) to a teacher whose classes then add up to more hours a week than their employment status
-// allows (E.maxHoursOf: not the maximum the save brings). A teacher already over keeps their classes, for example after
-// their status changed: Conflict Detection shows it, and "Update affected classes" gives the extra ones to others.
+// overMaximum(before, after) -> null when the save may go ahead, otherwise why. Refuse a new assignment to a teacher
+// who would exceed their employment maximum, and refuse a status change that lowers the maximum below their current
+// assigned load. Existing overages can still be reduced by a repair. A restore passes before=null so every assignment
+// in the backup is checked against its status-derived maximum.
 function overMaximum(before, after) {
   if (!after.result) return null;
   const was = before && before.result ? classesById(before) : new Map(), now = after.sections.map((s, i) => after.result.genes[i] || NO_CLASS);
   const hours = E.hoursByTeacher(after.faculty, after.sections, now), maxOf = f => E.maxHoursOf(SD.employmentStatusOf(f.employmentStatus));
   const given = new Set(now.filter((g, i) => placed(g) && (was.get(after.sections[i].id) || NO_CLASS).facultyId !== g.facultyId).map(g => g.facultyId));
-  const f = after.faculty.find(t => given.has(t.id) && hours[t.id] > maxOf(t));
-  return f ? f.name + " would teach " + hours[f.id] + " hours a week, more than their maximum of " + maxOf(f) + ". Give the class to a teacher with room." : null;
+  const statusChanged = new Set(after.faculty.filter(t => {
+    if (!before) return true;
+    const old = before.faculty.find(f => f.id === t.id);
+    return old && maxOf(old) !== maxOf(t);
+  }).map(t => t.id));
+  const f = after.faculty.find(t => (given.has(t.id) || statusChanged.has(t.id)) && hours[t.id] > maxOf(t));
+  if (!f) return null;
+  const status = SD.employmentStatusOf(f.employmentStatus), max = maxOf(f), assigned = hours[f.id];
+  return statusChanged.has(f.id)
+    ? f.name + " is assigned " + assigned + " hours a week, above the " + status + " maximum of " + max + ". Resolve the schedule before changing their employment status."
+    : f.name + " would teach " + assigned + " hours a week, more than their maximum of " + max + ". Give the class to a teacher with room.";
 }
 
 // lockEvent(before, after, lock) -> what a save that may go ahead does to the lock, in the security log's words, or

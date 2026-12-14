@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-12T23:22:20.385Z with Babel 7.23.5. source-hash: 1e18b9b908e9c2 */
+   Built 2026-12-13T00:15:54.731Z with Babel 7.23.5. source-hash: 7558d8dc3291e */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -2038,13 +2038,18 @@ function SectionModal({
   const [subjectCode, setSubjectCode] = useState(initial ? initial.subjectCode : "");
   const [subjectName, setSubjectName] = useState(initial ? initial.subjectName : "");
   const [sectionName, setSectionName] = useState(initial ? initial.sectionName : "");
-  const [units, setUnits] = useState(initial ? initial.units : 3);
+  // Lecture and lab units (2026-12-13): a lab unit is 3 hours a week and a lecture unit 1 (E.hoursOf); lab units make it a
+  // laboratory class. A class saved before has no lab units: a laboratory class's units were all lab units (E.labUnitsOf).
+  const [lectureUnits, setLectureUnits] = useState(initial ? initial.units - E.labUnitsOf(initial) : 3);
+  const [labUnits, setLabUnits] = useState(initial ? E.labUnitsOf(initial) : 0);
+  const lecN = Number(lectureUnits),
+    labN = Number(labUnits);
+  const unitsError = wholeNumberError(lectureUnits, 0, 10, "Lecture units") || wholeNumberError(labUnits, 0, 10, "Lab units") || (lecN + labN < 1 || lecN + labN > 10 ? "Lecture units and Lab units together must be 1 to 10." : "");
   // The subject area: one of the school's areas, or a new one typed after choosing "New subject area…".
   const areaChoices = choicesOf(subjectAreas || [], initial ? [initial.requiredSpecialization] : []);
   const [spec, setSpec] = useState(initial ? initial.requiredSpecialization : areaChoices[0] || "");
   const [typingArea, setTypingArea] = useState(areaChoices.length === 0);
   const [newArea, setNewArea] = useState("");
-  const [roomType, setRoomType] = useState(initial ? initial.roomTypeRequired : "online");
   const [enrolled, setEnrolled] = useState(initial ? initial.enrolledStudents : 35);
   const [yearLevel, setYearLevel] = useState(initial ? initial.yearLevel : 1);
   const [semester, setSemester] = useState(initial ? initial.semester : "1st Semester");
@@ -2123,24 +2128,30 @@ function SectionModal({
   })), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-2 gap-3"
   }, /*#__PURE__*/React.createElement(Field, {
-    label: "Units"
+    label: "Lecture units"
   }, /*#__PURE__*/React.createElement("input", {
     type: "number",
-    min: "1",
+    min: "0",
     max: "10",
     className: inputCls,
-    value: units,
-    onChange: e => setUnits(e.target.value)
+    value: lectureUnits,
+    onChange: e => setLectureUnits(e.target.value)
   })), /*#__PURE__*/React.createElement(Field, {
-    label: "Enrolled Students"
+    label: "Lab units"
   }, /*#__PURE__*/React.createElement("input", {
     type: "number",
-    min: "1",
-    max: "300",
+    min: "0",
+    max: "10",
     className: inputCls,
-    value: enrolled,
-    onChange: e => setEnrolled(e.target.value)
-  }))), /*#__PURE__*/React.createElement(Field, {
+    value: labUnits,
+    onChange: e => setLabUnits(e.target.value)
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 -mt-1 mb-3",
+    "data-units-hint": true
+  }, unitsError || countOf(E.hoursOf({
+    units: lecN + labN,
+    labUnits: labN
+  }), "hour") + " a week in the teacher's load · " + (labN > 0 ? "Laboratory: needs a lab room" : "Online: no room needed")), /*#__PURE__*/React.createElement(Field, {
     label: "Subject area"
   }, /*#__PURE__*/React.createElement("select", {
     className: inputCls,
@@ -2164,16 +2175,15 @@ function SectionModal({
     onChange: e => setNewArea(e.target.value),
     placeholder: "e.g. Midwifery"
   })), /*#__PURE__*/React.createElement(Field, {
-    label: "Class Type"
-  }, /*#__PURE__*/React.createElement("select", {
+    label: "Enrolled Students"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "number",
+    min: "1",
+    max: "300",
     className: inputCls,
-    value: roomType,
-    onChange: e => setRoomType(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: "online"
-  }, "Online (no room needed)"), /*#__PURE__*/React.createElement("option", {
-    value: "laboratory"
-  }, "Laboratory (on campus)"))), /*#__PURE__*/React.createElement("div", {
+    value: enrolled,
+    onChange: e => setEnrolled(e.target.value)
+  })), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-2 gap-3"
   }, /*#__PURE__*/React.createElement(Field, {
     label: "Academic Year Level"
@@ -2255,7 +2265,7 @@ function SectionModal({
   }), /*#__PURE__*/React.createElement("button", {
     className: "w-full bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] font-medium text-sm py-2.5 rounded-lg mt-2",
     onClick: () => {
-      const problem = !subjectCode.trim() ? "Enter the subject code (for example IT101)." : !sectionName.trim() ? "Enter the section name (for example BSIT-2A)." : (allSections || []).some(s => (!initial || s.id !== initial.id) && sameText(s.subjectCode, subjectCode) && sameText(s.sectionName, sectionName)) ? subjectCode.trim() + " is already offered to section " + sectionName.trim() + "." : wholeNumberError(units, 1, 10, "Units") || wholeNumberError(enrolled, 1, 300, "Enrolled students") || E.PLATFORMS.map(p => E.checkCode(codes[p.key]) && p.header + ": " + E.checkCode(codes[p.key])).find(Boolean);
+      const problem = !subjectCode.trim() ? "Enter the subject code (for example IT101)." : !sectionName.trim() ? "Enter the section name (for example BSIT-2A)." : (allSections || []).some(s => (!initial || s.id !== initial.id) && sameText(s.subjectCode, subjectCode) && sameText(s.sectionName, sectionName)) ? subjectCode.trim() + " is already offered to section " + sectionName.trim() + "." : unitsError || wholeNumberError(enrolled, 1, 300, "Enrolled students") || E.PLATFORMS.map(p => E.checkCode(codes[p.key]) && p.header + ": " + E.checkCode(codes[p.key])).find(Boolean);
       // A typed subject area that matches an existing one (ignoring capitals) uses the existing spelling.
       const typed = newArea.trim().replace(/\s+/g, " ");
       const area = typingArea ? areaChoices.find(a => sameText(a, typed)) || typed : spec;
@@ -2271,9 +2281,10 @@ function SectionModal({
         subjectCode: subjectCode.trim(),
         subjectName: subjectName.trim(),
         sectionName: sectionName.trim(),
-        units: Number(units),
+        units: lecN + labN,
+        labUnits: labN,
         requiredSpecialization: area,
-        roomTypeRequired: roomType,
+        roomTypeRequired: labN > 0 ? "laboratory" : "online",
         enrolledStudents: Number(enrolled),
         yearLevel,
         semester,
@@ -3269,7 +3280,7 @@ function CSVImportModal({
   const [error, setError] = useState("");
   const templates = {
     faculty: "name,idNumber,specializations,preferredDays,employmentStatus\nJuan Dela Cruz,2023-0145,\"Programming;Databases\",\"Mon;Wed;Fri\",Full-time",
-    subjects: "program,schoolYear,category,subjectCode,subjectName,sectionName,units,requiredSpecialization,classType,enrolledStudents,yearLevel,semester,fixedDay,fixedPeriod,orangeAppsCode,classInCode\nBSIT," + E.currentSchoolYear() + ",Major,IT103,Web Systems,BSIT-2A,3,Web Development,laboratory,35,2,1st Semester,,,10000001,200000001\nBSIT," + E.currentSchoolYear() + ",Minor,NSTP1,National Service Training Program 1,BSIT-1A,3,General Education,online,40,1,1st Semester,Sat,1",
+    subjects: "program,schoolYear,category,subjectCode,subjectName,sectionName,lectureUnits,labUnits,requiredSpecialization,enrolledStudents,yearLevel,semester,fixedDay,fixedPeriod,orangeAppsCode,classInCode\nBSIT," + E.currentSchoolYear() + ",Major,IT103,Web Systems,BSIT-2A,2,1,Web Development,35,2,1st Semester,,,10000001,200000001\nBSIT," + E.currentSchoolYear() + ",Minor,NSTP1,National Service Training Program 1,BSIT-1A,3,0,General Education,40,1,1st Semester,Sat,1",
     rooms: "name,capacity\nLab 210,40"
   };
   function handleImport() {
@@ -3313,6 +3324,11 @@ function CSVImportModal({
             const v = (r[idx(c)] || "").trim();
             if (v && !(Number(v) > 0)) problems.push(line + c + " must be a positive number.");
           });
+          {
+            const v = ["lectureUnits", "labUnits"].map(c => (r[idx(c)] || "").trim()),
+              sum = Number(v[0]) + Number(v[1]);
+            if (v.some(x => x && !/^\d+$/.test(x))) problems.push(line + "lectureUnits and labUnits must be whole numbers.");else if (v.some(Boolean) && (sum < 1 || sum > 10)) problems.push(line + "lectureUnits and labUnits together must be 1 to 10.");
+          }
           E.PLATFORMS.forEach(p => {
             const problem = E.checkCode(r[idx(p.key)]);
             if (problem) problems.push(line + p.key + ": " + problem);
@@ -3345,16 +3361,37 @@ function CSVImportModal({
         });
         onImportFaculty(records);
       } else if (kind === "subjects") {
-        const records = rows.map((r, i) => E.withCodes({
+        // Lecture and lab units (2026-12-13); none given: 3 lecture units. An older paste has units and classType
+        // (or roomTypeRequired): a laboratory class's units were all lab units, and anything else (also "lecture") is online.
+        const unitsOf = r => {
+          const cell = c => (r[idx(c)] || "").trim();
+          if (idx("lectureUnits") >= 0 || idx("labUnits") >= 0) {
+            const lecture = Number(cell("lectureUnits")),
+              lab = Number(cell("labUnits"));
+            return lecture + lab ? {
+              units: lecture + lab,
+              labUnits: lab,
+              roomTypeRequired: lab > 0 ? "laboratory" : "online"
+            } : {
+              units: 3,
+              labUnits: 0,
+              roomTypeRequired: "online"
+            };
+          }
+          const units = Number(cell("units")) || 3,
+            lab = (cell("classType") || cell("roomTypeRequired")).toLowerCase() === "laboratory";
+          return {
+            units,
+            labUnits: lab ? units : 0,
+            roomTypeRequired: lab ? "laboratory" : "online"
+          };
+        };
+        const records = rows.map((r, i) => E.withCodes(Object.assign({
           id: Date.now() + i,
           subjectCode: r[idx("subjectCode")] || "NEW" + i,
           subjectName: r[idx("subjectName")] || "",
           sectionName: r[idx("sectionName")] || "",
-          units: Number(r[idx("units")]) || 3,
           requiredSpecialization: (r[idx("requiredSpecialization")] || "").trim(),
-          // Accepts a "classType" (or older "roomTypeRequired") column. Anything that isn't
-          // "laboratory" — including the old value "lecture" — is treated as online.
-          roomTypeRequired: (r[idx("classType")] || r[idx("roomTypeRequired")] || "online").trim().toLowerCase() === "laboratory" ? "laboratory" : "online",
           enrolledStudents: Number(r[idx("enrolledStudents")]) || 35,
           yearLevel: Number(r[idx("yearLevel")]) || 1,
           semester: r[idx("semester")] || "1st Semester",
@@ -3369,7 +3406,7 @@ function CSVImportModal({
             const hit = day && per ? E.buildTimeSlots().find(t => t.day.toLowerCase() === day.slice(0, 3).toLowerCase() && t.period === per) : null;
             return hit ? hit.id : null;
           })()
-        }, Object.fromEntries(E.PLATFORMS.map(p => [p.key, r[idx(p.key)]]))));
+        }, unitsOf(r)), Object.fromEntries(E.PLATFORMS.map(p => [p.key, r[idx(p.key)]]))));
         onImportSections(records);
       } else if (kind === "rooms") {
         const records = rows.map((r, i) => ({

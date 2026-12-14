@@ -51,7 +51,8 @@
     ],
     Subjects: [
       column("Subject code *", "code"), column("Program", "program"), column("Subject name", "name"), column("Section *", "section"),
-      column("Units *", "units"), column("Subject area *", "subjectArea"), column("Class type *", "classType"),
+      // Lecture units and Lab units (2026-12-13) replace Units and Class type; an older file has those instead (OLD_COLUMNS).
+      column("Lecture units *", "lectureUnits", { or: "units" }), column("Lab units *", "labUnits", { or: "units" }), column("Subject area *", "subjectArea"),
       column("Students *", "students"), column("Year level *", "yearLevel"), column("Semester *", "semester"),
       column("School year", "schoolYear"), column("Category", "category"), column("Fixed day", "fixedDay"),
       column("Fixed period", "fixedPeriod"), column("Prerequisite", "prerequisite"),
@@ -67,7 +68,9 @@
     + E.MAX_HOURS["Full-time"] + ", Part-time " + E.MAX_HOURS["Part-time"] + ")." });
   const OLD_COLUMNS = { Faculty: [
     column("Name", "name", { note: "The column 'Name' is read as the whole name (the template now has Last name, First name and Middle name)." }),
-    notRead("Max units"), notRead("Max hours")] };
+    notRead("Max units"), notRead("Max hours")],
+    // Units and Class type (before 2026-12-13): a Laboratory class's units were all lab units, as E.hoursOf counted them then.
+    Subjects: [column("Units", "units"), column("Class type", "classType", { note: "The columns 'Units' and 'Class type' are from an older template: a Laboratory class's units are read as lab units (3 hours each), an Online class's as lecture units (1 hour each)." })] };
   const allColumns = sheet => COLUMNS[sheet].concat(OLD_COLUMNS[sheet] || []);
 
   // ---------------------------------------------------------------------
@@ -442,14 +445,25 @@
         else x.fail("program", "Enter the program, or write the section as PROGRAM-SECTION (for example BSIT-2A).");
       }
       const subjectName = x.text("name", false);
-      const units = x.number("units", 1, 10);
+      // A lab unit is 3 hours a week and a lecture unit 1 (E.hoursOf); a class with lab units needs a laboratory.
+      const newUnits = r.has("lectureUnits") || r.has("labUnits");
+      let units, labUnits, roomTypeRequired;
+      if (newUnits) {
+        const lecture = x.number("lectureUnits", 0, 10), lab = x.number("labUnits", 0, 10);
+        if (lecture !== undefined && lab !== undefined) {
+          if (lecture + lab < 1 || lecture + lab > 10) x.fail("lectureUnits", "Lecture units and Lab units together must be 1 to 10.");
+          else { units = lecture + lab; labUnits = lab; roomTypeRequired = lab > 0 ? "laboratory" : "online"; }
+        }
+      } else units = x.number("units", 1, 10);
       const areaText = x.text("subjectArea", true);
       const requiredSpecialization = areaText ? area("Subjects", r.row, "Subject area", areaText) : areaText;
-      let roomTypeRequired;
-      const type = canonical(r.get("classType"));
-      if (!type) x.fail("classType", "This cell is required.");
-      else if (type === "online" || type === "laboratory") roomTypeRequired = type;
-      else x.fail("classType", "Use Online or Laboratory.");
+      if (!newUnits) {
+        const type = canonical(r.get("classType"));
+        if (!type) x.fail("classType", "This cell is required.");
+        else if (type === "online" || type === "laboratory") roomTypeRequired = type;
+        else x.fail("classType", "Use Online or Laboratory.");
+        if (units !== undefined && roomTypeRequired) labUnits = roomTypeRequired === "laboratory" ? units : 0;
+      }
       const enrolledStudents = x.number("students", 1, 300);
       const year = x.parsed("yearLevel", parseYearLevel, true);
       const semester = x.parsed("semester", parseSemester, true);
@@ -478,7 +492,7 @@
         if (c.error) x.fail(p.key, c.error); else codes[p.key] = c.value;
       });
       sections.push(E.withCodes({
-        id: sections.length, subjectCode, subjectName, sectionName, program, units, requiredSpecialization, roomTypeRequired,
+        id: sections.length, subjectCode, subjectName, sectionName, program, units, labUnits, requiredSpecialization, roomTypeRequired,
         enrolledStudents, yearLevel: year && year.value, semester: semester && semester.value, schoolYear, category,
         fixedSlotId, prerequisiteCode: prerequisite || null,
       }, codes));
@@ -617,7 +631,7 @@
         + " It becomes the username of the teacher's account, if accounts are made when you upload. If Excel changes your numbers (into dates, or without their first zeros), format the column as Text and type them again.",
       "Subject areas *: what the teacher can teach, separated by ; (for example: Programming; Databases). Spell each area exactly as in the Subjects sheet.",
       "Employment status: Full-time or Part-time. If empty: Full-time. It sets the most hours a week the teacher may teach: Full-time " + E.MAX_HOURS["Full-time"]
-        + ", Part-time " + E.MAX_HOURS["Part-time"] + ". A class counts its units as hours, and a Laboratory class 3 hours for each unit (3 units: 9 hours).",
+        + ", Part-time " + E.MAX_HOURS["Part-time"] + ". A lecture unit counts 1 hour a week and a lab unit 3 hours (2 lecture + 1 lab units: 5 hours).",
       "Preferred days: days separated by ; (for example: Mon; Wed; Fri). If empty: no preference (all days).",
       "Not available: times the teacher cannot teach, separated by ; — a whole day (Sat), one period (Mon P1) or a range (Fri P4-P6). If empty: available all week.",
       "Teaching time: the part of the day the teacher teaches in: " + E.TEACHING_TIMES.map(t => {
@@ -631,9 +645,10 @@
       "Program: for example BSIT. If empty: taken from the section (BSIT-2A gives BSIT).",
       "Subject name: may be empty.",
       "Section *: for example BSIT-2A.",
-      "Units *: a whole number from 1 to 10 (the subject's units; a Laboratory unit counts 3 hours in a teacher's load).",
+      "Lecture units *: a whole number from 0 to 10. Each counts 1 hour a week in a teacher's load.",
+      "Lab units *: a whole number from 0 to 10. Each counts 3 hours a week. A subject with lab units needs a laboratory with enough seats; one with lecture units only is held online."
+        + " Lecture units and Lab units together: 1 to 10 (for example 2 and 1 for a 3-unit subject with a lab).",
       "Subject area *: must be spelled like one of a teacher's subject areas, otherwise the subject cannot be scheduled.",
-      "Class type *: Online (needs no room) or Laboratory (needs a lab with enough seats).",
       "Students *: a whole number from 1 to 300.",
       "Year level *: 1 to 4.",
       "Semester *: 1st or 2nd. Upload one semester at a time: every subject in the file goes into the same weekly timetable.",
@@ -678,8 +693,8 @@
         toRow("Faculty", { lastName: "EXAMPLE Santos", firstName: "Maria", middleName: "Lopez", idNumber: "2026-0001", subjectAreas: "Programming; Databases", employmentStatus: "Full-time", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
         toRow("Faculty", { lastName: "EXAMPLE Reyes", firstName: "Jose", idNumber: "2026-0002", subjectAreas: "Accounting", employmentStatus: "Part-time", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
       Subjects: [headerRow("Subjects"),
-        toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", units: 3, subjectArea: "Programming", classType: "Laboratory", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", orangeAppsCode: "10000001", classInCode: "200000001" }),
-        toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", units: 3, subjectArea: "Accounting", classType: "Online", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
+        toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", lectureUnits: 2, labUnits: 1, subjectArea: "Programming", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", orangeAppsCode: "10000001", classInCode: "200000001" }),
+        toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", lectureUnits: 3, labUnits: 0, subjectArea: "Accounting", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
       Rooms: [headerRow("Rooms"), toRow("Rooms", { name: "EXAMPLE Lab 101", capacity: 40 }), toRow("Rooms", { name: "EXAMPLE Lab 102", capacity: 30 })],
       ...(departments ? chairsTemplateRows({ departments }) : {}),
     };
@@ -701,8 +716,8 @@
       Subjects: [headerRow("Subjects")].concat((data.sections || []).map(s => {
         const slot = s.fixedSlotId == null ? null : fixed(s.fixedSlotId);
         return toRow("Subjects", {
-          code: s.subjectCode, program: s.program, name: s.subjectName, section: s.sectionName, units: s.units,
-          subjectArea: s.requiredSpecialization, classType: s.roomTypeRequired === "laboratory" ? "Laboratory" : "Online",
+          code: s.subjectCode, program: s.program, name: s.subjectName, section: s.sectionName,
+          lectureUnits: s.units - E.labUnitsOf(s), labUnits: E.labUnitsOf(s), subjectArea: s.requiredSpecialization,
           students: s.enrolledStudents, yearLevel: s.yearLevel, semester: s.semester === "2nd Semester" ? "2nd" : "1st",
           schoolYear: s.schoolYear, category: s.category, fixedDay: slot ? slot.day : "", fixedPeriod: slot ? slot.period : "", prerequisite: s.prerequisiteCode,
           ...Object.fromEntries(E.PLATFORMS.map(p => [p.key, s[p.key]])),

@@ -40,6 +40,7 @@
       rooms: r => num(r.id) && str(r.name) && str(r.type) && num(r.capacity),
       sections: s => num(s.id) && str(s.subjectCode) && optStr(s.subjectName) && str(s.sectionName) && str(s.requiredSpecialization)
         && ["online", "laboratory", "lecture"].includes(s.roomTypeRequired) && num(s.units) && num(s.enrolledStudents)
+        && opt(x => Number.isInteger(x) && x >= 0 && x <= s.units)(s.labUnits)   // lab units (2026-12-13); none in older data
         && optNum(s.yearLevel) && optStr(s.semester) && slotId(s.fixedSlotId) && optStr(s.prerequisiteCode)
         && optStr(s.program) && optStr(s.schoolYear) && optStr(s.category) && E.PLATFORMS.every(p => optStr(s[p.key])),
       leaveRequests: r => id(r.id) && num(r.facultyId) && str(r.type) && str(r.status) && optNumArr(r.slotIds) && optNumArr(r.preferredSlotIds)

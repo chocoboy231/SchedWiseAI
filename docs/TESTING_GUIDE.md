@@ -639,9 +639,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ## E. Faculty
 
 **E1. Add a teacher**
-1. Open **Faculty → Add Faculty**. Enter a name, tick at least one subject area (or type a new one in the box under them and press **Add**) and some preferred days, set the maximum units, then save.
+1. Open **Faculty → Add Faculty**. Enter a name, tick at least one subject area (or type a new one in the box under them and press **Add**), choose some preferred days, and click one or two **Preferred time slots**. Leave **Times they can't teach** empty, then save.
 
-*Expected:* The form starts with no subject area ticked. The teacher appears in the list with 0 units and the status **Underloaded** (or "No assignment yet" if no schedule exists).
+*Expected:* The form starts with no subject area ticked. The teacher appears in the list with the preferred periods shown separately from unavailable times, 0 hours, and the status **Underloaded** (or "No assignment yet" if no schedule exists). Preferred periods are a soft scheduling preference; they do not block other times.
 ☐ Pass ☐ Fail
 
 **E2. Edit a teacher and see conflicts update**
@@ -666,7 +666,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **E5. Profile and schedule links**
 1. In the Faculty list, press **View Profile**, then **View Schedule** for a teacher.
 
-*Expected:* The profile shows employment status, rank, maximum hours (Full-time 24, Part-time 12), current load, specializations, preferred days, teaching time and unavailable times. View Schedule opens Class Schedules on that teacher.
+*Expected:* The profile shows employment status, maximum hours (Full-time 24, Part-time 12), current load, specializations, preferred days, preferred time slots, teaching time and unavailable times. View Schedule opens Class Schedules on that teacher.
 ☐ Pass ☐ Fail
 
 **E6. Form messages and limits**
@@ -1153,7 +1153,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **N6. Edit the data in Excel and upload it again**
 1. In the **Excel importer** card on Class Schedules press **Download current data**, and open the file.
-2. Change Ana Cruz's **Employment status** from `Part-time` to `Full-time`. Save, choose the file in the card, and replace (N4).
+2. Change Ana Cruz's **Employment status** from `Part-time` to `Full-time`. If a teacher has preferred time slots, confirm the **Preferred time slots** column contains them. Save, choose the file in the card, and replace (N4).
 
 *Expected:* The file is named `SchedWiseAI-data-<date>.xlsx` and has the same sheets with the current teachers, subjects and room (and the Deans and Program Chairs, with their employee numbers and positions), in the template's layout. The check shows "✓ 2 teachers · 3 subjects · 1 room" with no errors and no warnings. After replacing, Ana Cruz is Full-time with a maximum of 24 hours (12 before) and still teaches Accounting and Nursing; the other teacher, the subjects and the room are unchanged (the schedule is cleared, as in N4).
 ☐ Pass ☐ Fail
@@ -1161,10 +1161,10 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 **N7. The forms use the school's subject areas**
 1. Open **Faculty → Add Faculty**. Look at the subject areas. Type `accounting` in the box under them and press **Add**. Close the form with Esc.
 2. Edit **Ana Cruz** and look at Employment Status and Academic Rank. Press **Save** without changing anything. Edit **Ben Lim** and look at Academic Rank.
-3. Open **Subjects → Add Subject**. Look at **Program** and **Subject area**. Choose **New subject area…** and type `Midwifery`; choose **New subject…** and type the code `MID101` and a name; choose **New section…** and type `BSM-1A`; save. Open **Faculty → Add Faculty** again.
+3. Open **Subjects → Add Subject**. Look at **Program** and **Subject area**. Choose **New subject area…** and type `Midwifery`; choose **New subject…** and type the code `MID101` and a name (existing workbook names are suggested, and a new name remains allowed); choose **New section…** and type `BSM-1A`; save. Open **Faculty → Add Faculty** again.
 4. Open **Departments**.
 
-*Expected:* (1) The list shows the school's areas, Accounting, Nursing and Programming, and none is ticked; typing `accounting` ticks the existing Accounting instead of adding a second one. (2) Ana Cruz shows Part-time (the file said Contractual) and Dean, and still has Dean after saving; Employment Status offers Full-time and Part-time only; Ben Lim's rank shows "— (none)". (3) Program lists BSA, BSIT and BSN first and starts on BSA; Subject area lists the school's areas and **New subject area…**; MID101 is saved with Midwifery, and Add Faculty now lists Midwifery too. (4) Departments lists exactly the school's areas, including Midwifery.
+*Expected:* (1) The list shows the school's areas, Accounting, Nursing and Programming, and none is ticked; typing `accounting` ticks the existing Accounting instead of adding a second one. (2) Ana Cruz shows Part-time (the file said Contractual) and Dean, and still has Dean after saving; Employment Status offers Full-time and Part-time only; Ben Lim's rank shows "— (none)". (3) Program lists BSA, BSIT and BSN first and starts on BSA; Subject area lists the school's areas and **New subject area…**; the Subject Name field suggests existing workbook names but permits a new one; MID101 is saved with Midwifery, and Add Faculty now lists Midwifery too. (4) Departments lists exactly the school's areas, including Midwifery.
 ☐ Pass ☐ Fail
 
 **N8. The sample-data reminder**

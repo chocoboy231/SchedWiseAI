@@ -86,10 +86,12 @@ test("the time slots table is filled from engine.js", () => {
 
 test("the school's data round-trips through the tables", () => {
   const db = DB.openDatabase(":memory:"), d = richData();
+  d.faculty[0].preferredTimeSlotIds = [5, 14];
   DB.saveSchoolData(db, d);
   const back = DB.loadSchoolData(db).data;
   assert.deepEqual(canon(back), canon(d));
   assert.equal(back.faculty[1].nickname, "kept in extra");
+  assert.deepEqual(back.faculty[0].preferredTimeSlotIds, [5, 14], "preferred exact periods survive in faculty extra data");
   assert.deepEqual({ ...db.prepare("SELECT id_number, extra FROM faculty WHERE position = 2").get() }, { id_number: d.faculty[2].idNumber, extra: null }, "the ID number has its own column");
   assert.ok(d.faculty[2].idNumber);
   assert.deepEqual({ ...db.prepare("SELECT orangeapps_code, classin_code FROM subjects WHERE position = 3").get() }, { orangeapps_code: d.sections[3].orangeAppsCode, classin_code: d.sections[3].classInCode }, "the codes have their own columns");

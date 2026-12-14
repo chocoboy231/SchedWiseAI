@@ -428,15 +428,16 @@ function keyOf(section) {
 // placementRank(fac, t, oldStart): how well a start suits a meeting that an update has to re-place, taught by `fac`
 // (higher is better):
 //   4 = the meeting's own old start, so a class that only needs a new room keeps its time
+//   2 = one of the teacher's preferred exact periods
 //   1 = one of the teacher's preferred days
 //   0 = any other time
-// (3 and 2 were times asked for in leave and availability requests, removed 2026-12-14; the numbers stay, so every score does.)
 // Every time of the day, 7:00 AM to 8:30 PM, counts the same.
 // The update's own search (repairSchedule) and its Genetic Algorithm polish (fitness) both
 // use it, so the polish cannot undo the order.
 function placementRank(fac, t, oldStart) {
   if (!fac || !(t >= 0)) return 0;
   if (t === oldStart) return 4;
+  if ((fac.preferredTimeSlotIds || []).includes(periodOfStart(t))) return 2;
   return (fac.preferredDays || []).includes(DAYS[Math.floor(t / HALVES)]) ? 1 : 0;
 }
 // lexLess([0, 2, 1], [0, 3, 0]) -> true: compares two lists of numbers, first number first.
@@ -548,8 +549,8 @@ function randomGene(faculty, rooms, timeSlots, section) {
 // teachers who can take it without going over their maximum hours first,
 // least loaded first). Each meeting (lecture, then lab) takes the start when
 // that teacher is free and available, the section (its students) has no other
-// class and, for a lab, a suitable room is free, that spreads the week best: a
-// day the teacher prefers, then the day this section has the fewest meetings
+// class and, for a lab, a suitable room is free, that spreads the week best: an
+// exact period the teacher prefers, then a day they prefer, then the day this section has the fewest meetings
 // on, then the day this teacher has the fewest on, then the period of the day
 // (P1 7:00 AM to P9 7:00 PM) with the fewest meetings so far across the week,
 // then the start with the fewest meetings school-wide, then the earliest. This respects the
@@ -595,10 +596,10 @@ function greedySeed(faculty, rooms, timeSlots, sections, keep) {
     const qr = validRooms(rooms, sec);
     let placed = null;
     for (const fid of teachers) {
-      const fac = facultyById[fid], preferred = fac.preferredDays || [];
+      const fac = facultyById[fid], preferred = fac.preferredDays || [], preferredSlots = fac.preferredTimeSlotIds || [];
       const rank = t => {
         const day = DAYS[Math.floor(t / HALVES)];
-        return [preferred.includes(day) ? 0 : 1, skey !== null ? count("s" + skey + "|" + day) : 0,
+        return [preferredSlots.includes(periodOfStart(t)) ? 0 : 1, preferred.includes(day) ? 0 : 1, skey !== null ? count("s" + skey + "|" + day) : 0,
           count("f" + fid + "|" + day), count("p" + periodOfStart(t) % PERIODS), count("t" + t)];
       };
       // best start first; a section with a fixed day/period only tries it for its first meeting
@@ -835,6 +836,19 @@ function preferredDayCounts(genes, facultyById, timeSlots) {
   });
   return { preferred, other };
 }
+// preferredTimeSlotCounts(genes, facultyById): placed meeting starts matching each teacher's exact preferred periods.
+function preferredTimeSlotCounts(genes, facultyById) {
+  let preferred = 0, other = 0;
+  genes.forEach(g => {
+    const fac = facultyById[g.facultyId];
+    if (!fac || !(fac.preferredTimeSlotIds || []).length) return;
+    [g.lectureSlotId, g.slotId].forEach(t => {
+      if (!(t >= 0)) return;
+      if ((fac.preferredTimeSlotIds || []).includes(periodOfStart(t))) preferred++; else other++;
+    });
+  });
+  return { preferred, other };
+}
 // ---------------------------------------------------------------------
 // fitness(faculty, rooms, sections, timeSlots, genes, opts)   — the scoring function
 // Gives a schedule a single number: HIGHER IS BETTER. The GA keeps and
@@ -844,11 +858,12 @@ function preferredDayCounts(genes, facultyById, timeSlots) {
 //           - (hours over maximums × 300)    keep every teacher within their maximum hours
 //           - (workload variance × 2)        spread teaching hours evenly
 //           + (preferred-day share × 50)     honour faculty day preferences (each meeting counts)
+//           + (preferred-slot share × 75)    honour exact preferred periods (only teachers who set them count)
 //           - (average empty seats × 0.5)    don't waste big rooms on small classes
 //   UPDATE mode only (repairSchedule), for each re-placed class:
 //           - stability: teacher changed 20, room changed 3, time changed 1
 //           + placementRank × 120 when it keeps its teacher (its old time, then
-//             the teacher's preferred days)
+//             preferred exact periods, then preferred days)
 //
 // Because 1000 is so much bigger than the other terms, any schedule with
 // even one hard violation scores worse than every conflict-free schedule.
@@ -875,6 +890,8 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
   const facultyById = Object.fromEntries(faculty.map(f => [f.id, f]));
   const days = preferredDayCounts(genes, facultyById, timeSlots);
   const prefScore = days.preferred / (days.preferred + days.other || 1);
+  const exactSlots = preferredTimeSlotCounts(genes, facultyById);
+  const slotPrefScore = exactSlots.preferred / (exactSlots.preferred + exactSlots.other || 1);
   // 4) Room efficiency: average number of empty seats per class.
   const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
   let waste = 0;
@@ -904,7 +921,7 @@ function fitness(faculty, rooms, sections, timeSlots, genes, opts) {
       }
     });
   }
-  return -hardPenalty - v.overload * OVERLOAD_PENALTY - variance * 2.0 + prefScore * 50.0 - avgWaste * 0.5
+  return -hardPenalty - v.overload * OVERLOAD_PENALTY - variance * 2.0 + prefScore * 50.0 + slotPrefScore * 75.0 - avgWaste * 0.5
     - changePenalty + placementScore;
 }
 // ---------------------------------------------------------------------
@@ -1137,7 +1154,7 @@ function suggestTeachers(faculty, sections, genes, index, times, busy) {
   const share = s => s.hours / Math.max(1, s.max);
   const day = mine.length ? DAYS[Math.floor(mine[mine.length - 1].start / HALVES)] : null;
   return qualifiedFaculty(faculty, sec).map(id => {
-    const f = faculty.find(x => x.id === id), max = f.maxUnits, h = hours[id], days = f.preferredDays || [];
+    const f = faculty.find(x => x.id === id), max = f.maxUnits, h = hours[id], days = f.preferredDays || [], preferredSlots = f.preferredTimeSlotIds || [];
     const blocked = part => mine.some(m => blockedAt(part, m.start, m.halves));
     const problem = !mine.length ? null
       : teachesThen(id) ? "Teaches another class at this time"
@@ -1146,11 +1163,12 @@ function suggestTeachers(faculty, sections, genes, index, times, busy) {
       : blocked({ teachingTimes: f.teachingTimes }) ? "Teaches only in the " + f.teachingTimes.join(" and ")
       : null;
     const over = h + add > max;
+    const slotPreferenceCount = mine.filter(m => preferredSlots.includes(periodOfStart(m.start))).length;
     const prefers = day && days.length < DAYS.length && days.includes(day) ? DAY_NAMES[day] : "";   // all days: no preference
     const reason = problem || [mine.length ? "Free at this time" : "", h + " of " + max + " hours", over ? "over the maximum with this class" : "",
-      prefers ? "prefers " + prefers : ""].filter(Boolean).join(" · ");
-    return { id, ok: !problem && !over, problem, over, prefers: !!prefers, hours: h, max, reason };
-  }).sort((a, b) => !!a.problem - !!b.problem || a.over - b.over || b.prefers - a.prefers || share(a) - share(b));
+      slotPreferenceCount ? "matches preferred time" + (slotPreferenceCount > 1 ? "s" : "") : "", prefers ? "prefers " + prefers : ""].filter(Boolean).join(" · ");
+    return { id, ok: !problem && !over, problem, over, prefers: !!prefers, preferredSlots: slotPreferenceCount, hours: h, max, reason };
+  }).sort((a, b) => !!a.problem - !!b.problem || a.over - b.over || b.preferredSlots - a.preferredSlots || b.prefers - a.prefers || share(a) - share(b));
 }
 
 // ---------------------------------------------------------------------
@@ -1161,7 +1179,7 @@ function suggestTeachers(faculty, sections, genes, index, times, busy) {
 //   2. Everything else is FROZEN: its teacher/room/time is treated as taken.
 //   3. Greedy repair: for each affected class, try the SAME teacher first (at
 //      one of their free, available times, in placementRank order: its old time
-//      if still allowed, their preferred days, then the rest), then other qualified teachers who
+//      if still allowed, their preferred exact periods, preferred days, then the rest), then other qualified teachers who
 //      still have room under their maximum hours (least loaded first), never a
 //      teacher it would take over their maximum; same room first if possible.
 //      If no free option exists, "make room": shift the classes that block
@@ -1214,8 +1232,8 @@ function repairSchedule(faculty, rooms, sections, timeSlots, genes, opts) {
 
   // What to try for class i, best first: the class's current teacher first, then the teachers who still have room for
   // it (least loaded, as a share of their maximum, first); never a teacher it would take over their maximum. For each
-  // teacher the starts of each meeting in placementRank order (its old start if still allowed, their preferred days,
-  // then the rest; ties in week order); the current room first. Times the teacher cannot teach are never used (placeFor).
+  // teacher the starts of each meeting in placementRank order (its old start if still allowed, preferred exact periods,
+  // preferred days, then the rest; ties in week order); the current room first. Times the teacher cannot teach are never used (placeFor).
   function teachersFor(i) {
     const sec = sections[i], old = genes[i], byRoom = byRoomForUnits(load, facultyById, hoursOf(sec));
     return qualifiedFaculty(faculty, sec).sort((a, b) =>
@@ -1709,7 +1727,7 @@ window.SchedEngine = {
   buildTimeSlots, clockLabel, timeRangeLabel, halfHourRows, describeSlots, fullName, cleanIdNumber, idNumberKey, checkIdNumber, PLATFORMS, cleanCode, checkCode, codesOf, withCodes, sameButCodes, qualifiedFaculty, validRooms, canBePlaced, runGA, countViolations, averageUnits, generateSyntheticData, DAYS, PERIODS,
   SPECIALIZATIONS, EMPLOYMENT_STATUSES, MAX_HOURS, maxHoursOf, LAB_HOURS_PER_UNIT, labUnitsOf, hoursOf, hoursByTeacher, overMaximum, withinMaximums, noRoomFor,
   CALENDAR_DAYS, DAY_NAMES, ONLINE_ROOM_ID, isOnline, suggestTeachers,
-  repairSchedule, findConflictingIndices, listConflicts, fitness, preferredDayCounts, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
+  repairSchedule, findConflictingIndices, listConflicts, fitness, preferredDayCounts, preferredTimeSlotCounts, isLocked, giveClasses, withPicks, currentSchoolYear, schoolYearOptions,
   generateExpandedData, sectionKey, whyNotAt,
   upgradeSlotId, upgradeSlotList, TEACHING_TIMES, teachingTimeOf, canTeachAt,
   scheduleStage, dayText, shortWhen, loadSentence, andList, pageNumbers,

@@ -48,6 +48,7 @@
       column("ID number", "idNumber"), column("Subject areas *", "subjectAreas"),
       column("Employment status", "employmentStatus"),
       column("Preferred days", "preferredDays"), column("Not available", "notAvailable"), column("Teaching time", "teachingTime"),
+      column("Preferred time slots", "preferredTimeSlots"),
     ],
     Subjects: [
       column("Subject code *", "code"), column("Program", "program"), column("Subject name", "name"), column("Section *", "section"),
@@ -416,11 +417,12 @@
       if (days === null || (days && !days.days.length)) defaults.preferredDays++;
       const away = x.parsed("notAvailable", parseSlotList, false);
       const teaching = x.parsed("teachingTime", parseTeachingTime, false);
+      const preferredSlots = x.parsed("preferredTimeSlots", parseSlotList, false);
       if (teaching === null || (teaching && !teaching.times.length)) defaults.teachingTime++;
       faculty.push({
         id: faculty.length, name, ...parts, ...(teacherId ? { idNumber: teacherId } : {}), specializations: areas, maxUnits: E.maxHoursOf(employmentStatus),
         preferredDays: days && days.days.length ? days.days : E.DAYS.slice(),
-        unavailableSlotIds: away ? away.ids : [], preferredSlotIds: [], employmentStatus,
+        unavailableSlotIds: away ? away.ids : [], preferredSlotIds: [], preferredTimeSlotIds: preferredSlots ? preferredSlots.ids : [], employmentStatus,
         teachingTimes: teaching ? teaching.times : [],
       });
     });
@@ -641,6 +643,7 @@
         + ", Part-time " + E.MAX_HOURS["Part-time"] + ". A lecture unit counts 1 hour a week and a lab unit 3 hours (2 lecture + 1 lab units: 5 hours).",
       "Preferred days: days separated by ; (for example: Mon; Wed; Fri). If empty: no preference (all days).",
       "Not available: times the teacher cannot teach, separated by ; — a whole day (Sat), one period (Mon P1) or a range (Fri P4-P6). If empty: available all week.",
+      "Preferred time slots: exact preferred period starts, separated by ; — a whole day (Sat), one period (Mon P1) or a range (Fri P4-P6). If empty: no exact-time preference. These are soft preferences; unavailable times and Teaching time remain hard rules.",
       "Teaching time: the part of the day the teacher teaches in: " + E.TEACHING_TIMES.map(t => {
         const first = SLOTS.find(s => s.period === t.periods[0]), last = SLOTS.find(s => s.period === t.periods[t.periods.length - 1]);
         return t.name + " (P" + t.periods[0] + "-P" + t.periods[t.periods.length - 1] + ", " + E.timeRangeLabel(first.start, last.end) + ")";
@@ -697,8 +700,8 @@
     return {
       Instructions: instructionRows(departments),
       Faculty: [headerRow("Faculty"),
-        toRow("Faculty", { lastName: "EXAMPLE Santos", firstName: "Maria", middleName: "Lopez", idNumber: "2026-0001", subjectAreas: "Programming; Databases", employmentStatus: "Full-time", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon" }),
-        toRow("Faculty", { lastName: "EXAMPLE Reyes", firstName: "Jose", idNumber: "2026-0002", subjectAreas: "Accounting", employmentStatus: "Part-time", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening" })],
+        toRow("Faculty", { lastName: "EXAMPLE Santos", firstName: "Maria", middleName: "Lopez", idNumber: "2026-0001", subjectAreas: "Programming; Databases", employmentStatus: "Full-time", preferredDays: "Mon; Wed; Fri", notAvailable: "Sat", teachingTime: "Morning; Afternoon", preferredTimeSlots: "Mon P2; Wed P3" }),
+        toRow("Faculty", { lastName: "EXAMPLE Reyes", firstName: "Jose", idNumber: "2026-0002", subjectAreas: "Accounting", employmentStatus: "Part-time", preferredDays: "Tue; Thu", notAvailable: "Mon P7-P9", teachingTime: "Evening", preferredTimeSlots: "Tue P7; Thu P8" })],
       Subjects: [headerRow("Subjects"),
         toRow("Subjects", { code: "EXAMPLE IT101", program: "BSIT", name: "Introduction to Computing", section: "BSIT-1A", lectureUnits: 2, labUnits: 1, subjectArea: "Programming", students: 35, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", orangeAppsCode: "10000001", classInCode: "200000001" }),
         toRow("Subjects", { code: "EXAMPLE ACC101", program: "BSA", name: "Financial Accounting", section: "BSA-1A", lectureUnits: 3, labUnits: 0, subjectArea: "Accounting", students: 40, yearLevel: 1, semester: "1st", schoolYear: year, category: "Major", fixedDay: "Sat", fixedPeriod: 1 })],
@@ -719,6 +722,7 @@
         lastName: f.lastName, firstName: f.firstName, middleName: f.middleName, idNumber: f.idNumber, subjectAreas: (f.specializations || []).join("; "), employmentStatus: f.employmentStatus,
         preferredDays: allDays(f.preferredDays) ? "" : E.DAYS.filter(d => (f.preferredDays || []).includes(d)).join("; "),
         notAvailable: formatSlotList(f.unavailableSlotIds), teachingTime: formatTeachingTime(f.teachingTimes),
+        preferredTimeSlots: formatSlotList(f.preferredTimeSlotIds),
       }).concat(whole ? [f.lastName ? "" : f.name] : []))),
       Subjects: [headerRow("Subjects")].concat((data.sections || []).map(s => {
         const slot = s.fixedSlotId == null ? null : fixed(s.fixedSlotId);

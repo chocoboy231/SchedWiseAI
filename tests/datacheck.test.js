@@ -46,6 +46,12 @@
     eq(D.checkData(sample()), null);
   });
 
+  test("preferred exact periods are optional and must name a current period id", () => {
+    eq(D.checkData(damaged(d => { d.faculty[0].preferredTimeSlotIds = [0, E.DAYS.length * E.PERIODS - 1]; })), null);
+    eq(D.checkData(damaged(d => { d.faculty[0].preferredTimeSlotIds = [E.DAYS.length * E.PERIODS]; })), "Entry 1 of the faculty list in the data is damaged.");
+    eq(D.checkData(damaged(d => { d.faculty[0].preferredTimeSlotIds = ["Mon P1"]; })), "Entry 1 of the faculty list in the data is damaged.");
+  });
+
   test("a schedule and its versions may be shorter than the subject list: subjects added later wait to be placed", () => {
     eq(D.checkData(damaged(d => { d.sections.push(Object.assign({}, d.sections[0], { id: 99001, subjectCode: "NEW1" })); })), null, "one subject added after the schedule was made");
     eq(D.checkData(damaged(d => { d.result.genes = d.result.genes.slice(0, -1); })), null, "the current schedule is one shorter");

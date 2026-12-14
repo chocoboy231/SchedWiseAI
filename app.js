@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-14T16:43:03.591Z with Babel 7.23.5. source-hash: 1aba3d0d6440cd */
+   Built 2026-12-14T17:13:53.105Z with Babel 7.23.5. source-hash: f33d2927122b1 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -757,7 +757,8 @@ function upgradeSlots(d) {
     faculty: Array.isArray(d.faculty) ? d.faculty.map(f => ({
       ...f,
       unavailableSlotIds: list(f.unavailableSlotIds),
-      preferredSlotIds: list(f.preferredSlotIds)
+      preferredSlotIds: list(f.preferredSlotIds),
+      preferredTimeSlotIds: list(f.preferredTimeSlotIds)
     })) : d.faculty,
     sections: Array.isArray(d.sections) ? d.sections.map(s => s.fixedSlotId == null ? s : {
       ...s,
@@ -809,6 +810,7 @@ function normalizeData(d, options) {
     ...f,
     unavailableSlotIds: f.unavailableSlotIds || [],
     preferredSlotIds: f.preferredSlotIds || [],
+    preferredTimeSlotIds: f.preferredTimeSlotIds || [],
     teachingTimes: teachingTimesOrAny(f.teachingTimes),
     // older data has no teaching time: any time
     employmentStatus: SchedData.employmentStatusOf(f.employmentStatus),
@@ -1749,6 +1751,7 @@ function FacultyModal({
   // Only Full-time and Part-time (panel revision, 2026-12-13): no status, or an older one, is Full-time here.
   const [employmentStatus, setEmploymentStatus] = useState(initial && E.EMPLOYMENT_STATUSES.includes(initial.employmentStatus) ? initial.employmentStatus : E.EMPLOYMENT_STATUSES[0]);
   const [blocked, setBlocked] = useState(initial ? initial.unavailableSlotIds || [] : []); // times they can't teach
+  const [preferredSlots, setPreferredSlots] = useState(initial ? initial.preferredTimeSlotIds || [] : []);
   const slotById = Object.fromEntries(timeSlots.map(s => [s.id, s]));
   const classSlots = {}; // their classes, by time
   const atBlocked = new Set(); // their classes meeting at a time they can't teach
@@ -1783,6 +1786,12 @@ function FacultyModal({
     const ids = timeSlots.filter(s => s.day === day).map(s => s.id),
       all = ids.every(id => blocked.includes(id));
     setBlocked(prev => all ? prev.filter(id => !ids.includes(id)) : Array.from(new Set(prev.concat(ids))));
+  }
+  const togglePreferred = id => setPreferredSlots(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  function togglePreferredDay(day) {
+    const ids = timeSlots.filter(s => s.day === day).map(s => s.id),
+      all = ids.every(id => preferredSlots.includes(id));
+    setPreferredSlots(prev => all ? prev.filter(id => !ids.includes(id)) : Array.from(new Set(prev.concat(ids))));
   }
   // "Add subject area": a name that matches an existing one (ignoring capitals) ticks that one instead.
   function addArea() {
@@ -1892,12 +1901,25 @@ function FacultyModal({
     selected: blocked,
     onToggle: toggleBlocked,
     onToggleDay: toggleBlockedDay,
-    classSlots: classSlots
+    classSlots: classSlots,
+    selectedLabel: "Can't teach",
+    tone: "rose"
   }), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500 mt-1"
   }, "Can't teach: ", blocked.length ? describeSlots(blocked, slotById) : "none, so any time within their teaching time", "."), hit > 0 && /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-orange-700 mt-1"
-  }, countOf(hit, "of their classes is", "of their classes are"), " at these times: ", hit === 1 ? "it shows" : "they show", " on Conflict Detection until moved.")), /*#__PURE__*/React.createElement("div", {
+  }, countOf(hit, "of their classes is", "of their classes are"), " at these times: ", hit === 1 ? "it shows" : "they show", " on Conflict Detection until moved.")), /*#__PURE__*/React.createElement(Field, {
+    label: "Preferred time slots (optional; click cells, or a day name for the whole day)"
+  }, /*#__PURE__*/React.createElement(SlotPicker, {
+    timeSlots: timeSlots,
+    selected: preferredSlots,
+    onToggle: togglePreferred,
+    onToggleDay: togglePreferredDay,
+    selectedLabel: "Preferred",
+    tone: "blue"
+  }), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 mt-1"
+  }, "Preferred times are a soft scheduling preference. Other legal times may be used when needed. Preferred: ", preferredSlots.length ? describeSlots(preferredSlots, slotById) : "none", ".")), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-2 gap-3"
   }, /*#__PURE__*/React.createElement(Field, {
     label: "Employment Status"
@@ -1964,7 +1986,8 @@ function FacultyModal({
         preferredDays,
         teachingTimes: teachingTimesOrAny(teachingTimes),
         employmentStatus,
-        unavailableSlotIds: blocked.slice().sort((a, b) => a - b)
+        unavailableSlotIds: blocked.slice().sort((a, b) => a - b),
+        preferredTimeSlotIds: preferredSlots.slice().sort((a, b) => a - b)
       }, !!canMakeAccount && makeAccount);
       onClose();
     }
@@ -2025,6 +2048,7 @@ function SectionModal({
   // Year options: the standard list, plus this subject's own year if it's older/newer.
   const yearOptions = Array.from(new Set(E.schoolYearOptions().concat(initial && initial.schoolYear ? [initial.schoolYear] : [])));
   const uniqueSubjectCodes = Array.from(new Set((allSections || []).map(s => s.subjectCode).filter(code => !initial || code !== initial.subjectCode)));
+  const subjectNames = choicesOf((allSections || []).map(s => s.subjectName).filter(Boolean), initial && initial.subjectName ? [initial.subjectName] : []);
   const nameOfCode = Object.fromEntries((allSections || []).map(s => [s.subjectCode, s.subjectName]));
   // A subject from the data brings its details from one of its classes, so its classes keep the same hours (all stay editable).
   function pickSubject(value) {
@@ -2107,10 +2131,16 @@ function SectionModal({
     label: "Subject Name"
   }, /*#__PURE__*/React.createElement("input", {
     className: inputCls,
+    list: "schedwise-subject-names",
     value: subjectName,
     onChange: e => setSubjectName(e.target.value),
     placeholder: "Introduction to Computing"
-  })), /*#__PURE__*/React.createElement(Field, {
+  }), /*#__PURE__*/React.createElement("datalist", {
+    id: "schedwise-subject-names"
+  }, subjectNames.map(n => /*#__PURE__*/React.createElement("option", {
+    key: n,
+    value: n
+  })))), /*#__PURE__*/React.createElement(Field, {
     label: "Section Name"
   }, /*#__PURE__*/React.createElement("select", {
     className: inputCls,
@@ -2959,9 +2989,14 @@ function SlotPicker({
   selected,
   onToggle,
   onToggleDay,
-  classSlots
+  classSlots,
+  selectedLabel = "Can't teach",
+  tone = "rose"
 }) {
-  const selLabel = "Can't teach";
+  const selLabel = selectedLabel;
+  const classesBySlot = classSlots || {};
+  const selectedLook = tone === "blue" ? "bg-blue-700 border-blue-700 text-white cursor-pointer" : "bg-rose-600 border-rose-600 text-white cursor-pointer";
+  const selectedLegend = tone === "blue" ? "bg-blue-700" : "bg-rose-600";
   const periods = Array.from({
     length: E.PERIODS
   }, (_, i) => i + 1);
@@ -3007,8 +3042,8 @@ function SlotPicker({
       }));
       const t = slotAt[d][p];
       const isSel = selected.includes(t.id);
-      const cls = classSlots[t.id];
-      const look = isSel ? "bg-rose-600 border-rose-600 text-white cursor-pointer" : "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
+      const cls = classesBySlot[t.id];
+      const look = isSel ? selectedLook : "bg-white border-slate-200 hover:bg-slate-50 cursor-pointer";
       return /*#__PURE__*/React.createElement("td", {
         key: d,
         className: "p-0.5"
@@ -3026,7 +3061,7 @@ function SlotPicker({
   }, /*#__PURE__*/React.createElement("span", {
     className: "flex items-center gap-1"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "w-3 h-3 rounded bg-rose-600 inline-block"
+    className: "w-3 h-3 rounded inline-block " + selectedLegend
   }), " ", selLabel), /*#__PURE__*/React.createElement("span", {
     className: "flex items-center gap-1"
   }, /*#__PURE__*/React.createElement("span", {
@@ -9190,7 +9225,7 @@ function MyDetailsPanel({
   slotById
 }) {
   const allDays = E.DAYS.every(d => (myFaculty.preferredDays || []).includes(d));
-  const rows = [["ID number", myFaculty.idNumber || "—"], ["Employment", myFaculty.employmentStatus || "—"], ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"], ["Maximum hours", myFaculty.maxUnits], ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")], ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)], ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true]];
+  const rows = [["ID number", myFaculty.idNumber || "—"], ["Employment", myFaculty.employmentStatus || "—"], ["Subject areas", (myFaculty.specializations || []).join(", ") || "—"], ["Maximum hours", myFaculty.maxUnits], ["Preferred days", allDays || !(myFaculty.preferredDays || []).length ? "No preference" : myFaculty.preferredDays.join(", ")], ["Preferred time slots", (myFaculty.preferredTimeSlotIds || []).length ? describeSlots(myFaculty.preferredTimeSlotIds, slotById) : "None"], ["Teaching time", describeTeachingTime(myFaculty.teachingTimes)], ["Unavailable times", (myFaculty.unavailableSlotIds || []).length ? describeSlots(myFaculty.unavailableSlotIds, slotById) : "None", true]];
   return /*#__PURE__*/React.createElement(Panel, {
     title: "My details"
   }, /*#__PURE__*/React.createElement("dl", {
@@ -9667,6 +9702,7 @@ function FacultyPage({
   const filtered = ["text", "area", "time", "employment", "status"].some(k => filter[k]);
   const areas = Array.from(new Set(faculty.flatMap(f => f.specializations))).sort((a, b) => a.localeCompare(b));
   const employment = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(Boolean);
+  const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
   const set = (key, value) => setFilter({
     ...filter,
     [key]: value
@@ -9688,9 +9724,9 @@ function FacultyPage({
     onAdd: onAdd,
     addLabel: "Add Faculty",
     onImport: onImport,
-    onExport: () => downloadCSV("faculty.csv", ["Name", "ID Number", "Specializations", "Max Hours", "Current Load (hours)", "Load Status", "Preferred Days", "Teaching Time", "Employment Status"], shown.map(f => {
+    onExport: () => downloadCSV("faculty.csv", ["Name", "ID Number", "Specializations", "Max Hours", "Current Load (hours)", "Load Status", "Preferred Days", "Preferred Time Slots", "Teaching Time", "Employment Status"], shown.map(f => {
       const st = statusById[f.id];
-      return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""];
+      return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), describeSlots(f.preferredTimeSlotIds || [], slotById), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""];
     }))
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print"
@@ -9783,10 +9819,12 @@ function FacultyPage({
     className: "px-6 py-3 font-medium"
   }, "Preferred Days"), /*#__PURE__*/React.createElement("th", {
     className: "px-6 py-3 font-medium"
+  }, "Preferred Times"), /*#__PURE__*/React.createElement("th", {
+    className: "px-6 py-3 font-medium"
   }, "Teaching Time"), /*#__PURE__*/React.createElement("th", {
     className: "px-6 py-3 font-medium"
   }))), /*#__PURE__*/React.createElement("tbody", null, shown.length === 0 && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
-    colSpan: 8,
+    colSpan: 9,
     className: "px-6 py-10 text-center text-sm text-slate-400"
   }, faculty.length === 0 ? department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules." : "No teacher matches these filters.", filtered && /*#__PURE__*/React.createElement("button", {
     type: "button",
@@ -9822,6 +9860,8 @@ function FacultyPage({
     })), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500"
     }, f.preferredDays.join(", ")), /*#__PURE__*/React.createElement("td", {
+      className: "px-6 py-3 text-slate-500"
+    }, (f.preferredTimeSlotIds || []).length ? describeSlots(f.preferredTimeSlotIds, slotById) : "None"), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-slate-500"
     }, teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"), /*#__PURE__*/React.createElement("td", {
       className: "px-6 py-3 text-right whitespace-nowrap"

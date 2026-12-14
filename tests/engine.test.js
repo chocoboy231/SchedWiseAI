@@ -861,6 +861,25 @@
     eq(score({}), score({ preferredSlotIds: [] }), "the same score with or without them");
   });
 
+  test("repairSchedule: an exact preferred period guides a class moved from an unavailable time", () => {
+    const d = {
+      faculty: [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [periodAt("Mon", 1)], preferredDays: [],
+        preferredTimeSlotIds: [periodAt("Tue", 1)] }],
+      rooms: [], sections: [sec({ id: 0, roomTypeRequired: "online", sectionName: "BSIT-1A" })],
+    };
+    const genes = [{ facultyId: 0, roomId: E.ONLINE_ROOM_ID, slotId: slotAt("Mon", 1) }];
+    const r = E.repairSchedule(d.faculty, d.rooms, d.sections, SLOTS, genes, GA);
+    eq(brokenRules(d, r.genes).join(", "), "", "the preference cannot break a hard rule");
+    eq(E.timeOf(r.genes[0].slotId, 6).day + " P" + E.timeOf(r.genes[0].slotId, 6).period, "Tue P1");
+  });
+
+  test("preferredTimeSlotCounts: exact period starts count per meeting; teachers with no preference are neutral", () => {
+    const facultyById = { 7: { id: 7, preferredTimeSlotIds: [periodAt("Mon", 1)] }, 8: { id: 8 } };
+    const r = E.preferredTimeSlotCounts([{ facultyId: 7, slotId: slotAt("Mon", 1) }, { facultyId: 8, slotId: slotAt("Tue", 1) }], facultyById);
+    eq(r.preferred + " " + r.other, "1 0");
+    eq(E.preferredTimeSlotCounts([{ facultyId: 8, slotId: slotAt("Tue", 1) }], facultyById).preferred, 0);
+  });
+
   test("repairSchedule: a class whose time is still allowed keeps its time when only its room must change", () => {
     // Class 0 (a 9-hour lab) starts Tuesday P3 in Lab 1. Lab 1 is removed; Lab 2 is free then. Monday is the teacher's
     // preferred day, which used to pull the class to Monday morning instead.
@@ -1197,6 +1216,17 @@
     eq(E.suggestTeachers(faculty, sections, genes, 0, null)[0].reason, "0 of 21 hours", "no time chosen: nothing is said about one");
   });
 
+  test("suggestTeachers: a matching exact preferred period ranks before preferred days; legacy request periods stay ignored", () => {
+    const sections = [cls(0)], exact = periodAt("Mon", 1);
+    const faculty = [teach(1, ["Programming"], 21, { preferredDays: ["Mon"] }),
+      teach(2, ["Programming"], 21, { preferredTimeSlotIds: [exact] }),
+      teach(3, ["Programming"], 21, { preferredSlotIds: [exact] })];
+    const r = E.suggestTeachers(faculty, sections, [{ facultyId: -1, roomId: -1, slotId: -1 }], 0, mon1());
+    eq(order(r), "2,1,3");
+    assert(/matches preferred time/.test(r[0].reason));
+    assert(!/matches preferred/.test(r[2].reason), "legacy request periods remain ignored");
+  });
+
   test("when no class can be given, the reason is said", () => {
     const sections = [cls(0), cls(1)], genes = [at(1, "Mon", 1), at(1, "Mon", 2)], busy = teach(1, ["Programming"], 6);
     const why = (me, g, s) => { const r = give([busy, me], s || sections, g || genes, 9); eq(r.picks.length, 0); return r.none; };
@@ -1286,6 +1316,12 @@
     eq(r.other, 1, "on another day");
     const both = E.preferredDayCounts([{ facultyId: 7, slotId: 27, lectureSlotId: 0 }], facultyById, SLOTS);
     eq(both.preferred + " " + both.other, "1 1", "a class with a lecture and a lab counts each meeting");
+  });
+
+  test("preferredTimeSlotCounts: lecture and lab starts are both checked", () => {
+    const facultyById = { 7: { id: 7, preferredTimeSlotIds: [periodAt("Mon", 1), periodAt("Tue", 1)] } };
+    const r = E.preferredTimeSlotCounts([{ facultyId: 7, slotId: slotAt("Tue", 1), lectureSlotId: slotAt("Mon", 1) }], facultyById);
+    eq(r.preferred + " " + r.other, "2 0");
   });
 
   // Department approval: Full Regenerate keeps the approved departments' classes and builds the others again around them.

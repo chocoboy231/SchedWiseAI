@@ -270,7 +270,7 @@
 
   // A shared teacher: only what scheduling needs, and the parts of the name for the Faculty list. No ID number or other
   // subject areas.
-  const TIME_LISTS = ["preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds"];
+  const TIME_LISTS = ["preferredDays", "teachingTimes", "unavailableSlotIds", "preferredSlotIds", "preferredTimeSlotIds"];
   function sharedTeacher(f, areas, unitsElsewhere) {
     const out = { id: f.id, name: f.name, specializations: f.specializations.filter(a => areas.has(a)), maxUnits: f.maxUnits };
     TIME_LISTS.forEach(k => { out[k] = (f[k] || []).slice(); });

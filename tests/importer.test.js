@@ -60,6 +60,19 @@
     ["Sat", "Mon P1", "Mon P1-P2; Fri P4-P6", "Tue; Thu P3", "Wed P7-P9"].forEach(t => eq(I.formatSlotList(I.parseSlotList(t).ids), t));
   });
 
+  test("the template and workbook round trip preserve faculty preferred time slots", () => {
+    assert(I.COLUMNS.Faculty.some(c => c.header === "Preferred time slots" && c.key === "preferredTimeSlots"), "the workbook has the optional column");
+    const first = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT);
+    assert(first.ok, JSON.stringify(first.errors));
+    first.data.faculty[0].preferredTimeSlotIds = [id("Mon", 2), id("Wed", 3)];
+    const rows = I.currentDataRows(first.data);
+    eq(rows.Faculty[0].includes("Preferred time slots"), true);
+    eq(rows.Faculty[1][rows.Faculty[0].indexOf("Preferred time slots")], "Mon P2; Wed P3");
+    const roundTrip = I.parseWorkbook(rows, OPT);
+    assert(roundTrip.ok, JSON.stringify(roundTrip.errors));
+    eq(JSON.stringify(roundTrip.data.faculty[0].preferredTimeSlotIds), JSON.stringify([id("Mon", 2), id("Wed", 3)]));
+  });
+
   test("parseTeachingTime: Morning, Afternoon (or Noon), Evening, several, Daytime; blank or Any time means any", () => {
     const t = text => JSON.stringify(I.parseTeachingTime(text).times);
     eq(t("Evening"), '["Evening"]'); eq(t("evening; MORNING"), '["Morning","Evening"]', "in day order, any case");
@@ -112,7 +125,7 @@
     assert(r.ok, r.errors.map(e => e.message).join("; ")); eq(JSON.stringify(r.counts), '{"faculty":2,"sections":2,"rooms":1}');
     const [m, j] = r.data.faculty, [it, acc] = r.data.sections;
     eq(JSON.stringify(m), JSON.stringify({ id: 0, name: "Maria Santos", specializations: ["Programming", "Databases"], maxUnits: 24, preferredDays: ["Mon", "Wed"],
-      unavailableSlotIds: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(p => id("Sat", p)), preferredSlotIds: [], employmentStatus: "Full-time",
+      unavailableSlotIds: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(p => id("Sat", p)), preferredSlotIds: [], preferredTimeSlotIds: [], employmentStatus: "Full-time",
       teachingTimes: ["Morning", "Afternoon"] }));
     eq(j.preferredDays.join(","), E.DAYS.join(",")); eq(JSON.stringify(j.teachingTimes), "[]", "blank: any time");
     // No academic rank since the panel revisions (2026-12-12): an older workbook's column is skipped, with the usual note.

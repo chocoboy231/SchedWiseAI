@@ -293,7 +293,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. As Super Admin, upload the same workbook again, with one teacher added and one teacher's last name changed (the same ID number).
 5. Upload it once more with two teachers' ID numbers swapped (press **Cancel** after reading the question).
 
-*Expected:* (1) A ticked box "Make a sign-in account for the N teachers who have none"; the Dean or Program Chair is named as already signing in with another role. (2) A list "N accounts were made" opens by itself, with the ID number as username (from the name where there is none, like `msantos`) and the passwords as dots until **Show passwords** is ticked. The Excel file has the same four columns. The slips are ten on a sheet with cut lines, nothing else is on the paper, and no slip is cut. Closing does not ask, because the list was saved. (3) You must choose your own password, then see that teacher's own classes. (4) Only the new teacher gets an account ("1 already …" lines for the others); the changed name is listed and its account follows. The teacher of step 3 still signs in with the password they chose. (5) Two red lines say whose ID number is now somebody else's, and that the accounts are not moved.
+*Expected:* (1) A ticked box "Make a sign-in account for the N teachers who have none"; the Dean or Program Chair is named as already signing in with another role. (2) A list "N accounts were made" opens by itself, with the ID number as username (from the name where there is none, like `msantos`) and the passwords as dots until **Show passwords** is ticked. The Excel file has the same four columns. The slips are ten on a sheet with cut lines, nothing else is on the paper, and no slip is cut. Closing does not ask, because the list was saved. (3) You must choose your own password, then see that teacher's own classes. (4) Only the new teacher gets an account ("1 already …" lines for the others); the changed name is listed and its account follows. The teacher of step 3 still signs in with the password they chose. (5) Two red lines say whose ID number is now somebody else's, and that the accounts are not moved. (6) After the upload, **Faculty > Add Faculty** offers the workbook's teachers, as E11 describes; the teachers already in Faculty are not offered.
 ☐ Pass ☐ Fail
 
 **A29. A lost list, and accounts of people who left**
@@ -641,7 +641,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **E1. Add a teacher**
 1. Open **Faculty → Add Faculty**. Enter a name, tick at least one subject area (or type a new one in the box under them and press **Add**), choose some preferred days, and click one or two **Preferred time slots**. Leave **Times they can't teach** empty, then save.
 
-*Expected:* The form starts with no subject area ticked. The teacher appears in the list with the preferred periods shown separately from unavailable times, 0 hours, and the status **Underloaded** (or "No assignment yet" if no schedule exists). Preferred periods are a soft scheduling preference; they do not block other times.
+*Expected:* The form starts with no subject area ticked. With sample data (no workbook uploaded yet) it also says teachers can be chosen from the school's workbook after one is uploaded with the Excel importer. The teacher appears in the list with the preferred periods shown separately from unavailable times, 0 hours, and the status **Underloaded** (or "No assignment yet" if no schedule exists). Preferred periods are a soft scheduling preference; they do not block other times.
 ☐ Pass ☐ Fail
 
 **E2. Edit a teacher and see conflicts update**
@@ -652,7 +652,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **E3. Validation**
-1. In the Add Faculty form, leave the name empty or leave every subject area unticked, then try to save.
+1. In the Add Faculty form, leave the name empty or leave every subject area unticked, then try to save. If the form opens with teachers from the workbook, press **Not in the school's data? Type the details instead** first.
 
 *Expected:* The form does not save and the dialog stays open.
 ☐ Pass ☐ Fail
@@ -700,7 +700,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. **Import CSV** with the columns `name,idNumber,specializations` and a number that is already taken.
 5. Sign in as a teacher and look at **My details** on the Overview.
 
-*Expected:* (1) The first two are refused with the reason (which characters are allowed; whose number it is); the third is saved. (2) It is there in all of them. (3) It is saved as none; several teachers may have none. (4) Refused with the row and whose number it is; nothing is imported. (5) The ID number is the first line.
+*Expected:* (1) The first two are refused with the reason (which characters are allowed; whose number it is); the third is saved. (2) It is there in all of them. (3) It is saved as none; several teachers may have none. (4) Refused with the row and whose number it is; nothing is imported. (5) The ID number is the first line. A teacher chosen from the workbook (E11) gets the workbook's ID number automatically, and that box is read-only until the workbook is corrected and uploaded again.
 ☐ Pass ☐ Fail
 
 **E10. Status: Full-time or Part-time** *(with a generated schedule)*
@@ -709,6 +709,17 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 3. Choose **Part-time** in the employment list above the table, then press **Export CSV**.
 
 *Expected:* (1) Each teacher's Status is their employment status, Full-time or Part-time (a dash when none is set), never a load status such as Balanced or Overloaded. Pointing at the bar says the load status and why. (2) That teacher's Status says Part-time at once. (3) Only part-time teachers are listed; the CSV has a *Load Status* column (Balanced, Overloaded, …) and an *Employment Status* column.
+☐ Pass ☐ Fail
+
+**E11. Add a teacher from the workbook: the ID number is automatic** *(after a workbook upload, A28 or N9, whose Faculty sheet has a teacher not yet in Faculty, with an ID number)*
+1. Open **Faculty > Add Faculty**. Read the choice at the top, type part of a teacher's name or ID number in the filter box and choose the teacher.
+2. Read the name and ID number boxes. Change a scheduling field (for example a preferred day), then save.
+3. Open **Add Faculty** again and read the list. Delete the teacher you just added, then open **Add Faculty** once more. Reload the page and open it again.
+4. Press **Not in the school's data? Type the details instead.** Add a teacher who is not in the workbook, with no ID number.
+5. If the workbook has a teacher with no ID number, choose that teacher and save.
+
+*Expected:* (1) The form opens with **Teacher from the school's workbook**, a filter box and a list of the workbook's teachers who are not in Faculty, sorted by name and shown "Last, First Middle - ID number" (or "no ID number"). (2) Picking one fills the last, first and middle names (or the whole name for an older workbook), the ID number, subject areas, employment status, preferred days, teaching time, times they can't teach and preferred time slots. The name and ID number boxes are grey and read-only, with a note that they come from the workbook; the scheduling fields stay editable. (3) The teacher is saved with the workbook's ID number and appears in the Faculty list. The list no longer offers them; the other workbook teachers remain. Deleting the teacher offers them again. The list is still there after a reload, because the workbook roster is saved with the school's data. (4) The typed form works as before; its optional ID box is labelled "ID number (if not in the workbook)". (5) A workbook row with no ID number fills an empty ID box that says the workbook has none, and the teacher is saved without an ID number. **Import CSV** is unchanged.
+
 ☐ Pass ☐ Fail
 
 ---
@@ -1276,7 +1287,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **O5. One Dean's or Program Chair's account by hand**
-1. **Accounts → Add account**, Role *Program Chair*, name `Rita Uson`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
+1. **Accounts → Add account**, Role *Program Chair*, Last name `Uson`, First name `Rita`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
 2. With that Dean or Program Chair signed in elsewhere (a private window), press **Edit** on their row, choose another department and save. Do something in the private window.
 3. Press **Departments…** and look at that department.
 
@@ -1335,6 +1346,16 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. As Super Admin, open **Accounts → Security log** and choose **Refused**. Look at Rooms and Subjects.
 
 *Expected:* (1) `BSN-1A` only, whatever the page shows. The second and third answers say why they are refused, with `outsideDepartment: true`; the fourth is refused too (an incomplete copy never deletes anything); the last is `403`. (2) One line for each of the second and third, with `2003-08`, the department and the reason. Nothing has changed: Lab 101 has its 40 seats and every subject is there.
+☐ Pass ☐ Fail
+
+**O12. A Dean's or Program Chair's name in parts** *(as Super Admin)*
+1. **Accounts → Add account**, Role *Dean*. Look at the name boxes. Type Last name `Dela Cruz` and Middle name `Lopez` only, an unused employee number, a department and a suggested password, and press **Create account**. Then add First name `Ana` and press it again.
+2. Reload the page and press **Edit** beside that Dean.
+3. Press **Edit** beside an account that was made with one whole name before this change (for example `chair1` of an older database), and press **Save changes** without typing in the name boxes.
+4. Change the Role of that Dean to *Super Admin* in Edit and save; open Edit again.
+5. **Deans and Program Chairs from Excel… → Download template**: read the sheet's first row and examples. Fill in one row with a Last name, First name and Middle name and choose the file. Then choose `Two-Departments.xlsx`, whose sheet has the older single Name column.
+
+*Expected:* (1) Instead of Full name there are three boxes, Last name, First name and Middle name, as in Add Faculty; below them "Shown as …". The first press is refused: "Enter the person's first name." Then the account is made and the list shows `Dela Cruz, Ana Lopez`, the way teachers are listed. (2) The three boxes are filled in again. (3) The form shows "Now: " and the whole name, with empty boxes; saved, the name is unchanged. (4) A Super Admin has one Full name box, with `Ana Lopez Dela Cruz` in it. (5) The columns are Employee No., Last name, First name, Middle name, Department and Position, with examples `Dela Cruz / Ana` and `Ramos / Jose` (no "Dr."). The new account is listed Last, First Middle. The older file still makes its accounts, each with its one whole name.
 ☐ Pass ☐ Fail
 
 ---
@@ -1412,7 +1433,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | B. Generation, approval and the locked schedule | 24 | | | |
 | C. Conflicts | 8 | | | |
 | D. Manual editing | 4 | | | |
-| E. Faculty | 10 | | | |
+| E. Faculty | 11 | | | |
 | F. Subjects, rooms and platform codes | 13 | | | |
 | G. CSV | 5 | | | |
 | H. Teaching load and departments | 3 | | | |
@@ -1422,9 +1443,9 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 15 | | | |
-| O. Departments and their Deans and Program Chairs | 11 | | | |
+| O. Departments and their Deans and Program Chairs | 12 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **161** | | | |
+| **Total** | **163** | | | |
 
 **Defect log**
 

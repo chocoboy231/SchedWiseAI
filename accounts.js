@@ -349,6 +349,21 @@
     if (n.length > 80) return "The name can have at most 80 characters.";
     return null;
   }
+  // A Dean's or Program Chair's name in parts (panel item 1, 2026-12-17): nameParts(x) -> { lastName, firstName, middleName? }
+  // tidied, or null when x gives none; partsName(p) -> "Ana Lopez Dela Cruz" (First Middle Last, as teachers' names);
+  // checkNameParts(p) -> a message, or null. An account named before keeps its one whole name.
+  function nameParts(x) {
+    const t = v => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+    const p = { lastName: t(x && x.lastName), firstName: t(x && x.firstName) }, middle = t(x && x.middleName);
+    if (middle) p.middleName = middle;
+    return p.lastName || p.firstName || middle ? p : null;
+  }
+  const partsName = p => [p.firstName, p.middleName, p.lastName].filter(Boolean).join(" ");
+  function checkNameParts(p) {
+    if (!p.lastName) return "Enter the person's last name.";
+    if (!p.firstName) return "Enter the person's first name.";
+    return checkName(partsName(p));
+  }
   // exceptId: the account being edited, which may keep its own username.
   function checkUsername(username, accounts, exceptId) {
     const u = normalizeUsername(username);
@@ -373,7 +388,8 @@
   //   -> Promise of { account } or { error }. facultyName is kept only for Faculty Member accounts, department (an id, see
   //   checkDepartment) only for Deans and Program Chairs, whose username is their employee number.
   async function makeAccount(input, accounts) {
-    const nameErr = checkName(input.name);
+    const parts = isScoped(input.role) ? nameParts(input) : null;
+    const nameErr = parts ? checkNameParts(parts) : checkName(input.name);
     if (nameErr) return { error: nameErr };
     if (!ROLE_KEYS.includes(input.role)) return { error: "Choose a role." };
     const scoped = isScoped(input.role);
@@ -388,7 +404,7 @@
     const salt = randomHex(16), now = new Date().toISOString();
     const hash = await hashPassword(input.password, salt, ITERATIONS);
     return { account: {
-      id: "acc-" + randomHex(8), username, name: String(input.name).trim().replace(/\s+/g, " "), role: input.role, facultyName, department,
+      id: "acc-" + randomHex(8), username, name: parts ? partsName(parts) : String(input.name).trim().replace(/\s+/g, " "), ...parts, role: input.role, facultyName, department,
       salt, hash, iterations: ITERATIONS, mustChangePassword: !!input.mustChangePassword, disabled: false,
       createdAt: now, passwordChangedAt: now,
     } };
@@ -734,7 +750,7 @@
       if (!ok) return;
       seen.add(a.id);
       out.push({
-        id: a.id, username: a.username, name: a.name, role: a.role,
+        id: a.id, username: a.username, name: a.name, ...(isScoped(a.role) ? nameParts(a) : null), role: a.role,
         facultyName: a.role === "faculty" && typeof a.facultyName === "string" && a.facultyName.trim() ? a.facultyName : null,
         department: isScoped(a.role) && typeof a.department === "string" && a.department ? a.department : null,
         salt: a.salt, hash: a.hash, iterations: a.iterations,
@@ -773,7 +789,7 @@
   window.SchedAccounts = {
     ROLE_KEYS, ROLE_LABELS, roleLabel, roleCount, MANAGER_ROLES, ITERATIONS, ACCOUNTS_KEY,
     sha256, pbkdf2Sha256, hashPassword, toHex, fromHex,
-    canonicalName, normalizeUsername, checkName, checkUsername, checkPassword,
+    canonicalName, normalizeUsername, checkName, nameParts, partsName, checkNameParts, checkUsername, checkPassword,
     makeAccount, verifyPassword, withNewPassword, findByUsername,
     activeAdmins, managerCount, checkChange, linkedFaculty, ACCOUNT_STATUSES, filterAccounts, relinkAfterRename, normalizeAccounts,
     usernameFromId, checkEmployeeNumber, checkDepartment, usernameFromName, teacherUsername, teacherAccountPlan, renamesByIdNumber, uploadAccountsPlan, oldAccounts, newTempPassword,

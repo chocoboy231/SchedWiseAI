@@ -35,7 +35,7 @@ function rowsAsked(x, HttpError) {
 async function prepare(make, departments) {
   return Promise.all(make.map(async chair => {
     const password = SA.newTempPassword(randomInt), role = SA.isScoped(chair.role) ? chair.role : "chair";
-    const r = await SA.makeAccount({ name: chair.name, username: chair.username, role, department: chair.department, password, mustChangePassword: true }, []);
+    const r = await SA.makeAccount({ name: chair.name, lastName: chair.lastName, firstName: chair.firstName, middleName: chair.middleName, username: chair.username, role, department: chair.department, password, mustChangePassword: true }, []);
     if (r.error) throw new Error("The account of " + chair.name + " could not be made: " + r.error);
     return { chair, department: DEP.findDepartment(departments, chair.department).name, account: SA.normalizeAccounts([r.account])[0], password };
   }));

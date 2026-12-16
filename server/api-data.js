@@ -64,12 +64,15 @@ function scheduleFor(schedule, mine) {
 // all subjects and rooms, and the current schedule; no history and no activity log. The platform codes
 // (OrangeApps, ClassIn) are those of the classes they teach in the current schedule, and no others.
 // averageUnits is the school's average load, which their own load status is compared with ("Light load").
+// The workbook roster (facultyRoster) is left out: it names every teacher in the school, and only the roles that add
+// teachers use it.
 const NO_CODES = Object.fromEntries(E.PLATFORMS.map(p => [p.key, ""]));
 function forFaculty(data, account) {
   const me = SA.linkedFaculty(account, data.faculty);
   const myId = me ? me.id : null;
   const mine = x => myId != null && !!x && x.facultyId === myId;
-  return Object.assign({}, data, {
+  const { facultyRoster, ...rest } = data;
+  return Object.assign({}, rest, {
     faculty: me ? [me] : [],
     sections: data.sections.map((s, i) => (mine(data.result && data.result.genes[i]) ? s : E.withCodes(s, NO_CODES))),
     notifications: data.notifications.filter(n => SA.canSeeNotification(n, account.role, myId)),

@@ -869,6 +869,55 @@ function LockedNote({ why }) {
 // Keyboard and screen-reader support: Esc closes the pop-up (the one on top, when there are
 // two), focus moves into it when it opens (first box, else the close button) and goes back to whatever was focused before
 // when it closes, and it is announced as a dialog with its title.
+// PageHeader: a page's title, one plain sentence on what it is for, and its main actions on the right.
+function PageHeader({ title, sub, actions }) {
+  return (
+    <div className="no-print flex flex-wrap items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+        {sub && <p className="text-sm text-slate-500 mt-1 max-w-2xl">{sub}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+// MenuButton: a button that opens a short list of choices under it (items: [{ label, icon, onClick }]). The list closes
+// on a choice, on Escape and on a click anywhere else.
+function MenuButton({ label, items }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = e => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
+        className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2.5 rounded-xl">
+        {label} <IconChevronDown size={16} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-1.5 z-30 w-64 bg-white rounded-xl shadow-lg border border-slate-100 p-1.5">
+          {items.map(it => {
+            const Ic = it.icon;
+            return (
+              <button key={it.label} type="button" role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
+                className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+                {Ic && <Ic size={16} className="text-slate-500" />}{it.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Modal({ title, onClose, children, wide }) {
   const boxRef = useRef(null);
   const closeRef = useRef(onClose);
@@ -6940,7 +6989,7 @@ function WeeklyGridPrint({ grid, roomById, movedSet, movedLabel }) {
   );
 }
 
-// ClassCodesButton: opens the Class codes window, from Class Schedules and from Subjects.
+// ClassCodesButton: opens the Class codes window, from Subjects (Class Schedules has it under More).
 function ClassCodesButton({ onClick }) {
   return (
     <button onClick={onClick} title="The codes of the classes on OrangeApps and ClassIn: enter many at once from an Excel list."
@@ -7089,6 +7138,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   const seeWhole = SA.can(role, "seeWholeTimetable");
   const shownGene = g => seeWhole || (myFacultyId != null && g.facultyId === myFacultyId);
   const [detailsIndex, setDetailsIndex] = useState(null); // the class whose Class details pop-up is open
+  const [printOpen, setPrintOpen] = useState(false);      // the Print or download pop-up
   const [historyOpen, setHistoryOpen] = useState(false); // the Schedule history window (history: the Super Admin's)
   // Course and section view of the timetable (those who see the whole timetable; see
   // courseOptions). Remembered for this account. A course or section that no longer exists
@@ -7235,10 +7285,56 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
         .filter(t => courseView.section === "all" || t.section === courseView.section)
     : [];
 
+  // Export CSV: one row per meeting (a lecture's room is "Online"); a class with none has one "Unscheduled" row.
+  const exportCsv = () => {
+    const rows = result.genes.flatMap((g, i) => {
+      const sec = sections[i], fac = facultyById[g.facultyId];
+      if (!sec) return [];     // safety: a gene with no matching subject is skipped
+      if (!shownGene(g)) return [];   // a Faculty Member exports only their own classes
+      if (!inView(i)) return [];       // the chosen course and section
+      const row = (day, time, type, room) => [day, time, sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), type, fac ? fac.name : "", room].concat(codeValues(sec));
+      const meetings = shownMeetings(sec, g);
+      return meetings.length ? meetings.map(m => row(m.at.day, m.at.label, m.roomId === E.ONLINE_ROOM_ID ? "Online" : "Laboratory", roomLabel(m.roomId, roomById)))
+        : [row("Unscheduled", "", classTypeLabel(sec), "")];
+    });
+    const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
+    downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
+  };
+  // The section-timetables choice in Print or download: its name once a course with sections is chosen, else null.
+  const courseSections = courseView.course === "all" ? [] : sectionOptions(sections, courseView.course);
+  const sectionsLabel = !courseSections.length ? null
+    : courseView.section === "all" ? "Print section timetables (" + courseSections.length + ")" : "Print " + courseView.section + " timetable";
+  const moreItems = [onClassCodes && { label: "Class codes…", icon: IconKey, onClick: onClassCodes },
+    history && { label: "Schedule history (" + history.length + ")…", icon: IconHistory, onClick: () => setHistoryOpen(true) }].filter(Boolean);
+  const pageHeader = (
+    <PageHeader title="Class Schedules"
+      sub="See when and where every class meets. Choose a course or section to make the timetable smaller, and click a class for its details."
+      actions={<>
+        <button type="button" onClick={() => setPrintOpen(true)} aria-haspopup="dialog"
+          className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2.5 rounded-xl">
+          <IconPrinter size={16} /> Print or download…
+        </button>
+        {moreItems.length > 0 && <MenuButton label="More" items={moreItems} />}
+      </>} />
+  );
+
   return (
     <>
     {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} codes={printCodes} />}
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
+      {seeWhole && pageHeader}
+      {detailsIndex != null && sections[detailsIndex] && result.genes[detailsIndex] && (
+        <ClassDetailsModal section={sections[detailsIndex]} gene={result.genes[detailsIndex]} roomById={roomById}
+          faculty={facultyById[result.genes[detailsIndex].facultyId]} isFaculty={role === "faculty"} canChange={canEditClass}
+          onChange={() => { const i = detailsIndex; setDetailsIndex(null); onEditAssignment(i, result.genes[i]); }}
+          onClose={() => setDetailsIndex(null)} />
+      )}
+      {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
+        onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
+      {printOpen && <PrintDownloadModal printLabel={tab === "grid" ? "Print this timetable" : "Print this teacher's classes"}
+        sectionsLabel={sectionsLabel} hasCodes={viewSections.some(s => E.codesOf(s).length > 0)} printCodes={printCodes} onPrintCodes={setPrintCodes}
+        onPrint={() => window.print()} onPrintSections={tab === "grid" ? () => setPrintingSections(true) : undefined} onCsv={exportCsv}
+        onClose={() => setPrintOpen(false)} />}
       <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
         department={department} />
       {withCards(
@@ -7248,43 +7344,24 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
       {/* The weekly timetable prints on landscape paper (the person's own paper size), so all seven columns fit.
           Only while the grid is open: the section timetables, the Faculty tab and Reports print upright, as before. */}
       {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
-      {/* The tabs, with the timetable's tools beside them. */}
+      {/* The tabs. A Faculty Member keeps the timetable's tools beside them; the others have them in the page header. */}
+      {seeWhole ? (
+        <div role="tablist" className="no-print flex flex-wrap gap-2">
+          {[["grid", IconCalendar, "Weekly Timetable"], ["faculty", IconUsers, secondTabLabel(role)]].map(([key, Ic, label]) => (
+            <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+              className={"flex items-center gap-2 text-sm font-semibold px-5 py-3 rounded-xl " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")}>
+              <Ic size={17} /> {label}
+            </button>
+          ))}
+        </div>
+      ) : (
       <div className="no-print flex items-center justify-between flex-wrap gap-3">
         <div className="flex gap-2">
           <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Timetable</button>
           <button onClick={()=>setTab("faculty")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="faculty"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>{secondTabLabel(role)}</button>
         </div>
         <div className="flex items-center flex-wrap gap-2">
-          {onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
-          {history && (
-            <button onClick={() => setHistoryOpen(true)} title="The saved versions: how they were made, to compare and restore one."
-              className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-              <IconHistory size={15} /> Schedule history ({history.length})
-            </button>
-          )}
-          {detailsIndex != null && sections[detailsIndex] && result.genes[detailsIndex] && (
-            <ClassDetailsModal section={sections[detailsIndex]} gene={result.genes[detailsIndex]} roomById={roomById}
-              faculty={facultyById[result.genes[detailsIndex].facultyId]} isFaculty={role === "faculty"} canChange={canEditClass}
-              onChange={() => { const i = detailsIndex; setDetailsIndex(null); onEditAssignment(i, result.genes[i]); }}
-              onClose={() => setDetailsIndex(null)} />
-          )}
-          {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
-            onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
-          <button onClick={() => {
-              // One row per meeting (a lecture's room is "Online"); a class with none has one "Unscheduled" row.
-              const rows = result.genes.flatMap((g, i) => {
-                const sec = sections[i], fac = facultyById[g.facultyId];
-                if (!sec) return [];     // safety: a gene with no matching subject is skipped
-                if (!shownGene(g)) return [];   // a Faculty Member exports only their own classes
-                if (!inView(i)) return [];       // the chosen course and section
-                const row = (day, time, type, room) => [day, time, sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), type, fac ? fac.name : "", room].concat(codeValues(sec));
-                const meetings = shownMeetings(sec, g);
-                return meetings.length ? meetings.map(m => row(m.at.day, m.at.label, m.roomId === E.ONLINE_ROOM_ID ? "Online" : "Laboratory", roomLabel(m.roomId, roomById)))
-                  : [row("Unscheduled", "", classTypeLabel(sec), "")];
-              });
-              const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
-              downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
-            }}
+          <button onClick={exportCsv}
             className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
             <IconDownload size={15} /> Export CSV
           </button>
@@ -7294,19 +7371,22 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
           </button>
         </div>
       </div>
-      <div className="no-print flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-        <span className="flex items-center gap-1.5"><span className="class-swatch online" />Online</span>
-        <span className="flex items-center gap-1.5"><span className="class-swatch lab" />Laboratory</span>
-        {canEdit && <span>· {locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it"}</span>}
-      </div>
+      )}
+      {!seeWhole && (
+        <div className="no-print flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5"><span className="class-swatch online" />Online</span>
+          <span className="flex items-center gap-1.5"><span className="class-swatch lab" />Laboratory</span>
+          <span>· Click a class to see its details</span>
+        </div>
+      )}
 
-      {/* Course and section view (Super Admin and Chair): the Weekly Timetable, Export CSV and
-          Print show only these classes; students' timetables print one page per section. */}
-      {tab === "grid" && seeWhole && courses.length > 0 && (
+      {/* What the Weekly Timetable shows (Super Admin, Dean, Program Chair): the course and section, how many, the colour key.
+          Export CSV and Print follow the same choice; students' timetables print one page per section. */}
+      {tab === "grid" && seeWhole && (
         <CourseViewBar sections={sections} courses={courses} view={courseView} onChange={setView}
           shown={sections.filter((s, i) => inView(i)).length} total={sections.length}
-          hasCodes={viewSections.some(s => E.codesOf(s).length > 0)} printCodes={printCodes} onPrintCodes={setPrintCodes}
-          onPrintSections={() => setPrintingSections(true)} />
+          hint={!canEdit ? "Click a class to see its details." : locked ? "Locked: click a class to see its details; classes cannot be changed until the schedule is unlocked."
+            : "Click a class to see its details or change it."} />
       )}
       {tab === "grid" && focus && (
         <div role="status" className="no-print bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -7425,20 +7505,50 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   );
 }
 
-// CourseViewBar: the Course and Section filters above the Weekly Timetable, how many classes are
-// shown, and "Print section timetables" (one page per section of the chosen course, for students),
-// with or without the platform codes when any of these classes has one.
-function CourseViewBar({ sections, courses, view, onChange, shown, total, hasCodes, printCodes, onPrintCodes, onPrintSections }) {
-  const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
-  const sel = "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
+// PrintDownloadModal ("Print or download…", Class Schedules): the page's printing and export choices, each explained in a
+// line. A choice closes the pop-up first and acts a moment later, so the pop-up is never what prints.
+// sectionsLabel: the section-timetables choice's name, or null when no course is chosen (then it is greyed).
+function PrintDownloadModal({ printLabel, sectionsLabel, hasCodes, printCodes, onPrintCodes, onPrint, onPrintSections, onCsv, onClose }) {
+  const act = fn => () => { onClose(); setTimeout(fn, 0); };
+  const choice = (Ic, title, text, onClick) => (
+    <button type="button" onClick={onClick} disabled={!onClick}
+      className="w-full text-left flex gap-3 p-4 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200">
+      <Ic size={20} className="text-[#0b1d4a] mt-0.5 shrink-0" />
+      <span><span className="block font-semibold text-slate-900 text-sm">{title}</span><span className="block text-xs text-slate-500 mt-0.5">{text}</span></span>
+    </button>
+  );
   return (
-    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 text-sm text-slate-600">Course
+    <Modal title="Print or download" onClose={onClose}>
+      <div className="space-y-3">
+        {choice(IconPrinter, printLabel, "What you see now. The weekly timetable prints on landscape paper; in the print window you can also save it as a PDF.", act(onPrint))}
+        {onPrintSections !== undefined && choice(IconPrinter, sectionsLabel || "Print a timetable for each section",
+          sectionsLabel ? "One page per section, to hand to students." : "Choose a course above the timetable first.", sectionsLabel ? act(onPrintSections) : null)}
+        {sectionsLabel && hasCodes && (
+          <label className="flex items-center gap-2 text-sm text-slate-600 pl-4">
+            <input type="checkbox" className="accent-amber-500" checked={printCodes} onChange={e => onPrintCodes(e.target.checked)} />
+            Include platform codes on the section timetables
+          </label>
+        )}
+        {choice(IconDownload, "Download as a spreadsheet", "A CSV file that opens in Excel: one row per class meeting, for the classes shown.", act(onCsv))}
+      </div>
+    </Modal>
+  );
+}
+
+// CourseViewBar: above the Weekly Timetable, in one place, what is shown: the Course and Section choice, how many classes,
+// the colour key and how to open a class (hint). Printing the sections' timetables is in Print or download.
+function CourseViewBar({ sections, courses, view, onChange, shown, total, hint }) {
+  const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
+  const sel = "border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
+  return (
+    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 space-y-2">
+    <div className="flex flex-wrap items-center gap-3">
+      {courses.length > 0 && <label className="flex items-center gap-2 text-sm text-slate-600">Course
         <select className={sel} value={view.course} onChange={e => onChange({ course: e.target.value, section: "all" })}>
           <option value="all">All courses</option>
           {courses.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-      </label>
+      </label>}
       {view.course !== "all" && (
         <label className="flex items-center gap-2 text-sm text-slate-600">Section
           <select className={sel} value={view.section} onChange={e => onChange({ course: view.course, section: e.target.value })}>
@@ -7447,21 +7557,11 @@ function CourseViewBar({ sections, courses, view, onChange, shown, total, hasCod
           </select>
         </label>
       )}
-      <span className="text-xs text-slate-500">Showing {shown} of {countOf(total, "class", "classes")}</span>
-      {view.course !== "all" && sectionList.length > 0 && (
-        <div className="sm:ml-auto flex flex-wrap items-center gap-3">
-          {hasCodes && (
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" className="accent-amber-500" checked={printCodes} onChange={e => onPrintCodes(e.target.checked)} />
-              Include platform codes
-            </label>
-          )}
-          <button onClick={onPrintSections}
-            className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-            <IconPrinter size={15} /> {view.section === "all" ? "Print section timetables (" + sectionList.length + ")" : "Print " + view.section + " timetable"}
-          </button>
-        </div>
-      )}
+      <span className="text-xs text-slate-500">Showing <b className="text-slate-700">{shown}</b> of {countOf(total, "class", "classes")}</span>
+      <span className="flex items-center gap-1.5 text-xs text-slate-500"><span className="class-swatch online" />Online</span>
+      <span className="flex items-center gap-1.5 text-xs text-slate-500"><span className="class-swatch lab" />Laboratory</span>
+    </div>
+    <p className="flex items-center gap-2 text-xs text-slate-500"><IconInfo size={15} className="text-slate-400 shrink-0" />{hint}</p>
     </div>
   );
 }

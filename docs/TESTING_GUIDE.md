@@ -405,7 +405,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **B9. A course's and a section's schedule** *(use Settings → Testing tools → Expanded multi-program sample, then Generate Schedule)*
 1. On **Class Schedules → Weekly Timetable**, choose **Course: BSCS**. Then choose a **Section**, for example BSCS-2A.
-2. Press **Export CSV**.
+2. Press **Print or download…** (top right of the page), then **Download as a spreadsheet**.
 3. Reload the page and open Class Schedules again. Then sign in as `chair1` and open Class Schedules.
 4. Sign in as `teacher1` and press **View My Full Schedule** on the Overview.
 
@@ -413,9 +413,9 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **B10. Printing section timetables for students**
-1. With **Course: BSCS** and **All sections** chosen, press **Print section timetables (4)**. Look at the print preview, then cancel or save it as a PDF.
-2. Choose **Section: BSCS-2A** and press **Print BSCS-2A timetable**.
-3. With a section chosen, press **Print / Save PDF** in the header instead.
+1. With **Course: BSCS** and **All sections** chosen, press **Print or download…**, then **Print section timetables (4)**. Look at the print preview, then cancel or save it as a PDF.
+2. Choose **Section: BSCS-2A** and press **Print or download… → Print BSCS-2A timetable**.
+3. With a section chosen, press **Print or download… → Print this timetable** instead.
 
 *Expected:* (1) Four pages, one per section (BSCS-1A to BSCS-4A), each headed "BSCS-1A — Class schedule" with "BSCS · 1st Semester · School year … · N classes", and a table with Monday to Saturday across and a row for each time a meeting starts down (column **Starts**); each meeting shows its whole time, "Lecture" or "Lab" (when the class has both), code, name, room (or Online) and teacher. No sidebar, buttons or other parts of the page are printed. (2) One page, for BSCS-2A only. (3) The weekly grid prints in landscape with only that section's classes, headed "BSCS-2A — Class schedule" with its semester, school year and approval status (see B12).
 ☐ Pass ☐ Fail
@@ -429,7 +429,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **B12. Printing the weekly grid** *(Expanded multi-program sample, after Generate Schedule, as Super Admin; look at the print preview each time, then cancel or save it as a PDF)*
-1. With **Course: All courses**, press **Print / Save PDF**. Try A4 and Letter (short bond) paper in the preview.
+1. With **Course: All courses**, press **Print or download… → Print this timetable** (a Faculty Member: **Print / Save PDF**). Try A4 and Letter (short bond) paper in the preview.
 2. Choose **Course: BSCS**, then **Section: BSCS-2A**, and print each.
 3. In **Settings → Testing tools**, press **Teacher double-booking**, then print the grid again (undo it by generating again).
 4. Print **Faculty**, and the **Reports** page.
@@ -499,8 +499,8 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **B20. Platform codes on the printed section timetables** *(a generated schedule; the samples have made-up codes)*
-1. On Class Schedules, **Weekly Timetable**, choose a **Course**. Look beside **Print section timetables**, press it, and look at the preview (or save it as PDF). Try **A4** and **Letter** paper.
-2. Untick **Include platform codes** and print again.
+1. On Class Schedules, **Weekly Timetable**, choose a **Course**. Press **Print or download…**: look under **Print section timetables**, press it, and look at the preview (or save it as PDF). Try **A4** and **Letter** paper.
+2. In **Print or download…**, untick **Include platform codes on the section timetables** and print again.
 3. Choose one **Section** and print it. Choose **All courses** again.
 
 *Expected:* (1) **Include platform codes** is ticked. Each section's page has its timetable as in B10 and below it "<section> — Classes and platform codes": Code, Course, Units, Day, Time, Room, OrangeApps, ClassIn and Teacher, in week order, with the right codes (compare one with its subject's form). A missing code, and the day, time and room of a class that is not scheduled, show "—". The table is on the same page when it fits, otherwise whole on the next; nothing is cut off. (2) Only the timetable, and no code. (3) That section only. With All courses there is nothing to print by section, and no tick.
@@ -800,7 +800,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **F12. Many codes at once: Class codes…** *(a generated schedule; needs Excel)*
-1. As Super Admin, press **Class codes…** on **Class Schedules** (it is on **Subjects** too) and read the window. Press **Download list (.xlsx)** and open the file.
+1. As Super Admin, press **More → Class codes…** on **Class Schedules** (it is a button on **Subjects** too) and read the window. Press **Download list (.xlsx)** and open the file.
 2. In Excel change one code, type `00077` over another, empty a third cell, and save. Press **Choose filled list (.xlsx)…**, choose it, read the result and press **Cancel**. Choose it again and press **Apply**.
 3. Change a **Section** in a row with a code to `ZZ-9`, copy another row to the end of the list, save and choose the file. Then choose a photo renamed to `photo.xlsx`.
 4. Approve the schedule and do step 2 with other codes. Look at the bell (also as a teacher concerned) and the security log.
@@ -896,7 +896,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ## J. History, reports and notifications
 
 **J1. Schedule history**
-1. Generate three schedules (Full Regenerate twice), and update one (B3). On **Class Schedules** press **Schedule history (4)**.
+1. Generate three schedules (Full Regenerate twice), and update one (B3). On **Class Schedules** press **More → Schedule history (4)…**.
 2. Sign in as a Dean or Program Chair and open **Class Schedules**; sign in as a Faculty Member and press **View My Full Schedule** on the Overview.
 
 *Expected:* (1) A window "Schedule history": a pie "How the saved versions were made" with Full generation 3 and Update 1, each with its number and share (only the kinds there are), and the saved versions, newest first, each with its type, date (as "Today, 2:15 PM"; pointing at it shows the full date and time), conflicts, fitness and generations, and the Best and Current marks. The list fits the window: every **Restore** is in view without scrolling sideways (on a computer screen). Press **Restore** on an older one. (2) Neither has the button; nobody has a Schedule History page.
@@ -915,7 +915,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **J4. Print or save as PDF**
-1. Press **Print All Reports / Save PDF** (or **Print / Save PDF** on Class Schedules). Choose "Save as PDF" in the print dialog.
+1. Press **Print All Reports / Save PDF** (or **Print or download… → Print this timetable** on Class Schedules). Choose "Save as PDF" in the print dialog.
 
 *Expected:* The preview shows the report or timetable without the sidebar, menu or buttons.
 ☐ Pass ☐ Fail
@@ -1296,11 +1296,11 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **O6. A Dean or Program Chair sees only their own department** *(as Super Admin press **Generate Schedule** first)*
 1. Sign in as `2003-08` (Nursing) and go through every page. Search for `IT101`, `Ben Lim` and `Gina`. Open the bell.
-2. Press **Export CSV** on Faculty, Subjects and Class Schedules, the **CSV** of each report, and **Class codes… → Download list (.xlsx)**, and look into the files.
+2. Press **Export CSV** on Faculty and Subjects, **Print or download… → Download as a spreadsheet** on Class Schedules, the **CSV** of each report, and **Class codes… → Download list (.xlsx)**, and look into the files.
 3. Sign in as `2001-15` (Information Technology) and do the same.
 4. Sign in as `2009-01` (Pharmacy, which has no program), then as Super Admin.
 
-*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** button. The Overview's heading says "Nursing ·" and the date, and *Problems to fix* ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
+*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** (its **More** menu holds only **Class codes…**). The Overview's heading says "Nursing ·" and the date, and *Problems to fix* ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
 ☐ Pass ☐ Fail
 
 **O7. A Dean or Program Chair changes only what is theirs**

@@ -18,8 +18,8 @@
 (function () {
   const E = window.SchedEngine;
   // An old backup's leaveRequests (leave and availability requests, removed 2026-12-14) is not looked at: nothing reads it.
-  const OPTIONAL_LISTS = ["notifications", "scheduleHistory", "activityLog"];   // left out = empty
-  const NAMES = { faculty: "faculty", rooms: "room", sections: "subject", notifications: "notification", activityLog: "activity log" };
+  const OPTIONAL_LISTS = ["notifications", "scheduleHistory", "activityLog", "facultyRoster"];   // left out = empty (facultyRoster: kept only after a workbook upload)
+  const NAMES = { faculty: "faculty", rooms: "room", sections: "subject", notifications: "notification", activityLog: "activity log", facultyRoster: "faculty roster" };
 
   function checkData(d, options) {
     const where = (options && options.where) || "the data";
@@ -33,11 +33,19 @@
     const periodsInFile = d.periodsPerDay === E.PERIODS ? E.PERIODS : 6;          // six: saved before the evening periods
     const slotId = x => x == null || (Number.isInteger(x) && x >= 0 && x < E.DAYS.length * periodsInFile);
     const list = k => (d[k] == null && OPTIONAL_LISTS.includes(k) ? [] : d[k]);
+    const periodIds = arrOf(x => Number.isInteger(x) && x >= 0 && x < E.DAYS.length * E.PERIODS);
     const checks = {
       faculty: f => num(f.id) && str(f.name) && strArr(f.specializations) && num(f.maxUnits) && opt(strArr)(f.preferredDays)
         && opt(arrOf(x => E.TEACHING_TIMES.some(t => t.name === x)))(f.teachingTimes)
         && optNumArr(f.unavailableSlotIds) && optNumArr(f.preferredSlotIds)
-        && opt(arrOf(x => Number.isInteger(x) && x >= 0 && x < E.DAYS.length * E.PERIODS))(f.preferredTimeSlotIds)
+        && opt(periodIds)(f.preferredTimeSlotIds)
+        && optStr(f.employmentStatus) && optStr(f.idNumber)
+        && optStr(f.lastName) && optStr(f.firstName) && optStr(f.middleName),
+      // The workbook's Faculty sheet as uploaded, for choosing a teacher in Add Faculty (facultyRoster). Unlike a teacher
+      // in the Faculty list, a roster entry has no id and no maxUnits.
+      facultyRoster: f => str(f.name) && strArr(f.specializations) && opt(strArr)(f.preferredDays)
+        && opt(arrOf(x => E.TEACHING_TIMES.some(t => t.name === x)))(f.teachingTimes)
+        && optNumArr(f.unavailableSlotIds) && opt(periodIds)(f.preferredTimeSlotIds)
         && optStr(f.employmentStatus) && optStr(f.idNumber)
         && optStr(f.lastName) && optStr(f.firstName) && optStr(f.middleName),
       rooms: r => num(r.id) && str(r.name) && str(r.type) && num(r.capacity),

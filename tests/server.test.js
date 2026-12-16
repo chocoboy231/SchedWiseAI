@@ -105,6 +105,38 @@ test("the school's data round-trips through the tables", () => {
   assert.equal(count(db, "SELECT count(*) AS n FROM schedule_classes"), d.sections.length * 3, "the classes of the current schedule and of both versions are rows");
 });
 
+test("the workbook roster is saved in its own tables and read back in order; older data without one has no roster (2026-12-15)", () => {
+  const db = DB.openDatabase(":memory:"), d = richData();
+  assert.ok(!("facultyRoster" in d));
+  d.facultyRoster = [
+    { name: "Roster One", lastName: "One", firstName: "Roster", middleName: "M", idNumber: "R-1", specializations: ["Programming", "Databases"],
+      employmentStatus: "Full-time", preferredDays: ["Mon", "Wed"], unavailableSlotIds: [3, 4], preferredTimeSlotIds: [5, 14], teachingTimes: ["Morning", "Evening"] },
+    { name: "Roster Two", specializations: ["Accounting"], preferredDays: E.DAYS, unavailableSlotIds: [], preferredTimeSlotIds: [], teachingTimes: [] },
+  ];
+  DB.saveSchoolData(db, d);
+  const back = DB.loadSchoolData(db).data;
+  assert.deepEqual(canon(back), canon(d));
+  assert.deepEqual(back.facultyRoster, d.facultyRoster, "order and fields");
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster"), 2);
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster_subject_areas"), 3);
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster_days"), 2 + E.DAYS.length);
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster_teaching_times"), 2);
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster_slots"), 4);
+  assert.deepEqual(db.prepare("SELECT roster_position, kind, position, slot_id FROM faculty_roster_slots ORDER BY roster_position, kind, position").all()
+    .map(r => [r.roster_position, r.kind, r.position, r.slot_id]), [[0, "preferred", 0, 5], [0, "preferred", 1, 14], [0, "unavailable", 0, 3], [0, "unavailable", 1, 4]]);
+  assert.deepEqual(db.prepare("SELECT position, name, employment_status, id_number, last_name, first_name, middle_name FROM faculty_roster ORDER BY position").all()
+    .map(r => [r.position, r.name, r.employment_status, r.id_number, r.last_name, r.first_name, r.middle_name]),
+    [[0, "Roster One", "Full-time", "R-1", "One", "Roster", "M"], [1, "Roster Two", null, null, null, null, null]]);
+  // Saving without a roster clears it and leaves no list in the data, as before.
+  delete d.facultyRoster;
+  DB.saveSchoolData(db, d);
+  const cleared = DB.loadSchoolData(db).data;
+  assert.ok(!("facultyRoster" in cleared), "left out when empty");
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster"), 0);
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster_subject_areas"), 0);
+  assert.equal(count(db, "SELECT count(*) AS n FROM faculty_roster_slots"), 0);
+});
+
 test("an academic rank is never kept (panel revision, 2026-12-12): not in its old column, not in extra, not read back", () => {
   const db = DB.openDatabase(":memory:"), d = richData();
   d.faculty[0] = { ...d.faculty[0], academicRank: "Professor" };            // from an old backup or an old browser tab
@@ -1257,6 +1289,24 @@ test("faculty receive only their own: no other teacher's name anywhere in the JS
     assert.deepEqual([got.result.approvalStatus, got.result.approvedAt], ["Approved", d.result.approvedAt], "that it is approved and when, not by whom");
     for (const f of d.faculty.filter(f => f.id !== me.id)) assert.ok(!text.includes(f.name), "no other teacher's name: " + f.name);
     assert.ok(!text.includes("Uploaded college.xlsx"), "no staff-only notice");
+  } finally { await s.close(); }
+});
+
+test("a Faculty Member's data never has the workbook roster; the Super Admin's does (2026-12-15)", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), { d, me } = sharedData();
+    d.facultyRoster = [{ name: "Roster Private", lastName: "Private", firstName: "Roster", idNumber: "ID_ROSTER_PRIVATE",
+      specializations: ["Programming"], employmentStatus: "Full-time", preferredDays: ["Mon"], unavailableSlotIds: [], preferredTimeSlotIds: [], teachingTimes: [] }];
+    DB.saveSchoolData(s.db, d);
+    await addAccount(s, "faculty", { facultyName: me.name });
+    const r = await (await signIn(s, "zz-faculty", PW.faculty)).get("/api/data");
+    assert.equal(r.status, 200);
+    assert.ok(!("facultyRoster" in r.body.data), "no roster in a Faculty Member's data");
+    const text = JSON.stringify(r.body);
+    assert.ok(!text.includes("Roster Private") && !text.includes("ID_ROSTER_PRIVATE"), "no roster name or ID sent");
+    const a = await admin.get("/api/data");
+    assert.deepEqual(a.body.data.facultyRoster, d.facultyRoster, "the Super Admin keeps it");
   } finally { await s.close(); }
 });
 
@@ -2453,6 +2503,30 @@ async function schoolServer(change) {
 }
 // Whatever names another department's class, teacher, section, request or notice.
 const tokensOf = id => ["Own_" + id + "_", "C_" + id + "_", "G_" + id + "_", "N_" + id + "_", "Sec_" + id + "_", "Subject_" + id + "_", "\"Notice_" + id + "\"", "\"Area_" + id + "\""];
+
+test("EVERY DEPARTMENT: the workbook roster is not in a chair's copy, and a chair's save keeps the school's roster (2026-12-15)", async () => {
+  const roster = [
+    { name: "Roster One", lastName: "One", firstName: "Roster", idNumber: "ID_ROSTER_ONE", specializations: ["Programming"],
+      employmentStatus: "Full-time", preferredDays: ["Mon"], unavailableSlotIds: [0], preferredTimeSlotIds: [1], teachingTimes: ["Morning"] },
+    { name: "Roster Whole Two", specializations: ["Accounting"], preferredDays: E.DAYS, unavailableSlotIds: [], preferredTimeSlotIds: [], teachingTimes: [] },
+  ];
+  const w = await schoolServer(school => { school.data.facultyRoster = roster; });
+  try {
+    for (const d of w.depts) {
+      const r = await w.chairs[d.id].get("/api/data");
+      assert.equal(r.status, 200);
+      assert.ok(!("facultyRoster" in r.body.data), d.id + ": no roster in the chair's copy");
+      const text = JSON.stringify(r.body);
+      assert.ok(!text.includes("Roster One") && !text.includes("ID_ROSTER_ONE") && !text.includes("Roster Whole Two"), d.id + ": no roster names or IDs sent");
+      const p = await w.put(d.id, r.body.data);
+      assert.equal(p.status, 200, d.id + ": " + JSON.stringify(p.body));
+    }
+    assert.deepEqual(w.stored().facultyRoster, roster, "every chair's save keeps the school's roster");
+    assert.ok(!("facultyRoster" in DEP.forChair(w.stored(), w.depts, w.depts[0].id)), "forChair builds no roster");
+    assert.deepEqual((await w.admin.get("/api/data")).body.data.facultyRoster, roster, "the Super Admin still reads it");
+    assert.deepEqual(w.refusals(), [], "nothing refused");
+  } finally { await w.s.close(); }
+});
 
 test("EVERY DEPARTMENT: a teacher stored as Contractual is read as Part-time, and every Program Chair can still save", async () => {
   const w = await schoolServer(school => school.data.faculty.forEach(f => { f.employmentStatus = "Contractual"; }));

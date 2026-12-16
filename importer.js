@@ -232,10 +232,11 @@
   //           for cells Excel holds as dates (row and column counted from 0). Both may be left out.
   //   options.departments, options.accounts: what the Chairs sheet is checked against (default: the
   //           departments a new database starts with, and no accounts).
-  // Returns { ok, data, chairs, counts, errors, warnings, notes }. Each problem is
+  // Returns { ok, data, chairs, roster, counts, errors, warnings, notes }. Each problem is
   // { sheet, row, column, message }, with the row number Excel shows.
   // data is null whenever there is an error: an upload is all or nothing.
   // chairs: [{ employeeNo, name, department, position }], whose accounts can be made; not part of the data.
+  // roster: the Faculty sheet's teachers as they are kept for later (data.facultyRoster, see rosterOf); empty on an error.
   // ---------------------------------------------------------------------
   const isBlank = v => v == null || (typeof v === "string" && v.trim() === "");
   const cellText = v => (v == null ? "" : String(v).replace(/\s+/g, " ").trim());   // 101 -> "101"
@@ -298,6 +299,24 @@
     return { rows, make: plan.make, kept: plan.kept.map(k => Object.assign(k, { row: rows[k.row - 1].row })) };
   }
 
+  // rosterOf(faculty): the Faculty sheet's teachers as the roster kept with the school's data (data.facultyRoster), so
+  // that Add Faculty can choose a teacher and take their ID number and details from the workbook later. The values
+  // are the ones the upload put in the Faculty list, without the fields the app works out (id, maxUnits) or the
+  // removed requests' preferredSlotIds; a teacher from an older file keeps the whole name and no parts. Lists are
+  // copied, so changing the roster never changes the Faculty list.
+  const ROSTER_FIELDS = ["name", "lastName", "firstName", "middleName", "idNumber", "specializations", "employmentStatus",
+    "preferredDays", "unavailableSlotIds", "preferredTimeSlotIds", "teachingTimes"];
+  function rosterOf(faculty) {
+    return faculty.map(f => {
+      const out = {};
+      ROSTER_FIELDS.forEach(k => {
+        const v = f[k];
+        if (v === undefined) return;
+        out[k] = Array.isArray(v) ? v.slice() : v;
+      });
+      return out;
+    });
+  }
   function parseWorkbook(sheets, options) {
     const defaultSchoolYear = (options && options.schoolYear) || E.currentSchoolYear();
     const errors = [], warnings = [], notes = [];
@@ -531,7 +550,7 @@
     const ok = errors.length === 0;
     if (ok) addWarnings(faculty, sections, rooms, facultyRows, subjectRows, (sheet, row, column, message) => add(warnings, sheet, row, column, message));
     return { ok, data: ok ? { faculty, sections, rooms } : null, chairs: ok ? chairs.map(({ employeeNo, name, department, position }) => ({ employeeNo, name, department, position })) : [],
-      counts, errors, warnings, notes };
+      roster: ok ? rosterOf(faculty) : [], counts, errors, warnings, notes };
   }
 
   // parseChairs(sheets, options): a list of only the Deans and Program Chairs (the Accounts page): the sheet "Deans and

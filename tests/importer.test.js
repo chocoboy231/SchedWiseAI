@@ -405,6 +405,38 @@
     const ex = tParse([Object.assign({}, T1, { lastName: "EXAMPLE Santos" }), T1, T2]); assert(ex.ok); eq(ex.data.faculty.length, 2, "an EXAMPLE row is found by its Last name");
   });
 
+  test("the workbook roster keeps every Faculty row for Add Faculty (2026-12-15): parts, ID, areas, status, days, times and slots", () => {
+    const r = tParse([
+      Object.assign({}, T1, { middleName: "Lopez", idNumber: " 2023-0145 ", employmentStatus: "Part-time", preferredDays: "Mon; Wed", notAvailable: "Sat P1", teachingTime: "Morning; Evening", preferredTimeSlots: "Mon P2; Wed P3" }),
+      T2,
+    ]);
+    assert(r.ok, r.errors.map(e => e.message).join("; "));
+    const [f0, f1] = r.data.faculty, [m, j] = r.roster;
+    eq(r.roster.length, 2);
+    assert(!("id" in m) && !("maxUnits" in m) && !("preferredSlotIds" in m), "no id, maxUnits or removed preferredSlotIds");
+    eq(m.name, "Maria Lopez Santos"); eq(m.lastName, "Santos"); eq(m.firstName, "Maria"); eq(m.middleName, "Lopez");
+    eq(m.idNumber, "2023-0145"); eq(m.employmentStatus, "Part-time");
+    eq(JSON.stringify(m.specializations), '["Programming","Databases"]');
+    eq(JSON.stringify(m.preferredDays), '["Mon","Wed"]');
+    eq(JSON.stringify(m.unavailableSlotIds), JSON.stringify([id("Sat", 1)]));
+    eq(JSON.stringify(m.preferredTimeSlotIds), JSON.stringify([id("Mon", 2), id("Wed", 3)]));
+    eq(JSON.stringify(m.teachingTimes), '["Morning","Evening"]');
+    assert(!("idNumber" in j), "a row with no ID keeps none");
+    eq(j.name, "Jose Reyes"); eq(j.firstName, "Jose"); eq(j.lastName, "Reyes"); eq("middleName" in j, false);
+    eq(JSON.stringify(j.preferredDays), JSON.stringify(f1.preferredDays));
+    // An older whole-name workbook row keeps the whole name only.
+    const old = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT); assert(old.ok, old.errors.map(e => e.message).join("; "));
+    eq(old.roster[0].name, "Maria Santos"); assert(!("lastName" in old.roster[0]) && !("firstName" in old.roster[0]) && !("middleName" in old.roster[0]), "no name parts");
+    eq(JSON.stringify(old.roster[0].specializations), JSON.stringify(old.data.faculty[0].specializations));
+    // Lists are copies: changing the roster never changes the Faculty list.
+    r.roster[0].specializations.push("Art"); r.roster[0].preferredDays.push("Fri");
+    r.roster[0].unavailableSlotIds.push(99); r.roster[0].preferredTimeSlotIds.push(99); r.roster[0].teachingTimes.push("Afternoon");
+    assert(!f0.specializations.includes("Art") && !f0.preferredDays.includes("Fri") && !f0.unavailableSlotIds.includes(99)
+      && !f0.preferredTimeSlotIds.includes(99) && !f0.teachingTimes.includes("Afternoon"), "independent copies");
+    // A file with errors changes nothing: no roster.
+    const bad = tParse([T1, Object.assign({}, T2, { subjectAreas: "" })]); assert(!bad.ok); eq(bad.roster.length, 0);
+  });
+
   test("Name in parts: a missing last or first name is refused on its cell; so are two teachers whose names come out the same", () => {
     eq(problem(tParse([Object.assign({}, T1, { firstName: "" }), T2])), "Faculty | 2 | First name | This cell is required.");
     eq(problem(tParse([Object.assign({}, T1, { lastName: "", middleName: "Lopez" }), T2])), "Faculty | 2 | Last name | This cell is required.");

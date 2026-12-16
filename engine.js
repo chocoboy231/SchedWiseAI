@@ -574,7 +574,9 @@ function greedySeed(faculty, rooms, timeSlots, sections, keep) {
   // The classes fewest teachers can take (qualified, with a maximum that holds the class) go first, the bigger first: a
   // 15-hour laboratory only a few full-timers can teach is not left until every one of them is full (2026-12-12).
   const can = sec => qualifiedFaculty(faculty, sec).filter(id => facultyById[id].maxUnits >= hoursOf(sec)).length;
-  const order = sections.map((sec, i) => ({ i, can: can(sec), hours: hoursOf(sec) })).sort((a, b) => a.can - b.can || b.hours - a.hours || a.i - b.i);
+  // A class with a fixed day/period has one possible time: it goes before everything, or a class placed earlier can take it (2026-12-17).
+  const order = sections.map((sec, i) => ({ i, fixed: sec.fixedSlotId != null ? 0 : 1, can: can(sec), hours: hoursOf(sec) }))
+    .sort((a, b) => a.fixed - b.fixed || a.can - b.can || b.hours - a.hours || a.i - b.i);
   // Records class i at `g` as taken, for the classes placed after it.
   const occupy = (i, g) => {
     const sec = sections[i], skey = keyOf(sec);

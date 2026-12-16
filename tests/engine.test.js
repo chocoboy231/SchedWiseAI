@@ -1041,6 +1041,23 @@
     }
   });
 
+  test("Generate: a class with a fixed time is placed before a class only one teacher can take, so it keeps its time free", () => {
+    // Found 2026-12-17 with a college workbook: a BSHM-1A lab that only one teacher could take was placed first, at Sat 8:00 AM,
+    // and its students' class fixed at Sat P2 then had nowhere to go. Here: teacher A can only teach Sat P1-P6, so the lab first
+    // took the start of Saturday, on top of the 3-hour lecture fixed at Sat P1.
+    const free = [1, 2, 3, 4, 5, 6].map(p => periodAt("Sat", p));
+    const faculty = [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 24, unavailableSlotIds: SLOTS.map(s => s.id).filter(id => !free.includes(id)), preferredDays: [] },
+      { id: 1, name: "B", specializations: ["Networking"], maxUnits: 24, unavailableSlotIds: [], preferredDays: [] },
+      { id: 2, name: "C", specializations: ["Networking"], maxUnits: 24, unavailableSlotIds: [], preferredDays: [] }];
+    const rooms = [{ id: 0, name: "Lab", type: "laboratory", capacity: 40 }];
+    const sections = [sec({ sectionName: "BSHM-1A", units: 1, labUnits: 1 }),                                     // a 3-hour lab only A can take
+      sec({ sectionName: "BSHM-1A", requiredSpecialization: "Networking", roomTypeRequired: "online", fixedSlotId: periodAt("Sat", 1) })];
+    const r = E.runGA(faculty, rooms, sections, SLOTS, { generations: 1, popSize: 1 });   // the seed alone: no random schedule can hide it
+    eq(r.violations.total, 0, JSON.stringify(r.violations));
+    eq(r.genes[1].slotId, slotAt("Sat", 1), "the fixed class is at its time");
+    assert(r.genes[0].slotId >= slotAt("Sat", 1) + 6, "the lab after it, on Saturday: " + r.genes[0].slotId);
+  });
+
   test("a class that fits nowhere without moving others keeps its place and is listed, now and at the next update", () => {
     const faculty = [{ id: 0, name: "A", specializations: ["Programming"], maxUnits: 21, unavailableSlotIds: [], preferredDays: [] }, { id: 1, name: "B", specializations: ["Networking"], maxUnits: 21, unavailableSlotIds: [], preferredDays: [] }];
     const online = over => sec(Object.assign({ roomTypeRequired: "online", sectionName: "BSIT-1A" }, over));

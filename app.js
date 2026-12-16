@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-16T17:15:17.559Z with Babel 7.23.5. source-hash: 140af033bdf73e */
+   Built 2026-12-16T19:21:30.517Z with Babel 7.23.5. source-hash: 563cb55527d44 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -1514,6 +1514,100 @@ function LockedNote({
 // Keyboard and screen-reader support: Esc closes the pop-up (the one on top, when there are
 // two), focus moves into it when it opens (first box, else the close button) and goes back to whatever was focused before
 // when it closes, and it is announced as a dialog with its title.
+// Accordion: a titled section that opens and closes (its header is one button). summary: a few words on the right of the
+// header. forceOpen: opens it (and keeps it open), e.g. when "Upload school data" asks for the importer inside. The body
+// stays in the page while closed, so what is typed in it is kept. shortcut: open state is not saved; save it per account
+// if users ask.
+function Accordion({
+  title,
+  icon: Ic,
+  summary,
+  defaultOpen,
+  forceOpen,
+  children
+}) {
+  const [open, setOpen] = useState(!!defaultOpen);
+  if (forceOpen && !open) setOpen(true);
+  const id = React.useId();
+  return /*#__PURE__*/React.createElement("div", {
+    className: "no-print bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-expanded": open,
+    "aria-controls": id,
+    onClick: () => setOpen(!open),
+    className: "w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
+  }, Ic && /*#__PURE__*/React.createElement(Ic, {
+    size: 16,
+    className: "text-slate-500 shrink-0"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "flex-1 font-medium text-slate-800 text-sm"
+  }, title), summary && /*#__PURE__*/React.createElement("span", {
+    className: "text-xs font-medium text-slate-500 text-right"
+  }, summary), /*#__PURE__*/React.createElement(IconChevronDown, {
+    size: 18,
+    className: "text-slate-400 shrink-0 transition-transform " + (open ? "rotate-180" : "")
+  })), /*#__PURE__*/React.createElement("div", {
+    id: id,
+    hidden: !open,
+    className: "px-4 pb-4 pt-1"
+  }, children));
+}
+
+// MenuButton: a button that opens a short list of choices under it (items: [{ label, icon, onClick }]). The list closes
+// on a choice, on Escape and on a click anywhere else.
+function MenuButton({
+  label,
+  items
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = e => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    const esc = e => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return /*#__PURE__*/React.createElement("div", {
+    ref: ref,
+    className: "relative"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setOpen(!open),
+    "aria-haspopup": "menu",
+    "aria-expanded": open,
+    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
+  }, label, " ", /*#__PURE__*/React.createElement(IconChevronDown, {
+    size: 16
+  })), open && /*#__PURE__*/React.createElement("div", {
+    role: "menu",
+    className: "absolute right-0 top-full mt-1.5 z-30 w-64 bg-white rounded-xl shadow-lg border border-slate-100 p-1.5"
+  }, items.map(it => {
+    const Ic = it.icon;
+    return /*#__PURE__*/React.createElement("button", {
+      key: it.label,
+      type: "button",
+      role: "menuitem",
+      onClick: () => {
+        setOpen(false);
+        it.onClick();
+      },
+      className: "w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
+    }, Ic && /*#__PURE__*/React.createElement(Ic, {
+      size: 16,
+      className: "text-slate-500"
+    }), it.label);
+  })));
+}
 function Modal({
   title,
   onClose,
@@ -2566,6 +2660,51 @@ function RoomModal({
 // busy (a Dean's or Program Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
 // "AI suggestions": the three best teachers for the times chosen (E.suggestTeachers, the GA's rules); the Faculty list is in
 // the same order, with what stops each one. genes: the schedule's classes.
+// ClassDetailsModal: what a click on a class (Class Schedules) shows, to everyone: subject, section, teacher, room, when it
+// meets and its platform codes. canChange (may edit, not locked): a button that opens AssignmentModal (onChange). A Faculty
+// Member is told whom to ask instead.
+function ClassDetailsModal({
+  section,
+  gene,
+  faculty,
+  roomById,
+  canChange,
+  onChange,
+  isFaculty,
+  onClose
+}) {
+  const meetings = shownMeetings(section, gene).sort((a, b) => a.start - b.start),
+    room = roomById[gene.roomId];
+  const row = (label, value) => /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-4 py-2.5 border-b border-slate-100 last:border-0"
+  }, /*#__PURE__*/React.createElement("dt", {
+    className: "w-28 shrink-0 text-slate-500"
+  }, label), /*#__PURE__*/React.createElement("dd", {
+    className: "min-w-0 text-slate-900 font-medium"
+  }, value));
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: nameOfClass(section),
+    onClose: onClose
+  }, /*#__PURE__*/React.createElement("dl", {
+    className: "text-sm"
+  }, row("Subject", section.subjectName), row("Section", section.sectionName + (section.program ? " (" + section.program + ", " + yearLabel(section.yearLevel) + ")" : "")), row("Teacher", faculty ? faculty.name : "No teacher yet"), row("Room", roomLabel(gene.roomId, roomById) + (room ? " · " + section.enrolledStudents + "/" + room.capacity + " seats" : "")), row("When", meetings.length ? meetings.map((m, k) => /*#__PURE__*/React.createElement("div", {
+    key: k
+  }, (m.label ? m.label + ": " : "") + m.at.label)) : "Not scheduled yet"), E.codesOf(section).length > 0 && row("Class codes", /*#__PURE__*/React.createElement(ClassCodes, {
+    section: section
+  }))), canChange ? /*#__PURE__*/React.createElement("div", {
+    className: "mt-5 flex flex-wrap justify-end gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClose,
+    className: "text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+  }, "Close"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onChange,
+    className: "text-sm font-medium px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0b1d4a]"
+  }, "Change time, room or teacher\u2026")) : isFaculty && /*#__PURE__*/React.createElement("p", {
+    className: "mt-4 text-xs text-slate-500"
+  }, "Something wrong with this class? Tell your Dean or Program Chair."));
+}
 function AssignmentModal({
   assignment,
   faculty,
@@ -6590,7 +6729,7 @@ function SchoolApp({
   const [sectionModal, setSectionModal] = useState(null);
   const [roomModal, setRoomModal] = useState(null);
   const [scheduleTab, setScheduleTab] = useState("grid");
-  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Grid
+  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Timetable
   // until another page is opened.
   const [conflictFocus, setConflictFocus] = useState(null);
   useEffect(() => {
@@ -8059,6 +8198,7 @@ function SchoolApp({
     onOpenSetup: () => setImporterWanted(true),
     department: chair ? chair.department : null,
     importer: SA.can(role, "uploadData") ? schoolDataCard : null,
+    importerWanted: importerWanted,
     tab: scheduleTab,
     setTab: setScheduleTab,
     role: role,
@@ -9301,7 +9441,7 @@ function ScheduleNotice({
   }, text));
 }
 
-// NextClassCard: the class going on now, or the next one, as the Weekly Grid's card made larger: when (now, today,
+// NextClassCard: the class going on now, or the next one, as the Weekly Timetable's card made larger: when (now, today,
 // tomorrow or the weekday), the class, its subject, its room, and its codes on OrangeApps and ClassIn with Copy buttons.
 function NextClassCard({
   next,
@@ -9365,9 +9505,9 @@ function WeekSummary({
   }, status.label)), item("On your preferred days", meetings ? prefHits + " of " + meetings + (meetings > classes ? " meetings" : "") : "No classes")));
 }
 
-// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Grid's cards. Today is marked, and today's classes are
+// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Timetable's cards. Today is marked, and today's classes are
 // tagged Done (greyed, still readable), Now and Next. On a phone the other days without classes fold into one sentence.
-// "View My Full Schedule" opens the whole timetable (Weekly Grid, My Schedule, print) in a window: onOpenMySchedule.
+// "View My Full Schedule" opens the whole timetable (Weekly Timetable, My Schedule, print) in a window: onOpenMySchedule.
 const WEEK_TAGS = {
   done: "Done",
   now: "Now",
@@ -10767,14 +10907,15 @@ function UpdateSummary({
 // the last update in one sentence, with the full list (UpdateSummary) in a pop-up. Nothing after a full generation.
 function UpdateSummaryLine(props) {
   const {
-    result
+    result,
+    bare
   } = props;
   const [open, setOpen] = useState(false);
   const u = result.updateSummary;
   if (result.kind !== "update" || !u) return null;
   return /*#__PURE__*/React.createElement("div", {
-    className: "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2"
-  }, /*#__PURE__*/React.createElement("h3", {
+    className: bare ? "space-y-2" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2"
+  }, !bare && /*#__PURE__*/React.createElement("h3", {
     className: "font-semibold text-slate-900"
   }, "What changed"), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700"
@@ -11104,7 +11245,7 @@ function ClassTime({
   }, part))));
 }
 
-// GridClassLines: the lines of one meeting's card on the Weekly Grid, on screen and on paper: its time (with "Moved",
+// GridClassLines: the lines of one meeting's card on the Weekly Timetable, on screen and on paper: its time (with "Moved",
 // "New teacher" or "In conflict"), the subject and section, the teacher, and the room with the seats used.
 function GridClassLines({
   cell,
@@ -11135,7 +11276,7 @@ function GridClassLines({
   }, cell.section.enrolledStudents, "/", roomById[cell.roomId].capacity, " seats"))));
 }
 
-// GridTimeLabel: a time in the Weekly Grid's Time column, centred on the line it names (the top edge of its row),
+// GridTimeLabel: a time in the Weekly Timetable's Time column, centred on the line it names (the top edge of its row),
 // as in a calendar: a class from 7:00 to 8:30 AM runs from the 7:00 line to the 8:30 line. The white background
 // keeps the line from crossing the text.
 function GridTimeLabel({
@@ -11147,7 +11288,7 @@ function GridTimeLabel({
   }, label);
 }
 
-// WeeklyGridPrint: the Weekly Grid on paper. One row per time a class starts (Monday to Saturday across, as there are no
+// WeeklyGridPrint: the Weekly Timetable on paper. One row per time a class starts (Monday to Saturday across, as there are no
 // classes on Sunday), each meeting a card with its whole time. The screen's grid is drawn in half-hour rows; there, a
 // cell that covers several rows cannot grow when a card moves to the next page, so cards would slide under the next ones.
 // A plain row simply continues on the next page, and a card is never split. It is drawn only while printing.
@@ -11180,7 +11321,7 @@ function WeeklyGridPrint({
   })))))))));
 }
 
-// ClassCodesButton: opens the Class codes window, from Class Schedules and from Subjects.
+// ClassCodesButton: opens the Class codes window, from Subjects (Class Schedules has it under More).
 function ClassCodesButton({
   onClick
 }) {
@@ -11208,7 +11349,8 @@ function ScheduleStatusCard({
   canGenerate,
   approvals,
   onSignoff,
-  onUnlock
+  onUnlock,
+  bare
 }) {
   const [reason, setReason] = useState(null); // { id, text }: the part whose "Not yet" reason is being written
   const [sending, setSending] = useState(false);
@@ -11229,10 +11371,10 @@ function ScheduleStatusCard({
     if (ok) setReason(null);
   }
   return /*#__PURE__*/React.createElement("div", {
-    className: "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"
+    className: bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
-  }, /*#__PURE__*/React.createElement("h3", {
+  }, !bare && /*#__PURE__*/React.createElement("h3", {
     className: "font-semibold text-slate-900 whitespace-nowrap"
   }, "Schedule status"), canBuild && canGenerate && !locked && /*#__PURE__*/React.createElement("button", {
     onClick: onGenerate,
@@ -11336,14 +11478,15 @@ function ScheduleStatusCard({
 function AiResultCard({
   result,
   facultyById,
-  timeSlots
+  timeSlots,
+  bare
 }) {
   const [open, setOpen] = useState(false);
   const c = E.preferredDayCounts(result.genes, facultyById, timeSlots);
   if (c.preferred + c.other === 0) return null;
   return /*#__PURE__*/React.createElement("div", {
-    className: "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"
-  }, /*#__PURE__*/React.createElement("h3", {
+    className: bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"
+  }, !bare && /*#__PURE__*/React.createElement("h3", {
     className: "font-semibold text-slate-900"
   }, "How the AI did"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-500"
@@ -11372,12 +11515,17 @@ function AiResultCard({
   })));
 }
 
+// secondTabLabel: the name of Class Schedules' one-teacher tab for each role.
+function secondTabLabel(role) {
+  return role === "admin" ? "Faculty" : role === "faculty" ? "My Schedule" : "My Faculty"; // dean and chair: "My Faculty"
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • The timetable on the left, with its tools (Class codes, Schedule history, Export CSV, Print/PDF)
 //   • For those who see the whole timetable, cards on the right: ScheduleStatusCard (Approve/Reject),
 //     AiResultCard (Super Admin), What changed (UpdateSummaryLine) and the Excel importer (importer, Super Admin)
-//   • "Weekly Grid": builds grid[day][period] from the genes, then draws it
-//   • "By Faculty" / "My Schedule": one person's classes in time order
+//   • "Weekly Timetable": builds grid[day][period] from the genes, then draws it
+//   • "Faculty" / "My Faculty" / "My Schedule" (secondTabLabel): one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role, nor while the schedule is locked).
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
@@ -11414,7 +11562,8 @@ function SchedulesPage({
   restoreLockedWhy,
   focus,
   onBackToConflicts,
-  importer
+  importer,
+  importerWanted
 }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
@@ -11425,6 +11574,8 @@ function SchedulesPage({
     canEditClass = canEdit && !locked; // an approved schedule is locked
   const seeWhole = SA.can(role, "seeWholeTimetable");
   const shownGene = g => seeWhole || myFacultyId != null && g.facultyId === myFacultyId;
+  const [detailsIndex, setDetailsIndex] = useState(null); // the class whose Class details pop-up is open
+  const [printOpen, setPrintOpen] = useState(false); // the Print or download pop-up
   const [historyOpen, setHistoryOpen] = useState(false); // the Schedule history window (history: the Super Admin's)
   // Course and section view of the timetable (those who see the whole timetable; see
   // courseOptions). Remembered for this account. A course or section that no longer exists
@@ -11451,7 +11602,7 @@ function SchedulesPage({
     }, 60);
     return () => clearTimeout(t);
   }, [printingSections]);
-  // The paper version of the Weekly Grid (WeeklyGridPrint) exists only while printing: drawing every class twice
+  // The paper version of the Weekly Timetable (WeeklyGridPrint) exists only while printing: drawing every class twice
   // on screen would slow a big timetable down. The browser says when it is about to print (the Print button and
   // Ctrl+P alike), and flushSync draws the paper version before it takes the page.
   const [printingGrid, setPrintingGrid] = useState(false);
@@ -11496,19 +11647,47 @@ function SchedulesPage({
   // For those who see the whole timetable, the cards go in a column on the right of it (under it below 1280 px);
   // they never print, and the timetable prints full width. A Faculty Member's page keeps one column.
   const twoColumns = seeWhole && (!!result || !!importer);
+  // How the AI did: the Super Admin's, when there are placed classes to score (AiResultCard is empty otherwise).
+  const aiCounts = result && !department && SA.can(role, "seeConvergence") ? E.preferredDayCounts(result.genes, facultyById, timeSlots) : null;
+  const showAi = !!aiCounts && aiCounts.preferred + aiCounts.other > 0;
   const withCards = left => !twoColumns ? left : /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_18rem] gap-5 items-start print:block"
   }, left, /*#__PURE__*/React.createElement("aside", {
-    className: "no-print space-y-5 min-w-0"
-  }, statusCard, result && !department && SA.can(role, "seeConvergence") && /*#__PURE__*/React.createElement(AiResultCard, {
-    result: result,
-    facultyById: facultyById,
-    timeSlots: timeSlots
-  }), result && /*#__PURE__*/React.createElement(UpdateSummaryLine, {
+    className: "no-print space-y-3 min-w-0"
+  }, result && /*#__PURE__*/React.createElement(Accordion, {
+    title: "Schedule status",
+    icon: IconCheck,
+    summary: result.approvalStatus || "Pending Review",
+    defaultOpen: true
+  }, React.cloneElement(statusCard, {
+    bare: true
+  })), result && result.kind === "update" && result.updateSummary && /*#__PURE__*/React.createElement(Accordion, {
+    title: "What changed",
+    icon: IconHistory,
+    defaultOpen: true,
+    summary: gaveClasses(result) ? result.updateSummary.moved + " given" : result.updateSummary.moved + " moved"
+  }, /*#__PURE__*/React.createElement(UpdateSummaryLine, {
     result: result,
     sections: sections,
-    facultyById: facultyById
-  }), importer));
+    facultyById: facultyById,
+    bare: true
+  })), showAi && /*#__PURE__*/React.createElement(Accordion, {
+    title: "How the AI did",
+    icon: IconChart
+  }, /*#__PURE__*/React.createElement(AiResultCard, {
+    result: result,
+    facultyById: facultyById,
+    timeSlots: timeSlots,
+    bare: true
+  })), importer && /*#__PURE__*/React.createElement(Accordion, {
+    title: "Upload a workbook",
+    icon: IconUpload,
+    summary: "Excel importer",
+    defaultOpen: !result,
+    forceOpen: importerWanted
+  }, React.cloneElement(importer, {
+    bare: true
+  }))));
   if (!result) {
     return withCards( /*#__PURE__*/React.createElement("div", {
       className: "min-w-0 space-y-5"
@@ -11537,7 +11716,7 @@ function SchedulesPage({
   const facultyList = seeWhole ? faculty : faculty.filter(f => f.id === myFacultyId);
   const activeFacultyId = !seeWhole ? myFacultyId : selectedFacultyId != null ? selectedFacultyId : facultyList[0]?.id;
 
-  // Build the weekly grid: grid["Mon"] = every meeting held on Monday. Several sections can meet at the same time in
+  // Build the weekly timetable: grid["Mon"] = every meeting held on Monday. Several sections can meet at the same time in
   // different rooms (or online). Removed and unscheduled classes have no meetings.
   const grid = {};
   E.DAYS.forEach(d => grid[d] = []);
@@ -11565,7 +11744,7 @@ function SchedulesPage({
   const rows = E.halfHourRows();
   const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
   // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
-  const lineCls = first => " border-x border-t border-x-[#E3E8F0] " + (first ? "border-t-[#C9D2E0]" : "border-t-[#EFF2F7]");
+  const lineCls = first => " border-x border-t border-x-[#E8ECF2] " + (first ? "border-t-[#D5DCE7]" : "border-t-[#F1F4F8]"); // light, so the classes stand out
   // The thin rows above the first line and below the last one, where half of 7:00 AM and 8:30 PM is written.
   const edgeRow = (height, bottom) => /*#__PURE__*/React.createElement("tr", {
     "aria-hidden": bottom ? undefined : true
@@ -11598,13 +11777,101 @@ function SchedulesPage({
   const printDetails = [seeWhole && courseView.course !== "all" && (courseView.section === "all" ? "All sections" : courseView.course), semesterText(viewShared("semester")), viewShared("schoolYear") && "School year " + viewShared("schoolYear"), result.approvalStatus || "Pending Review", seeWhole && !result.feasible && "⚠ " + countOf(result.violations.total, "conflict", "conflicts") + " remaining in the schedule", notScheduled > 0 && countOf(notScheduled, "class", "classes") + " not scheduled"].filter(Boolean).join(" · ");
   // The section timetables to print: every section of the chosen course, or the chosen section.
   const printTimetables = printingSections && courseView.course !== "all" ? sectionTimetables(sections, result.genes, courseView.course, facultyById, roomById).filter(t => courseView.section === "all" || t.section === courseView.section) : [];
+
+  // Export CSV: one row per meeting (a lecture's room is "Online"); a class with none has one "Unscheduled" row.
+  const exportCsv = () => {
+    const rows = result.genes.flatMap((g, i) => {
+      const sec = sections[i],
+        fac = facultyById[g.facultyId];
+      if (!sec) return []; // safety: a gene with no matching subject is skipped
+      if (!shownGene(g)) return []; // a Faculty Member exports only their own classes
+      if (!inView(i)) return []; // the chosen course and section
+      const row = (day, time, type, room) => [day, time, sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), type, fac ? fac.name : "", room].concat(codeValues(sec));
+      const meetings = shownMeetings(sec, g);
+      return meetings.length ? meetings.map(m => row(m.at.day, m.at.label, m.roomId === E.ONLINE_ROOM_ID ? "Online" : "Laboratory", roomLabel(m.roomId, roomById))) : [row("Unscheduled", "", classTypeLabel(sec), "")];
+    });
+    const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
+    downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day", "Time", "Program", "Code", "Subject", "Section", "Year Level", "Class Type", "Faculty", "Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
+  };
+  // The section-timetables choice in Print or download: its name once a course with sections is chosen, else null.
+  const courseSections = courseView.course === "all" ? [] : sectionOptions(sections, courseView.course);
+  const sectionsLabel = !courseSections.length ? null : courseView.section === "all" ? "Print section timetables (" + courseSections.length + ")" : "Print " + courseView.section + " timetable";
+  const moreItems = [onClassCodes && {
+    label: "Class codes…",
+    icon: IconKey,
+    onClick: onClassCodes
+  }, history && {
+    label: "Schedule history (" + history.length + ")…",
+    icon: IconHistory,
+    onClick: () => setHistoryOpen(true)
+  }].filter(Boolean);
+  // The tabs, with the page's buttons on the right (Super Admin, Dean, Program Chair). Above the two columns, so the side
+  // cards start level with the Course card (or the Teacher card).
+  const tabRow = /*#__PURE__*/React.createElement("div", {
+    className: "no-print flex flex-wrap items-center justify-between gap-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    role: "tablist",
+    className: "grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto"
+  }, [["grid", IconCalendar, "Weekly Timetable"], ["faculty", IconUsers, secondTabLabel(role)]].map(([key, Ic, label]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    role: "tab",
+    "aria-selected": tab === key,
+    onClick: () => setTab(key),
+    className: "flex items-center justify-center gap-2 text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")
+  }, /*#__PURE__*/React.createElement(Ic, {
+    size: 15
+  }), " ", label))), /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setPrintOpen(true),
+    "aria-haspopup": "dialog",
+    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconPrinter, {
+    size: 15
+  }), " Print or download\u2026"), moreItems.length > 0 && /*#__PURE__*/React.createElement(MenuButton, {
+    label: "More",
+    items: moreItems
+  })));
   return /*#__PURE__*/React.createElement(React.Fragment, null, printingSections && /*#__PURE__*/React.createElement(SectionTimetablesPrint, {
     course: courseView.course,
     timetables: printTimetables,
     codes: printCodes
   }), /*#__PURE__*/React.createElement("div", {
     className: "space-y-5" + (printingSections ? " no-print" : "")
-  }, /*#__PURE__*/React.createElement(RegenerationBanner, {
+  }, detailsIndex != null && sections[detailsIndex] && result.genes[detailsIndex] && /*#__PURE__*/React.createElement(ClassDetailsModal, {
+    section: sections[detailsIndex],
+    gene: result.genes[detailsIndex],
+    roomById: roomById,
+    faculty: facultyById[result.genes[detailsIndex].facultyId],
+    isFaculty: role === "faculty",
+    canChange: canEditClass,
+    onChange: () => {
+      const i = detailsIndex;
+      setDetailsIndex(null);
+      onEditAssignment(i, result.genes[i]);
+    },
+    onClose: () => setDetailsIndex(null)
+  }), historyOpen && history && /*#__PURE__*/React.createElement(HistoryWindow, {
+    history: history,
+    currentId: result.id,
+    lockedWhy: restoreLockedWhy,
+    onRestore: h => {
+      setHistoryOpen(false);
+      onRestoreHistory(h);
+    },
+    onClose: () => setHistoryOpen(false)
+  }), printOpen && /*#__PURE__*/React.createElement(PrintDownloadModal, {
+    printLabel: tab === "grid" ? "Print this timetable" : "Print this teacher's classes",
+    sectionsLabel: sectionsLabel,
+    hasCodes: viewSections.some(s => E.codesOf(s).length > 0),
+    printCodes: printCodes,
+    onPrintCodes: setPrintCodes,
+    onPrint: () => window.print(),
+    onPrintSections: tab === "grid" ? () => setPrintingSections(true) : undefined,
+    onCsv: exportCsv,
+    onClose: () => setPrintOpen(false)
+  }), /*#__PURE__*/React.createElement(RegenerationBanner, {
     result: result,
     sections: sections,
     faculty: faculty,
@@ -11614,60 +11881,29 @@ function SchedulesPage({
     canGenerate: canGenerate && canBuild,
     onUpdate: onUpdateSchedule,
     department: department
-  }), withCards( /*#__PURE__*/React.createElement("div", {
+  }), tab === "grid" && !printingSections && /*#__PURE__*/React.createElement("style", {
+    media: "print"
+  }, "@page { size: landscape; margin: 10mm; }"), seeWhole && tabRow, withCards( /*#__PURE__*/React.createElement("div", {
     className: "min-w-0 space-y-5"
   }, !seeWhole && /*#__PURE__*/React.createElement(UpdateSummary, {
     result: result,
     sections: sections,
     facultyById: facultyById,
     onlyFacultyId: myFacultyId
-  }), !seeWhole && statusCard, tab === "grid" && !printingSections && /*#__PURE__*/React.createElement("style", {
-    media: "print"
-  }, "@page { size: landscape; margin: 10mm; }"), /*#__PURE__*/React.createElement("div", {
+  }), !seeWhole && statusCard, !seeWhole && /*#__PURE__*/React.createElement("div", {
     className: "no-print flex items-center justify-between flex-wrap gap-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => setTab("grid"),
     className: "text-sm font-medium px-4 py-2 rounded-lg " + (tab === "grid" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
-  }, "Weekly Grid"), /*#__PURE__*/React.createElement("button", {
+  }, "Weekly Timetable"), /*#__PURE__*/React.createElement("button", {
     onClick: () => setTab("faculty"),
     className: "text-sm font-medium px-4 py-2 rounded-lg " + (tab === "faculty" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
-  }, role === "faculty" ? "My Schedule" : "By Faculty")), /*#__PURE__*/React.createElement("div", {
+  }, secondTabLabel(role))), /*#__PURE__*/React.createElement("div", {
     className: "flex items-center flex-wrap gap-2"
-  }, onClassCodes && /*#__PURE__*/React.createElement(ClassCodesButton, {
-    onClick: onClassCodes
-  }), history && /*#__PURE__*/React.createElement("button", {
-    onClick: () => setHistoryOpen(true),
-    title: "The saved versions: how they were made, to compare and restore one.",
-    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconHistory, {
-    size: 15
-  }), " Schedule history (", history.length, ")"), historyOpen && history && /*#__PURE__*/React.createElement(HistoryWindow, {
-    history: history,
-    currentId: result.id,
-    lockedWhy: restoreLockedWhy,
-    onRestore: h => {
-      setHistoryOpen(false);
-      onRestoreHistory(h);
-    },
-    onClose: () => setHistoryOpen(false)
-  }), /*#__PURE__*/React.createElement("button", {
-    onClick: () => {
-      // One row per meeting (a lecture's room is "Online"); a class with none has one "Unscheduled" row.
-      const rows = result.genes.flatMap((g, i) => {
-        const sec = sections[i],
-          fac = facultyById[g.facultyId];
-        if (!sec) return []; // safety: a gene with no matching subject is skipped
-        if (!shownGene(g)) return []; // a Faculty Member exports only their own classes
-        if (!inView(i)) return []; // the chosen course and section
-        const row = (day, time, type, room) => [day, time, sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), type, fac ? fac.name : "", room].concat(codeValues(sec));
-        const meetings = shownMeetings(sec, g);
-        return meetings.length ? meetings.map(m => row(m.at.day, m.at.label, m.roomId === E.ONLINE_ROOM_ID ? "Online" : "Laboratory", roomLabel(m.roomId, roomById))) : [row("Unscheduled", "", classTypeLabel(sec), "")];
-      });
-      const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
-      downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day", "Time", "Program", "Code", "Subject", "Section", "Year Level", "Class Type", "Faculty", "Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
-    },
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: exportCsv,
     className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
   }, /*#__PURE__*/React.createElement(IconDownload, {
     size: 15
@@ -11676,7 +11912,7 @@ function SchedulesPage({
     className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
   }, /*#__PURE__*/React.createElement(IconPrinter, {
     size: 15
-  }), " Print / Save PDF"))), /*#__PURE__*/React.createElement("div", {
+  }), " Print / Save PDF"))), !seeWhole && /*#__PURE__*/React.createElement("div", {
     className: "no-print flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"
   }, /*#__PURE__*/React.createElement("span", {
     className: "flex items-center gap-1.5"
@@ -11686,23 +11922,25 @@ function SchedulesPage({
     className: "flex items-center gap-1.5"
   }, /*#__PURE__*/React.createElement("span", {
     className: "class-swatch lab"
-  }), "Laboratory"), canEdit && /*#__PURE__*/React.createElement("span", null, "\xB7 ", locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it")), tab === "grid" && seeWhole && courses.length > 0 && /*#__PURE__*/React.createElement(CourseViewBar, {
+  }), "Laboratory"), /*#__PURE__*/React.createElement("span", null, "\xB7 Click a class to see its details")), tab === "grid" && seeWhole && /*#__PURE__*/React.createElement(CourseViewBar, {
     sections: sections,
     courses: courses,
     view: courseView,
     onChange: setView,
     shown: sections.filter((s, i) => inView(i)).length,
     total: sections.length,
-    hasCodes: viewSections.some(s => E.codesOf(s).length > 0),
-    printCodes: printCodes,
-    onPrintCodes: setPrintCodes,
-    onPrintSections: () => setPrintingSections(true)
+    hint: !canEdit ? "Click a class to see its details." : locked ? "Locked: click a class to see its details; classes cannot be changed until the schedule is unlocked." : "Click a class to see its details or change it."
   }), tab === "grid" && focus && /*#__PURE__*/React.createElement("div", {
     role: "status",
     className: "no-print bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
-  }, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "flex items-start gap-2"
+  }, /*#__PURE__*/React.createElement(IconAlert, {
+    size: 17,
+    className: "text-rose-600 shrink-0 mt-0.5"
+  }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
     className: "font-semibold"
-  }, focus.text), " ", locked ? "The schedule is approved, so its classes are locked: press Unlock… in Schedule status first, then click a class outlined in red." : "Click a class outlined in red to move it to another time or room."), /*#__PURE__*/React.createElement("button", {
+  }, focus.text), " ", locked ? "The schedule is approved, so its classes are locked: press Unlock… in Schedule status first, then click a class outlined in red." : "Click a class outlined in red to move it to another time or room.")), /*#__PURE__*/React.createElement("button", {
     onClick: onBackToConflicts,
     className: "shrink-0 font-medium text-rose-800 underline hover:no-underline"
   }, "Back to Conflict Detection")), tab === "grid" && /*#__PURE__*/React.createElement("div", {
@@ -11731,11 +11969,11 @@ function SchedulesPage({
   }, /*#__PURE__*/React.createElement("table", {
     className: "grid-table w-full text-xs border-collapse"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
-    className: "px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] w-24 min-w-[96px] text-xs font-medium text-slate-500"
+    className: "px-2 py-3 border border-[#E8ECF2] border-t-0 border-b-[#D5DCE7] bg-[#F8FAFC] w-24 min-w-[96px] text-xs font-medium text-slate-500"
   }, "Time"), E.CALENDAR_DAYS.map(d => /*#__PURE__*/React.createElement("th", {
     key: d,
     colSpan: d === "Sun" ? 1 : dayLanes[d].length,
-    className: "px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")
+    className: "px-2 py-3 border border-[#E8ECF2] border-t-0 border-b-[#D5DCE7] bg-[#F8FAFC] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")
   }, d)))), /*#__PURE__*/React.createElement("tbody", null, edgeRow("h-2.5", false), rows.map((row, r) => /*#__PURE__*/React.createElement("tr", {
     key: row.minutes
   }, /*#__PURE__*/React.createElement("td", {
@@ -11773,8 +12011,8 @@ function SchedulesPage({
           className: "grid-period h-full flex"
         }, /*#__PURE__*/React.createElement("div", {
           "data-conflict": inConflict.has(cell.section.id) || undefined,
-          onClick: () => canEditClass && onEditAssignment(cell.index, result.genes[cell.index]),
-          className: classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " + (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")
+          onClick: () => setDetailsIndex(cell.index),
+          className: classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min cursor-pointer hover:brightness-95 transition"
         }, /*#__PURE__*/React.createElement(GridClassLines, {
           cell: cell,
           moved: inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel,
@@ -11782,16 +12020,22 @@ function SchedulesPage({
         }))))
       );
     });
-  }))), edgeRow("h-4", true)))), tab === "faculty" && /*#__PURE__*/React.createElement("div", {
+  }))), edgeRow("h-4", true)))), tab === "faculty" && seeWhole && /*#__PURE__*/React.createElement(FacultyWeek, {
+    teacher: facultyById[activeFacultyId],
+    facultyList: facultyList,
+    department: department,
+    onPick: id => setSelectedFacultyId(id),
+    onGiveClasses: onGiveClasses,
+    onOpen: i => setDetailsIndex(i),
+    classes: result.genes.map((g, i) => ({
+      index: i,
+      section: sections[i],
+      gene: g
+    })).filter(c => c.section && c.gene.facultyId === activeFacultyId),
+    roomById: roomById
+  }), tab === "faculty" && !seeWhole && /*#__PURE__*/React.createElement("div", {
     className: "bg-white rounded-2xl shadow-sm border border-slate-100 p-6"
-  }, seeWhole && /*#__PURE__*/React.createElement("select", {
-    value: activeFacultyId,
-    onChange: e => setSelectedFacultyId(Number(e.target.value)),
-    className: "border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-  }, facultyList.map(f => /*#__PURE__*/React.createElement("option", {
-    key: f.id,
-    value: f.id
-  }, f.name, f.shared ? " (shared)" : ""))), onGiveClasses && facultyById[activeFacultyId] && /*#__PURE__*/React.createElement("button", {
+  }, onGiveClasses && facultyById[activeFacultyId] && /*#__PURE__*/React.createElement("button", {
     onClick: () => onGiveClasses(activeFacultyId),
     className: "no-print ml-2 inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg align-top"
   }, /*#__PURE__*/React.createElement(IconCalendarPlus, {
@@ -11813,8 +12057,8 @@ function SchedulesPage({
     const sec = sections[i];
     return /*#__PURE__*/React.createElement("div", {
       key: i,
-      onClick: () => canEditClass && onEditAssignment(i, g),
-      className: "flex items-center justify-between border border-slate-100 rounded-lg px-4 py-2.5 " + (canEditClass ? "cursor-pointer hover:bg-slate-50 transition-colors" : "")
+      onClick: () => setDetailsIndex(i),
+      className: "flex items-center justify-between border border-slate-100 rounded-lg px-4 py-2.5 cursor-pointer hover:bg-slate-50 transition-colors"
     }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
       className: "font-medium text-slate-900 text-sm"
     }, sec.subjectCode, " \u2014 ", sec.subjectName), /*#__PURE__*/React.createElement("div", {
@@ -11829,9 +12073,153 @@ function SchedulesPage({
   }, "No sections assigned to this faculty member in the current schedule.")))))));
 }
 
-// CourseViewBar: the Course and Section filters above the Weekly Grid, how many classes are
-// shown, and "Print section timetables" (one page per section of the chosen course, for students),
-// with or without the platform codes when any of these classes has one.
+// FacultyWeek: Class Schedules' Faculty / My Faculty tab (Super Admin, Dean, Program Chair): a teacher picker, then the
+// teacher's week as a strip, Monday to Saturday, in the same cards as a teacher's My week (MyWeek); today is marked.
+// Clicking a class opens its Class details (onOpen(index)). classes: [{ index, section, gene }]. A class not placed yet is
+// listed under the strip.
+function FacultyWeek({
+  teacher,
+  facultyList,
+  department,
+  onPick,
+  onGiveClasses,
+  onOpen,
+  classes,
+  roomById
+}) {
+  const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+  const meetings = classes.flatMap(c => shownMeetings(c.section, c.gene).map(m => ({
+    ...m,
+    c
+  })));
+  const unplaced = classes.filter(c => !shownMeetings(c.section, c.gene).length);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "space-y-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-end gap-3"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "text-sm text-slate-600"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "block text-xs font-medium mb-1"
+  }, "Teacher"), /*#__PURE__*/React.createElement("select", {
+    value: teacher ? teacher.id : "",
+    onChange: e => onPick(Number(e.target.value)),
+    className: "border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white min-w-[16rem] focus:outline-none focus:ring-2 focus:ring-amber-400"
+  }, facultyList.map(f => /*#__PURE__*/React.createElement("option", {
+    key: f.id,
+    value: f.id
+  }, f.name, f.shared ? " (shared)" : "")))), onGiveClasses && teacher && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => onGiveClasses(teacher.id),
+    className: "inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2.5 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconCalendarPlus, {
+    size: 15
+  }), " Give classes\u2026")), /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl shadow-sm border border-slate-100 p-4 space-y-3"
+  }, teacher && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-medium text-slate-900"
+  }, teacher.name), " \xB7 ", countOf(classes.length, "class", "classes"), ", ", countOf(meetings.length, "meeting", "meetings"), " a week", teacher.shared && department && /*#__PURE__*/React.createElement("span", {
+    className: "block text-xs text-slate-500 mt-1"
+  }, teacher.name, " also teaches for other departments (", countOf(teacher.unitsElsewhere, "hour"), "). Only the classes of ", department.name, " are shown.")), classes.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "text-sm text-slate-400 text-center py-8"
+  }, "No sections assigned to this faculty member in the current schedule.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "my-week grid grid-cols-1 sm:grid-cols-3 2xl:grid-cols-6 gap-2 sm:gap-2.5"
+  }, E.DAYS.map(d => {
+    const list = meetings.filter(m => m.at.day === d).sort((a, b) => a.start - b.start),
+      isToday = d === today;
+    return /*#__PURE__*/React.createElement("div", {
+      key: d,
+      className: "min-w-0 rounded-xl p-2.5 sm:min-h-[132px] " + (isToday ? "bg-[#FFFBEB] ring-1 ring-inset ring-[#F7E3A3]" : "bg-[#F6F8FB]")
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center justify-between gap-1.5 mx-0.5 mb-2 text-sm font-medium text-[#0B1D4A]"
+    }, d, isToday && /*#__PURE__*/React.createElement("span", {
+      className: "text-xs font-medium text-[#845400] bg-[#FDECB5] px-2 py-px rounded-full"
+    }, "Today")), list.length === 0 ? /*#__PURE__*/React.createElement("div", {
+      className: "text-[13px] text-slate-400 mx-0.5"
+    }, "No classes") : /*#__PURE__*/React.createElement("div", {
+      className: "space-y-2"
+    }, list.map((m, k) => /*#__PURE__*/React.createElement("button", {
+      key: k,
+      type: "button",
+      onClick: () => onOpen(m.c.index),
+      title: "See this class's details",
+      className: classCardCls(m.c.section, false, m.roomId === E.ONLINE_ROOM_ID) + " block w-full text-left cursor-pointer"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "cc-time"
+    }, /*#__PURE__*/React.createElement(ClassTime, {
+      time: m.at.time
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "cc-code"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "whitespace-nowrap"
+    }, m.c.section.subjectCode), " \xB7 ", /*#__PURE__*/React.createElement("span", {
+      className: "whitespace-nowrap"
+    }, m.c.section.sectionName)), /*#__PURE__*/React.createElement("div", {
+      className: "cc-room"
+    }, m.label && m.label + " · ", roomLabel(m.roomId, roomById))))));
+  })), unplaced.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600"
+  }, "Not scheduled yet: ", unplaced.map((c, k) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: c.index
+  }, k > 0 && ", ", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => onOpen(c.index),
+    className: "font-medium text-[#0B1D4A] underline hover:no-underline"
+  }, c.section.subjectCode, " \xB7 ", c.section.sectionName)))), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500"
+  }, "Click a class to see its details."))));
+}
+
+// PrintDownloadModal ("Print or download…", Class Schedules): the page's printing and export choices, each explained in a
+// line. A choice closes the pop-up first and acts a moment later, so the pop-up is never what prints.
+// sectionsLabel: the section-timetables choice's name, or null when no course is chosen (then it is greyed).
+function PrintDownloadModal({
+  printLabel,
+  sectionsLabel,
+  hasCodes,
+  printCodes,
+  onPrintCodes,
+  onPrint,
+  onPrintSections,
+  onCsv,
+  onClose
+}) {
+  const act = fn => () => {
+    onClose();
+    setTimeout(fn, 0);
+  };
+  const choice = (Ic, title, text, onClick) => /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClick,
+    disabled: !onClick,
+    className: "w-full text-left flex gap-3 p-4 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200"
+  }, /*#__PURE__*/React.createElement(Ic, {
+    size: 20,
+    className: "text-[#0b1d4a] mt-0.5 shrink-0"
+  }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
+    className: "block font-semibold text-slate-900 text-sm"
+  }, title), /*#__PURE__*/React.createElement("span", {
+    className: "block text-xs text-slate-500 mt-0.5"
+  }, text)));
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Print or download",
+    onClose: onClose
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "space-y-3"
+  }, choice(IconPrinter, printLabel, "What you see now. The weekly timetable prints on landscape paper; in the print window you can also save it as a PDF.", act(onPrint)), onPrintSections !== undefined && choice(IconPrinter, sectionsLabel || "Print a timetable for each section", sectionsLabel ? "One page per section, to hand to students." : "Choose a course above the timetable first.", sectionsLabel ? act(onPrintSections) : null), sectionsLabel && hasCodes && /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2 text-sm text-slate-600 pl-4"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    className: "accent-amber-500",
+    checked: printCodes,
+    onChange: e => onPrintCodes(e.target.checked)
+  }), "Include platform codes on the section timetables"), choice(IconDownload, "Download as a spreadsheet", "A CSV file that opens in Excel: one row per class meeting, for the classes shown.", act(onCsv))));
+}
+
+// CourseViewBar: above the Weekly Timetable, in one place, what is shown: the Course and Section choice, how many classes,
+// the colour key and how to open a class (hint). Printing the sections' timetables is in Print or download.
 function CourseViewBar({
   sections,
   courses,
@@ -11839,16 +12227,15 @@ function CourseViewBar({
   onChange,
   shown,
   total,
-  hasCodes,
-  printCodes,
-  onPrintCodes,
-  onPrintSections
+  hint
 }) {
   const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
-  const sel = "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
+  const sel = "border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
   return /*#__PURE__*/React.createElement("div", {
-    className: "no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-center gap-3"
-  }, /*#__PURE__*/React.createElement("label", {
+    className: "no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 space-y-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-3"
+  }, courses.length > 0 && /*#__PURE__*/React.createElement("label", {
     className: "flex items-center gap-2 text-sm text-slate-600"
   }, "Course", /*#__PURE__*/React.createElement("select", {
     className: sel,
@@ -11878,21 +12265,22 @@ function CourseViewBar({
     value: s
   }, s)))), /*#__PURE__*/React.createElement("span", {
     className: "text-xs text-slate-500"
-  }, "Showing ", shown, " of ", countOf(total, "class", "classes")), view.course !== "all" && sectionList.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "sm:ml-auto flex flex-wrap items-center gap-3"
-  }, hasCodes && /*#__PURE__*/React.createElement("label", {
-    className: "flex items-center gap-2 text-sm text-slate-600"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "checkbox",
-    className: "accent-amber-500",
-    checked: printCodes,
-    onChange: e => onPrintCodes(e.target.checked)
-  }), "Include platform codes"), /*#__PURE__*/React.createElement("button", {
-    onClick: onPrintSections,
-    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconPrinter, {
-    size: 15
-  }), " ", view.section === "all" ? "Print section timetables (" + sectionList.length + ")" : "Print " + view.section + " timetable")));
+  }, "Showing ", /*#__PURE__*/React.createElement("b", {
+    className: "text-slate-700"
+  }, shown), " of ", countOf(total, "class", "classes")), /*#__PURE__*/React.createElement("span", {
+    className: "flex items-center gap-1.5 text-xs text-slate-500"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "class-swatch online"
+  }), "Online"), /*#__PURE__*/React.createElement("span", {
+    className: "flex items-center gap-1.5 text-xs text-slate-500"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "class-swatch lab"
+  }), "Laboratory")), /*#__PURE__*/React.createElement("p", {
+    className: "flex items-center gap-2 text-xs text-slate-500"
+  }, /*#__PURE__*/React.createElement(IconInfo, {
+    size: 15,
+    className: "text-slate-400 shrink-0"
+  }), hint));
 }
 
 // HistoryWindow ("Schedule history", the Super Admin's, from Class Schedules; the Schedule History page until 2026-12-03):
@@ -12092,7 +12480,7 @@ function conflictText(e, t) {
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
 // and for the Super Admin each conflict in words (conflictText), two at a time under each rule (Paged), so a rule with many
-// does not make a long list. Clicking one opens the Weekly Grid with its classes outlined in red, to be moved by hand
+// does not make a long list. Clicking one opens the Weekly Timetable with its classes outlined in red, to be moved by hand
 // (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.
@@ -12625,6 +13013,7 @@ function RestorePasswordModal({
 // lockedWhy: the schedule is approved and locked, so a file can be checked but not put in place of the data.
 // codesLost(subjects): how many classes have platform codes now that the checked file does not have for them.
 function SchoolDataCard({
+  bare,
   wanted,
   onShown,
   datasetKind,
@@ -12788,8 +13177,8 @@ function SchoolDataCard({
   const lost = confirming && check && check.data ? codesLost(check.data.sections) : 0;
   return /*#__PURE__*/React.createElement("div", {
     ref: cardRef,
-    className: "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
+    className: bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"
+  }, /*#__PURE__*/React.createElement("div", null, !bare && /*#__PURE__*/React.createElement("h2", {
     className: "font-semibold text-slate-900 flex items-center gap-2"
   }, /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true",

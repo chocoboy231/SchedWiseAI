@@ -3992,7 +3992,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [sectionModal, setSectionModal] = useState(null);
   const [roomModal, setRoomModal] = useState(null);
   const [scheduleTab, setScheduleTab] = useState("grid");
-  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Grid
+  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Timetable
   // until another page is opened.
   const [conflictFocus, setConflictFocus] = useState(null);
   useEffect(() => { if (page !== "schedules") setConflictFocus(null); }, [page]);
@@ -5710,7 +5710,7 @@ function ScheduleNotice({ result }) {
   );
 }
 
-// NextClassCard: the class going on now, or the next one, as the Weekly Grid's card made larger: when (now, today,
+// NextClassCard: the class going on now, or the next one, as the Weekly Timetable's card made larger: when (now, today,
 // tomorrow or the weekday), the class, its subject, its room, and its codes on OrangeApps and ClassIn with Copy buttons.
 function NextClassCard({ next, roomById }) {
   const when = next.state === "now" ? "Now, until " + E.clockLabel(next.slot.end)
@@ -5755,9 +5755,9 @@ function WeekSummary({ classes, meetings, prefHits, status, maxUnits }) {
   );
 }
 
-// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Grid's cards. Today is marked, and today's classes are
+// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Timetable's cards. Today is marked, and today's classes are
 // tagged Done (greyed, still readable), Now and Next. On a phone the other days without classes fold into one sentence.
-// "View My Full Schedule" opens the whole timetable (Weekly Grid, My Schedule, print) in a window: onOpenMySchedule.
+// "View My Full Schedule" opens the whole timetable (Weekly Timetable, My Schedule, print) in a window: onOpenMySchedule.
 const WEEK_TAGS = { done: "Done", now: "Now", next: "Next" };
 function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
   const { day: today, next } = todayAndNext(myClasses, now);
@@ -6852,7 +6852,7 @@ function ClassTime({ time }) {
   );
 }
 
-// GridClassLines: the lines of one meeting's card on the Weekly Grid, on screen and on paper: its time (with "Moved",
+// GridClassLines: the lines of one meeting's card on the Weekly Timetable, on screen and on paper: its time (with "Moved",
 // "New teacher" or "In conflict"), the subject and section, the teacher, and the room with the seats used.
 function GridClassLines({ cell, moved, roomById }) {
   return (
@@ -6870,7 +6870,7 @@ function GridClassLines({ cell, moved, roomById }) {
   );
 }
 
-// GridTimeLabel: a time in the Weekly Grid's Time column, centred on the line it names (the top edge of its row),
+// GridTimeLabel: a time in the Weekly Timetable's Time column, centred on the line it names (the top edge of its row),
 // as in a calendar: a class from 7:00 to 8:30 AM runs from the 7:00 line to the 8:30 line. The white background
 // keeps the line from crossing the text.
 function GridTimeLabel({ label, strong }) {
@@ -6879,7 +6879,7 @@ function GridTimeLabel({ label, strong }) {
   );
 }
 
-// WeeklyGridPrint: the Weekly Grid on paper. One row per time a class starts (Monday to Saturday across, as there are no
+// WeeklyGridPrint: the Weekly Timetable on paper. One row per time a class starts (Monday to Saturday across, as there are no
 // classes on Sunday), each meeting a card with its whole time. The screen's grid is drawn in half-hour rows; there, a
 // cell that covers several rows cannot grow when a card moves to the next page, so cards would slide under the next ones.
 // A plain row simply continues on the next page, and a card is never split. It is drawn only while printing.
@@ -7035,12 +7035,17 @@ function AiResultCard({ result, facultyById, timeSlots }) {
   );
 }
 
+// secondTabLabel: the name of Class Schedules' one-teacher tab for each role.
+function secondTabLabel(role) {
+  return role === "admin" ? "Faculty" : role === "faculty" ? "My Schedule" : "My Faculty";   // dean and chair: "My Faculty"
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • The timetable on the left, with its tools (Class codes, Schedule history, Export CSV, Print/PDF)
 //   • For those who see the whole timetable, cards on the right: ScheduleStatusCard (Approve/Reject),
 //     AiResultCard (Super Admin), What changed (UpdateSummaryLine) and the Excel importer (importer, Super Admin)
-//   • "Weekly Grid": builds grid[day][period] from the genes, then draws it
-//   • "By Faculty" / "My Schedule": one person's classes in time order
+//   • "Weekly Timetable": builds grid[day][period] from the genes, then draws it
+//   • "Faculty" / "My Faculty" / "My Schedule" (secondTabLabel): one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role, nor while the schedule is locked).
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
@@ -7072,7 +7077,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
     const t = setTimeout(() => { window.print(); setPrintingSections(false); }, 60);
     return () => clearTimeout(t);
   }, [printingSections]);
-  // The paper version of the Weekly Grid (WeeklyGridPrint) exists only while printing: drawing every class twice
+  // The paper version of the Weekly Timetable (WeeklyGridPrint) exists only while printing: drawing every class twice
   // on screen would slow a big timetable down. The browser says when it is about to print (the Print button and
   // Ctrl+P alike), and flushSync draws the paper version before it takes the page.
   const [printingGrid, setPrintingGrid] = useState(false);
@@ -7145,7 +7150,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
     ? myFacultyId
     : (selectedFacultyId != null ? selectedFacultyId : facultyList[0]?.id);
 
-  // Build the weekly grid: grid["Mon"] = every meeting held on Monday. Several sections can meet at the same time in
+  // Build the weekly timetable: grid["Mon"] = every meeting held on Monday. Several sections can meet at the same time in
   // different rooms (or online). Removed and unscheduled classes have no meetings.
   const grid = {};
   E.DAYS.forEach(d => grid[d] = []);
@@ -7209,14 +7214,14 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
       <div className="min-w-0 space-y-5">
       {!seeWhole && <UpdateSummary result={result} sections={sections} facultyById={facultyById} onlyFacultyId={myFacultyId} />}
       {!seeWhole && statusCard}
-      {/* The weekly grid prints on landscape paper (the person's own paper size), so all seven columns fit.
-          Only while the grid is open: the section timetables, By Faculty and Reports print upright, as before. */}
+      {/* The weekly timetable prints on landscape paper (the person's own paper size), so all seven columns fit.
+          Only while the grid is open: the section timetables, the Faculty tab and Reports print upright, as before. */}
       {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
       {/* The tabs, with the timetable's tools beside them. */}
       <div className="no-print flex items-center justify-between flex-wrap gap-3">
         <div className="flex gap-2">
-          <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Grid</button>
-          <button onClick={()=>setTab("faculty")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="faculty"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>{role === "faculty" ? "My Schedule" : "By Faculty"}</button>
+          <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Timetable</button>
+          <button onClick={()=>setTab("faculty")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="faculty"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>{secondTabLabel(role)}</button>
         </div>
         <div className="flex items-center flex-wrap gap-2">
           {onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
@@ -7258,7 +7263,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
         {canEdit && <span>· {locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it"}</span>}
       </div>
 
-      {/* Course and section view (Super Admin and Chair): the Weekly Grid, Export CSV and
+      {/* Course and section view (Super Admin and Chair): the Weekly Timetable, Export CSV and
           Print show only these classes; students' timetables print one page per section. */}
       {tab === "grid" && seeWhole && courses.length > 0 && (
         <CourseViewBar sections={sections} courses={courses} view={courseView} onChange={setView}
@@ -7384,7 +7389,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   );
 }
 
-// CourseViewBar: the Course and Section filters above the Weekly Grid, how many classes are
+// CourseViewBar: the Course and Section filters above the Weekly Timetable, how many classes are
 // shown, and "Print section timetables" (one page per section of the chosen course, for students),
 // with or without the platform codes when any of these classes has one.
 function CourseViewBar({ sections, courses, view, onChange, shown, total, hasCodes, printCodes, onPrintCodes, onPrintSections }) {
@@ -7555,7 +7560,7 @@ function conflictText(e, t) {
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
 // and for the Super Admin each conflict in words (conflictText), two at a time under each rule (Paged), so a rule with many
-// does not make a long list. Clicking one opens the Weekly Grid with its classes outlined in red, to be moved by hand
+// does not make a long list. Clicking one opens the Weekly Timetable with its classes outlined in red, to be moved by hand
 // (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.

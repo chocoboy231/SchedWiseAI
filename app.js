@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-16T16:47:48.672Z with Babel 7.23.5. source-hash: 13c9aadcde7b8b */
+   Built 2026-12-16T17:06:17.360Z with Babel 7.23.5. source-hash: 1e4e57f9a0cc48 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -3968,6 +3968,19 @@ function AccountModal({
   const [role, setRole] = useState(initial ? initial.role : "faculty");
   const [department, setDepartment] = useState(initial && DEP.findDepartment(departments, initial.department) ? initial.department : "");
   const chair = SA.isScoped(role); // a Dean or Program Chair
+  // A Dean's or Program Chair's name in parts (panel item 1); one named before keeps the whole name until parts are typed.
+  const [lastName, setLastName] = useState(initial && initial.lastName || "");
+  const [firstName, setFirstName] = useState(initial && initial.firstName || "");
+  const [middleName, setMiddleName] = useState(initial && initial.middleName || "");
+  const wholeName = editing && !initial.lastName ? initial.name : "";
+  const inParts = chair && (!wholeName || !!(lastName.trim() || firstName.trim() || middleName.trim()));
+  const parts = inParts ? {
+    lastName,
+    firstName,
+    middleName
+  } : {};
+  const partsShown = inParts ? SA.partsName(SA.nameParts(parts) || {}) : "";
+  const nameErr = inParts ? SA.checkNameParts(SA.nameParts(parts) || {}) : SA.checkName(name);
   const [teacher, setTeacher] = useState(() => {
     if (!initial || !initial.facultyName) return "";
     const linked = SA.linkedFaculty(initial, faculty);
@@ -4001,7 +4014,7 @@ function AccountModal({
       }
     }
     if (chair) {
-      const err = SA.checkName(name) || SA.checkEmployeeNumber(username, accounts, editing ? initial.id : undefined) || SA.checkDepartment(department, departments);
+      const err = nameErr || SA.checkEmployeeNumber(username, accounts, editing ? initial.id : undefined) || SA.checkDepartment(department, departments);
       if (err) {
         setError(err);
         return;
@@ -4012,7 +4025,7 @@ function AccountModal({
       return;
     }
     if (editing) {
-      const err = SA.checkName(name) || SA.checkChange(accounts, me.id, initial.id, {
+      const err = nameErr || SA.checkChange(accounts, me.id, initial.id, {
         kind: "edit"
       }) || (role !== initial.role ? SA.checkChange(accounts, me.id, initial.id, {
         kind: "role",
@@ -4027,6 +4040,7 @@ function AccountModal({
     setError("");
     const err = await onSave(editing ? {
       name: name.trim().replace(/\s+/g, " "),
+      ...parts,
       role,
       facultyName: role === "faculty" ? teacher : null,
       ...(chair ? {
@@ -4035,6 +4049,7 @@ function AccountModal({
       } : {})
     } : {
       name: auto ? teacher.trim().slice(0, 80) : name,
+      ...parts,
       username: auto ? autoUsername : username,
       role,
       facultyName: role === "faculty" ? teacher : "",
@@ -4064,13 +4079,42 @@ function AccountModal({
     value: r.key
   }, r.label)), !SA.ROLE_KEYS.includes(role) && /*#__PURE__*/React.createElement("option", {
     value: role
-  }, roleLabelOf(role)))), !auto && /*#__PURE__*/React.createElement(Field, {
+  }, roleLabelOf(role)))), !auto && !chair && /*#__PURE__*/React.createElement(Field, {
     label: "Full name"
   }, /*#__PURE__*/React.createElement("input", {
     className: inputCls,
     value: name,
     onChange: e => setName(e.target.value)
-  })), !auto && /*#__PURE__*/React.createElement(Field, {
+  })), chair && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-3 gap-3"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Last name"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    value: lastName,
+    onChange: e => setLastName(e.target.value),
+    placeholder: "e.g. Dela Cruz"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "First name"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    value: firstName,
+    onChange: e => setFirstName(e.target.value),
+    placeholder: "e.g. Ana"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Middle name"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: inputCls,
+    value: middleName,
+    onChange: e => setMiddleName(e.target.value),
+    placeholder: "optional"
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500 -mt-1 mb-3"
+  }, !inParts ? /*#__PURE__*/React.createElement(React.Fragment, null, "Now: ", /*#__PURE__*/React.createElement("span", {
+    className: "font-medium text-slate-700"
+  }, wholeName), ". Fill in Last name and First name to split it; left empty, the name stays as it is.") : partsShown ? /*#__PURE__*/React.createElement(React.Fragment, null, "Shown as ", /*#__PURE__*/React.createElement("span", {
+    className: "font-medium text-slate-700"
+  }, partsShown), ".") : "Without a title such as Dr. Shown as First Middle Last, for example Ana Lopez Dela Cruz.")), !auto && /*#__PURE__*/React.createElement(Field, {
     label: chair ? "Employee number (it is also the username)" : "Username"
   }, /*#__PURE__*/React.createElement("input", {
     className: inputCls,
@@ -4397,11 +4441,17 @@ function ChairsModal({
     const why = await onMake(check.rows.map(({
       employeeNo,
       name,
+      lastName,
+      firstName,
+      middleName,
       department,
       position
     }) => ({
       employeeNo,
       name,
+      lastName,
+      firstName,
+      middleName,
       department,
       position
     })));
@@ -4423,7 +4473,7 @@ function ChairsModal({
     wide: true
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-700 mb-3"
-  }, "One row per Dean or Program Chair: Employee No., Name, Department and Position (Dean or Program Chair; empty means Program Chair). Both have the same access. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Chairs sheet (or one from before, called Deans and Program Heads or Chairs) works too."), /*#__PURE__*/React.createElement("div", {
+  }, "One row per Dean or Program Chair: Employee No., Last name, First name, Middle name (no title such as Dr.), Department and Position (Dean or Program Chair; empty means Program Chair). Both have the same access. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Chairs sheet (or one from before, called Deans and Program Heads or Chairs) works too."), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap gap-3"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
@@ -5001,7 +5051,7 @@ function AccountsPage({
       className: "border-b border-slate-50 last:border-0"
     }, /*#__PURE__*/React.createElement("td", {
       className: "px-5 sm:px-6 py-3 text-slate-900 font-medium"
-    }, a.name, self && /*#__PURE__*/React.createElement("span", {
+    }, listName(a), self && /*#__PURE__*/React.createElement("span", {
       className: "ml-1.5 text-[12px] font-normal text-slate-400"
     }, "(you)")), /*#__PURE__*/React.createElement("td", {
       className: "px-3 py-3 font-mono text-xs text-slate-600"
@@ -7627,6 +7677,9 @@ function SchoolApp({
       chairs = accounts.filter(a => SA.isScoped(a.role) && DEP.findDepartment(departments, a.department)).map(a => ({
         employeeNo: a.username,
         name: a.name,
+        lastName: a.lastName,
+        firstName: a.firstName,
+        middleName: a.middleName,
         department: DEP.findDepartment(departments, a.department).name,
         position: SA.roleLabel(a.role)
       }));

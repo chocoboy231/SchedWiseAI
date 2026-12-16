@@ -80,7 +80,7 @@ Known limit: a teacher with no ID number who is renamed by hand in Edit Faculty 
 
 # Part 2: Dean and Program Chair names in parts (panel item 1, design 2026-12-17)
 
-**Status:** Proposed. Waiting for the user's go-ahead on this section. Same branch, a second commit after the roster commit.
+**Status:** Implemented and committed on this branch (2026-12-17), after the roster commit; not merged.
 
 ## Decisions confirmed with the user (2026-12-17)
 
@@ -97,7 +97,7 @@ Known limit: a teacher with no ID number who is renamed by hand in Edit Faculty 
 
 ## Accounts form
 
-- For Dean and Program Chair (and, see the open question, Super Admin), "Full name" becomes three boxes: Last name, First name, Middle name (optional), the same boxes and messages as Add Faculty.
+- For Dean and Program Chair, "Full name" becomes three boxes: Last name, First name, Middle name (optional), the same boxes and messages as Add Faculty.
 - Editing an account that has only a whole name shows that name in one box with a note, as Edit Faculty does for teachers named before parts; typing into the parts replaces it.
 - Faculty Member accounts are unchanged: their name comes from the teacher.
 - `PUT /api/accounts/:id` and `POST /api/accounts` accept and check the parts; the server builds `name` from them.
@@ -108,9 +108,9 @@ Known limit: a teacher with no ID number who is renamed by hand in Edit Faculty 
 - `DEP.chairPlan` rows carry the parts; its name checks (missing name, teacher with the same ID) use the built full name. The made account stores the parts.
 - Template examples become `Dela Cruz / Ana` and `Ramos / Jose` (no "Dr."). "Download current data" writes the parts when the account has them.
 
-## Open question for the user
+## Scope settled 2026-12-17
 
-- **Super Admin accounts too?** They use the same Accounts form and the first-setup page. Recommended: yes in the Accounts form (one rule for every typed name, fewer special cases); the first-setup page as well, so the first Super Admin is named the same way.
+- **Dean and Program Chair only.** Super Admin accounts (Accounts form and first-setup page) keep one "Full name" box. Switching a Dean or Program Chair to another role in Edit keeps the stored name.
 
 ## Acceptance criteria
 

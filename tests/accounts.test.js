@@ -106,6 +106,24 @@
     assert((await make({})).account, "a correct account is made");
   });
 
+  test("a Dean's or Program Chair's name in parts (panel item 1): built First Middle Last; others keep one whole name", async () => {
+    const [admin] = await base();
+    const make = over => A.makeAccount(Object.assign({ username: "2026-0101", role: "dean", department: "d1", password: "dean-pass-1234" }, over), [admin]);
+    const dean = (await make({ name: "ignored", lastName: " Dela  Cruz ", firstName: "Ana", middleName: "Lopez" })).account;
+    eq([dean.name, dean.lastName, dean.firstName, dean.middleName].join("|"), "Ana Lopez Dela Cruz|Dela Cruz|Ana|Lopez");
+    eq("middleName" in (await make({ lastName: "Ramos", firstName: "Jose", middleName: " " })).account, false, "an empty middle name is left out");
+    eq((await make({ lastName: "", firstName: "Ana" })).error, "Enter the person's last name.");
+    eq((await make({ lastName: "Cruz", firstName: "" , middleName: "L" })).error, "Enter the person's first name.");
+    eq((await make({ lastName: "x".repeat(60), firstName: "y".repeat(30) })).error, "The name can have at most 80 characters.");
+    const whole = (await make({ name: "Maria Santos" })).account;
+    eq([whole.name, "lastName" in whole].join(), "Maria Santos,false", "an account named in one piece, as before");
+    const admin2 = (await A.makeAccount({ name: "Ben Lim", lastName: "Lim", firstName: "Ben", username: "blim", role: "admin", password: "admin-pass-1234" }, [admin])).account;
+    eq([admin2.name, "lastName" in admin2].join(), "Ben Lim,false", "a Super Admin keeps one Full name");
+    const [kept] = A.normalizeAccounts([dean]);
+    eq([kept.lastName, kept.firstName, kept.middleName].join("|"), "Dela Cruz|Ana|Lopez", "the parts survive a reload");
+    eq("lastName" in A.normalizeAccounts([Object.assign({}, dean, { role: "admin" })])[0], false, "only a Dean or Program Chair keeps parts");
+  });
+
   // ====================================================================
   // 3. RULES
   // ====================================================================

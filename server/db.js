@@ -129,7 +129,8 @@ CREATE TABLE IF NOT EXISTS activity_log (
 const ADDED_COLUMNS = [["faculty", "id_number", "TEXT"],
   ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"],
   ["accounts", "department", "TEXT"], ["faculty", "last_name", "TEXT"], ["faculty", "first_name", "TEXT"], ["faculty", "middle_name", "TEXT"],
-  ["subjects", "lab_units", "INTEGER"], ["schedule_classes", "lecture_slot_id", "INTEGER"]];
+  ["subjects", "lab_units", "INTEGER"], ["schedule_classes", "lecture_slot_id", "INTEGER"],
+  ["accounts", "last_name", "TEXT"], ["accounts", "first_name", "TEXT"], ["accounts", "middle_name", "TEXT"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -421,22 +422,26 @@ function loadSchoolData(db, options) {
 // Accounts (in the same shape as accounts.js uses)
 // ---------------------------------------------------------------------
 const accountFromRow = r => (r ? {
-  id: r.id, username: r.username, name: r.name, role: r.role, facultyName: r.faculty_name, department: r.department,
+  id: r.id, username: r.username, name: r.name, ...SA.nameParts({ lastName: r.last_name, firstName: r.first_name, middleName: r.middle_name }),
+  role: r.role, facultyName: r.faculty_name, department: r.department,
   salt: r.password_salt, hash: r.password_hash, iterations: r.password_iterations,
   mustChangePassword: r.must_change_password === 1, disabled: r.disabled === 1,
   createdAt: r.created_at, passwordChangedAt: r.password_changed_at,
   totpSecret: r.totp_secret, totpLastStep: r.totp_last_step, twoStepSince: r.two_step_since,
 } : null);
 const accountValues = a => [a.username, a.name, a.role, a.facultyName ?? null, a.salt, a.hash, a.iterations, a.mustChangePassword ? 1 : 0,
-  a.disabled ? 1 : 0, a.createdAt ?? null, a.passwordChangedAt ?? null, a.totpSecret ?? null, a.totpLastStep ?? null, a.twoStepSince ?? null, a.department ?? null];
+  a.disabled ? 1 : 0, a.createdAt ?? null, a.passwordChangedAt ?? null, a.totpSecret ?? null, a.totpLastStep ?? null, a.twoStepSince ?? null, a.department ?? null,
+  a.lastName || null, a.firstName || null, a.middleName || null];
 function insertAccount(db, a) {
   db.prepare(`INSERT INTO accounts (id, username, name, role, faculty_name, password_salt, password_hash, password_iterations, must_change_password,
-    disabled, created_at, password_changed_at, totp_secret, totp_last_step, two_step_since, department) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    disabled, created_at, password_changed_at, totp_secret, totp_last_step, two_step_since, department, last_name, first_name, middle_name)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(a.id, ...accountValues(a));
 }
 function updateAccount(db, a) {
   db.prepare(`UPDATE accounts SET username = ?, name = ?, role = ?, faculty_name = ?, password_salt = ?, password_hash = ?, password_iterations = ?,
-    must_change_password = ?, disabled = ?, created_at = ?, password_changed_at = ?, totp_secret = ?, totp_last_step = ?, two_step_since = ?, department = ? WHERE id = ?`)
+    must_change_password = ?, disabled = ?, created_at = ?, password_changed_at = ?, totp_secret = ?, totp_last_step = ?, two_step_since = ?, department = ?,
+    last_name = ?, first_name = ?, middle_name = ? WHERE id = ?`)
     .run(...accountValues(a), a.id);
 }
 const findAccountById = (db, id) => accountFromRow(db.prepare("SELECT * FROM accounts WHERE id = ?").get(id));

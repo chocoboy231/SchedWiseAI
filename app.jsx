@@ -2438,6 +2438,15 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
   const [role, setRole] = useState(initial ? initial.role : "faculty");
   const [department, setDepartment] = useState(initial && DEP.findDepartment(departments, initial.department) ? initial.department : "");
   const chair = SA.isScoped(role);                    // a Dean or Program Chair
+  // A Dean's or Program Chair's name in parts (panel item 1); one named before keeps the whole name until parts are typed.
+  const [lastName, setLastName] = useState(initial && initial.lastName || "");
+  const [firstName, setFirstName] = useState(initial && initial.firstName || "");
+  const [middleName, setMiddleName] = useState(initial && initial.middleName || "");
+  const wholeName = editing && !initial.lastName ? initial.name : "";
+  const inParts = chair && (!wholeName || !!(lastName.trim() || firstName.trim() || middleName.trim()));
+  const parts = inParts ? { lastName, firstName, middleName } : {};
+  const partsShown = inParts ? SA.partsName(SA.nameParts(parts) || {}) : "";
+  const nameErr = inParts ? SA.checkNameParts(SA.nameParts(parts) || {}) : SA.checkName(name);
   const [teacher, setTeacher] = useState(() => {
     if (!initial || !initial.facultyName) return "";
     const linked = SA.linkedFaculty(initial, faculty);
@@ -2463,18 +2472,18 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
       if (other) { setError(teacher + " already has an account (" + other.username + ")."); return; }
     }
     if (chair) {
-      const err = SA.checkName(name) || SA.checkEmployeeNumber(username, accounts, editing ? initial.id : undefined) || SA.checkDepartment(department, departments);
+      const err = nameErr || SA.checkEmployeeNumber(username, accounts, editing ? initial.id : undefined) || SA.checkDepartment(department, departments);
       if (err) { setError(err); return; }
     }
     if (!editing && !SA.canGiveRole(me.role, role)) { setError("Only a Super Admin can make someone a Super Admin."); return; }
     if (editing) {
-      const err = SA.checkName(name) || SA.checkChange(accounts, me.id, initial.id, { kind: "edit" })
+      const err = nameErr || SA.checkChange(accounts, me.id, initial.id, { kind: "edit" })
         || (role !== initial.role ? SA.checkChange(accounts, me.id, initial.id, { kind: "role", role }) : null);
       if (err) { setError(err); return; }
     }
     setBusy(true); setError("");
-    const err = await onSave(editing ? { name: name.trim().replace(/\s+/g, " "), role, facultyName: role === "faculty" ? teacher : null, ...(chair ? { department, username } : {}) }
-      : { name: auto ? teacher.trim().slice(0, 80) : name, username: auto ? autoUsername : username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
+    const err = await onSave(editing ? { name: name.trim().replace(/\s+/g, " "), ...parts, role, facultyName: role === "faculty" ? teacher : null, ...(chair ? { department, username } : {}) }
+      : { name: auto ? teacher.trim().slice(0, 80) : name, ...parts, username: auto ? autoUsername : username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
     setBusy(false);
     if (err) setError(err);
   }
@@ -2488,7 +2497,17 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
             {!SA.ROLE_KEYS.includes(role) && <option value={role}>{roleLabelOf(role)}</option>}
           </select>
         </Field>
-        {!auto && <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>}
+        {!auto && !chair && <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>}
+        {chair && <>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label="Last name"><input className={inputCls} value={lastName} onChange={e => setLastName(e.target.value)} placeholder="e.g. Dela Cruz" /></Field>
+            <Field label="First name"><input className={inputCls} value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="e.g. Ana" /></Field>
+            <Field label="Middle name"><input className={inputCls} value={middleName} onChange={e => setMiddleName(e.target.value)} placeholder="optional" /></Field>
+          </div>
+          <p className="text-xs text-slate-500 -mt-1 mb-3">{!inParts
+            ? <>Now: <span className="font-medium text-slate-700">{wholeName}</span>. Fill in Last name and First name to split it; left empty, the name stays as it is.</>
+            : partsShown ? <>Shown as <span className="font-medium text-slate-700">{partsShown}</span>.</> : "Without a title such as Dr. Shown as First Middle Last, for example Ana Lopez Dela Cruz."}</p>
+        </>}
         {!auto && <Field label={chair ? "Employee number (it is also the username)" : "Username"}><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} disabled={editing && !chair}
           autoCapitalize="none" spellCheck={false} placeholder={chair ? "e.g. 2026-0145" : "e.g. acruz"} /></Field>}
         {role === "faculty" && (
@@ -2694,7 +2713,7 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
   }
   async function make() {
     setError(""); setBusy("Making the accounts…");
-    const why = await onMake(check.rows.map(({ employeeNo, name, department, position }) => ({ employeeNo, name, department, position })));
+    const why = await onMake(check.rows.map(({ employeeNo, name, lastName, firstName, middleName, department, position }) => ({ employeeNo, name, lastName, firstName, middleName, department, position })));
     setBusy("");
     if (why) setError(why);
   }
@@ -2703,7 +2722,7 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
   const roleNow = k => { const a = accounts.find(x => x.username === k.username); return a ? SA.roleLabel(a.role) : ""; };
   return (
     <Modal title="Deans and Program Chairs from Excel" onClose={onClose} wide>
-      <p className="text-sm text-slate-700 mb-3">One row per Dean or Program Chair: Employee No., Name, Department and Position (Dean or Program Chair; empty means Program Chair). Both have the same access. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Chairs sheet (or one from before, called Deans and Program Heads or Chairs) works too.</p>
+      <p className="text-sm text-slate-700 mb-3">One row per Dean or Program Chair: Employee No., Last name, First name, Middle name (no title such as Dr.), Department and Position (Dean or Program Chair; empty means Program Chair). Both have the same access. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Chairs sheet (or one from before, called Deans and Program Heads or Chairs) works too.</p>
       <div className="flex flex-wrap gap-3">
         <button type="button" className={btn + " disabled:opacity-50"} disabled={!!busy} onClick={download}>Download template (.xlsx)</button>
         <label className={btn + " inline-block cursor-pointer focus-within:border-amber-400 focus-within:bg-amber-50" + (busy ? " opacity-50 pointer-events-none" : "")}>
@@ -3026,7 +3045,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
                 const self = a.id === me.id, teacher = a.role === "faculty" ? SA.linkedFaculty(a, faculty) : null;
                 return (
                   <tr key={a.id} className="border-b border-slate-50 last:border-0">
-                    <td className="px-5 sm:px-6 py-3 text-slate-900 font-medium">{a.name}{self && <span className="ml-1.5 text-[12px] font-normal text-slate-400">(you)</span>}</td>
+                    <td className="px-5 sm:px-6 py-3 text-slate-900 font-medium">{listName(a)}{self && <span className="ml-1.5 text-[12px] font-normal text-slate-400">(you)</span>}</td>
                     <td className="px-3 py-3 font-mono text-xs text-slate-600">{a.username}</td>
                     <td className="px-3 py-3 text-slate-600">{roleLabelOf(a.role)}</td>
                     <td className="px-3 py-3">
@@ -4631,7 +4650,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     if (SA.can(role, "manageAccounts")) {
       const [{ accounts }, { departments }] = await Promise.all([api.get("/api/accounts"), api.get("/api/departments")]);
       chairs = accounts.filter(a => SA.isScoped(a.role) && DEP.findDepartment(departments, a.department))
-        .map(a => ({ employeeNo: a.username, name: a.name, department: DEP.findDepartment(departments, a.department).name, position: SA.roleLabel(a.role) }));
+        .map(a => ({ employeeNo: a.username, name: a.name, lastName: a.lastName, firstName: a.firstName, middleName: a.middleName, department: DEP.findDepartment(departments, a.department).name, position: SA.roleLabel(a.role) }));
     }
     return downloadWorkbook(name, SchedImport.currentDataRows({ faculty, sections, rooms, chairs }))
       .then(() => logActivity("Export", name + " (" + faculty.length + " faculty, " + sections.length + " subjects, " + rooms.length + " rooms)"));

@@ -1287,7 +1287,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **O5. One Dean's or Program Chair's account by hand**
-1. **Accounts → Add account**, Role *Program Chair*, name `Rita Uson`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
+1. **Accounts → Add account**, Role *Program Chair*, Last name `Uson`, First name `Rita`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
 2. With that Dean or Program Chair signed in elsewhere (a private window), press **Edit** on their row, choose another department and save. Do something in the private window.
 3. Press **Departments…** and look at that department.
 
@@ -1346,6 +1346,16 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. As Super Admin, open **Accounts → Security log** and choose **Refused**. Look at Rooms and Subjects.
 
 *Expected:* (1) `BSN-1A` only, whatever the page shows. The second and third answers say why they are refused, with `outsideDepartment: true`; the fourth is refused too (an incomplete copy never deletes anything); the last is `403`. (2) One line for each of the second and third, with `2003-08`, the department and the reason. Nothing has changed: Lab 101 has its 40 seats and every subject is there.
+☐ Pass ☐ Fail
+
+**O12. A Dean's or Program Chair's name in parts** *(as Super Admin)*
+1. **Accounts → Add account**, Role *Dean*. Look at the name boxes. Type Last name `Dela Cruz` and Middle name `Lopez` only, an unused employee number, a department and a suggested password, and press **Create account**. Then add First name `Ana` and press it again.
+2. Reload the page and press **Edit** beside that Dean.
+3. Press **Edit** beside an account that was made with one whole name before this change (for example `chair1` of an older database), and press **Save changes** without typing in the name boxes.
+4. Change the Role of that Dean to *Super Admin* in Edit and save; open Edit again.
+5. **Deans and Program Chairs from Excel… → Download template**: read the sheet's first row and examples. Fill in one row with a Last name, First name and Middle name and choose the file. Then choose `Two-Departments.xlsx`, whose sheet has the older single Name column.
+
+*Expected:* (1) Instead of Full name there are three boxes, Last name, First name and Middle name, as in Add Faculty; below them "Shown as …". The first press is refused: "Enter the person's first name." Then the account is made and the list shows `Dela Cruz, Ana Lopez`, the way teachers are listed. (2) The three boxes are filled in again. (3) The form shows "Now: " and the whole name, with empty boxes; saved, the name is unchanged. (4) A Super Admin has one Full name box, with `Ana Lopez Dela Cruz` in it. (5) The columns are Employee No., Last name, First name, Middle name, Department and Position, with examples `Dela Cruz / Ana` and `Ramos / Jose` (no "Dr."). The new account is listed Last, First Middle. The older file still makes its accounts, each with its one whole name.
 ☐ Pass ☐ Fail
 
 ---
@@ -1423,7 +1433,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | B. Generation, approval and the locked schedule | 24 | | | |
 | C. Conflicts | 8 | | | |
 | D. Manual editing | 4 | | | |
-| E. Faculty | 10 | | | |
+| E. Faculty | 11 | | | |
 | F. Subjects, rooms and platform codes | 13 | | | |
 | G. CSV | 5 | | | |
 | H. Teaching load and departments | 3 | | | |
@@ -1433,9 +1443,9 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | L. Devices and performance | 6 | | | |
 | M. Automated tests and build check | 2 | | | |
 | N. Setting up with a school's data | 15 | | | |
-| O. Departments and their Deans and Program Chairs | 11 | | | |
+| O. Departments and their Deans and Program Chairs | 12 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **161** | | | |
+| **Total** | **163** | | | |
 
 **Defect log**
 

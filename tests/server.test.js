@@ -2407,6 +2407,32 @@ test("EVERY DEPARTMENT: the chairs' accounts are made several at a time; each si
   } finally { await s.close(); }
 });
 
+test("a Dean's or Program Chair's name in parts (panel item 1): stored, edited, listed, and from the sheet; a Super Admin keeps one name", async () => {
+  const s = await startServer();
+  try {
+    const admin = await setUp(s), parts = a => [a.name, a.lastName, a.firstName, a.middleName].join("|");
+    let r = await admin.post("/api/accounts", { lastName: "Zz Dela Cruz", firstName: "Ana", middleName: "Lopez", username: "2026-0101", role: "dean", department: "it", password: "zz-temp-pass-1" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(parts(r.body.account), "Ana Lopez Zz Dela Cruz|Zz Dela Cruz|Ana|Lopez", "built First Middle Last, the parts sent to the browser");
+    const id = r.body.account.id;
+    assert.equal(parts(DB.findAccountById(s.db, id)), "Ana Lopez Zz Dela Cruz|Zz Dela Cruz|Ana|Lopez", "stored in the database");
+    assert.equal(parts((await admin.get("/api/accounts")).body.accounts.find(a => a.id === id)), "Ana Lopez Zz Dela Cruz|Zz Dela Cruz|Ana|Lopez");
+    r = await admin.put("/api/accounts/" + id, { lastName: "Zz Ramos", firstName: "Ana", role: "dean", department: "it" });
+    assert.equal(parts(r.body.account), "Ana Zz Ramos|Zz Ramos|Ana|", "edited; the middle name removed");
+    assert.equal((await admin.put("/api/accounts/" + id, { lastName: "", firstName: "Ana", role: "dean" })).body.error, "Enter the person's last name.");
+    r = await admin.put("/api/accounts/" + id, { name: "Ana Zz Ramos", role: "admin" });
+    assert.equal(parts(DB.findAccountById(s.db, id)), "Ana Zz Ramos|||", "made a Super Admin: the name stays, in one piece");
+    r = await admin.post("/api/accounts", { name: "Zz Whole Name", username: "2026-0102", role: "chair", department: "it", password: "zz-temp-pass-1" });
+    assert.equal(parts(r.body.account), "Zz Whole Name|||", "one whole name is still taken, as before");
+    r = await admin.post("/api/chair-accounts", { rows: [{ employeeNo: "2026-0103", lastName: "Zz Reyes", firstName: "Jun", department: "Information Technology", position: "Program Chair" }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(parts(DB.findAccountByUsername(s.db, "2026-0103")), "Jun Zz Reyes|Zz Reyes|Jun|", "from the Deans and Program Chairs sheet");
+    assert.equal(r.body.newAccounts[0].name, "Jun Zz Reyes");
+    r = await admin.post("/api/chair-accounts", { rows: [{ employeeNo: "2026-0104", lastName: "Zz Lim", firstName: "", department: "Information Technology" }] });
+    assert.equal(r.body.errors[0].message, "The First name is missing.");
+  } finally { await s.close(); }
+});
+
 test("chairs' accounts several at a time: one clear error per bad row, and one bad row stops all of them", async () => {
   const s = await startServer();
   try {

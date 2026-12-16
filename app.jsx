@@ -7286,7 +7286,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   const rows = E.halfHourRows();
   const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
   // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
-  const lineCls = first => " border-x border-t border-x-[#E3E8F0] " + (first ? "border-t-[#C9D2E0]" : "border-t-[#EFF2F7]");
+  const lineCls = first => " border-x border-t border-x-[#E8ECF2] " + (first ? "border-t-[#D5DCE7]" : "border-t-[#F1F4F8]");   // light, so the classes stand out
   // The thin rows above the first line and below the last one, where half of 7:00 AM and 8:30 PM is written.
   const edgeRow = (height, bottom) => (
     <tr aria-hidden={bottom ? undefined : true}>
@@ -7381,10 +7381,10 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
       {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
       {/* The tabs. A Faculty Member keeps the timetable's tools beside them; the others have them in the page header. */}
       {seeWhole ? (
-        <div role="tablist" className="no-print flex flex-wrap gap-2">
+        <div role="tablist" className="no-print grid grid-cols-2 sm:flex gap-2">
           {[["grid", IconCalendar, "Weekly Timetable"], ["faculty", IconUsers, secondTabLabel(role)]].map(([key, Ic, label]) => (
             <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-              className={"flex items-center gap-2 text-sm font-semibold px-5 py-3 rounded-xl " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")}>
+              className={"flex items-center justify-center gap-2 text-sm font-semibold px-3 sm:px-5 py-3 rounded-xl whitespace-nowrap " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")}>
               <Ic size={17} /> {label}
             </button>
           ))}
@@ -7425,9 +7425,9 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
       )}
       {tab === "grid" && focus && (
         <div role="status" className="no-print bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p><span className="font-semibold">{focus.text}</span>{" "}
+          <p className="flex items-start gap-2"><IconAlert size={17} className="text-rose-600 shrink-0 mt-0.5" /><span><span className="font-semibold">{focus.text}</span>{" "}
             {locked ? "The schedule is approved, so its classes are locked: press Unlock… in Schedule status first, then click a class outlined in red."
-              : "Click a class outlined in red to move it to another time or room."}</p>
+              : "Click a class outlined in red to move it to another time or room."}</span></p>
           <button onClick={onBackToConflicts} className="shrink-0 font-medium text-rose-800 underline hover:no-underline">Back to Conflict Detection</button>
         </div>
       )}
@@ -7448,8 +7448,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
           <table className="grid-table w-full text-xs border-collapse">
             <thead><tr>
               {/* Its labels are drawn on the lines, so they give the column no width of their own: min-w keeps it. */}
-              <th className="px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] w-24 min-w-[96px] text-xs font-medium text-slate-500">Time</th>
-              {E.CALENDAR_DAYS.map(d => <th key={d} colSpan={d === "Sun" ? 1 : dayLanes[d].length} className={"px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")}>{d}</th>)}
+              <th className="px-2 py-3 border border-[#E8ECF2] border-t-0 border-b-[#D5DCE7] bg-[#F8FAFC] w-24 min-w-[96px] text-xs font-medium text-slate-500">Time</th>
+              {E.CALENDAR_DAYS.map(d => <th key={d} colSpan={d === "Sun" ? 1 : dayLanes[d].length} className={"px-2 py-3 border border-[#E8ECF2] border-t-0 border-b-[#D5DCE7] bg-[#F8FAFC] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")}>{d}</th>)}
             </tr></thead>
             <tbody>
               {edgeRow("h-2.5", false)}

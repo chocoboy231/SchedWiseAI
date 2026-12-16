@@ -4,7 +4,8 @@
    For the Administrator (permission manageAccounts):
      GET    /api/accounts                     everyone who can sign in (never a hash, salt or two-step key)
      POST   /api/accounts                     add one, with a temporary password
-     PUT    /api/accounts/:id                 name, role, teacher; a Dean's or Program Chair's department and employee number
+     PUT    /api/accounts/:id                 name, role, teacher; a Dean's or Program Chair's department, employee number
+                                              and name in parts (lastName, firstName, middleName)
      POST   /api/accounts/:id/password        reset to a temporary password
      POST   /api/accounts/:id/disabled        turn off or on
      DELETE /api/accounts/:id                 delete
@@ -78,7 +79,7 @@ function register({ db, route, HttpError }) {
     }
     const chair = SA.isScoped(b.role), department = chair ? chairDepartment(b.department) : null;     // a Dean or Program Chair
     const username = chair ? employeeNumber(b.username) : b.username;
-    const r = await SA.makeAccount({ name: b.name, username, role: b.role, facultyName, department, password: b.password, mustChangePassword: true }, DB.listAccounts(db));
+    const r = await SA.makeAccount({ name: b.name, lastName: b.lastName, firstName: b.firstName, middleName: b.middleName, username, role: b.role, facultyName, department, password: b.password, mustChangePassword: true }, DB.listAccounts(db));
     if (r.error) throw new HttpError(400, r.error);
     if (DB.findAccountByUsername(db, r.account.username)) throw new HttpError(400, "That username is taken.");   // made meanwhile
     const account = SA.normalizeAccounts([r.account])[0];
@@ -93,7 +94,8 @@ function register({ db, route, HttpError }) {
     const role = b.role || t.role;
     if (!SA.ROLE_KEYS.includes(role)) throw new HttpError(400, "That role does not exist.");
     if (role !== t.role) rule(s, t.id, { kind: "role", role });
-    const nameErr = SA.checkName(b.name);
+    const parts = SA.isScoped(role) ? SA.nameParts(b) : null;      // a Dean's or Program Chair's name in parts, when given
+    const nameErr = parts ? SA.checkNameParts(parts) : SA.checkName(b.name);
     if (nameErr) throw new HttpError(400, nameErr);
     let facultyName = null;
     if (role === "faculty") {
@@ -105,7 +107,8 @@ function register({ db, route, HttpError }) {
     const chair = SA.isScoped(role), wasChair = SA.isScoped(t.role);
     const department = chair ? chairDepartment(b.department === undefined && wasChair ? t.department : b.department) : null;
     const username = chair && b.username !== undefined ? employeeNumber(b.username, t.id) : t.username;
-    const updated = Object.assign({}, t, { name: String(b.name).trim().replace(/\s+/g, " "), role, facultyName, department, username });
+    const { lastName: _l, firstName: _f, middleName: _m, ...kept } = t;
+    const updated = Object.assign(kept, parts, { name: parts ? SA.partsName(parts) : String(b.name).trim().replace(/\s+/g, " "), role, facultyName, department, username });
     DB.updateAccount(db, updated);
     // What is on their screen is another department's (or, as another kind of access, not for them): they sign in again.
     // A Dean and a Program Chair have the very same access (one row of SA.PERMISSIONS), so one made the other in the same

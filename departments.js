@@ -159,9 +159,10 @@
   // The Deans and Program Chairs in an Excel list
   // ---------------------------------------------------------------------
   // chairPlan(rows, accounts, departments, { teachers }) -> { make, kept, errors }. A row is { employeeNo, name, department,
-  // position } as text, the department by its name, the position as positionRole reads it. Every row (1 is the first) is
+  // position } as text, the name either whole (name, a file from before 2026-12-17) or in parts (lastName, firstName,
+  // middleName), the department by its name, the position as positionRole reads it. Every row (1 is the first) is
   // exactly one of these:
-  //   make    { name, employeeNo, username, department, role }   a new account (department: its id; role: dean or chair)
+  //   make    { name, (lastName, firstName, middleName,) employeeNo, username, department, role }   a new account (department: its id; role: dean or chair)
   //   kept    { row, username, name, differs, positionDiffers }  a Dean or Program Chair who has an account: kept as it is.
   //                                                              differs: the list names another department than the
   //                                                              account has; positionDiffers: another position (one it
@@ -185,8 +186,8 @@
     const isText = x => x == null || typeof x === "string";
     rows.forEach((r, k) => {
       const row = k + 1, wrong = message => { plan.errors.push({ row, message }); };
-      if (!r || typeof r !== "object" || Array.isArray(r) || ![r.employeeNo, r.name, r.department, r.position].every(isText)) return wrong("The row is damaged.");
-      const employeeNo = tidy(r.employeeNo), name = tidy(r.name), inDepartment = tidy(r.department), the = "The Employee No. “" + employeeNo + "” ";
+      if (!r || typeof r !== "object" || Array.isArray(r) || ![r.employeeNo, r.name, r.lastName, r.firstName, r.middleName, r.department, r.position].every(isText)) return wrong("The row is damaged.");
+      const parts = SA.nameParts(r), employeeNo = tidy(r.employeeNo), name = parts ? SA.partsName(parts) : tidy(r.name), inDepartment = tidy(r.department), the = "The Employee No. “" + employeeNo + "” ";
       const position = tidy(r.position), role = positionRole(position);
       const username = SA.usernameFromId(employeeNo), department = departmentByName(departments, inDepartment), account = accountOf.get(username), teacher = teacherOf.get(E.idNumberKey(employeeNo));
       const again = !!username && inList.has(username);
@@ -194,6 +195,8 @@
       if (!employeeNo) return wrong("The Employee No. is missing.");
       if (E.checkIdNumber(employeeNo)) return wrong(E.checkIdNumber(employeeNo).replace("An ID number ", the));
       if (!username) return wrong(the + "cannot be a username: it needs 3 to 32 letters or numbers.");
+      if (parts && !parts.lastName) return wrong("The Last name is missing.");
+      if (parts && !parts.firstName) return wrong("The First name is missing.");
       if (!name) return wrong("The Name is missing.");
       if (SA.checkName(name)) return wrong(SA.checkName(name));
       if (!inDepartment) return wrong("The Department is missing.");
@@ -203,7 +206,7 @@
       if (account && !SA.isScoped(account.role)) return wrong(the + "is already the username of " + account.name + " (" + (ROLE_NAMES[account.role] || account.role) + "). Change that account's role on the Accounts page instead.");
       if (account) return plan.kept.push({ row, username, name, differs: account.department !== department.id, positionDiffers: !!position && account.role !== role });
       if (teacher && keyOf(teacher.name) !== keyOf(name)) return wrong(the + "is the ID number of the teacher " + tidy(teacher.name) + ".");
-      return plan.make.push({ name, employeeNo, username, department: department.id, role });
+      return plan.make.push({ name, ...parts, employeeNo, username, department: department.id, role });
     });
     return plan;
   }

@@ -409,6 +409,12 @@ function normalizeData(d, options) {
     teachingTimes: teachingTimesOrAny(f.teachingTimes),     // older data has no teaching time: any time
     employmentStatus: SchedData.employmentStatusOf(f.employmentStatus),   // Contractual is Part-time now (datacheck.js)
     maxUnits: f.shared ? f.maxUnits : E.maxHoursOf(SchedData.employmentStatusOf(f.employmentStatus)) }));
+  // The workbook roster (data.facultyRoster, 2026-12-15): the Faculty sheet of the last upload, for choosing a teacher in
+  // Add Faculty. Older data and samples have none: an empty list. It is not a teacher, so nothing here is worked out.
+  const facultyRoster = (d.facultyRoster || []).map(({ academicRank, ...r }) => ({ ...r,
+    specializations: r.specializations || [], preferredDays: r.preferredDays || [], unavailableSlotIds: r.unavailableSlotIds || [],
+    preferredTimeSlotIds: r.preferredTimeSlotIds || [], teachingTimes: r.teachingTimes || [],
+    employmentStatus: SchedData.employmentStatusOf(r.employmentStatus) }));
   const timeSlots = E.buildTimeSlots();
   function fixSchedule(res, isCurrent) {
     if (!res || !res.genes || res.genes.length !== sections.length) return res;
@@ -423,7 +429,7 @@ function normalizeData(d, options) {
     return { ...res, genes, violations, feasible: violations.total === 0 };
   }
   return {
-    ...d, sections, rooms, faculty, timeSlots,
+    ...d, sections, rooms, faculty, facultyRoster, timeSlots,
     result: fixSchedule(d.result, true),
     scheduleHistory: (d.scheduleHistory || []).map(h => fixSchedule(h, false)),
   };
@@ -628,7 +634,7 @@ function dataFromServer(answer, role) {
 const BACKUP_APP = "SchedWiseAI";
 const BACKUP_VERSION = 1;
 const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
-const BACKUP_KEYS = ["faculty", "rooms", "sections", "result", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
+const BACKUP_KEYS = ["faculty", "facultyRoster", "rooms", "sections", "result", "notifications", "scheduleHistory", "activityLog", "chairDept", "datasetKind", "datasetInfo", "sampleChosen", "periodsPerDay"];
 
 // makeBackup(state): the object that is written to the .json file. `periodsPerDay` says how
 // the times in it are numbered (a backup without it was made with six periods a day), and
@@ -1024,13 +1030,20 @@ const choicesOf = (...lists) => Array.from(new Set([].concat(...lists).filter(v 
 // classes need them too, so the teacher would be shared).
 // The exact times a teacher can't teach (unavailableSlotIds) are marked on the week's grid;
 // timeSlots, sections and result show their classes on it.
-function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAccount, timeSlots, sections, result, onSave, onClose }) {
+function FacultyModal({ initial, allFaculty, facultyRoster, subjectAreas, otherAreas, canMakeAccount, timeSlots, sections, result, onSave, onClose }) {
   const [error, setError] = useState("");
   const [makeAccount, setMakeAccount] = useState(true);
+  // The workbook roster (data.facultyRoster): a new teacher can be chosen from the last upload's Faculty sheet, which
+  // fills the name, ID number and scheduling details. An edit, or a roster with no teachers, keeps today's typed form.
+  const roster = facultyRoster || [];
+  const [typing, setTyping] = useState(roster.length === 0);
+  const [picked, setPicked] = useState(null);            // the roster row chosen in this form
+  const [filterText, setFilterText] = useState("");
+  const [wholePicked, setWholePicked] = useState("");    // an older workbook row's whole name (no parts)
   const [lastName, setLastName] = useState(initial ? initial.lastName || "" : "");
   const [firstName, setFirstName] = useState(initial ? initial.firstName || "" : "");
   const [middleName, setMiddleName] = useState(initial ? initial.middleName || "" : "");
-  const wholeName = initial && !initial.lastName ? initial.name : "";        // named before names had parts
+  const wholeName = initial && !initial.lastName ? initial.name : wholePicked;   // named before names had parts
   const inParts = !wholeName || !!(lastName.trim() || firstName.trim() || middleName.trim());
   const name = inParts ? E.fullName({ lastName, firstName, middleName }) : wholeName;
   const [idNumber, setIdNumber] = useState(initial ? initial.idNumber || "" : "");
@@ -1057,7 +1070,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
     });
   });
   const hit = atBlocked.size;
-  const areaOptions = choicesOf(subjectAreas || [], initial ? initial.specializations : [], addedAreas);
+  const areaOptions = choicesOf(subjectAreas || [], specs, addedAreas);
   const others = (allFaculty || []).filter(f => !initial || f.id !== initial.id);
   const hours = initial ? assignedUnits(initial, sections, result) : 0, over = hours - E.maxHoursOf(employmentStatus);   // a new status may leave them over
 
@@ -1093,19 +1106,100 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
     setNewArea(""); setError("");
   }
 
+  // The workbook teachers not yet in Faculty: the same person by ID number (when both have one), or by name (capitals
+  // and extra spaces ignored). Picking one fills every field; the workbook remains the place to correct a name or ID.
+  const inFaculty = r => (allFaculty || []).some(f => (E.idNumberKey(r.idNumber) && E.idNumberKey(f.idNumber) === E.idNumberKey(r.idNumber))
+    || sameText(f.name, r.name));
+  const freeRoster = roster.map((r, i) => ({ r, i })).filter(x => !inFaculty(x.r))
+    .sort((a, b) => listName(a.r).localeCompare(listName(b.r)) || a.i - b.i);
+  const filterKey = filterText.trim().toLowerCase();
+  const shownRoster = freeRoster.filter(({ r }) => !filterKey || r.name.toLowerCase().includes(filterKey) || (r.idNumber || "").toLowerCase().includes(filterKey));
+  const rosterLabel = r => listName(r) + " - " + (r.idNumber ? "ID " + r.idNumber : "no ID number");
+  const pickedRow = picked == null ? null : roster[picked];
+  const showPicker = !initial && roster.length > 0 && !typing;
+  const showFields = !!initial || typing || !!pickedRow;
+  function pickRoster(value) {
+    const r = roster[Number(value)];
+    if (!r) return;
+    setPicked(Number(value)); setError("");
+    setWholePicked(r.lastName ? "" : r.name || "");
+    setLastName(r.lastName || ""); setFirstName(r.firstName || ""); setMiddleName(r.middleName || "");
+    setIdNumber(r.idNumber || "");
+    setSpecs((r.specializations || []).slice());
+    setPreferredDays((r.preferredDays || []).slice());
+    setTeachingTimes((r.teachingTimes || []).slice());
+    setEmploymentStatus(E.EMPLOYMENT_STATUSES.includes(r.employmentStatus) ? r.employmentStatus : E.EMPLOYMENT_STATUSES[0]);
+    setBlocked((r.unavailableSlotIds || []).slice());
+    setPreferredSlots((r.preferredTimeSlotIds || []).slice());
+  }
+  function clearPicked() {
+    setPicked(null); setWholePicked(""); setFilterText(""); setError("");
+    setLastName(""); setFirstName(""); setMiddleName(""); setIdNumber("");
+    setSpecs([]); setPreferredDays(["Mon", "Wed", "Fri"]); setTeachingTimes([]);
+    setEmploymentStatus(E.EMPLOYMENT_STATUSES[0]); setBlocked([]); setPreferredSlots([]);
+  }
+  function typeInstead() { clearPicked(); setTyping(true); }
+
   return (
     <Modal title={initial ? "Edit Faculty" : "Add Faculty"} onClose={onClose} wide>
-      <div className="grid grid-cols-3 gap-3">
-        <Field label="Last name"><input className={inputCls} value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="e.g. Dela Cruz" /></Field>
-        <Field label="First name"><input className={inputCls} value={firstName} onChange={e=>setFirstName(e.target.value)} placeholder="e.g. Juan" /></Field>
-        <Field label="Middle name"><input className={inputCls} value={middleName} onChange={e=>setMiddleName(e.target.value)} placeholder="optional" /></Field>
-      </div>
-      <p className="text-xs text-slate-500 -mt-1 mb-3">{wholeName && !inParts
+      {showPicker && (
+        <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          {pickedRow ? (
+            <div className="flex items-start justify-between gap-3">
+              <div className="text-sm text-slate-700">
+                <div className="text-xs font-medium text-slate-500 mb-0.5">Teacher from the workbook</div>
+                <div className="font-medium text-slate-900">{rosterLabel(pickedRow)}</div>
+                <p className="text-xs text-slate-500 mt-1">Name and ID number come from the workbook and cannot be changed here. Fix the workbook and upload it again to correct them.</p>
+              </div>
+              <button type="button" onClick={clearPicked} className="shrink-0 text-xs text-amber-800 hover:underline">Choose another</button>
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="rosterFilter" className="block text-xs font-medium text-slate-500 mb-1">Teacher from the school's workbook</label>
+              <input id="rosterFilter" className={inputCls + " mb-2 bg-white"} value={filterText} onChange={e => setFilterText(e.target.value)}
+                placeholder="Find by name or ID number" spellCheck={false} autoComplete="off" />
+              <select className={inputCls + " bg-white"} value="" onChange={e => { if (e.target.value) pickRoster(e.target.value); }}
+                aria-label="Choose a teacher from the workbook">
+                <option value="">Choose a teacher…</option>
+                {shownRoster.map(({ r, i }) => <option key={i} value={i}>{rosterLabel(r)}</option>)}
+              </select>
+              {freeRoster.length === 0
+                ? <p className="text-xs text-slate-500 mt-2">Every teacher in the workbook is already in Faculty.</p>
+                : shownRoster.length === 0 ? <p className="text-xs text-slate-500 mt-2">No teacher matches that name or ID number.</p> : null}
+              <p className="text-xs text-slate-500 mt-2">The teacher's name, ID number and scheduling details come from the last workbook uploaded.{" "}
+                <button type="button" onClick={typeInstead} className="text-amber-800 hover:underline">Not in the school's data? Type the details instead.</button></p>
+            </div>
+          )}
+        </div>
+      )}
+      {showFields && (<>
+      {!initial && typing && (
+        <p className="text-xs text-slate-500 mb-3">
+          {roster.length > 0
+            ? <>Typing the details instead. <button type="button" onClick={() => { setTyping(false); clearPicked(); }} className="text-amber-800 hover:underline">Choose from the workbook instead.</button></>
+            : "Teachers can be chosen from the school's workbook after one is uploaded with the Excel importer (Class Schedules). The ID number is optional."}
+        </p>
+      )}
+      {pickedRow && !pickedRow.lastName ? (
+        <Field label="Name (from the workbook)">
+          <input className={inputCls + " bg-slate-50 text-slate-600"} value={wholePicked} readOnly />
+        </Field>
+      ) : (
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Last name"><input className={inputCls + (pickedRow ? " bg-slate-50 text-slate-600" : "")} value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="e.g. Dela Cruz" readOnly={!!pickedRow} /></Field>
+          <Field label="First name"><input className={inputCls + (pickedRow ? " bg-slate-50 text-slate-600" : "")} value={firstName} onChange={e=>setFirstName(e.target.value)} placeholder="e.g. Juan" readOnly={!!pickedRow} /></Field>
+          <Field label="Middle name"><input className={inputCls + (pickedRow ? " bg-slate-50 text-slate-600" : "")} value={middleName} onChange={e=>setMiddleName(e.target.value)} placeholder="optional" readOnly={!!pickedRow} /></Field>
+        </div>
+      )}
+      <p className="text-xs text-slate-500 -mt-1 mb-3">{pickedRow && !pickedRow.lastName
+        ? "Saved as the whole name from the workbook, without separate name parts."
+        : wholeName && !inParts
         ? <>Now: <span className="font-medium text-slate-700">{wholeName}</span>. Fill in Last name and First name to split it; left empty, the name stays as it is.</>
         : name ? <>Shown as <span className="font-medium text-slate-700">{name}</span>.</> : "Shown as First Middle Last, for example Juan Santos Dela Cruz."}</p>
-      <Field label="ID number (optional)">
-        <input className={inputCls} value={idNumber} onChange={e=>setIdNumber(e.target.value)} placeholder="e.g. 2023-0145" spellCheck={false} autoComplete="off" />
+      <Field label={pickedRow ? "ID number (from the workbook)" : "ID number (if not in the workbook)"}>
+        <input className={inputCls + (pickedRow ? " bg-slate-50 text-slate-600" : "")} value={idNumber} onChange={e=>setIdNumber(e.target.value)} placeholder="e.g. 2023-0145" spellCheck={false} autoComplete="off" readOnly={!!pickedRow} />
       </Field>
+      {pickedRow && !pickedRow.idNumber && <p className="text-xs text-slate-500 -mt-2 mb-3">The workbook has no ID number for this teacher, so it is left empty. Add it in the workbook and upload it again to fill it automatically.</p>}
       <Field label="Subject areas">
         <div>
           {areaOptions.length > 0
@@ -1189,6 +1283,7 @@ function FacultyModal({ initial, allFaculty, subjectAreas, otherAreas, canMakeAc
           onClose();
         }}
       >Save</button>
+      </>)}
     </Modal>
   );
 }
@@ -2343,6 +2438,15 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
   const [role, setRole] = useState(initial ? initial.role : "faculty");
   const [department, setDepartment] = useState(initial && DEP.findDepartment(departments, initial.department) ? initial.department : "");
   const chair = SA.isScoped(role);                    // a Dean or Program Chair
+  // A Dean's or Program Chair's name in parts (panel item 1); one named before keeps the whole name until parts are typed.
+  const [lastName, setLastName] = useState(initial && initial.lastName || "");
+  const [firstName, setFirstName] = useState(initial && initial.firstName || "");
+  const [middleName, setMiddleName] = useState(initial && initial.middleName || "");
+  const wholeName = editing && !initial.lastName ? initial.name : "";
+  const inParts = chair && (!wholeName || !!(lastName.trim() || firstName.trim() || middleName.trim()));
+  const parts = inParts ? { lastName, firstName, middleName } : {};
+  const partsShown = inParts ? SA.partsName(SA.nameParts(parts) || {}) : "";
+  const nameErr = inParts ? SA.checkNameParts(SA.nameParts(parts) || {}) : SA.checkName(name);
   const [teacher, setTeacher] = useState(() => {
     if (!initial || !initial.facultyName) return "";
     const linked = SA.linkedFaculty(initial, faculty);
@@ -2368,18 +2472,18 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
       if (other) { setError(teacher + " already has an account (" + other.username + ")."); return; }
     }
     if (chair) {
-      const err = SA.checkName(name) || SA.checkEmployeeNumber(username, accounts, editing ? initial.id : undefined) || SA.checkDepartment(department, departments);
+      const err = nameErr || SA.checkEmployeeNumber(username, accounts, editing ? initial.id : undefined) || SA.checkDepartment(department, departments);
       if (err) { setError(err); return; }
     }
     if (!editing && !SA.canGiveRole(me.role, role)) { setError("Only a Super Admin can make someone a Super Admin."); return; }
     if (editing) {
-      const err = SA.checkName(name) || SA.checkChange(accounts, me.id, initial.id, { kind: "edit" })
+      const err = nameErr || SA.checkChange(accounts, me.id, initial.id, { kind: "edit" })
         || (role !== initial.role ? SA.checkChange(accounts, me.id, initial.id, { kind: "role", role }) : null);
       if (err) { setError(err); return; }
     }
     setBusy(true); setError("");
-    const err = await onSave(editing ? { name: name.trim().replace(/\s+/g, " "), role, facultyName: role === "faculty" ? teacher : null, ...(chair ? { department, username } : {}) }
-      : { name: auto ? teacher.trim().slice(0, 80) : name, username: auto ? autoUsername : username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
+    const err = await onSave(editing ? { name: name.trim().replace(/\s+/g, " "), ...parts, role, facultyName: role === "faculty" ? teacher : null, ...(chair ? { department, username } : {}) }
+      : { name: auto ? teacher.trim().slice(0, 80) : name, ...parts, username: auto ? autoUsername : username, role, facultyName: role === "faculty" ? teacher : "", ...(chair ? { department } : {}), password });
     setBusy(false);
     if (err) setError(err);
   }
@@ -2393,7 +2497,17 @@ function AccountModal({ initial, accounts, me, faculty, departments, onSave, onC
             {!SA.ROLE_KEYS.includes(role) && <option value={role}>{roleLabelOf(role)}</option>}
           </select>
         </Field>
-        {!auto && <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>}
+        {!auto && !chair && <Field label="Full name"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>}
+        {chair && <>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label="Last name"><input className={inputCls} value={lastName} onChange={e => setLastName(e.target.value)} placeholder="e.g. Dela Cruz" /></Field>
+            <Field label="First name"><input className={inputCls} value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="e.g. Ana" /></Field>
+            <Field label="Middle name"><input className={inputCls} value={middleName} onChange={e => setMiddleName(e.target.value)} placeholder="optional" /></Field>
+          </div>
+          <p className="text-xs text-slate-500 -mt-1 mb-3">{!inParts
+            ? <>Now: <span className="font-medium text-slate-700">{wholeName}</span>. Fill in Last name and First name to split it; left empty, the name stays as it is.</>
+            : partsShown ? <>Shown as <span className="font-medium text-slate-700">{partsShown}</span>.</> : "Without a title such as Dr. Shown as First Middle Last, for example Ana Lopez Dela Cruz."}</p>
+        </>}
         {!auto && <Field label={chair ? "Employee number (it is also the username)" : "Username"}><input className={inputCls} value={username} onChange={e => setUsername(e.target.value)} disabled={editing && !chair}
           autoCapitalize="none" spellCheck={false} placeholder={chair ? "e.g. 2026-0145" : "e.g. acruz"} /></Field>}
         {role === "faculty" && (
@@ -2599,7 +2713,7 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
   }
   async function make() {
     setError(""); setBusy("Making the accounts…");
-    const why = await onMake(check.rows.map(({ employeeNo, name, department, position }) => ({ employeeNo, name, department, position })));
+    const why = await onMake(check.rows.map(({ employeeNo, name, lastName, firstName, middleName, department, position }) => ({ employeeNo, name, lastName, firstName, middleName, department, position })));
     setBusy("");
     if (why) setError(why);
   }
@@ -2608,7 +2722,7 @@ function ChairsModal({ departments, accounts, teachers, onMake, onClose }) {
   const roleNow = k => { const a = accounts.find(x => x.username === k.username); return a ? SA.roleLabel(a.role) : ""; };
   return (
     <Modal title="Deans and Program Chairs from Excel" onClose={onClose} wide>
-      <p className="text-sm text-slate-700 mb-3">One row per Dean or Program Chair: Employee No., Name, Department and Position (Dean or Program Chair; empty means Program Chair). Both have the same access. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Chairs sheet (or one from before, called Deans and Program Heads or Chairs) works too.</p>
+      <p className="text-sm text-slate-700 mb-3">One row per Dean or Program Chair: Employee No., Last name, First name, Middle name (no title such as Dr.), Department and Position (Dean or Program Chair; empty means Program Chair). Both have the same access. The employee number is the username, and each gets a temporary password to give them. A workbook of the whole school with a Deans and Program Chairs sheet (or one from before, called Deans and Program Heads or Chairs) works too.</p>
       <div className="flex flex-wrap gap-3">
         <button type="button" className={btn + " disabled:opacity-50"} disabled={!!busy} onClick={download}>Download template (.xlsx)</button>
         <label className={btn + " inline-block cursor-pointer focus-within:border-amber-400 focus-within:bg-amber-50" + (busy ? " opacity-50 pointer-events-none" : "")}>
@@ -2931,7 +3045,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
                 const self = a.id === me.id, teacher = a.role === "faculty" ? SA.linkedFaculty(a, faculty) : null;
                 return (
                   <tr key={a.id} className="border-b border-slate-50 last:border-0">
-                    <td className="px-5 sm:px-6 py-3 text-slate-900 font-medium">{a.name}{self && <span className="ml-1.5 text-[12px] font-normal text-slate-400">(you)</span>}</td>
+                    <td className="px-5 sm:px-6 py-3 text-slate-900 font-medium">{listName(a)}{self && <span className="ml-1.5 text-[12px] font-normal text-slate-400">(you)</span>}</td>
                     <td className="px-3 py-3 font-mono text-xs text-slate-600">{a.username}</td>
                     <td className="px-3 py-3 text-slate-600">{roleLabelOf(a.role)}</td>
                     <td className="px-3 py-3">
@@ -3842,6 +3956,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
 
   // ---- Core data ----
   const [faculty, setFaculty] = useState(init.faculty);
+  const [facultyRoster, setFacultyRoster] = useState(init.facultyRoster || []);   // the last upload's Faculty sheet
   const [rooms, setRooms] = useState(init.rooms);
   const [sections, setSections] = useState(init.sections);
   const [timeSlots] = useState(init.timeSlots);   // Mon–Sat × 9 periods (from normalizeData)
@@ -3940,7 +4055,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   }
   const savingRef = useRef(false), againRef = useRef(false), offlineRef = useRef(false), retryRef = useRef(null), dirtyRef = useRef(false);
   function dataSnapshot() {
-    return { faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS, timeGrid: 30 };
+    return { faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, periodsPerDay: E.PERIODS, timeGrid: 30,
+      ...(facultyRoster.length ? { facultyRoster } : {}) };
   }
   // Records a sensitive action in the security log (the server adds who did it), with the save it belongs to.
   function audit(kind, detail) { pendingAuditRef.current.push({ kind, detail }); setSaveTick(t => t + 1); }
@@ -3948,7 +4064,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   function applyData(answer) {
     const { initial: d, version, approvals: answered } = dataFromServer(answer, role);
     adoptRef.current = true; versionRef.current = version; setApprovals(answered);
-    setFaculty(d.faculty); setRooms(d.rooms); setSections(d.sections); setResult(d.result || null);
+    setFaculty(d.faculty); setFacultyRoster(d.facultyRoster || []); setRooms(d.rooms); setSections(d.sections); setResult(d.result || null);
     setNotifications(d.notifications || []); setScheduleHistory(d.scheduleHistory || []);
     setActivityLog(d.activityLog || []); setChairDept(d.chairDept || "All"); setChair(chairPart(d));
     setDatasetKind(d.datasetKind === "expanded" || d.datasetKind === "school" ? d.datasetKind : "standard");
@@ -4016,7 +4132,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     editsRef.current += 1;
     const timer = setTimeout(() => save(snapshot, json), 500);
     return () => clearTimeout(timer);
-  }, [faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [faculty, facultyRoster, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the page (closing it, reloading) while a change is not saved yet: the browser asks first.
   useEffect(() => {
     function onLeave(e) { if (dirtyRef.current || savingRef.current) { e.preventDefault(); e.returnValue = ""; } }
@@ -4512,7 +4628,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       : "Replace all data with " + label + "? This clears faculty, subjects, rooms, history and the current schedule.";
     if (!confirm(question)) return;
     const d = normalizeData(freshData(k));
-    setFaculty(d.faculty); setRooms(d.rooms); setSections(d.sections); setResult(null); setScheduleHistory([]); setActivityLog([]);
+    setFaculty(d.faculty); setFacultyRoster([]); setRooms(d.rooms); setSections(d.sections); setResult(null); setScheduleHistory([]); setActivityLog([]);
     setDatasetKind(k); setDatasetInfo(null); setTestLog([]);
     setSampleChosen(true);                                  // loaded on purpose, so it may be scheduled
     setNotifications(prev => prev.map(SA.forStaffOnly));   // new teachers may reuse old teacher numbers
@@ -4534,7 +4650,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     if (SA.can(role, "manageAccounts")) {
       const [{ accounts }, { departments }] = await Promise.all([api.get("/api/accounts"), api.get("/api/departments")]);
       chairs = accounts.filter(a => SA.isScoped(a.role) && DEP.findDepartment(departments, a.department))
-        .map(a => ({ employeeNo: a.username, name: a.name, department: DEP.findDepartment(departments, a.department).name, position: SA.roleLabel(a.role) }));
+        .map(a => ({ employeeNo: a.username, name: a.name, lastName: a.lastName, firstName: a.firstName, middleName: a.middleName, department: DEP.findDepartment(departments, a.department).name, position: SA.roleLabel(a.role) }));
     }
     return downloadWorkbook(name, SchedImport.currentDataRows({ faculty, sections, rooms, chairs }))
       .then(() => logActivity("Export", name + " (" + faculty.length + " faculty, " + sections.length + " subjects, " + rooms.length + " rooms)"));
@@ -4543,12 +4659,13 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // schedule and its saved versions; notifications and the activity log are kept,
   // but earlier notifications become staff-only (new teachers may reuse old teacher numbers).
   // accounts ({ make, follow, chairs }, from "Replace your data?"): the accounts are made by the server in the same save.
-  function handleApplySchoolData(data, fileName, accounts) {
+  // roster (parseWorkbook's roster): the workbook's Faculty sheet, kept so Add Faculty can take a teacher's ID number from it.
+  function handleApplySchoolData(data, fileName, accounts, roster) {
     if (!SA.can(role, "uploadData") || refuseDataChange()) return;
     if (accounts && SA.can(role, "manageAccounts") && (accounts.make || accounts.follow.length || accounts.chairs || accounts.deleteAccounts))
       wantAccounts({ make: accounts.make ? "all" : null, follow: accounts.follow, chairs: accounts.chairs, deleteAccounts: accounts.deleteAccounts });
-    const d = normalizeData({ faculty: data.faculty, sections: data.sections, rooms: data.rooms });
-    setFaculty(d.faculty); setSections(d.sections); setRooms(d.rooms);
+    const d = normalizeData({ faculty: data.faculty, sections: data.sections, rooms: data.rooms, facultyRoster: roster || [] });
+    setFaculty(d.faculty); setFacultyRoster(d.facultyRoster); setSections(d.sections); setRooms(d.rooms);
     setResult(null); setScheduleHistory([]); setTestLog([]);
     setNotifications(prev => prev.map(SA.forStaffOnly));
     setChairDept("All"); setSelectedFacultyId(null);
@@ -4566,7 +4683,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   async function handleDownloadBackup(password) {
     if (!SA.can(role, "backup")) return { ok: false, message: "Your role cannot download backups." };
     const name = "schedwiseai-backup-" + new Date().toISOString().slice(0, 10) + ".json";
-    const backup = makeBackup({ faculty, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen });
+    const backup = makeBackup({ faculty, facultyRoster, rooms, sections, result, notifications, scheduleHistory, activityLog, chairDept, datasetKind, datasetInfo, sampleChosen });
     let file;
     try { file = await SC.protectText(JSON.stringify(backup), password); }
     catch (e) { return { ok: false, message: "The backup could not be locked, so nothing was downloaded (" + e.message + ")." }; }
@@ -4598,7 +4715,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     }
     const n = p.data;
     wantLock({ kind: "restore" });                 // a backup may replace a locked schedule, and may hold an approved one
-    setFaculty(n.faculty); setRooms(n.rooms); setSections(n.sections); setResult(n.result || null);
+    setFaculty(n.faculty); setFacultyRoster(n.facultyRoster || []); setRooms(n.rooms); setSections(n.sections); setResult(n.result || null);
     setNotifications(n.notifications);
     setScheduleHistory(n.scheduleHistory); setActivityLog(n.activityLog); setChairDept(n.chairDept || "All");
     setDatasetKind(n.datasetKind === "expanded" || n.datasetKind === "school" ? n.datasetKind : "standard");
@@ -4956,7 +5073,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       {allNoticesOpen && <AllNotificationsModal notifications={myNotifications} onMarkRead={id => markRead([id])} onClose={() => setAllNoticesOpen(false)} />}
 
       {facultyModal && (
-        <FacultyModal initial={facultyModal === "new" ? null : facultyModal} allFaculty={faculty} otherAreas={chair ? chair.sharedAreas : null}
+        <FacultyModal initial={facultyModal === "new" ? null : facultyModal} allFaculty={faculty} facultyRoster={facultyRoster} otherAreas={chair ? chair.sharedAreas : null}
           subjectAreas={chair ? subjectAreasOf(faculty.filter(f => !f.shared), sections).filter(a => !chair.sharedAreas.includes(a)) : subjectAreasOf(faculty, sections)}
           canMakeAccount={facultyModal === "new" && SA.can(role, "manageAccounts")} timeSlots={timeSlots} sections={sections} result={result}
           onSave={handleSaveFaculty}
@@ -7911,7 +8028,7 @@ function SchoolDataCard({ wanted, onShown, datasetKind, datasetInfo, faculty, ca
   const need = plan && plan.need ? plan.need.filter(t => !isNewChair(t)) : [];
   function replace() {
     onApply(check.data, fileName, plan && !plan.error ? { make: makeAccounts && need.length > 0, follow: plan.follow, chairs: makeChairs && plan.chairs.make.length ? check.chairs : null,
-      deleteAccounts: deleteOld && plan.old.length ? { ids: plan.old.map(a => a.id), deans: plan.deans } : null } : null);
+      deleteAccounts: deleteOld && plan.old.length ? { ids: plan.old.map(a => a.id), deans: plan.deans } : null } : null, check.roster || []);
     setConfirming(false); setCheck(null); setFileName("");
   }
 

@@ -101,6 +101,28 @@
     eq(D.checkData(damaged(d => { delete d.notifications; delete d.scheduleHistory; delete d.activityLog; d.result = null; })), null);
   });
 
+  test("the workbook roster is optional and checked like the faculty list (2026-12-15)", () => {
+    const last = E.DAYS.length * E.PERIODS - 1;
+    const entry = { name: "Maria Lopez Santos", lastName: "Santos", firstName: "Maria", middleName: "Lopez", idNumber: "2023-0145",
+      specializations: ["Programming"], employmentStatus: "Full-time", preferredDays: ["Mon", "Wed"], unavailableSlotIds: [0, 2],
+      preferredTimeSlotIds: [1, last], teachingTimes: ["Morning"] };
+    eq(D.checkData(damaged(d => { d.facultyRoster = [entry]; })), null);
+    eq(D.checkData(damaged(d => { d.facultyRoster = [{ name: "Whole Name Old", specializations: ["Accounting"] }]; })), null, "a whole-name row with only the required fields");
+    eq(D.checkData(damaged(d => { d.facultyRoster = null; })), null, "null is empty");
+    eq(D.checkData(damaged(d => { delete d.facultyRoster; })), null, "an older backup without one passes");
+    eq(D.checkData(damaged(d => { d.facultyRoster = "x"; })), "The faculty roster list in the data is missing or damaged.");
+    const bad = "Entry 2 of the faculty roster list in the data is damaged.";
+    const wrong = [
+      { ...entry, name: 5 }, { ...entry, lastName: 5 }, { ...entry, firstName: 5 }, { ...entry, middleName: 5 },
+      { ...entry, idNumber: 5 }, { ...entry, employmentStatus: 5 }, { ...entry, specializations: "Programming" },
+      { ...entry, specializations: [5] }, { ...entry, preferredDays: "Mon" }, { ...entry, preferredDays: [5] },
+      { ...entry, teachingTimes: ["Lunch"] }, { ...entry, teachingTimes: "Morning" },
+      { ...entry, unavailableSlotIds: ["0"] }, { ...entry, unavailableSlotIds: "0" },
+      { ...entry, preferredTimeSlotIds: [E.DAYS.length * E.PERIODS] }, { ...entry, preferredTimeSlotIds: [last + 0.5] },
+    ];
+    for (const x of wrong) eq(D.checkData(damaged(d => { d.facultyRoster = [entry, x]; })), bad, JSON.stringify(x));
+  });
+
   test("a teacher's name parts may be there, as text (2026-12-12)", () => {
     eq(D.checkData(damaged(d => { Object.assign(d.faculty[0], { lastName: "Cruz", firstName: "Ana", middleName: "Lopez" }); })), null);
   });

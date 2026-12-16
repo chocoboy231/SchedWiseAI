@@ -56,6 +56,25 @@ CREATE TABLE IF NOT EXISTS faculty_slots (
   kind TEXT NOT NULL CHECK (kind IN ('unavailable', 'preferred')), position INTEGER NOT NULL, slot_id INTEGER NOT NULL,
   PRIMARY KEY (faculty_id, kind, position));
 
+-- The Faculty sheet of the last workbook uploaded (data.facultyRoster, 2026-12-15): the teachers Add Faculty can choose
+-- from, with their ID numbers. Not the Faculty list: only an upload writes it, and editing a teacher never changes it.
+CREATE TABLE IF NOT EXISTS faculty_roster (
+  position INTEGER PRIMARY KEY, name TEXT NOT NULL, employment_status TEXT, id_number TEXT,
+  last_name TEXT, first_name TEXT, middle_name TEXT);
+CREATE TABLE IF NOT EXISTS faculty_roster_subject_areas (
+  roster_position INTEGER NOT NULL REFERENCES faculty_roster(position) ON DELETE CASCADE,
+  position INTEGER NOT NULL, area TEXT NOT NULL, PRIMARY KEY (roster_position, position));
+CREATE TABLE IF NOT EXISTS faculty_roster_days (
+  roster_position INTEGER NOT NULL REFERENCES faculty_roster(position) ON DELETE CASCADE,
+  position INTEGER NOT NULL, day TEXT NOT NULL, PRIMARY KEY (roster_position, position));
+CREATE TABLE IF NOT EXISTS faculty_roster_teaching_times (
+  roster_position INTEGER NOT NULL REFERENCES faculty_roster(position) ON DELETE CASCADE,
+  position INTEGER NOT NULL, time TEXT NOT NULL, PRIMARY KEY (roster_position, position));
+CREATE TABLE IF NOT EXISTS faculty_roster_slots (
+  roster_position INTEGER NOT NULL REFERENCES faculty_roster(position) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('unavailable', 'preferred')), position INTEGER NOT NULL, slot_id INTEGER NOT NULL,
+  PRIMARY KEY (roster_position, kind, position));
+
 CREATE TABLE IF NOT EXISTS rooms (
   id INTEGER PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, capacity INTEGER NOT NULL, extra TEXT);
 
@@ -110,7 +129,8 @@ CREATE TABLE IF NOT EXISTS activity_log (
 const ADDED_COLUMNS = [["faculty", "id_number", "TEXT"],
   ["schedule_classes", "is_new", "INTEGER"], ["subjects", "orangeapps_code", "TEXT"], ["subjects", "classin_code", "TEXT"],
   ["accounts", "department", "TEXT"], ["faculty", "last_name", "TEXT"], ["faculty", "first_name", "TEXT"], ["faculty", "middle_name", "TEXT"],
-  ["subjects", "lab_units", "INTEGER"], ["schedule_classes", "lecture_slot_id", "INTEGER"]];
+  ["subjects", "lab_units", "INTEGER"], ["schedule_classes", "lecture_slot_id", "INTEGER"],
+  ["accounts", "last_name", "TEXT"], ["accounts", "first_name", "TEXT"], ["accounts", "middle_name", "TEXT"]];
 
 // ---------------------------------------------------------------------
 // Small helpers
@@ -220,7 +240,7 @@ function saveSchoolData(db, d) {
     if ((list || []).some(x => !Number.isInteger(x.id))) throw Object.assign(new Error(what + " ids must be whole numbers."), { badData: true });
   }
   return transaction(db, () => {
-    db.exec("DELETE FROM faculty; DELETE FROM rooms; DELETE FROM subjects; DELETE FROM schedules; DELETE FROM activity_log;");
+    db.exec("DELETE FROM faculty; DELETE FROM faculty_roster; DELETE FROM rooms; DELETE FROM subjects; DELETE FROM schedules; DELETE FROM activity_log;");
     const addF = db.prepare("INSERT INTO faculty (id, position, name, max_units, employment_status, academic_rank, extra, id_number, last_name, first_name, middle_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     const addArea = db.prepare("INSERT INTO faculty_subject_areas (faculty_id, position, area) VALUES (?, ?, ?)");
     const addDay = db.prepare("INSERT INTO faculty_days (faculty_id, position, day) VALUES (?, ?, ?)");
@@ -234,6 +254,20 @@ function saveSchoolData(db, d) {
       (f.teachingTimes || []).forEach((x, k) => addTime.run(f.id, k, x));
       (f.unavailableSlotIds || []).forEach((x, k) => addSlot.run(f.id, "unavailable", k, x));
       (f.preferredSlotIds || []).forEach((x, k) => addSlot.run(f.id, "preferred", k, x));
+    });
+    // The workbook roster (data.facultyRoster): the Faculty sheet of the last upload, for choosing a teacher later.
+    const addFR = db.prepare("INSERT INTO faculty_roster (position, name, employment_status, id_number, last_name, first_name, middle_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const addFRParts = [
+      [db.prepare("INSERT INTO faculty_roster_subject_areas (roster_position, position, area) VALUES (?, ?, ?)"), "specializations", "area"],
+      [db.prepare("INSERT INTO faculty_roster_days (roster_position, position, day) VALUES (?, ?, ?)"), "preferredDays", "day"],
+      [db.prepare("INSERT INTO faculty_roster_teaching_times (roster_position, position, time) VALUES (?, ?, ?)"), "teachingTimes", "time"],
+    ];
+    const addFRSlot = db.prepare("INSERT INTO faculty_roster_slots (roster_position, kind, position, slot_id) VALUES (?, ?, ?, ?)");
+    (d.facultyRoster || []).forEach((r, i) => {
+      addFR.run(i, r.name, r.employmentStatus ?? null, r.idNumber || null, r.lastName || null, r.firstName || null, r.middleName || null);
+      addFRParts.forEach(([stmt, key]) => (r[key] || []).forEach((x, k) => stmt.run(i, k, x)));
+      (r.unavailableSlotIds || []).forEach((x, k) => addFRSlot.run(i, "unavailable", k, x));
+      (r.preferredTimeSlotIds || []).forEach((x, k) => addFRSlot.run(i, "preferred", k, x));
     });
     const addR = db.prepare("INSERT INTO rooms (id, position, name, type, capacity, extra) VALUES (?, ?, ?, ?, ?, ?)");
     (d.rooms || []).forEach((r, i) => addR.run(r.id, i, r.name, r.type, r.capacity, extraOf(r, ROOM_FIELDS)));
@@ -362,7 +396,24 @@ function loadSchoolData(db, options) {
   });
   const activityLog = db.prepare("SELECT * FROM activity_log ORDER BY position").all()
     .map(a => withExtra(put({ id: idValue(a.id), kind: a.kind, detail: a.detail }, "timestamp", a.at), a.extra));
+  // The workbook roster (data.facultyRoster): left out when empty, so data saved before it keeps the same shape.
+  const rAreas = lists("SELECT * FROM faculty_roster_subject_areas ORDER BY roster_position, position", "roster_position");
+  const rDays = lists("SELECT * FROM faculty_roster_days ORDER BY roster_position, position", "roster_position");
+  const rTimes = lists("SELECT * FROM faculty_roster_teaching_times ORDER BY roster_position, position", "roster_position");
+  const rSlots = lists("SELECT * FROM faculty_roster_slots ORDER BY roster_position, kind, position", "roster_position");
+  const rSlotsOf = (pos, kind) => (rSlots.get(pos) || []).filter(r => r.kind === kind).map(r => r.slot_id);
+  const facultyRoster = db.prepare("SELECT * FROM faculty_roster ORDER BY position").all().map(r => {
+    const o = { name: r.name, specializations: (rAreas.get(r.position) || []).map(x => x.area) };
+    put(o, "lastName", r.last_name); put(o, "firstName", r.first_name); put(o, "middleName", r.middle_name);
+    put(o, "idNumber", r.id_number); put(o, "employmentStatus", SD.employmentStatusOf(r.employment_status));
+    o.preferredDays = (rDays.get(r.position) || []).map(x => x.day);
+    o.unavailableSlotIds = rSlotsOf(r.position, "unavailable");
+    o.preferredTimeSlotIds = rSlotsOf(r.position, "preferred");
+    o.teachingTimes = (rTimes.get(r.position) || []).map(x => x.time);
+    return o;
+  });
   const data = Object.assign({ faculty, rooms, sections }, loadSchedules(db), { notifications, activityLog });
+  if (facultyRoster.length) data.facultyRoster = facultyRoster;
   SETTING_KEYS.forEach(k => { data[k] = getSetting(db, "data." + k, null); });
   return { data, version };
 }
@@ -371,22 +422,26 @@ function loadSchoolData(db, options) {
 // Accounts (in the same shape as accounts.js uses)
 // ---------------------------------------------------------------------
 const accountFromRow = r => (r ? {
-  id: r.id, username: r.username, name: r.name, role: r.role, facultyName: r.faculty_name, department: r.department,
+  id: r.id, username: r.username, name: r.name, ...SA.nameParts({ lastName: r.last_name, firstName: r.first_name, middleName: r.middle_name }),
+  role: r.role, facultyName: r.faculty_name, department: r.department,
   salt: r.password_salt, hash: r.password_hash, iterations: r.password_iterations,
   mustChangePassword: r.must_change_password === 1, disabled: r.disabled === 1,
   createdAt: r.created_at, passwordChangedAt: r.password_changed_at,
   totpSecret: r.totp_secret, totpLastStep: r.totp_last_step, twoStepSince: r.two_step_since,
 } : null);
 const accountValues = a => [a.username, a.name, a.role, a.facultyName ?? null, a.salt, a.hash, a.iterations, a.mustChangePassword ? 1 : 0,
-  a.disabled ? 1 : 0, a.createdAt ?? null, a.passwordChangedAt ?? null, a.totpSecret ?? null, a.totpLastStep ?? null, a.twoStepSince ?? null, a.department ?? null];
+  a.disabled ? 1 : 0, a.createdAt ?? null, a.passwordChangedAt ?? null, a.totpSecret ?? null, a.totpLastStep ?? null, a.twoStepSince ?? null, a.department ?? null,
+  a.lastName || null, a.firstName || null, a.middleName || null];
 function insertAccount(db, a) {
   db.prepare(`INSERT INTO accounts (id, username, name, role, faculty_name, password_salt, password_hash, password_iterations, must_change_password,
-    disabled, created_at, password_changed_at, totp_secret, totp_last_step, two_step_since, department) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    disabled, created_at, password_changed_at, totp_secret, totp_last_step, two_step_since, department, last_name, first_name, middle_name)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(a.id, ...accountValues(a));
 }
 function updateAccount(db, a) {
   db.prepare(`UPDATE accounts SET username = ?, name = ?, role = ?, faculty_name = ?, password_salt = ?, password_hash = ?, password_iterations = ?,
-    must_change_password = ?, disabled = ?, created_at = ?, password_changed_at = ?, totp_secret = ?, totp_last_step = ?, two_step_since = ?, department = ? WHERE id = ?`)
+    must_change_password = ?, disabled = ?, created_at = ?, password_changed_at = ?, totp_secret = ?, totp_last_step = ?, two_step_since = ?, department = ?,
+    last_name = ?, first_name = ?, middle_name = ? WHERE id = ?`)
     .run(...accountValues(a), a.id);
 }
 const findAccountById = (db, id) => accountFromRow(db.prepare("SELECT * FROM accounts WHERE id = ?").get(id));

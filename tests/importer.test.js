@@ -95,6 +95,7 @@
   // The Faculty columns of a workbook made before the panel revisions (2026-12-12): a whole Name, Max units and Academic
   // rank. Most tests use them, because such a workbook must still upload; the template's own columns have their tests
   // (section 2b).
+  const OLD_CHAIRS = ["Employee No. *", "Name *", "Department *", "Position"];
   const OLD_FACULTY = ["Name *", "ID number", "Subject areas *", "Max units *", "Employment status", "Academic rank", "Preferred days", "Not available", "Teaching time"];
   // The Subjects columns before 2026-12-13, with Units and Class type where the template now has Lecture units and Lab units.
   // Most tests use them too, because such a workbook must still upload; the new columns have their tests (section 3b).
@@ -107,7 +108,8 @@
     Object.keys(sheets).forEach(name => {
       if (sheets[name] === null) return;
       // (The Faculty rows here are those of an older workbook, without the ID number column; see bookWithIds.)
-      const headers = name === "Faculty" ? OLD_FACULTY.filter(h => h !== "ID number") : name === "Subjects" ? OLD_SUBJECTS : I.COLUMNS[name] && I.COLUMNS[name].map(c => c.header);
+      // (Chairs rows likewise: one whole Name, as before 2026-12-17; see the test of the name in parts.)
+      const headers = name === "Faculty" ? OLD_FACULTY.filter(h => h !== "ID number") : name === "Subjects" ? OLD_SUBJECTS : name === "Chairs" ? OLD_CHAIRS : I.COLUMNS[name] && I.COLUMNS[name].map(c => c.header);
       out[name] = headers ? [headers].concat(sheets[name]) : sheets[name];
     });
     return out;
@@ -405,6 +407,38 @@
     const ex = tParse([Object.assign({}, T1, { lastName: "EXAMPLE Santos" }), T1, T2]); assert(ex.ok); eq(ex.data.faculty.length, 2, "an EXAMPLE row is found by its Last name");
   });
 
+  test("the workbook roster keeps every Faculty row for Add Faculty (2026-12-15): parts, ID, areas, status, days, times and slots", () => {
+    const r = tParse([
+      Object.assign({}, T1, { middleName: "Lopez", idNumber: " 2023-0145 ", employmentStatus: "Part-time", preferredDays: "Mon; Wed", notAvailable: "Sat P1", teachingTime: "Morning; Evening", preferredTimeSlots: "Mon P2; Wed P3" }),
+      T2,
+    ]);
+    assert(r.ok, r.errors.map(e => e.message).join("; "));
+    const [f0, f1] = r.data.faculty, [m, j] = r.roster;
+    eq(r.roster.length, 2);
+    assert(!("id" in m) && !("maxUnits" in m) && !("preferredSlotIds" in m), "no id, maxUnits or removed preferredSlotIds");
+    eq(m.name, "Maria Lopez Santos"); eq(m.lastName, "Santos"); eq(m.firstName, "Maria"); eq(m.middleName, "Lopez");
+    eq(m.idNumber, "2023-0145"); eq(m.employmentStatus, "Part-time");
+    eq(JSON.stringify(m.specializations), '["Programming","Databases"]');
+    eq(JSON.stringify(m.preferredDays), '["Mon","Wed"]');
+    eq(JSON.stringify(m.unavailableSlotIds), JSON.stringify([id("Sat", 1)]));
+    eq(JSON.stringify(m.preferredTimeSlotIds), JSON.stringify([id("Mon", 2), id("Wed", 3)]));
+    eq(JSON.stringify(m.teachingTimes), '["Morning","Evening"]');
+    assert(!("idNumber" in j), "a row with no ID keeps none");
+    eq(j.name, "Jose Reyes"); eq(j.firstName, "Jose"); eq(j.lastName, "Reyes"); eq("middleName" in j, false);
+    eq(JSON.stringify(j.preferredDays), JSON.stringify(f1.preferredDays));
+    // An older whole-name workbook row keeps the whole name only.
+    const old = I.parseWorkbook(book({ Faculty: F, Subjects: SUB, Rooms: R }), OPT); assert(old.ok, old.errors.map(e => e.message).join("; "));
+    eq(old.roster[0].name, "Maria Santos"); assert(!("lastName" in old.roster[0]) && !("firstName" in old.roster[0]) && !("middleName" in old.roster[0]), "no name parts");
+    eq(JSON.stringify(old.roster[0].specializations), JSON.stringify(old.data.faculty[0].specializations));
+    // Lists are copies: changing the roster never changes the Faculty list.
+    r.roster[0].specializations.push("Art"); r.roster[0].preferredDays.push("Fri");
+    r.roster[0].unavailableSlotIds.push(99); r.roster[0].preferredTimeSlotIds.push(99); r.roster[0].teachingTimes.push("Afternoon");
+    assert(!f0.specializations.includes("Art") && !f0.preferredDays.includes("Fri") && !f0.unavailableSlotIds.includes(99)
+      && !f0.preferredTimeSlotIds.includes(99) && !f0.teachingTimes.includes("Afternoon"), "independent copies");
+    // A file with errors changes nothing: no roster.
+    const bad = tParse([T1, Object.assign({}, T2, { subjectAreas: "" })]); assert(!bad.ok); eq(bad.roster.length, 0);
+  });
+
   test("Name in parts: a missing last or first name is refused on its cell; so are two teachers whose names come out the same", () => {
     eq(problem(tParse([Object.assign({}, T1, { firstName: "" }), T2])), "Faculty | 2 | First name | This cell is required.");
     eq(problem(tParse([Object.assign({}, T1, { lastName: "", middleName: "Lopez" }), T2])), "Faculty | 2 | Last name | This cell is required.");
@@ -640,7 +674,7 @@
   test("EVERY DEPARTMENT: the Position column says Dean or Program Chair; without it, or empty, a Program Chair; anything else stops the upload", () => {
     const positions = ["Dean", "Program Chair", "program head", "", "DEAN", "Chairperson", "Department Chair", "Program Chairperson", "Department Head", "College Dean"];
     const sheet = CHAIRS().map((r, k) => r.concat(positions[k]));
-    eq(I.COLUMNS.Chairs.map(c => c.header).join("|"), "Employee No. *|Name *|Department *|Position", "optional, and last: an older sheet is the first three");
+    eq(I.COLUMNS.Chairs.map(c => c.header).join("|"), "Employee No. *|Last name *|First name *|Middle name|Department *|Position", "optional, and last: an older sheet is the first three");
     const r = I.parseWorkbook(withChairs(sheet), OPT); assert(r.ok, errorsOf(r).join("; "));
     eq(JSON.stringify(r.chairs.map(c => c.position)), JSON.stringify(positions), "as the file says");
     const p = I.parseChairs({ "Deans and Program Chairs": withChairs(sheet).Chairs }, { departments: DEPTS() }); assert(p.ok, JSON.stringify(p.errors));
@@ -675,7 +709,7 @@
     assert(!r.notes.concat(r.warnings).some(n => /chair/i.test(n.message) || n.sheet === "Chairs"), "nothing is said about it");
     for (const sheet of [withChairs([]), Object.assign(book({ Faculty: F, Subjects: SUB, Rooms: R }), { Chairs: withChairs([]).Chairs.concat([["EXAMPLE 1", "x", "y"]]) })]) { const q = I.parseWorkbook(sheet, OPT); assert(q.ok, errorsOf(q).join("; ")); eq(q.chairs.length, 0); eq(q.counts.chairs, 0); }
     const none = Object.assign(book({ Faculty: F, Subjects: SUB, Rooms: R }), { Chairs: [] }); assert(!I.parseWorkbook(none, OPT).ok, "a Chairs sheet without its columns is not one");
-    eq(errorsOf(I.parseWorkbook(none, OPT)).join(" / "), "Chairs | 1 | Employee No. | The required column 'Employee No.' is missing from row 1. / Chairs | 1 | Name | The required column 'Name' is missing from row 1. / Chairs | 1 | Department | The required column 'Department' is missing from row 1.");
+    eq(errorsOf(I.parseWorkbook(none, OPT)).join(" / "), "Chairs | 1 | Employee No. | The required column 'Employee No.' is missing from row 1. / Chairs | 1 | Last name | The required column 'Last name' is missing from row 1. / Chairs | 1 | First name | The required column 'First name' is missing from row 1. / Chairs | 1 | Department | The required column 'Department' is missing from row 1.");
   });
 
   test("EVERY DEPARTMENT: a bad row of the Chairs sheet gets exactly one clear error, and stops the upload", () => {
@@ -709,7 +743,7 @@
   });
 
   test("a file that is no list of chairs says so; too many rows are refused", () => {
-    for (const s of [{}, { Sheet1: [] }, { Faculty: [["Name *", "Max units *"]] }]) { const p = I.parseChairs(s, { departments: DEPTS() }); eq(p.ok, false); eq(p.errors.length, 1); eq(p.errors[0].message, "The first row needs the columns Employee No., Name and Department. Use Download template to get them."); }
+    for (const s of [{}, { Sheet1: [] }, { Faculty: [["Name *", "Max units *"]] }]) { const p = I.parseChairs(s, { departments: DEPTS() }); eq(p.ok, false); eq(p.errors.length, 1); eq(p.errors[0].message, "The first row needs the columns Employee No., Last name, First name and Department. Use Download template to get them."); }
     const many = { Chairs: withChairs(Array.from({ length: 501 }, (_, k) => ["E-" + k, "Dean " + k, "Nursing"])).Chairs }; eq(I.parseChairs(many, { departments: DEPTS() }).errors.map(e => e.message).join(), "The Chairs sheet has 501 rows. At most 500 are allowed.");
     const w = book({ Faculty: F, Subjects: SUB, Rooms: R }); w.Chairs = many.Chairs; eq(errorsOf(I.parseWorkbook(w, OPT)).join(), "Chairs |  |  | The Chairs sheet has 501 rows. At most 500 are allowed.");
     eq(I.parseChairs({ Chairs: withChairs([]).Chairs }, { departments: DEPTS() }).errors.map(e => e.message).join(), "The list has no Deans or Program Chairs (EXAMPLE rows are skipped).");
@@ -717,21 +751,41 @@
 
   test("EVERY DEPARTMENT: the template has a Deans and Program Chairs sheet and its instructions name it; its examples are skipped; the Deans and Program Chairs that are there can be written back", () => {
     const t = I.templateRows({ departments: DEPTS() }), text = t.Instructions.map(r => r[0]).join("\n"), S = "Deans and Program Chairs";
-    eq(t[S][0].join("|"), "Employee No. *|Name *|Department *|Position"); eq(t[S].length, 3); assert(t[S].slice(1).every(r => /^EXAMPLE/.test(r[0]) && DEPTS().some(d => d.name === r[2])));
-    eq(t[S].slice(1).map(r => r[3]).join(), "Dean,Program Chair", "one example of each");
+    eq(t[S][0].join("|"), "Employee No. *|Last name *|First name *|Middle name|Department *|Position"); eq(t[S].length, 3); assert(t[S].slice(1).every(r => /^EXAMPLE/.test(r[0]) && DEPTS().some(d => d.name === r[4])));
+    eq(t[S].slice(1).map(r => r[5]).join(), "Dean,Program Chair", "one example of each");
+    eq(t[S].slice(1).map(r => r[1] + "/" + r[2]).join(), "Dela Cruz/Ana,Ramos/Jose", "examples in parts, without a title"); assert(!/Dr\./.test(JSON.stringify(t[S])), "no title in the examples");
     DEPTS().forEach(d => assert(text.includes(d.name), d.name)); assert(/DEANS AND PROGRAM CHAIRS SHEET/.test(text) && /username/.test(text));
     assert(/^Position: Dean or Program Chair\. If empty: Program Chair\./m.test(text) && /the same access/.test(text), "the instructions explain Position");
     assert(!/Deans?\/Program|PROGRAM HEADS/.test(text), "the old name is gone from the instructions");
-    const own = DEPTS().slice(0, 2).map(d => Object.assign(d, { name: "Own " + d.name })), o = I.templateRows({ departments: own }); assert(o.Instructions.some(r => r[0].includes("Own Nursing")) && !o.Instructions.some(r => r[0].includes("Pharmacy")), "the Super Admin's own list"); assert(o[S].slice(1).every(r => /^Own /.test(r[2])));
+    const own = DEPTS().slice(0, 2).map(d => Object.assign(d, { name: "Own " + d.name })), o = I.templateRows({ departments: own }); assert(o.Instructions.some(r => r[0].includes("Own Nursing")) && !o.Instructions.some(r => r[0].includes("Pharmacy")), "the Super Admin's own list"); assert(o[S].slice(1).every(r => /^Own /.test(r[4])));
     const filled = Object.assign(book({ Faculty: F, Subjects: SUB, Rooms: R }), { Chairs: t[S], Instructions: t.Instructions }), r = I.parseWorkbook(filled, OPT); assert(r.ok); eq(r.chairs.length, 0);
     const only = I.chairsTemplateRows({ departments: DEPTS() }); eq(Object.keys(only).join(), S); eq(JSON.stringify(only[S]), JSON.stringify(t[S])); eq(I.parseChairs(only, { departments: DEPTS() }).errors.map(e => e.message).join(), "The list has no Deans or Program Chairs (EXAMPLE rows are skipped).");
     eq(I.textColumns("Chairs").join(), "Employee No. *", "kept as text by Excel"); eq(I.textColumns("Subjects"), I.TEXT_COLUMNS.Subjects); eq(I.textColumns("Rooms").length, 0); eq(Object.keys(t).join(), "Instructions,Faculty,Subjects,Rooms," + S); eq(I.ALL_SHEETS.join(), "Faculty,Subjects,Rooms,Chairs");
     // the accounts of the Deans and Program Chairs, in the workbook of the current data, with their positions
     const chairs = DEPTS().map((d, k) => ({ employeeNo: "2026-c" + k, name: "Dean " + k, department: d.name, position: k % 2 ? "Program Chair" : "Dean" })), cur = I.currentDataRows({ faculty: [], sections: [], rooms: [], chairs });
-    eq(JSON.stringify(cur[S].slice(1)), JSON.stringify(chairs.map(c => [c.employeeNo, c.name, c.department, c.position])));
-    const back = I.parseChairs(cur, { departments: DEPTS() }); eq(JSON.stringify(back.rows.map(x => [x.employeeNo, x.name, x.department, x.position])), JSON.stringify(cur[S].slice(1)));
+    eq(cur[S][0].join("|"), "Employee No. *|Last name *|First name *|Middle name|Department *|Position|Name", "accounts named before: their whole name in a Name column");
+    eq(JSON.stringify(cur[S].slice(1)), JSON.stringify(chairs.map(c => [c.employeeNo, "", "", "", c.department, c.position, c.name])));
+    const back = I.parseChairs(cur, { departments: DEPTS() }); eq(JSON.stringify(back.rows.map(x => [x.employeeNo, x.name, x.department, x.position])), JSON.stringify(chairs.map(c => [c.employeeNo, c.name, c.department, c.position])));
     eq(back.make.map(m => m.role).join(), chairs.map(c => (c.position === "Dean" ? "dean" : "chair")).join(), "uploaded again, the same positions");
     eq(Object.keys(I.currentDataRows({ faculty: [], sections: [], rooms: [] })).join(), "Faculty,Subjects,Rooms", "without accounts: as before");
+  });
+
+  test("the Deans and Program Chairs sheet takes the name in parts, as the Faculty sheet does; a file with one Name still loads", () => {
+    const head = I.COLUMNS.Chairs.map(c => c.header), d = DEPTS()[0], S = "Deans and Program Chairs";
+    const sheet = [head, ["2026-D1", "Dela Cruz", "Ana", "Lopez", d.name, "Dean"], ["2026-D2", " Ramos ", "Jose", "", d.name, ""]];
+    const p = I.parseChairs({ [S]: sheet }, { departments: DEPTS() }); assert(p.ok, JSON.stringify(p.errors));
+    eq(JSON.stringify(p.make), JSON.stringify([{ name: "Ana Lopez Dela Cruz", lastName: "Dela Cruz", firstName: "Ana", middleName: "Lopez", employeeNo: "2026-D1", username: "2026-d1", department: d.id, role: "dean" },
+      { name: "Jose Ramos", lastName: "Ramos", firstName: "Jose", employeeNo: "2026-D2", username: "2026-d2", department: d.id, role: "chair" }]), "First Middle Last, as teachers");
+    for (const [row, message] of [[["2026-D3", "", "Ana", "", d.name], "The Last name is missing."], [["2026-D3", "Cruz", "", "Lopez", d.name], "The First name is missing."], [["2026-D3", "", "", "", d.name], "The Name is missing."]])
+      eq(I.parseChairs({ [S]: [head, row] }, { departments: DEPTS() }).errors.map(e => e.message).join(), message);
+    const r = I.parseWorkbook(Object.assign(book({ Faculty: F, Subjects: SUB, Rooms: R }), { [S]: sheet }), OPT); assert(r.ok, errorsOf(r).join("; "));
+    eq(r.chairs.map(c => [c.lastName, c.firstName, c.middleName || ""].join("/")).join(), "Dela Cruz/Ana/Lopez,Ramos/Jose/", "parts kept for the accounts");
+    const chairs = [{ employeeNo: "2026-D1", name: "Ana Lopez Dela Cruz", lastName: "Dela Cruz", firstName: "Ana", middleName: "Lopez", department: d.name, position: "Dean" }];
+    const cur = I.currentDataRows({ faculty: [], sections: [], rooms: [], chairs });
+    eq(JSON.stringify(cur[S]), JSON.stringify([head, ["2026-D1", "Dela Cruz", "Ana", "Lopez", d.name, "Dean"]]), "no Name column when every account has parts");
+    eq(JSON.stringify(I.parseChairs(cur, { departments: DEPTS() }).make.map(m => m.name)), JSON.stringify(["Ana Lopez Dela Cruz"]), "uploaded again, the same name");
+    const old = I.parseChairs({ [S]: [["Employee No. *", "Name *", "Department *"], ["2026-D9", "Maria Santos", d.name]] }, { departments: DEPTS() }); assert(old.ok, JSON.stringify(old.errors));
+    eq(JSON.stringify(old.make[0]), JSON.stringify({ name: "Maria Santos", employeeNo: "2026-D9", username: "2026-d9", department: d.id, role: "chair" }), "an older file: one whole name, no parts");
   });
 
   // ---------------- run everything ----------------

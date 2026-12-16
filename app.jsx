@@ -886,12 +886,13 @@ function PageHeader({ title, sub, actions }) {
 // header. forceOpen: opens it (and keeps it open), e.g. when "Upload school data" asks for the importer inside. The body
 // stays in the page while closed, so what is typed in it is kept. shortcut: open state is not saved; save it per account
 // if users ask.
-function Accordion({ title, icon: Ic, summary, defaultOpen, forceOpen, children }) {
+// printable: it prints, open (the Faculty tab's days); the others stay off paper.
+function Accordion({ title, icon: Ic, summary, defaultOpen, forceOpen, printable, children }) {
   const [open, setOpen] = useState(!!defaultOpen);
   if (forceOpen && !open) setOpen(true);
   const id = React.useId();
   return (
-    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+    <div className={(printable ? "break-inside-avoid " : "no-print ") + "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
         className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400">
         {Ic && <Ic size={17} className="text-slate-500 shrink-0" />}
@@ -899,7 +900,7 @@ function Accordion({ title, icon: Ic, summary, defaultOpen, forceOpen, children 
         {summary && <span className="text-xs font-medium text-slate-500 text-right">{summary}</span>}
         <IconChevronDown size={18} className={"text-slate-400 shrink-0 transition-transform " + (open ? "rotate-180" : "")} />
       </button>
-      <div id={id} hidden={!open} className="px-4 pb-4 pt-1">{children}</div>
+      <div id={id} hidden={!open} className="acc-body px-4 pb-4 pt-1">{children}</div>
     </div>
   );
 }
@@ -7494,13 +7495,14 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
         </div>
       )}
 
-      {tab === "faculty" && (
+      {tab === "faculty" && seeWhole && (
+        <FacultyWeek teacher={facultyById[activeFacultyId]} facultyList={facultyList} department={department}
+          onPick={id => setSelectedFacultyId(id)} onGiveClasses={onGiveClasses} onOpen={i => setDetailsIndex(i)}
+          classes={result.genes.map((g, i) => ({ index: i, section: sections[i], gene: g })).filter(c => c.section && c.gene.facultyId === activeFacultyId)}
+          roomById={roomById} />
+      )}
+      {tab === "faculty" && !seeWhole && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-          {seeWhole && (
-            <select value={activeFacultyId} onChange={e=>setSelectedFacultyId(Number(e.target.value))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
-              {facultyList.map(f => <option key={f.id} value={f.id}>{f.name}{f.shared ? " (shared)" : ""}</option>)}
-            </select>
-          )}
           {onGiveClasses && facultyById[activeFacultyId] && (
             <button onClick={() => onGiveClasses(activeFacultyId)} className="no-print ml-2 inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg align-top">
               <IconCalendarPlus size={15} /> Give classes…
@@ -7536,6 +7538,70 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
       </div>)}
     </div>
     </>
+  );
+}
+
+// FacultyWeek: Class Schedules' Faculty / My Faculty tab (Super Admin, Dean, Program Chair): a teacher picker, then the
+// teacher's week, one accordion per day (today open; on Sunday, Monday), each meeting a row that opens its Class details
+// (onOpen(index)); its platform codes are in the Class details. classes: [{ index, section, gene }]. A class not placed yet
+// is listed after the days.
+function FacultyWeek({ teacher, facultyList, department, onPick, onGiveClasses, onOpen, classes, roomById }) {
+  const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+  const openDay = today === "Sun" ? "Mon" : today;
+  const meetings = classes.flatMap(c => shownMeetings(c.section, c.gene).map(m => ({ ...m, c })));
+  const unplaced = classes.filter(c => !shownMeetings(c.section, c.gene).length);
+  const row = (key, c, time, online, kind) => (
+    <button key={key} type="button" onClick={() => onOpen(c.index)}
+      className="w-full flex gap-4 items-start text-left px-3 py-3 rounded-xl border border-transparent hover:bg-slate-50 hover:border-slate-100">
+      <span className={"w-40 shrink-0 text-sm font-semibold tabular-nums whitespace-nowrap " + (time ? (online ? "text-[#2448C6]" : "text-[#845400]") : "text-slate-500")}>
+        {time || "Not scheduled yet"}{kind && <span className="block text-xs font-medium text-slate-500">{kind}</span>}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-slate-900">{c.section.subjectCode} — {c.section.subjectName}</span>
+        <span className="block text-xs text-slate-500">{c.section.sectionName} · {yearLabel(c.section.yearLevel)} · {roomLabel(online ? E.ONLINE_ROOM_ID : c.gene.roomId, roomById)}</span>
+      </span>
+    </button>
+  );
+  return (
+    <div className="space-y-3">
+      <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-end gap-3">
+        <label className="text-sm text-slate-600"><span className="block text-xs font-medium mb-1">Teacher</span>
+          <select value={teacher ? teacher.id : ""} onChange={e => onPick(Number(e.target.value))}
+            className="border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white min-w-[16rem] focus:outline-none focus:ring-2 focus:ring-amber-400">
+            {facultyList.map(f => <option key={f.id} value={f.id}>{f.name}{f.shared ? " (shared)" : ""}</option>)}
+          </select>
+        </label>
+        {onGiveClasses && teacher && (
+          <button type="button" onClick={() => onGiveClasses(teacher.id)} className="inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2.5 rounded-lg">
+            <IconCalendarPlus size={15} /> Give classes…
+          </button>
+        )}
+      </div>
+      {teacher && (
+        <p className="text-sm text-slate-600 px-1"><b className="text-slate-900">{teacher.name}</b> · {countOf(classes.length, "class", "classes")}, {countOf(meetings.length, "meeting", "meetings")} a week
+          {teacher.shared && department && <span className="block text-xs text-slate-500 mt-1">{teacher.name} also teaches for other departments ({countOf(teacher.unitsElsewhere, "hour")}). Only the classes of {department.name} are shown.</span>}
+        </p>
+      )}
+      {classes.length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 text-sm text-slate-400 text-center py-8">No sections assigned to this faculty member in the current schedule.</div>
+      ) : (<>
+        {E.DAYS.map(d => {
+          const items = meetings.filter(m => m.at.day === d).sort((a, b) => a.start - b.start);
+          return (
+            <Accordion key={d + (teacher ? teacher.id : "")} printable title={<>{E.DAY_NAMES[d]}{d === today && <span className="ml-2 text-[11px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Today</span>}</>}
+              summary={items.length ? countOf(items.length, "class", "classes") : "Free"} defaultOpen={d === openDay}>
+              {items.length ? items.map((m, k) => row(d + k, m.c, m.at.label.replace(/^\S+ /, ""), m.roomId === E.ONLINE_ROOM_ID, m.label))
+                : <p className="text-sm text-slate-400 py-2">No classes.</p>}
+            </Accordion>
+          );
+        })}
+        {unplaced.length > 0 && (
+          <Accordion printable title="Not scheduled yet" summary={countOf(unplaced.length, "class", "classes")} defaultOpen>
+            {unplaced.map(c => row("u" + c.index, c, "", false))}
+          </Accordion>
+        )}
+      </>)}
+    </div>
   );
 }
 

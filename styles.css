@@ -177,3 +177,5 @@
     .grid-period { flex-direction: column !important; }
     .grid-class { min-width: 0 !important; }
   }
+  /* Accordions that print (the Faculty tab's days) print open. */
+  @media print { .acc-body[hidden] { display: block !important; } }

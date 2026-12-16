@@ -365,7 +365,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 1. Switch between **Weekly Timetable** and **Faculty** (a Dean or Program Chair sees this tab as **My Faculty**; a Faculty Member as **My Schedule**). In Faculty, choose different teachers.
 2. In the Weekly Timetable, read the **Time** column and look at one class.
 
-*Expected:* The grid shows every meeting once: one for a class with only lecture units or only lab units, two for a class with both. Its rows go every 30 minutes, from 7:00 AM to 8:00 PM, and the first row of each period also shows the period (7:00 AM P1, 8:30 AM P2 … 2:30 PM P6, 4:00 PM P7, 5:30 PM P8, 7:00 PM P9). Each card covers the rows of its own length (a 3-hour lab at 7:00 covers six rows, to 10:00 AM). Faculty shows a **Teacher** list, then "<name> · n classes, m meetings a week" and one row per day, Monday to Saturday, that opens and closes (today's is open; on Sunday, Monday's), with "n classes" or "Free" on the right. Each meeting shows its 12-hour time such as "8:30-10:30 AM" or "11:30 AM-2:30 PM" (with "Lab" or "Lecture" under it for a class with both), the subject, the section, the year and the room or Online; clicking it opens its Class details. A class not placed yet is under "Not scheduled yet". Edit Assignment and the CSV export (one row per meeting) use the same 12-hour style, with the day, and join two times with " + ". A Faculty Member's **My Schedule** is the plain list it was, one row per class. Nothing is placed on Sunday.
+*Expected:* The grid shows every meeting once: one for a class with only lecture units or only lab units, two for a class with both. Its rows go every 30 minutes, from 7:00 AM to 8:00 PM, and the first row of each period also shows the period (7:00 AM P1, 8:30 AM P2 … 2:30 PM P6, 4:00 PM P7, 5:30 PM P8, 7:00 PM P9). Each card covers the rows of its own length (a 3-hour lab at 7:00 covers six rows, to 10:00 AM). Faculty shows a **Teacher** list, then "<name> · n classes, m meetings a week" and the teacher's week as a strip, Monday to Saturday, in the same class cards as a Faculty Member's **My week** (today marked "Today", "No classes" on a free day). Each card shows the 12-hour time such as "8:30-10:30 AM" or "11:30 AM-2:30 PM", the subject and section, and "Lab"/"Lecture" with the room or Online; clicking it opens its Class details. A class not placed yet is listed under the strip as "Not scheduled yet". Edit Assignment and the CSV export (one row per meeting) use the same 12-hour style, with the day, and join two times with " + ". A Faculty Member's **My Schedule** is the plain list it was, one row per class. Nothing is placed on Sunday.
 ☐ Pass
 
 **B4. One class at a time per section, spread over the week**
@@ -405,7 +405,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **B9. A course's and a section's schedule** *(use Settings → Testing tools → Expanded multi-program sample, then Generate Schedule)*
 1. On **Class Schedules → Weekly Timetable**, choose **Course: BSCS**. Then choose a **Section**, for example BSCS-2A.
-2. Press **Print or download…** (top right of the page), then **Download as a spreadsheet**.
+2. Press **Print or download…** (right of the tabs), then **Download as a spreadsheet**.
 3. Reload the page and open Class Schedules again. Then sign in as `chair1` and open Class Schedules.
 4. Sign in as `teacher1` and press **View My Full Schedule** on the Overview.
 

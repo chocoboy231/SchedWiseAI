@@ -869,38 +869,24 @@ function LockedNote({ why }) {
 // Keyboard and screen-reader support: Esc closes the pop-up (the one on top, when there are
 // two), focus moves into it when it opens (first box, else the close button) and goes back to whatever was focused before
 // when it closes, and it is announced as a dialog with its title.
-// PageHeader: a page's title, one plain sentence on what it is for, and its main actions on the right.
-function PageHeader({ title, sub, actions }) {
-  return (
-    <div className="no-print flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-        {sub && <p className="text-sm text-slate-500 mt-1 max-w-2xl">{sub}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
-  );
-}
-
 // Accordion: a titled section that opens and closes (its header is one button). summary: a few words on the right of the
 // header. forceOpen: opens it (and keeps it open), e.g. when "Upload school data" asks for the importer inside. The body
 // stays in the page while closed, so what is typed in it is kept. shortcut: open state is not saved; save it per account
 // if users ask.
-// printable: it prints, open (the Faculty tab's days); the others stay off paper.
-function Accordion({ title, icon: Ic, summary, defaultOpen, forceOpen, printable, children }) {
+function Accordion({ title, icon: Ic, summary, defaultOpen, forceOpen, children }) {
   const [open, setOpen] = useState(!!defaultOpen);
   if (forceOpen && !open) setOpen(true);
   const id = React.useId();
   return (
-    <div className={(printable ? "break-inside-avoid " : "no-print ") + "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"}>
+    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
         className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400">
-        {Ic && <Ic size={17} className="text-slate-500 shrink-0" />}
-        <span className="flex-1 font-semibold text-slate-900 text-sm">{title}</span>
+        {Ic && <Ic size={16} className="text-slate-500 shrink-0" />}
+        <span className="flex-1 font-medium text-slate-800 text-sm">{title}</span>
         {summary && <span className="text-xs font-medium text-slate-500 text-right">{summary}</span>}
         <IconChevronDown size={18} className={"text-slate-400 shrink-0 transition-transform " + (open ? "rotate-180" : "")} />
       </button>
-      <div id={id} hidden={!open} className="acc-body px-4 pb-4 pt-1">{children}</div>
+      <div id={id} hidden={!open} className="px-4 pb-4 pt-1">{children}</div>
     </div>
   );
 }
@@ -921,7 +907,7 @@ function MenuButton({ label, items }) {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
-        className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2.5 rounded-xl">
+        className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
         {label} <IconChevronDown size={16} />
       </button>
       {open && (
@@ -7341,23 +7327,32 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
     : courseView.section === "all" ? "Print section timetables (" + courseSections.length + ")" : "Print " + courseView.section + " timetable";
   const moreItems = [onClassCodes && { label: "Class codes…", icon: IconKey, onClick: onClassCodes },
     history && { label: "Schedule history (" + history.length + ")…", icon: IconHistory, onClick: () => setHistoryOpen(true) }].filter(Boolean);
-  const pageHeader = (
-    <PageHeader title="Class Schedules"
-      sub="See when and where every class meets. Choose a course or section to make the timetable smaller, and click a class for its details."
-      actions={<>
+  // The tabs, with the page's buttons on the right (Super Admin, Dean, Program Chair). Above the two columns, so the side
+  // cards start level with the Course card (or the Teacher card).
+  const tabRow = (
+    <div className="no-print flex flex-wrap items-center justify-between gap-3">
+      <div role="tablist" className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
+        {[["grid", IconCalendar, "Weekly Timetable"], ["faculty", IconUsers, secondTabLabel(role)]].map(([key, Ic, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={"flex items-center justify-center gap-2 text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")}>
+            <Ic size={15} /> {label}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
         <button type="button" onClick={() => setPrintOpen(true)} aria-haspopup="dialog"
-          className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2.5 rounded-xl">
-          <IconPrinter size={16} /> Print or download…
+          className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+          <IconPrinter size={15} /> Print or download…
         </button>
         {moreItems.length > 0 && <MenuButton label="More" items={moreItems} />}
-      </>} />
+      </div>
+    </div>
   );
 
   return (
     <>
     {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} codes={printCodes} />}
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
-      {seeWhole && pageHeader}
       {detailsIndex != null && sections[detailsIndex] && result.genes[detailsIndex] && (
         <ClassDetailsModal section={sections[detailsIndex]} gene={result.genes[detailsIndex]} roomById={roomById}
           faculty={facultyById[result.genes[detailsIndex].facultyId]} isFaculty={role === "faculty"} canChange={canEditClass}
@@ -7372,24 +7367,17 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
         onClose={() => setPrintOpen(false)} />}
       <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
         department={department} />
+      {/* The weekly timetable prints on landscape paper (the person's own paper size), so all seven columns fit.
+          Only while the grid is open: the section timetables, the Faculty tab and Reports print upright, as before.
+          Outside the column below, where it would count as its first item and push the Course card down. */}
+      {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
+      {seeWhole && tabRow}
       {withCards(
       <div className="min-w-0 space-y-5">
       {!seeWhole && <UpdateSummary result={result} sections={sections} facultyById={facultyById} onlyFacultyId={myFacultyId} />}
       {!seeWhole && statusCard}
-      {/* The weekly timetable prints on landscape paper (the person's own paper size), so all seven columns fit.
-          Only while the grid is open: the section timetables, the Faculty tab and Reports print upright, as before. */}
-      {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
       {/* The tabs. A Faculty Member keeps the timetable's tools beside them; the others have them in the page header. */}
-      {seeWhole ? (
-        <div role="tablist" className="no-print grid grid-cols-2 sm:flex gap-2">
-          {[["grid", IconCalendar, "Weekly Timetable"], ["faculty", IconUsers, secondTabLabel(role)]].map(([key, Ic, label]) => (
-            <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-              className={"flex items-center justify-center gap-2 text-sm font-semibold px-3 sm:px-5 py-3 rounded-xl whitespace-nowrap " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")}>
-              <Ic size={17} /> {label}
-            </button>
-          ))}
-        </div>
-      ) : (
+      {!seeWhole && (
       <div className="no-print flex items-center justify-between flex-wrap gap-3">
         <div className="flex gap-2">
           <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Timetable</button>
@@ -7542,26 +7530,13 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
 }
 
 // FacultyWeek: Class Schedules' Faculty / My Faculty tab (Super Admin, Dean, Program Chair): a teacher picker, then the
-// teacher's week, one accordion per day (today open; on Sunday, Monday), each meeting a row that opens its Class details
-// (onOpen(index)); its platform codes are in the Class details. classes: [{ index, section, gene }]. A class not placed yet
-// is listed after the days.
+// teacher's week as a strip, Monday to Saturday, in the same cards as a teacher's My week (MyWeek); today is marked.
+// Clicking a class opens its Class details (onOpen(index)). classes: [{ index, section, gene }]. A class not placed yet is
+// listed under the strip.
 function FacultyWeek({ teacher, facultyList, department, onPick, onGiveClasses, onOpen, classes, roomById }) {
   const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
-  const openDay = today === "Sun" ? "Mon" : today;
   const meetings = classes.flatMap(c => shownMeetings(c.section, c.gene).map(m => ({ ...m, c })));
   const unplaced = classes.filter(c => !shownMeetings(c.section, c.gene).length);
-  const row = (key, c, time, online, kind) => (
-    <button key={key} type="button" onClick={() => onOpen(c.index)}
-      className="w-full flex gap-4 items-start text-left px-3 py-3 rounded-xl border border-transparent hover:bg-slate-50 hover:border-slate-100">
-      <span className={"w-40 shrink-0 text-sm font-semibold tabular-nums whitespace-nowrap " + (time ? (online ? "text-[#2448C6]" : "text-[#845400]") : "text-slate-500")}>
-        {time || "Not scheduled yet"}{kind && <span className="block text-xs font-medium text-slate-500">{kind}</span>}
-      </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-medium text-slate-900">{c.section.subjectCode} — {c.section.subjectName}</span>
-        <span className="block text-xs text-slate-500">{c.section.sectionName} · {yearLabel(c.section.yearLevel)} · {roomLabel(online ? E.ONLINE_ROOM_ID : c.gene.roomId, roomById)}</span>
-      </span>
-    </button>
-  );
   return (
     <div className="space-y-3">
       <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-end gap-3">
@@ -7577,30 +7552,45 @@ function FacultyWeek({ teacher, facultyList, department, onPick, onGiveClasses, 
           </button>
         )}
       </div>
-      {teacher && (
-        <p className="text-sm text-slate-600 px-1"><b className="text-slate-900">{teacher.name}</b> · {countOf(classes.length, "class", "classes")}, {countOf(meetings.length, "meeting", "meetings")} a week
-          {teacher.shared && department && <span className="block text-xs text-slate-500 mt-1">{teacher.name} also teaches for other departments ({countOf(teacher.unitsElsewhere, "hour")}). Only the classes of {department.name} are shown.</span>}
-        </p>
-      )}
-      {classes.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 text-sm text-slate-400 text-center py-8">No sections assigned to this faculty member in the current schedule.</div>
-      ) : (<>
-        {E.DAYS.map(d => {
-          const items = meetings.filter(m => m.at.day === d).sort((a, b) => a.start - b.start);
-          return (
-            <Accordion key={d + (teacher ? teacher.id : "")} printable title={<>{E.DAY_NAMES[d]}{d === today && <span className="ml-2 text-[11px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Today</span>}</>}
-              summary={items.length ? countOf(items.length, "class", "classes") : "Free"} defaultOpen={d === openDay}>
-              {items.length ? items.map((m, k) => row(d + k, m.c, m.at.label.replace(/^\S+ /, ""), m.roomId === E.ONLINE_ROOM_ID, m.label))
-                : <p className="text-sm text-slate-400 py-2">No classes.</p>}
-            </Accordion>
-          );
-        })}
-        {unplaced.length > 0 && (
-          <Accordion printable title="Not scheduled yet" summary={countOf(unplaced.length, "class", "classes")} defaultOpen>
-            {unplaced.map(c => row("u" + c.index, c, "", false))}
-          </Accordion>
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 space-y-3">
+        {teacher && (
+          <p className="text-sm text-slate-600"><span className="font-medium text-slate-900">{teacher.name}</span> · {countOf(classes.length, "class", "classes")}, {countOf(meetings.length, "meeting", "meetings")} a week
+            {teacher.shared && department && <span className="block text-xs text-slate-500 mt-1">{teacher.name} also teaches for other departments ({countOf(teacher.unitsElsewhere, "hour")}). Only the classes of {department.name} are shown.</span>}
+          </p>
         )}
-      </>)}
+        {classes.length === 0 ? <div className="text-sm text-slate-400 text-center py-8">No sections assigned to this faculty member in the current schedule.</div> : (<>
+          <div className="my-week grid grid-cols-1 sm:grid-cols-3 2xl:grid-cols-6 gap-2 sm:gap-2.5">
+            {E.DAYS.map(d => {
+              const list = meetings.filter(m => m.at.day === d).sort((a, b) => a.start - b.start), isToday = d === today;
+              return (
+                <div key={d} className={"min-w-0 rounded-xl p-2.5 sm:min-h-[132px] " + (isToday ? "bg-[#FFFBEB] ring-1 ring-inset ring-[#F7E3A3]" : "bg-[#F6F8FB]")}>
+                  <div className="flex items-center justify-between gap-1.5 mx-0.5 mb-2 text-sm font-medium text-[#0B1D4A]">
+                    {d}{isToday && <span className="text-xs font-medium text-[#845400] bg-[#FDECB5] px-2 py-px rounded-full">Today</span>}
+                  </div>
+                  {list.length === 0 ? <div className="text-[13px] text-slate-400 mx-0.5">No classes</div> : (
+                    <div className="space-y-2">
+                      {list.map((m, k) => (
+                        <button key={k} type="button" onClick={() => onOpen(m.c.index)} title="See this class's details"
+                          className={classCardCls(m.c.section, false, m.roomId === E.ONLINE_ROOM_ID) + " block w-full text-left cursor-pointer"}>
+                          <div className="cc-time"><ClassTime time={m.at.time} /></div>
+                          <div className="cc-code"><span className="whitespace-nowrap">{m.c.section.subjectCode}</span> · <span className="whitespace-nowrap">{m.c.section.sectionName}</span></div>
+                          <div className="cc-room">{m.label && m.label + " · "}{roomLabel(m.roomId, roomById)}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {unplaced.length > 0 && (
+            <p className="text-sm text-slate-600">Not scheduled yet: {unplaced.map((c, k) => (
+              <React.Fragment key={c.index}>{k > 0 && ", "}<button type="button" onClick={() => onOpen(c.index)} className="font-medium text-[#0B1D4A] underline hover:no-underline">{c.section.subjectCode} · {c.section.sectionName}</button></React.Fragment>
+            ))}</p>
+          )}
+          <p className="text-xs text-slate-500">Click a class to see its details.</p>
+        </>)}
+      </div>
     </div>
   );
 }

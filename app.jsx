@@ -882,6 +882,28 @@ function PageHeader({ title, sub, actions }) {
   );
 }
 
+// Accordion: a titled section that opens and closes (its header is one button). summary: a few words on the right of the
+// header. forceOpen: opens it (and keeps it open), e.g. when "Upload school data" asks for the importer inside. The body
+// stays in the page while closed, so what is typed in it is kept. shortcut: open state is not saved; save it per account
+// if users ask.
+function Accordion({ title, icon: Ic, summary, defaultOpen, forceOpen, children }) {
+  const [open, setOpen] = useState(!!defaultOpen);
+  if (forceOpen && !open) setOpen(true);
+  const id = React.useId();
+  return (
+    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400">
+        {Ic && <Ic size={17} className="text-slate-500 shrink-0" />}
+        <span className="flex-1 font-semibold text-slate-900 text-sm">{title}</span>
+        {summary && <span className="text-xs font-medium text-slate-500 text-right">{summary}</span>}
+        <IconChevronDown size={18} className={"text-slate-400 shrink-0 transition-transform " + (open ? "rotate-180" : "")} />
+      </button>
+      <div id={id} hidden={!open} className="px-4 pb-4 pt-1">{children}</div>
+    </div>
+  );
+}
+
 // MenuButton: a button that opens a short list of choices under it (items: [{ label, icon, onClick }]). The list closes
 // on a choice, on Escape and on a click anywhere else.
 function MenuButton({ label, items }) {
@@ -4937,7 +4959,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     <SchedulesPage result={result} sections={sections} facultyById={facultyById} roomById={roomById}
       timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
       canGenerate={canGenerate} onOpenSetup={() => setImporterWanted(true)} department={chair ? chair.department : null}
-      importer={SA.can(role, "uploadData") ? schoolDataCard : null}
+      importer={SA.can(role, "uploadData") ? schoolDataCard : null} importerWanted={importerWanted}
       tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
       focus={conflictFocus} onBackToConflicts={() => goToPage("conflicts")}
       selectedFacultyId={selectedFacultyId} setSelectedFacultyId={setSelectedFacultyId}
@@ -6747,13 +6769,13 @@ function UpdateSummary({ result, sections, facultyById, onlyFacultyId, inWindow 
 // UpdateSummaryLine: for those who see the whole timetable, the "What changed" card of Class Schedules' right column:
 // the last update in one sentence, with the full list (UpdateSummary) in a pop-up. Nothing after a full generation.
 function UpdateSummaryLine(props) {
-  const { result } = props;
+  const { result, bare } = props;
   const [open, setOpen] = useState(false);
   const u = result.updateSummary;
   if (result.kind !== "update" || !u) return null;
   return (
-    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2">
-      <h3 className="font-semibold text-slate-900">What changed</h3>
+    <div className={bare ? "space-y-2" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2"}>
+      {!bare && <h3 className="font-semibold text-slate-900">What changed</h3>}
       <p className="text-sm text-slate-700">
         {gaveClasses(result) ? countOf(u.moved, "class", "classes") + " given to " + (u.gaveTo || "another teacher") + "."
           : "This update moved " + countOf(u.moved, "class", "classes") + "; " + countOf(u.unchanged, "class", "classes") + " stayed where they were."}
@@ -7003,7 +7025,7 @@ function ClassCodesButton({ onClick }) {
 // status, what is still wrong, the AI's score (a department sees its classes instead), and who has approved their classes:
 // Approve / Not yet for the part this account answers, Reopen for the Super Admin, Unlock… once every part has approved.
 // In the right column; full width for a Faculty Member.
-function ScheduleStatusCard({ result, sections, faculty, department, role, generating, onGenerate, canGenerate, approvals, onSignoff, onUnlock }) {
+function ScheduleStatusCard({ result, sections, faculty, department, role, generating, onGenerate, canGenerate, approvals, onSignoff, onUnlock, bare }) {
   const [reason, setReason] = useState(null);        // { id, text }: the part whose "Not yet" reason is being written
   const [sending, setSending] = useState(false);
   const canBuild = SA.can(role, "generateSchedule"), canApprove = SA.can(role, "approveSchedule");
@@ -7021,9 +7043,9 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
     if (ok) setReason(null);
   }
   return (
-    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+    <div className={bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 className="font-semibold text-slate-900 whitespace-nowrap">Schedule status</h3>
+        {!bare && <h3 className="font-semibold text-slate-900 whitespace-nowrap">Schedule status</h3>}
         {canBuild && canGenerate && !locked && (
           <button onClick={onGenerate} disabled={generating} title="Builds a brand-new schedule from scratch; the classes of departments that approved stay."
             className="shrink-0 flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-60">
@@ -7096,13 +7118,13 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
 // AiResultCard: "How the AI did" (Class Schedules, Super Admin): a pie of where the placed classes are, on a day
 // their teacher prefers or another day (the AI scores the first: E.preferredDayCounts), and the AI's learning curve
 // (ConvergenceCard) in a pop-up.
-function AiResultCard({ result, facultyById, timeSlots }) {
+function AiResultCard({ result, facultyById, timeSlots, bare }) {
   const [open, setOpen] = useState(false);
   const c = E.preferredDayCounts(result.genes, facultyById, timeSlots);
   if (c.preferred + c.other === 0) return null;
   return (
-    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
-      <h3 className="font-semibold text-slate-900">How the AI did</h3>
+    <div className={bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"}>
+      {!bare && <h3 className="font-semibold text-slate-900">How the AI did</h3>}
       <p className="text-xs text-slate-500">The AI tries to put each class meeting on a day its teacher prefers. This is where they are now.</p>
       <PieChart stacked title="Where the class meetings are" slices={[{ label: "On the teacher's preferred days", value: c.preferred, color: "#b7791f" },
         { label: "On other days", value: c.other, color: "#94a3b8" }]} />
@@ -7129,7 +7151,7 @@ function secondTabLabel(role) {
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
 // timetable, and the AI's figures, which are the whole school's, are the Super Admin's.
-function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, approvals, onSignoff, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer }) {
+function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, approvals, onSignoff, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer, importerWanted }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
@@ -7187,14 +7209,26 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   // For those who see the whole timetable, the cards go in a column on the right of it (under it below 1280 px);
   // they never print, and the timetable prints full width. A Faculty Member's page keeps one column.
   const twoColumns = seeWhole && (!!result || !!importer);
+  // How the AI did: the Super Admin's, when there are placed classes to score (AiResultCard is empty otherwise).
+  const aiCounts = result && !department && SA.can(role, "seeConvergence") ? E.preferredDayCounts(result.genes, facultyById, timeSlots) : null;
+  const showAi = !!aiCounts && aiCounts.preferred + aiCounts.other > 0;
   const withCards = left => !twoColumns ? left : (
     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_18rem] gap-5 items-start print:block">
       {left}
-      <aside className="no-print space-y-5 min-w-0">
-        {statusCard}
-        {result && !department && SA.can(role, "seeConvergence") && <AiResultCard result={result} facultyById={facultyById} timeSlots={timeSlots} />}
-        {result && <UpdateSummaryLine result={result} sections={sections} facultyById={facultyById} />}
-        {importer}
+      <aside className="no-print space-y-3 min-w-0">
+        {result && <Accordion title="Schedule status" icon={IconCheck} summary={result.approvalStatus || "Pending Review"} defaultOpen>
+          {React.cloneElement(statusCard, { bare: true })}</Accordion>}
+        {result && result.kind === "update" && result.updateSummary && (
+          <Accordion title="What changed" icon={IconHistory} defaultOpen
+            summary={gaveClasses(result) ? result.updateSummary.moved + " given" : result.updateSummary.moved + " moved"}>
+            <UpdateSummaryLine result={result} sections={sections} facultyById={facultyById} bare />
+          </Accordion>
+        )}
+        {showAi && (
+          <Accordion title="How the AI did" icon={IconChart}><AiResultCard result={result} facultyById={facultyById} timeSlots={timeSlots} bare /></Accordion>
+        )}
+        {importer && <Accordion title="Upload a workbook" icon={IconUpload} summary="Excel importer" defaultOpen={!result} forceOpen={importerWanted}>
+          {React.cloneElement(importer, { bare: true })}</Accordion>}
       </aside>
     </div>
   );
@@ -8096,7 +8130,7 @@ function RestorePasswordModal({ fileName, onOpen, onClose }) {
 // third argument is { make, follow }: whether to make them, and the changed names whose accounts follow.
 // lockedWhy: the schedule is approved and locked, so a file can be checked but not put in place of the data.
 // codesLost(subjects): how many classes have platform codes now that the checked file does not have for them.
-function SchoolDataCard({ wanted, onShown, datasetKind, datasetInfo, faculty, canMakeAccounts, meId, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
+function SchoolDataCard({ bare, wanted, onShown, datasetKind, datasetInfo, faculty, canMakeAccounts, meId, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
   const [plan, setPlan] = useState(null);                // for "Replace your data?": null while the accounts are asked for, { error }, or the plan
   const [makeAccounts, setMakeAccounts] = useState(true);
   const [makeChairs, setMakeChairs] = useState(true);    // accounts for the Deans and Program Chairs sheet
@@ -8180,12 +8214,12 @@ function SchoolDataCard({ wanted, onShown, datasetKind, datasetInfo, faculty, ca
   const deansText = c && c.chairs > 0 ? (deanRoles.length === c.chairs && deanRoles.every(Boolean) ? SA.roleCount(deanRoles) : countOf(c.chairs, DEAN, DEANS)) : "";
   const lost = confirming && check && check.data ? codesLost(check.data.sections) : 0;
   return (
-    <div ref={cardRef} className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+    <div ref={cardRef} className={bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"}>
       <div>
-        <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+        {!bare && <h2 className="font-semibold text-slate-900 flex items-center gap-2">
           <span aria-hidden="true" className="inline-grid place-items-center w-5 h-5 rounded bg-[#107c41] text-white text-[11px] font-bold">X</span>
           Excel importer
-        </h2>
+        </h2>}
         <p className="text-xs text-slate-500 mt-1">Your school's teachers, subjects and rooms, from one Excel workbook.</p>
         <p className="text-xs text-slate-600 mt-2">Currently loaded: <span className="font-medium text-slate-800">{loaded}</span></p>
       </div>

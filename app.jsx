@@ -1534,6 +1534,36 @@ function RoomModal({ initial, allRooms, onSave, onClose }) {
 // busy (a Dean's or Program Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
 // "AI suggestions": the three best teachers for the times chosen (E.suggestTeachers, the GA's rules); the Faculty list is in
 // the same order, with what stops each one. genes: the schedule's classes.
+// ClassDetailsModal: what a click on a class (Class Schedules) shows, to everyone: subject, section, teacher, room, when it
+// meets and its platform codes. canChange (may edit, not locked): a button that opens AssignmentModal (onChange). A Faculty
+// Member is told whom to ask instead.
+function ClassDetailsModal({ section, gene, faculty, roomById, canChange, onChange, isFaculty, onClose }) {
+  const meetings = shownMeetings(section, gene).sort((a, b) => a.start - b.start), room = roomById[gene.roomId];
+  const row = (label, value) => (
+    <div className="flex gap-4 py-2.5 border-b border-slate-100 last:border-0">
+      <dt className="w-28 shrink-0 text-slate-500">{label}</dt><dd className="min-w-0 text-slate-900 font-medium">{value}</dd>
+    </div>
+  );
+  return (
+    <Modal title={nameOfClass(section)} onClose={onClose}>
+      <dl className="text-sm">
+        {row("Subject", section.subjectName)}
+        {row("Section", section.sectionName + (section.program ? " (" + section.program + ", " + yearLabel(section.yearLevel) + ")" : ""))}
+        {row("Teacher", faculty ? faculty.name : "No teacher yet")}
+        {row("Room", roomLabel(gene.roomId, roomById) + (room ? " · " + section.enrolledStudents + "/" + room.capacity + " seats" : ""))}
+        {row("When", meetings.length ? meetings.map((m, k) => <div key={k}>{(m.label ? m.label + ": " : "") + m.at.label}</div>) : "Not scheduled yet")}
+        {E.codesOf(section).length > 0 && row("Class codes", <ClassCodes section={section} />)}
+      </dl>
+      {canChange ? (
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={onClose} className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">Close</button>
+          <button type="button" onClick={onChange} className="text-sm font-medium px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0b1d4a]">Change time, room or teacher…</button>
+        </div>
+      ) : isFaculty && <p className="mt-4 text-xs text-slate-500">Something wrong with this class? Tell your Dean or Program Chair.</p>}
+    </Modal>
+  );
+}
+
 function AssignmentModal({ assignment, faculty, rooms, sections, genes, busy, onSave, onDelete, onClose }) {
   const sec = sections[assignment.index], was = assignment.gene;
   const validRoomIds = E.validRooms(rooms, sec);
@@ -7058,6 +7088,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   const locked = E.isLocked(result), canEditClass = canEdit && !locked;   // an approved schedule is locked
   const seeWhole = SA.can(role, "seeWholeTimetable");
   const shownGene = g => seeWhole || (myFacultyId != null && g.facultyId === myFacultyId);
+  const [detailsIndex, setDetailsIndex] = useState(null); // the class whose Class details pop-up is open
   const [historyOpen, setHistoryOpen] = useState(false); // the Schedule history window (history: the Super Admin's)
   // Course and section view of the timetable (those who see the whole timetable; see
   // courseOptions). Remembered for this account. A course or section that no longer exists
@@ -7231,6 +7262,12 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
               <IconHistory size={15} /> Schedule history ({history.length})
             </button>
           )}
+          {detailsIndex != null && sections[detailsIndex] && result.genes[detailsIndex] && (
+            <ClassDetailsModal section={sections[detailsIndex]} gene={result.genes[detailsIndex]} roomById={roomById}
+              faculty={facultyById[result.genes[detailsIndex].facultyId]} isFaculty={role === "faculty"} canChange={canEditClass}
+              onChange={() => { const i = detailsIndex; setDetailsIndex(null); onEditAssignment(i, result.genes[i]); }}
+              onClose={() => setDetailsIndex(null)} />
+          )}
           {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
             onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
           <button onClick={() => {
@@ -7326,9 +7363,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
                         <td key={d + k} rowSpan={Math.min(cell.halves, rows.length - r)} className={"grid-day h-px px-1 py-px align-top min-w-[120px]" + lineCls(row.first)}>
                           <div className="grid-period h-full flex">
                             <div data-conflict={inConflict.has(cell.section.id) || undefined}
-                              onClick={() => canEditClass && onEditAssignment(cell.index, result.genes[cell.index])}
-                              className={classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " +
-                                (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")}>
+                              onClick={() => setDetailsIndex(cell.index)}
+                              className={classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min cursor-pointer hover:brightness-95 transition"}>
                               <GridClassLines cell={cell} moved={inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                             </div>
                           </div>
@@ -7366,8 +7402,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
               .map(({g,i}) => {
                 const sec = sections[i];
                 return (
-                  <div key={i} onClick={() => canEditClass && onEditAssignment(i, g)}
-                    className={"flex items-center justify-between border border-slate-100 rounded-lg px-4 py-2.5 " + (canEditClass ? "cursor-pointer hover:bg-slate-50 transition-colors" : "")}>
+                  <div key={i} onClick={() => setDetailsIndex(i)}
+                    className="flex items-center justify-between border border-slate-100 rounded-lg px-4 py-2.5 cursor-pointer hover:bg-slate-50 transition-colors">
                     <div>
                       <div className="font-medium text-slate-900 text-sm">{sec.subjectCode} — {sec.subjectName}</div>
                       <div className="text-xs text-slate-400">{sec.sectionName} · {yearLabel(sec.yearLevel)} · {roomLabel(g.roomId, roomById)}</div>

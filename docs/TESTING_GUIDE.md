@@ -446,7 +446,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 5. Change a teacher's maximum units, add a room, and add an online subject for any section. Reload the page.
 6. Sign in as `chair1` and look for the same things.
 
-*Expected:* (1) A question that classes of Information Technology still have a conflict or wait for a place, ending "Approve anyway?". Cancel changes nothing. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens nothing, the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but in the window **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. **Schedule status** says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class opens nothing.
+*Expected:* (1) A question that classes of Information Technology still have a conflict or wait for a place, ending "Approve anyway?". Cancel changes nothing. (2) **Approved · locked**, by whom and when, and **Unlock…**. Clicking a class opens only its **Class details** (no **Change time, room or teacher…** button), the line above the grid says "Locked: classes cannot be edited or removed", and there is no Full Regenerate. (3) Generate Schedule, every **Restore**, both samples and the test conflicts are off, and say "The schedule is approved and locked. Unlock it first (Class Schedules → Unlock)."; Reset Data asks nothing, changes nothing and says the same at the bottom of the screen. (4) The file is checked as usual, but in the window **Replace my data with this file** cannot be pressed, and the same line says why. (5) All are saved, and the schedule stays **Approved · locked**. **Schedule status** says "1 waiting to be placed" for the new subject (not "manually removed"), also after the reload, and the orange banner offers **Update affected classes** but no full regenerate. (6) The Dean or Program Chair sees **Approved · locked** and cannot unlock it; clicking a class shows its Class details without a Change button.
 ☐ Pass ☐ Fail
 
 **B14. Unlock**
@@ -512,7 +512,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 3. As Super Admin, click a BSIT class on the Weekly Timetable; press **Full Regenerate**; press **Reset Data** in the sidebar.
 4. Press **Reopen** beside Information Technology. Put BSCS back into Information Technology (**Departments…**).
 
-*Expected:* (1) Two departments are asked; Business Administration has no Program Chair, so the Super Admin answers it. (2) "1 of 2 departments approved". (3) "Information Technology approved this class. Reopen it first (Class Schedules)." and no edit window. Full Regenerate asks "Departments that approved keep their classes. The others are built again. Continue?"; afterwards every BSIT and BSIS class is where it was, BSCS classes have moved and there are no conflicts. Reset Data changes nothing and says "Some departments have approved their classes. Reopen or unlock first (Class Schedules)." (4) The classes can be edited again.
+*Expected:* (1) Two departments are asked; Business Administration has no Program Chair, so the Super Admin answers it. (2) "1 of 2 departments approved". (3) "Information Technology approved this class. Reopen it first (Class Schedules)." after **Change time, room or teacher…** in the Class details, and no edit window. Full Regenerate asks "Departments that approved keep their classes. The others are built again. Continue?"; afterwards every BSIT and BSIS class is where it was, BSCS classes have moved and there are no conflicts. Reset Data changes nothing and says "Some departments have approved their classes. Reopen or unlock first (Class Schedules)." (4) The classes can be edited again.
 ☐ Pass ☐ Fail
 
 ---
@@ -556,7 +556,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass
 
 **C2. Create a conflict by hand and watch the count update**
-1. In **Class Schedules**, click any class (see D1) and move it to a time when that teacher already has another class.
+1. In **Class Schedules**, click any class, press **Change time, room or teacher…** (see D1) and move it to a time when that teacher already has another class.
 2. Save.
 
 *Expected:* The header changes to **⚠ 1 conflicts remaining** straight away, with no regenerate needed. The Conflict Detection page and the sidebar badge show the same number.
@@ -598,11 +598,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **C8. Who and what causes each conflict, and fixing it by hand on the Weekly Timetable** *(Super Admin, a generated schedule)*
 1. Open **Settings → Testing tools** and press **Create all of them**, then **Teacher double-booking** three more times. Open **Conflict Detection** and read under each rule. Under **Faculty double-booking**, press **2**, then **Previous**.
-2. Under **Faculty double-booking**, click a sentence. On the Weekly Timetable, click one of the classes outlined in red, choose a free **Time Slot**, and press **Save Changes**. Then press **Back to Conflict Detection**, and afterwards open **Class Schedules** from the sidebar.
+2. Under **Faculty double-booking**, click a sentence. On the Weekly Timetable, click one of the classes outlined in red, press **Change time, room or teacher…**, choose a free **Time Slot**, and press **Save Changes**. Then press **Back to Conflict Detection**, and afterwards open **Class Schedules** from the sidebar.
 3. Approve the schedule (B5), open **Conflict Detection**, click another sentence, and click a class outlined in red.
 4. Sign in as a Dean or Program Chair whose department has a conflict (A2), and open **Conflict Detection**.
 
-*Expected:* (1) Under each rule that has conflicts there is one sentence per conflict. It names the classes (subject code · section), the teacher, the room and the time, for example "… teaches IT101 · BSIT-1A and GE102 · BSIT-2A at the same time (Fri 5:30-7:00 PM)." The sentences of a rule add up to its count (three classes at the same time are one sentence that counts 2). A teacher or room deleted since is "a removed teacher" or "a removed room". Each sentence ends with **Show on the grid**. Two sentences show at a time: under Faculty double-booking, "1–2 of N" (N sentences) with **Previous** (greyed), the page numbers and **Next**; **2** shows the next two, and Previous goes back. A rule with one or two sentences has no page buttons. There is no **Update affected classes** box on this page. (2) Class Schedules opens on the **Weekly Timetable** with all courses shown. The conflict's classes have a red outline and *In conflict*, the first one is in view, and a red line above the grid repeats the sentence and says "Click a class outlined in red to move it to another time or room." The class's edit window opens, and after saving it is at its new time. Back on Conflict Detection, Faculty double-booking is one lower and that sentence is gone. From the sidebar, Class Schedules shows no red outline. (3) The red line says the schedule is approved, so press **Unlock…** first; clicking a red class opens nothing. (4) The counts are there, but no sentences and no links.
+*Expected:* (1) Under each rule that has conflicts there is one sentence per conflict. It names the classes (subject code · section), the teacher, the room and the time, for example "… teaches IT101 · BSIT-1A and GE102 · BSIT-2A at the same time (Fri 5:30-7:00 PM)." The sentences of a rule add up to its count (three classes at the same time are one sentence that counts 2). A teacher or room deleted since is "a removed teacher" or "a removed room". Each sentence ends with **Show on the grid**. Two sentences show at a time: under Faculty double-booking, "1–2 of N" (N sentences) with **Previous** (greyed), the page numbers and **Next**; **2** shows the next two, and Previous goes back. A rule with one or two sentences has no page buttons. There is no **Update affected classes** box on this page. (2) Class Schedules opens on the **Weekly Timetable** with all courses shown. The conflict's classes have a red outline and *In conflict*, the first one is in view, and a red line above the grid repeats the sentence and says "Click a class outlined in red to move it to another time or room." The class's **Class details** open; its Change button opens the edit window, and after saving it is at its new time. Back on Conflict Detection, Faculty double-booking is one lower and that sentence is gone. From the sidebar, Class Schedules shows no red outline. (3) The red line says the schedule is approved, so press **Unlock…** first; clicking a red class shows its Class details without a Change button. (4) The counts are there, but no sentences and no links.
 ☐ Pass ☐ Fail
 
 ---
@@ -610,7 +610,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ## D. Manual editing
 
 **D1. Edit one class**
-1. In the weekly grid, click a class. A dialog "Edit Assignment" opens.
+1. In the Weekly Timetable, click a class. Its **Class details** open (subject, section, teacher, room, when, class codes); press **Change time, room or teacher…**. A dialog "Edit Assignment" opens.
 2. Change the **Time Slot** (a class with a lecture and a lab has **Lecture time (online)** and **Lab time**), then press **Save Changes**.
 
 *Expected:* The class moves. The conflict count is recalculated at once and the status becomes Pending Review.
@@ -1307,7 +1307,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Reopen**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Data**. Open **Rooms**.
 2. On **Faculty**, look at the buttons of Nina Reyes and of Gina Santos. Press **Edit** on Nina Reyes and look at the subject areas.
 3. On **Subjects** press **Add Subject** and look at **Program**; close it. Edit **NUR102**, change its name and save.
-4. On **Class Schedules** click the class of Gina Santos (GE101) and open **Time Slot**; then click NUR101 and open it there.
+4. On **Class Schedules** click the class of Gina Santos (GE101), press **Change time, room or teacher…** and open **Time Slot**; then do the same for NUR101.
 5. Move GE101 to a free time and save. As Super Admin, look at Class Schedules.
 
 *Expected:* (1) None of them is there; on Class Schedules **Approve** and **Not yet** are beside Nursing only, and the other departments show their answer without a name or reason. Rooms lists Lab 101 to read, and says that only a Super Admin changes the rooms. (2) Nina Reyes has Edit and Delete; Gina Santos has neither, only the profile (without ID number), her schedule and **Give classes**. General Education is not offered for Nina Reyes, and the form says that only a Super Admin can give a teacher an area that other departments need too. (3) Only BSN. The name is saved. (4) The time when Gina Santos teaches BSIT-1A cannot be chosen: "teaches for another department"; for NUR101 neither can the time when IT101 is in Lab 101: "laboratory used by another department". Neither says which class it is. (5) Saved: **Pending Review**, and exactly that class has moved; the classes of BSIT-1A and BSA-1A are where they were.
@@ -1333,7 +1333,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Add an online subject `NUR104` for BSN-1A with the subject area Nursing. Press **Update affected classes**, read the window and press **Apply**.
 3. As Super Admin look at the **Schedule status** card, the bell and the security log.
 
-*Expected:* (1) **Approved · locked** by All departments; no Unlock; the class does not open. The Overview says that each department approves its own classes. (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked**; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
+*Expected:* (1) **Approved · locked** by All departments; no Unlock; the class shows its Class details without a Change button. The Overview says that each department approves its own classes. (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked**; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
 ☐ Pass ☐ Fail
 
 **O11. The server keeps the departments apart** *(developer test: needs the browser's developer tools)*

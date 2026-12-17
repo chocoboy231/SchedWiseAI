@@ -313,7 +313,7 @@
   test("each role sees only the pages it needs", () => {
     const pages = role => A.PAGES.filter(p => A.canSeePage(role, p)).join(" ");
     eq(pages("admin"), "dashboard faculty subjects schedules rooms departments conflicts reports accounts settings", "no Workload or History page: the load bars are on Faculty, the history a window");
-    eq(pages("chair"), "dashboard faculty subjects schedules rooms conflicts reports settings");
+    eq(pages("chair"), "dashboard faculty subjects schedules rooms departments conflicts reports settings", "Departments shows a Dean or Program Chair only their own subject areas");
     eq(pages("dean"), pages("chair"), "a Dean sees the pages a Program Chair sees");
     eq(pages("faculty"), "dashboard settings", "a teacher's schedule opens from the Overview (My Full Schedule), not a page");
     eq(pages("it"), "", "the IT Professional/Staff role was removed (2026-12-13)");

@@ -73,6 +73,8 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 ## A. Sign-in and access by role
 
+On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Chairs, Teachers), each showing three; **Show all N…** opens the whole list, page by page. Click a person to open their pop-up, which holds **Edit**, **Reset password**, **Turn off two-step**, **Turn on/off** and **Delete**. The notes are in the **To do** fold at the top; **Departments…**, **Deans and Program Chairs from Excel…** and the security log's CSV are under **More**.
+
 **A1. The first Super Admin account**
 1. Open the app on a new database, where nobody has made an account yet. The *Set up SchedWiseAI* screen appears. (If the *Sign in* screen appears instead, an account already exists: sign in with it and go to A2.)
 2. Try a password of 7 characters, a username with a space, and two passwords that differ, pressing **Create account and sign in** each time.
@@ -118,16 +120,16 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A7. Turning an account off and resetting a password**
-1. As Super Admin, open **Accounts** and press **Turn off** on `teacher1`. Sign out and sign in as `teacher1` with its password.
-2. Sign in as Super Admin, press **Turn on** on `teacher1`, then **Reset password** and give a new temporary password. Sign in as `teacher1` with the old password, then with the new one.
+1. As Super Admin, open **Accounts**, click `teacher1` and press **Turn off**. Sign out and sign in as `teacher1` with its password.
+2. Sign in as Super Admin, click `teacher1` and press **Turn on**, then click it again and press **Reset password** and give a new temporary password. Sign in as `teacher1` with the old password, then with the new one.
 
 *Expected:* (1) The status says "Turned off", and signing in says "This account is turned off. Ask a Super Admin." (2) After Turn on the status is "Active"; after the reset it is "Must choose a password". The old password no longer works; the new one works and leads to *Choose your own password*.
 ☐ Pass ☐ Fail
 
 **A8. Nobody can lock the school out**
-1. As Super Admin, find your own row in **Accounts** (marked "(you)") and press **Edit**.
+1. As Super Admin, click your own name in **Accounts** (marked "(you)") and press **Edit**.
 
-*Expected:* Your own row has only **Edit**, and its Role cannot be changed. Only a Super Admin manages accounts, so nobody but another Super Admin can remove `msantos`, and the last active Super Admin can never be removed.
+*Expected:* Your own pop-up has only **Edit**, and its Role cannot be changed. Only a Super Admin manages accounts, so nobody but another Super Admin can remove `msantos`, and the last active Super Admin can never be removed.
 ☐ Pass ☐ Fail
 
 **A9. Changing your own password**
@@ -193,7 +195,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **A17. Turning two-step off: yourself, or for someone who lost their phone**
 1. As `chair1`, in **Settings → Your account**, press **Turn off two-step sign-in**, type a wrong password and press **Turn off**. Then press **Cancel**.
-2. Sign in as `msantos` and open **Accounts**. On `chair1`'s row press **Turn off two-step** and confirm.
+2. Sign in as `msantos` and open **Accounts**. Click `chair1` and press **Turn off two-step**, then confirm.
 3. Sign out and sign in as `chair1`.
 
 *Expected:* (1) "Your password is not right." and two-step stays *On*. (2) `chair1`'s row had a blue **Two-step** label, which goes away, and a green message says "Turned off two-step sign-in for “chair1”." (3) Only the password is asked.
@@ -208,12 +210,12 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 ☐ Pass ☐ Fail
 
 **A19. The security log** *(after A14 to A18)*
-1. Sign in as `msantos`, open **Accounts** and scroll to **Security log**.
+1. Sign in as `msantos`, open **Accounts** and scroll to the **Security log** card. Press **Show all N…**.
 2. Choose **Failed sign-in** in the kind list, then **All kinds**. Type `chair1` in the search box.
-3. Press **Export CSV** and open the file.
+3. Close the pop-up, press **More → Download the security log (CSV)** and open the file.
 4. Use **Reset Data**, then look at the log again.
 
-*Expected:* (1) Newest first, with when, who, what and details: sign-ins ("Password and two-step code" for `chair1`), the wrong passwords and the lockout from A14 (the made-up username shows "—" and "Unknown username (what was typed is not recorded)", because it might have been a password typed in the wrong box), the wrong code, two-step on and off, sign-outs (one "After 15 minutes without activity"), and earlier actions such as approvals and account changes. (2) The list narrows each time. (3) The file has the columns When, Who, What and Details. (4) The log is still complete, with a new entry "Replaced all data with the standard sample". Only the Super Admin sees the log: the Dean, the Program Chair and the Faculty Member have no Accounts page.
+*Expected:* (1) The card shows the three newest entries; the pop-up shows them all, 25 a page, newest first, with when, who, what and details: sign-ins ("Password and two-step code" for `chair1`), the wrong passwords and the lockout from A14 (the made-up username shows "—" and "Unknown username (what was typed is not recorded)", because it might have been a password typed in the wrong box), the wrong code, two-step on and off, sign-outs (one "After 15 minutes without activity"), and earlier actions such as approvals and account changes. (2) The list narrows each time. (3) The file has every entry, with the columns When, Who, What and Details. (4) The log is still complete, with a new entry "Replaced all data with the standard sample". Only the Super Admin sees the log: the Dean, the Program Chair and the Faculty Member have no Accounts page.
 ☐ Pass ☐ Fail
 
 **A20. The privacy notice (Data Privacy Act)**
@@ -221,7 +223,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Under *The school's Data Protection Officer*, type a name and a contact, and press **Save officer details**. Open the notice again.
 3. Sign out. On the *Sign in* screen press **Privacy notice**.
 4. Sign in as `chair1` and open **Settings**.
-5. As `msantos`, open **Accounts → Security log** and choose **Privacy** in the kind list.
+5. As `msantos`, open **Accounts → Security log → Show all…** and choose **Privacy** in the kind list.
 
 *Expected:* (1) The card says when and by whom the notice was accepted at set-up (A1). The notice names the Data Privacy Act of 2012 (Republic Act No. 10173) and says, in plain sections, what is kept (including teachers' ID numbers) and what is not (contact details, health information), why, where (in the locked database file on this computer), who can see it, how long, people's rights (including complaining to the National Privacy Commission) and how it is protected. Before step 2 it says no Data Protection Officer has been named yet. (2) "Saved. The privacy notice now names …", and the notice shows the name and contact. (3) The same notice opens before signing in. (4) The Dean or Program Chair can read the notice but has no officer fields. (5) The acceptance at set-up and the change of officer are listed.
 ☐ Pass ☐ Fail
@@ -263,7 +265,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 
 **A25. The database password at every start**
 1. Double-click **`start-server.cmd`** and type a wrong password, then the right one.
-2. As Super Admin, open **Accounts → Security log** and choose **Data** in the kind list.
+2. As Super Admin, open **Accounts → Security log → Show all…** and choose **Data** in the kind list.
 3. Close the window. Start again and type a wrong password five times.
 
 *Expected:* (1) "That password is not right. Try again.", then the app starts and your data is there. (2) "The server started; the database was unlocked with its password (after 1 wrong password)", and "Locked the database file with a password" from A24. (3) After the fifth: "The password was wrong 5 times, so SchedWiseAI did not start. Nothing was changed." Starting again with the right password still works.
@@ -280,7 +282,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A27. Looking inside with DB Browser: the unlocked copy** *(after A24; best after A15, so one account has two-step sign-in)*
 1. Double-click **`unlocked-copy.cmd`** in the SchedWiseAI folder (SchedWiseAI may be running meanwhile). Type a wrong password, then the right one.
 2. Open `data\schedwiseai-unlocked-copy.db` in DB Browser for SQLite. In **Browse Data**, look at the `faculty`, `accounts` and `sessions` tables; in **Execute SQL**, run `SELECT count(*) FROM subjects`.
-3. Close DB Browser. Close SchedWiseAI's window if it is open, and start it again with `start-server.cmd`. As Super Admin, open **Accounts → Security log** and choose **Data**.
+3. Close DB Browser. Close SchedWiseAI's window if it is open, and start it again with `start-server.cmd`. As Super Admin, open **Accounts → Security log → Show all…** and choose **Data**.
 4. Delete the copy, empty the Recycle Bin, and start SchedWiseAI again.
 
 *Expected:* (1) "That password is not right. Try again.", then "Made an unlocked copy of the database: …\data\schedwiseai-unlocked-copy.db", a warning that it is NOT locked and should be deleted, and the window waits for a key. (2) DB Browser opens the copy: the teachers, subjects and accounts are there and the count matches the Subjects page. `password_hash` holds long random-looking text, never a password; the account with two-step sign-in shows "removed from this copy" as its key (the others show nothing); `sessions` is empty. `data\schedwiseai.db` itself still does not open in DB Browser. (3) The window warns that an unlocked copy of the database is on this computer, and the security log has "An unlocked copy of the database is on this computer: schedwiseai-unlocked-copy.db (made …)". (4) No warning, and no new line in the log.
@@ -309,7 +311,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A30. One new teacher with an account**
 1. As Super Admin, **Faculty → Add Faculty**: a name, an ID number, a subject area; leave **Make a sign-in account** ticked and save.
 2. As Dean or Program Chair, add a teacher.
-3. As Super Admin, open **Accounts** and press **Make the account** in the note about it.
+3. As Super Admin, open **Accounts** and press **Make the account** in the **To do** fold.
 
 *Expected:* (1) The list opens with that one person. (2) There is no such box, and no account is made. (3) The note says one teacher has no account yet; the list opens with that person. In every case **Accounts → Security log** has a line saying who made how many accounts, and never a password.
 ☐ Pass ☐ Fail
@@ -317,20 +319,20 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A31. A Dean and a Program Chair** *(after A2 and A3)*
 1. As Super Admin, open **Accounts**, press **Add account** and open the **Role** list. Choose **Dean** and read the form, then press **Cancel**.
 2. Sign in as `dean1`, then as `chair1`. Compare the sidebar, the Overview and **Class Schedules**.
-3. As Super Admin, press **Edit** on `dean1`, choose **Program Chair** and save; then make it a **Dean** again. (If `dean1` is signed in in a private window meanwhile, do something there.) Open **Accounts → Security log**.
+3. As Super Admin, click `dean1` and press **Edit**, choose **Program Chair** and save; then make it a **Dean** again. (If `dean1` is signed in in a private window meanwhile, do something there.) Open **Accounts → Security log**.
 
 *Expected:* (1) Four roles: Super Admin, Dean, Program Chair and Faculty Member. A Dean, like a Program Chair, is asked for the employee number and the department, and the form says "A Dean or Program Chair sees and changes only this department." (2) Under the name the sidebar says "Dean" for `dean1` and "Program Chair" for `chair1`, both with Information Technology; the pages, the Overview and the classes are the same for both (no Accounts; Departments shows only their own subject areas). (3) Both changes are saved, and the Role column says Program Chair, then Dean. `dean1` stays signed in, because the access is the same (another department signs them out: O5). The log has "Updated the account “dean1” (role: Program Chair)" and "… (role: Dean)".
 ☐ Pass ☐ Fail
 
 **A32. Finding an account: search and filters** *(after A2 and A28, so there are several teacher accounts)*
-1. Open **Accounts**. Read the bar above the list.
-2. Choose **Program Chair** in the role list, then **Dean**.
-3. Press **Clear filters**. Choose **Information Technology** in the department list, then **Must choose a password** in the status list.
-4. Press **Clear filters**. Choose **Faculty Member** and type part of a teacher's name in the search box.
-5. Choose **Super Admin** and **Turned off**.
+1. Open **Accounts**. Read the line under the To do fold, then press **Filters**.
+2. Choose **Program Chair** in the role list, then **Dean**, and press **Show results**.
+3. Press **Clear filters**. In **Filters** choose **Information Technology** in the department list, then **Must choose a password** in the status list.
+4. Press **Clear filters**. In **Filters** choose **Faculty Member**, then type part of a teacher's name in the search box.
+5. In **Filters** choose **Super Admin** and **Turned off**.
 6. Make the window as narrow as a phone (or open the page on a phone).
 
-*Expected:* (1) A search box and the lists *All roles*, *All departments* and *All statuses* (Active, Must choose a password, Turned off, Two-step on, Not linked to a teacher), and "Showing N of N". (2) Only the Program Chairs, then only the Deans; "Showing … of N" agrees with the rows, and **Clear filters** appears. (3) Everyone again; then only the Deans and Program Chairs of Information Technology; then only those of them who have not chosen their own password yet. (4) Only Faculty Member accounts whose name, username or ID number has the text. (5) One row: "No account matches these filters." with **Clear filters**, which shows everyone again. (6) The search and the lists wrap onto several lines, and the page does not scroll sideways.
+*Expected:* (1) A search box, **Filters** and "Showing N of N"; the pop-up has the lists *All roles*, *All departments* and *All statuses* (Active, Must choose a password, Turned off, Two-step on, Not linked to a teacher). (2) Only the Deans and Program Chairs card, with only the Program Chairs, then only the Deans; "Showing … of N" agrees, the **Filters** button shows how many are chosen, and **Clear filters** appears. (3) Everyone again; then only the Deans and Program Chairs of Information Technology; then only those of them who have not chosen their own password yet. (4) Only Faculty Member accounts whose name, username or ID number has the text. (5) No card: "No account matches these filters." with **Clear filters**, which shows everyone again. (6) The search box and buttons wrap onto several lines, and the page does not scroll sideways.
 ☐ Pass ☐ Fail
 
 **A33. One browser per account: signing in somewhere else signs the first one out** *(two browsers, or a normal and a private window)*
@@ -1264,7 +1266,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 *Use a computer or a database you can fill freely: start from a fresh Standard sample, signed in as Super Admin. The tests use one small school with two departments and one program that is in none, built in O2.*
 
 **O1. The departments and their programs**
-1. Open **Accounts** and press **Departments…**. Read the list.
+1. Open **Accounts** and press **More → Departments…**. Read the list.
 2. Type `BSN` beside **Pharmacy** and press **Save departments**. Empty **Pharmacy** again, empty the name of **Physical Therapy**, and press it again.
 3. Press **Cancel**.
 
@@ -1292,7 +1294,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **O4. Deans and Program Chairs from Excel…**
-1. Open **Accounts** and press **Deans and Program Chairs from Excel…**, then **Download template (.xlsx)**. Fill one row, `2009-01` · `Paz Uy` · `Pharmacy` · Position `Dean`, and copy the row of Nora Diaz (`2003-08`) with the department `Pharmacy` and the position `Dean`. Choose the file and read the window.
+1. Open **Accounts** and press **More → Deans and Program Chairs from Excel…**, then **Download template (.xlsx)**. Fill one row, `2009-01` · `Paz Uy` · `Pharmacy` · Position `Dean`, and copy the row of Nora Diaz (`2003-08`) with the department `Pharmacy` and the position `Dean`. Choose the file and read the window.
 2. Press **Make 1 account** and save the list. Press **Deans and Program Chairs from Excel…** again and choose the same file.
 3. Choose `Two-Departments.xlsx` there. Look at the security log.
 
@@ -1301,7 +1303,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **O5. One Dean's or Program Chair's account by hand**
 1. **Accounts → Add account**, Role *Program Chair*, Last name `Uson`, First name `Rita`: press **Create account** with the employee number `12`; with `2003-08`; with `2010-02` but no department; then with the department **Physical Therapy** and a suggested password.
-2. With that Dean or Program Chair signed in elsewhere (a private window), press **Edit** on their row, choose another department and save. Do something in the private window.
+2. With that Dean or Program Chair signed in elsewhere (a private window), click their name, press **Edit**, choose another department and save. Do something in the private window.
 3. Press **Departments…** and look at that department.
 
 *Expected:* (1) Each is refused in plain words (3 to 32 letters or numbers; already the username of Nora Diaz; choose the one department), then the account is made: its username is the employee number. (2) The form says "After this change they must sign in again."; in the private window they have to sign in again, and then see the new department's data. (3) It shows "1 Program Chair" and cannot be removed.
@@ -1356,7 +1358,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
    `fetch("/api/data").then(r => r.json()).then(d => { d.data.sections[0].program = "BSIT"; return fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: JSON.stringify({ data: d.data, baseVersion: d.version }) }); }).then(r => r.json()).then(console.log)`
    `fetch("/api/data").then(r => r.json()).then(d => { d.data.sections = []; d.data.result = null; return fetch("/api/data", { method: "PUT", headers: { "X-SchedWiseAI": "1", "Content-Type": "application/json" }, body: JSON.stringify({ data: d.data, baseVersion: d.version }) }); }).then(r => r.json()).then(console.log)`
    `fetch("/api/departments").then(r => r.status)`
-2. As Super Admin, open **Accounts → Security log** and choose **Refused**. Look at Rooms and Subjects.
+2. As Super Admin, open **Accounts → Security log → Show all…** and choose **Refused**. Look at Rooms and Subjects.
 
 *Expected:* (1) `BSN-1A` only, whatever the page shows. The second and third answers say why they are refused, with `outsideDepartment: true`; the fourth is refused too (an incomplete copy never deletes anything); the last is `403`. (2) One line for each of the second and third, with `2003-08`, the department and the reason. Nothing has changed: Lab 101 has its 40 seats and every subject is there.
 ☐ Pass ☐ Fail

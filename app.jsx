@@ -869,6 +869,65 @@ function LockedNote({ why }) {
 // Keyboard and screen-reader support: Esc closes the pop-up (the one on top, when there are
 // two), focus moves into it when it opens (first box, else the close button) and goes back to whatever was focused before
 // when it closes, and it is announced as a dialog with its title.
+// Accordion: a titled section that opens and closes (its header is one button). summary: a few words on the right of the
+// header. forceOpen: opens it (and keeps it open), e.g. when "Upload school data" asks for the importer inside. The body
+// stays in the page while closed, so what is typed in it is kept. shortcut: open state is not saved; save it per account
+// if users ask.
+// quiet: no shadow and a plainer border, for the Overview's "Also here" rows, which come after its cards.
+function Accordion({ title, icon: Ic, summary, defaultOpen, forceOpen, quiet, children }) {
+  const [open, setOpen] = useState(!!defaultOpen);
+  if (forceOpen && !open) setOpen(true);
+  const id = React.useId();
+  return (
+    <div className={"no-print bg-white rounded-2xl border overflow-hidden " + (quiet ? "border-[#E6EAF1]" : "shadow-sm border-slate-100")}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400">
+        {Ic && <Ic size={16} className="text-slate-500 shrink-0" />}
+        <span className="flex-1 font-medium text-slate-800 text-sm">{title}</span>
+        {summary && <span className="text-xs font-medium text-slate-500 text-right">{summary}</span>}
+        <IconChevronDown size={18} className={"text-slate-400 shrink-0 transition-transform " + (open ? "rotate-180" : "")} />
+      </button>
+      <div id={id} hidden={!open} className="px-4 pb-4 pt-1">{children}</div>
+    </div>
+  );
+}
+
+// MenuButton: a button that opens a short list of choices under it (items: [{ label, icon, onClick }]). The list closes
+// on a choice, on Escape and on a click anywhere else.
+function MenuButton({ label, items }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = e => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
+        className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+        {label} <IconChevronDown size={16} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-1.5 z-30 w-64 bg-white rounded-xl shadow-lg border border-slate-100 p-1.5">
+          {items.map(it => {
+            const Ic = it.icon;
+            return (
+              <button key={it.label} type="button" role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
+                className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+                {Ic && <Ic size={16} className="text-slate-500" />}{it.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Modal({ title, onClose, children, wide }) {
   const boxRef = useRef(null);
   const closeRef = useRef(onClose);
@@ -1534,6 +1593,36 @@ function RoomModal({ initial, allRooms, onSave, onClose }) {
 // busy (a Dean's or Program Chair's): other departments' classes, whose teacher and laboratory cannot be taken at their time.
 // "AI suggestions": the three best teachers for the times chosen (E.suggestTeachers, the GA's rules); the Faculty list is in
 // the same order, with what stops each one. genes: the schedule's classes.
+// ClassDetailsModal: what a click on a class (Class Schedules) shows, to everyone: subject, section, teacher, room, when it
+// meets and its platform codes. canChange (may edit, not locked): a button that opens AssignmentModal (onChange). A Faculty
+// Member is told whom to ask instead.
+function ClassDetailsModal({ section, gene, faculty, roomById, canChange, onChange, isFaculty, onClose }) {
+  const meetings = shownMeetings(section, gene).sort((a, b) => a.start - b.start), room = roomById[gene.roomId];
+  const row = (label, value) => (
+    <div className="flex gap-4 py-2.5 border-b border-slate-100 last:border-0">
+      <dt className="w-28 shrink-0 text-slate-500">{label}</dt><dd className="min-w-0 text-slate-900 font-medium">{value}</dd>
+    </div>
+  );
+  return (
+    <Modal title={nameOfClass(section)} onClose={onClose}>
+      <dl className="text-sm">
+        {row("Subject", section.subjectName)}
+        {row("Section", section.sectionName + (section.program ? " (" + section.program + ", " + yearLabel(section.yearLevel) + ")" : ""))}
+        {row("Teacher", faculty ? faculty.name : "No teacher yet")}
+        {row("Room", roomLabel(gene.roomId, roomById) + (room ? " · " + section.enrolledStudents + "/" + room.capacity + " seats" : ""))}
+        {row("When", meetings.length ? meetings.map((m, k) => <div key={k}>{(m.label ? m.label + ": " : "") + m.at.label}</div>) : "Not scheduled yet")}
+        {E.codesOf(section).length > 0 && row("Class codes", <ClassCodes section={section} />)}
+      </dl>
+      {canChange ? (
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={onClose} className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">Close</button>
+          <button type="button" onClick={onChange} className="text-sm font-medium px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0b1d4a]">Change time, room or teacher…</button>
+        </div>
+      ) : isFaculty && <p className="mt-4 text-xs text-slate-500">Something wrong with this class? Tell your Dean or Program Chair.</p>}
+    </Modal>
+  );
+}
+
 function AssignmentModal({ assignment, faculty, rooms, sections, genes, busy, onSave, onDelete, onClose }) {
   const sec = sections[assignment.index], was = assignment.gene;
   const validRoomIds = E.validRooms(rooms, sec);
@@ -3992,7 +4081,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [sectionModal, setSectionModal] = useState(null);
   const [roomModal, setRoomModal] = useState(null);
   const [scheduleTab, setScheduleTab] = useState("grid");
-  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Grid
+  // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Timetable
   // until another page is opened.
   const [conflictFocus, setConflictFocus] = useState(null);
   useEffect(() => { if (page !== "schedules") setConflictFocus(null); }, [page]);
@@ -4858,7 +4947,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
     <SchedulesPage result={result} sections={sections} facultyById={facultyById} roomById={roomById}
       timeSlots={timeSlots} generating={generating} onGenerate={handleGenerate}
       canGenerate={canGenerate} onOpenSetup={() => setImporterWanted(true)} department={chair ? chair.department : null}
-      importer={SA.can(role, "uploadData") ? schoolDataCard : null}
+      importer={SA.can(role, "uploadData") ? schoolDataCard : null} importerWanted={importerWanted}
       tab={scheduleTab} setTab={setScheduleTab} role={role} faculty={faculty} rooms={rooms}
       focus={conflictFocus} onBackToConflicts={() => goToPage("conflicts")}
       selectedFacultyId={selectedFacultyId} setSelectedFacultyId={setSelectedFacultyId}
@@ -5200,6 +5289,79 @@ function OverviewHeading({ title, sub, children }) {
   );
 }
 
+// THE OVERVIEW'S LEVELS (Super Admin, Dean, Program Chair): 1 NextStepCard, the one thing to do next; 2 "At a glance"
+// StatTiles; 3 one DetailCard, always open; 4 "Also here", quiet Accordions. SectionLabel names levels 2 and 4.
+function SectionLabel({ children }) {
+  return <div className="text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E] mx-0.5 mb-2.5">{children}</div>;
+}
+const OV_TONES = { info: "bg-[#EDF2FD] text-[#2448C6]", ok: "bg-[#E7F6EE] text-[#047857]", warn: "bg-[#FFF1E2] text-[#C2410C]", bad: "bg-[#FFF1F3] text-[#BE123C]", amber: "bg-[#FFF7DB] text-[#845400]" };
+const OV_TONE_TEXT = { info: "text-[#0B1D4A]", ok: "text-[#047857]", warn: "text-[#C2410C]", bad: "text-[#BE123C]" };
+function IconChip({ icon: Ic, tone = "info", big }) {
+  return <span className={"grid place-items-center shrink-0 " + (big ? "w-11 h-11 rounded-xl " : "w-[30px] h-[30px] rounded-[9px] ") + OV_TONES[tone]}><Ic size={big ? 21 : 16} /></span>;
+}
+// StatTile: one number "At a glance": its label with a small icon, the number (in the tone's colour, navy for info) and a line.
+function StatTile({ label, icon, tone = "info", value, sub }) {
+  return (
+    <div className="bg-white rounded-[14px] border border-[#E6EAF1] px-4 pt-3.5 pb-4 min-w-0">
+      <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-slate-500">{label}<IconChip icon={icon} tone={tone} /></div>
+      <div className={"text-[28px] leading-tight font-bold tabular-nums mt-1.5 " + OV_TONE_TEXT[tone]}>{value}</div>
+      <div className="text-[13px] text-slate-500 mt-0.5 break-words">{sub}</div>
+    </div>
+  );
+}
+// DetailCard: an always-open box: a header (icon, title, a one-line summary, a link and anything else on the right),
+// a thin line, then the content.
+function DetailCard({ icon, title, summary, action, onAction, headerExtra, children }) {
+  return (
+    <section className="bg-white rounded-2xl shadow-sm border border-slate-100 min-w-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5 py-4 border-b border-[#EEF1F6]">
+        <IconChip icon={icon} />
+        <div className="flex-1 min-w-[12rem]">
+          <h3 className="text-base font-semibold text-[#0B1D4A] leading-snug">{title}</h3>
+          {summary && <p className="text-[13px] text-slate-500 mt-0.5 break-words">{summary}</p>}
+        </div>
+        {headerExtra}
+        {action && <button onClick={onAction} className={OV_LINK + " shrink-0"}>{action} →</button>}
+      </div>
+      <div className="px-5 pt-4 pb-[18px]">{children}</div>
+    </section>
+  );
+}
+// NextStepCard: the top of the Overview, with an amber edge: a small label, the term's steps as bars (optional:
+// [{ name, state: "done"|"now"|"later", when }]), then an icon, the title, its sentences and its buttons.
+function NextStepCard({ eyebrow, steps, icon, title, text, note, actions, aside }) {
+  return (
+    <section aria-label={eyebrow} className="bg-white rounded-2xl border border-slate-100 border-l-4 border-l-amber-400 shadow-[0_4px_14px_rgba(11,29,74,.06)] px-5 sm:px-7 pt-5 sm:pt-6 pb-6">
+      <div className="text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E]">{eyebrow}</div>
+      {steps && (
+        <ol className="ov-path">
+          {steps.map(s => (
+            <li key={s.name} className={s.state}>
+              <span className="bar" />
+              <span className="name">{s.name}{s.state === "done" && " ✓"}</span>
+              {s.when && <span className="when">{s.when}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className={"flex items-start gap-4 " + (steps ? "" : "mt-3")}>
+        <span className="hidden sm:grid"><IconChip icon={icon} tone="amber" big /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[22px] leading-tight font-bold text-[#0B1D4A]">{title}</h2>
+          {text.map((p, i) => <p key={i} className="text-[15px] leading-relaxed text-[#1A2340] mt-1.5 max-w-[70ch] break-words">{p}</p>)}
+          {note}
+          {(actions || aside) && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-4">
+              {actions}
+              {aside && <span className="text-sm text-slate-500">{aside}</span>}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // A white box on an Overview: its title (with the number of things waiting in it, when there are any) and an
 // optional action, a link such as "See Faculty", which goes under the title when both do not fit.
 function Panel({ title, count, action, onAction, children }) {
@@ -5249,7 +5411,7 @@ function NeedsWorkbookNote({ onOpenSetup }) {
 // LoadSnapshotBar: how the teachers are spread over the load statuses: one bar, and a key with the counts.
 const LOAD_ORDER = [["Overloaded", "#E11D48"], ["Near capacity", "#F97316"], ["Balanced", "#10B981"],
   ["Light load", "#60A5FA"], ["Underloaded", "#94A3B8"], ["No assignment yet", "#CBD5E1"]];
-function LoadSnapshotBar({ buckets, total }) {
+function LoadSnapshotBar({ buckets, total, wide }) {
   return (
     <div>
       <div className="flex h-3 w-full rounded-md overflow-hidden bg-[#EEF1F6]">
@@ -5257,7 +5419,7 @@ function LoadSnapshotBar({ buckets, total }) {
           <div key={label} style={{ width: (buckets[label] / Math.max(1, total)) * 100 + "%", background: color }} title={label + ": " + buckets[label]} />
         ))}
       </div>
-      <ul className="grid grid-cols-2 gap-x-[18px] gap-y-2 mt-3.5 text-sm">
+      <ul className={"grid grid-cols-2 gap-x-[18px] gap-y-2 mt-3.5 text-sm" + (wide ? " lg:grid-cols-3 lg:gap-x-8" : "")}>
         {LOAD_ORDER.map(([label, color]) => {
           const n = buckets[label] || 0;
           return (
@@ -5342,32 +5504,13 @@ function ScheduleCard({ result, canGenerate, generating, lockedWhy, datasetKind,
       </button>
     );
   }
+  const icon = { upload: IconUpload, generate: IconZap, review: IconCalendar, rejected: IconAlert, approved: IconCheckCircle }[stage] || IconRefresh;
   return (
-    <section aria-label="This term's schedule" className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-7 pt-5 sm:pt-[22px] pb-6">
-      <div className="text-[15px] font-semibold text-slate-500">This term's schedule</div>
-      <ol className="ov-path">
-        {TERM_STEPS.map((name, i) => {
-          const k = i + 1, state = k < step ? "done" : k === step ? "now" : "later", when = caption(k);
-          return (
-            <li key={name} className={state}>
-              <span className="dot">{state === "done" ? <IconCheck size={16} /> : k}</span>
-              <span className="name">{name}</span>
-              {when && <span className="when">{when}</span>}
-            </li>
-          );
-        })}
-      </ol>
-      <h2 className="text-2xl leading-tight font-bold text-[#0B1D4A]">{title}</h2>
-      {text.map((p, i) => <p key={i} className="text-base leading-relaxed text-[#1A2340] mt-2 max-w-[70ch] break-words">{p}</p>)}
-      {result && result.approvalComment && <p className="text-sm text-slate-500 mt-2 break-words">Comment: “{result.approvalComment}”</p>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-5">
-        {actions}
-        {aside && <span className="text-sm text-slate-500">{aside}</span>}
-      </div>
-    </section>
+    <NextStepCard eyebrow="This term's schedule" icon={icon} title={title} text={text} actions={actions} aside={aside}
+      steps={TERM_STEPS.map((name, i) => ({ name, state: i + 1 < step ? "done" : i + 1 === step ? "now" : "later", when: caption(i + 1) }))}
+      note={result && result.approvalComment && <p className="text-sm text-slate-500 mt-2 break-words">Comment: “{result.approvalComment}”</p>} />
   );
 }
-
 // The lines of "Waiting for you" (the Super Admin) and "Waiting for your decision" (a Dean or Program Chair): an icon,
 // a sentence, and the line's buttons, which go under the sentence on a phone.
 const TODO_LI = "flex flex-wrap sm:flex-nowrap items-start gap-x-3.5 gap-y-2.5 py-3.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0";
@@ -5403,9 +5546,8 @@ function IssueLines({ issues, max = 3 }) {
 }
 
 // WaitingForYou: the problems found across the school, or a sentence that says what was checked and found right.
-function WaitingForYou({ issues, answers, hasSchedule, onNavigate }) {
-  return (
-    <Panel title="Waiting for you" count={issues.length + answers.length}>
+function WaitingForYou({ issues, answers, hasSchedule, onNavigate, bare }) {
+  const list = (
       <ul>
         {answers.length > 0 && (
           <li className={TODO_LI}>
@@ -5425,21 +5567,18 @@ function WaitingForYou({ issues, answers, hasSchedule, onNavigate }) {
           <TodoButtons><button onClick={() => onNavigate("departments")} className={OV_LINK}>Open departments</button></TodoButtons>
         </li>
       </ul>
-    </Panel>
   );
+  return bare ? list : <Panel title="Waiting for you" count={issues.length + answers.length}>{list}</Panel>;
 }
 
 // TeachingLoadPanel: the teachers' load in one sentence (E.loadSentence), then the bar with its key.
 function TeachingLoadPanel({ buckets, total, hasSchedule, onNavigate }) {
   return (
-    <Panel title="Teaching load" action="See Faculty" onAction={() => onNavigate("faculty")}>
-      {!hasSchedule ? <p className="text-base text-[#1A2340]">Generate a schedule to see each teacher's load.</p> : (
-        <>
-          <p className="text-base text-[#1A2340] mb-3">{E.loadSentence(buckets, total)}</p>
-          <LoadSnapshotBar buckets={buckets} total={total} />
-        </>
-      )}
-    </Panel>
+    <DetailCard icon={IconUsers} title="Teaching load" action="See Faculty" onAction={() => onNavigate("faculty")}
+      summary={hasSchedule ? E.loadSentence(buckets, total) : "Generate a schedule to see each teacher's load."}>
+      {hasSchedule ? <LoadSnapshotBar buckets={buckets} total={total} wide />
+        : <p className="text-sm text-slate-500">Each teacher's hours show here once the AI has made a schedule.</p>}
+    </DetailCard>
   );
 }
 
@@ -5476,10 +5615,11 @@ function Paged({ items, per, label, children }) {
 
 // NotificationsPanel (the Super Admin's Overview): the 3 newest notifications (unread ones in dark ink), each with when
 // it came, so the box never grows long; "See more…" opens all of them (AllNotificationsModal).
-function NotificationsPanel({ notifications, onSeeAll }) {
+function NotificationsPanel({ notifications, onSeeAll, bare }) {
   const now = new Date();
+  const Box = bare ? React.Fragment : Panel;
   return (
-    <Panel title="Notifications">
+    <Box {...(bare ? {} : { title: "Notifications" })}>
       {notifications.length === 0 ? <EmptyNote>No notifications.</EmptyNote> : (
         <>
           <ul>
@@ -5493,7 +5633,7 @@ function NotificationsPanel({ notifications, onSeeAll }) {
           {notifications.length > NOTICES_SHOWN && <button onClick={onSeeAll} className={OV_LINK + " mt-4"}>See more…</button>}
         </>
       )}
-    </Panel>
+    </Box>
   );
 }
 
@@ -5508,6 +5648,9 @@ function AdminOverview(props) {
   // What the departments' answers ask of the Super Admin: every Not yet, and each part only they can answer.
   const answers = result && !E.isLocked(result) ? (props.approvals || []).flatMap(a => (a.status === "notyet" ? [{ severity: "medium", text: a.name + " says Not yet: “" + a.comment + "”" }]
     : !a.status && a.canAnswer ? [{ severity: "medium", text: a.name + " waits for your answer." }] : [])) : [];
+  const conflicts = result ? result.violations.total : 0;
+  const nearMax = (buckets["Overloaded"] || 0) + (buckets["Near capacity"] || 0);
+  const waiting = allIssues.length + answers.length, unread = notifications.filter(n => n.unread).length;
 
   return (
     <div className="space-y-5">
@@ -5516,11 +5659,30 @@ function AdminOverview(props) {
       <ScheduleCard result={result} canGenerate={canGenerate} generating={generating} lockedWhy={props.lockedWhy} datasetKind={datasetKind}
         counts={{ faculty: faculty.length, sections: sections.length, rooms: rooms.length }} pendingVersions={pendingVersions}
         onGenerate={onGenerate} onOpenSetup={onOpenSetup} onNavigate={onNavigate} onUpdateSchedule={props.onUpdateSchedule} />
-      <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start">
-        <WaitingForYou issues={allIssues} answers={answers} hasSchedule={!!result} onNavigate={onNavigate} />
-        <TeachingLoadPanel buckets={buckets} total={faculty.length} hasSchedule={!!result} onNavigate={onNavigate} />
+      <div>
+        <SectionLabel>At a glance</SectionLabel>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <StatTile label="Classes" icon={IconBook} value={sections.length}
+            sub={"for " + countOf(faculty.length, "teacher") + " in " + countOf(rooms.length, "room")} />
+          <StatTile label="Conflicts" icon={conflicts ? IconAlert : IconCheck} tone={!result ? "info" : conflicts ? "bad" : "ok"}
+            value={result ? conflicts : "—"} sub={!result ? "no schedule yet" : conflicts ? "to fix on Conflict Detection" : "nothing clashes"} />
+          <StatTile label="Near or over their maximum" icon={IconGauge} tone={nearMax ? "warn" : "info"} value={result ? nearMax : "—"}
+            sub={!result ? "no schedule yet" : nearMax ? "teachers to keep an eye on" : "everyone has room"} />
+        </div>
       </div>
-      <NotificationsPanel notifications={notifications} onSeeAll={props.onSeeAllNotifications} />
+      <TeachingLoadPanel buckets={buckets} total={faculty.length} hasSchedule={!!result} onNavigate={onNavigate} />
+      <div>
+        <SectionLabel>Also here</SectionLabel>
+        <div className="space-y-2.5">
+          <Accordion quiet title="Waiting for you" icon={waiting ? IconAlertCircle : IconCheckCircle} defaultOpen={waiting > 0}
+            summary={waiting ? countOf(waiting, "thing", "things") + " to look at" : "nothing waiting"}>
+            <WaitingForYou bare issues={allIssues} answers={answers} hasSchedule={!!result} onNavigate={onNavigate} />
+          </Accordion>
+          <Accordion quiet title="Notifications" icon={IconBell} summary={unread ? unread + " new" : countOf(notifications.length, "notification")}>
+            <NotificationsPanel bare notifications={notifications} onSeeAll={props.onSeeAllNotifications} />
+          </Accordion>
+        </div>
+      </div>
     </div>
   );
 }
@@ -5562,88 +5724,63 @@ function ChairOverview(props) {
   // Their part of the department approval, while it still waits for them.
   const ownPart = result && !E.isLocked(result) ? (props.approvals || []).find(a => a.id === department.id && a.status !== "approved") : null;
 
+  const step = chairNextStep({ result, ownPart, department });
+  const openSchedules = main => <button onClick={() => onNavigate("schedules")} className={main ? OV_MAIN_BTN : OV_BTN}><IconCalendar size={16} />{step.open}</button>;
+  const stepActions = step.kind === "update"
+    ? <button onClick={props.onUpdateSchedule} disabled={generating} className={OV_MAIN_BTN}><IconRefresh size={16} />{generating ? "Updating..." : "Update affected classes"}</button>
+    : step.open ? openSchedules(step.kind === "approve") : null;
+  const subjectFilter = (
+    <label className="flex items-center gap-2 text-sm text-slate-600">
+      <span className="shrink-0">Subject area</span>
+      <select value={chairDept} onChange={e => setChairDept(e.target.value)}
+        className="h-9 min-w-0 rounded-[9px] border border-[#D5DCE7] bg-white px-2.5 text-sm text-[#1A2340] focus:outline-none focus:ring-2 focus:ring-amber-400">
+        <option value="All">All subject areas</option>
+        {allSpecs.map(sp => <option key={sp} value={sp}>{sp}</option>)}
+      </select>
+    </label>
+  );
   return (
-    <div className="space-y-5">
-      <OverviewHeading title={"Welcome back, " + firstName(userName)} sub={<>{department.name} · <span className="whitespace-nowrap">{todayText()}</span></>}>
-        <label className="flex items-center gap-2.5 text-sm text-slate-600">
-          <span className="shrink-0">Subject area</span>
-          <select value={chairDept} onChange={e => setChairDept(e.target.value)}
-            className="h-[42px] min-w-0 flex-1 sm:flex-none rounded-[10px] border border-[#D5DCE7] bg-white px-3 text-[15px] text-[#1A2340] focus:outline-none focus:ring-2 focus:ring-amber-400">
-            <option value="All">All subject areas</option>
-            {allSpecs.map(sp => <option key={sp} value={sp}>{sp}</option>)}
-          </select>
-        </label>
-      </OverviewHeading>
+    <div className="space-y-6">
+      <OverviewHeading title={"Welcome back, " + firstName(userName)} sub={<>{department.name} · <span className="whitespace-nowrap">{todayText()}</span></>} />
+      <NextStepCard eyebrow="Your next step" icon={step.icon} title={step.title} text={step.text} actions={stepActions} />
       {sections.length === 0 && (
         <div role="note" className="no-print bg-[#EDF2FD] border border-[#CCD8F5] rounded-xl px-[18px] py-3 text-[15px] text-[#1B2A5C]">
           {department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask a Super Admin to add its programs on the Accounts page."}
         </div>
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start">
-        {/* What needs fixing in the chosen subject area, then the department in two sentences. */}
-        <Panel title="Problems to fix" count={visibleIssues.length}>
-          {ownPart && (
-            <ul className="mb-3.5">
-              <li className={TODO_LI}>
-                <TodoIcon><IconCalendar size={19} /></TodoIcon>
-                <TodoText title={ownPart.status === "notyet" ? "You answered Not yet" : "Your answer is wanted"}>
-                  <span className={TODO_LINE}>{ownPart.status === "notyet" ? "“" + ownPart.comment + "” Approve on Class Schedules once it is fixed."
-                    : "Approve " + department.name + "'s classes on Class Schedules, or answer Not yet."}</span>
-                </TodoText>
-              </li>
-            </ul>
-          )}
-          {visibleIssues.length ? <IssueLines issues={visibleIssues} max={5} /> : (
-            <ul>
-              <li className={TODO_LI}>
-                <TodoIcon ok><IconCheckCircle size={19} /></TodoIcon>
-                <TodoText title={"No problems found" + where}>
-                  <span className={TODO_LINE}>{result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher."
-                    : "Every subject area has a qualified teacher."}</span>
-                </TodoText>
-              </li>
-            </ul>
-          )}
-          <p className="text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]">{deptSentence}</p>
-        </Panel>
-
-        <Panel title="Schedule" action="Open the schedule" onAction={() => onNavigate("schedules")}>
-          {!result ? <p className="text-base text-[#1A2340]">There is no schedule yet. A Super Admin generates it for the whole school.</p> : (
-            <>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <ApprovalBadge status={result.approvalStatus} />
-                <span className={"text-sm font-semibold " + (conflicts ? "text-rose-700" : "text-emerald-700")}>{conflicts ? countOf(conflicts, "conflict") : "No conflicts"}</span>
-              </div>
-              {result.needsRegeneration && (
-                <div className="mt-3.5 rounded-xl bg-[#FFF4E8] border border-[#FCDDBA] px-4 py-3">
-                  <p className="text-sm text-[#9A3412] break-words">Needs an update: {result.needsRegeneration.reason}</p>
-                  <button onClick={props.onUpdateSchedule} disabled={generating} className={OV_SMALL_BTN + " mt-2.5"}>
-                    <IconRefresh size={15} />{generating ? "Updating..." : "Update affected classes"}
-                  </button>
-                </div>
-              )}
-              <p className="text-sm text-slate-500 mt-3.5">Each department approves its own classes on Class Schedules. Once every department has approved, the schedule is locked.</p>
-            </>
-          )}
-        </Panel>
+      <div>
+        <SectionLabel>At a glance</SectionLabel>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <StatTile label="Classes" icon={IconBook} value={sections.length}
+            sub={"in " + department.name + (result ? ", " + someOf(conflicts, "conflict") : "")} />
+          <StatTile label="Teachers" icon={IconUsers} value={own} sub={shared ? shared + " more shared with other departments" : "none shared with other departments"} />
+          <StatTile label={"Problems" + where} icon={visibleIssues.length ? IconAlert : IconCheck} tone={visibleIssues.length ? "warn" : "ok"}
+            value={visibleIssues.length} sub={visibleIssues.length ? "listed under Problems to fix" : "nothing to fix"} />
+        </div>
       </div>
-
-      {/* Condensed table by subject area: only the numbers a Dean or Program Chair scans for (no charts). */}
-      <Panel title="Workload by Subject Area" action="See Faculty" onAction={() => onNavigate("faculty")}>
+      {/* Condensed table by subject area: only the numbers a Dean or Program Chair scans for (no charts). The filter
+          narrows this table and Problems to fix. */}
+      <DetailCard icon={IconChart} title="Workload by subject area" summary="How much of each area's teaching hours are used."
+        action="See My Faculty" onAction={() => onNavigate("faculty")} headerExtra={allSpecs.length > 1 && subjectFilter}>
         {visibleDepts.length === 0 ? <p className="text-base text-[#1A2340]">There are no subject areas yet.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-[13px] text-slate-500 border-b border-[#D5DCE7]">
-                <th className="py-2 pr-3 font-medium">Specialization</th><th className="py-2 pr-3 font-medium">Faculty</th>
-                <th className="py-2 pr-3 font-medium">Load</th><th className="py-2 pr-3 font-medium">Overloads</th><th className="py-2 font-medium">Conflicts</th>
+                <th className="py-2 pr-3 font-medium">Subject area</th><th className="py-2 pr-3 font-medium">Teachers</th>
+                <th className="py-2 pr-3 font-medium">Hours used</th><th className="py-2 pr-3 font-medium">Overloads</th><th className="py-2 font-medium">Conflicts</th>
               </tr></thead>
               <tbody>
                 {visibleDepts.map(({ spec, stats }) => (
                   <tr key={spec} className="border-b border-[#EFF2F7] last:border-b-0">
                     <td className="py-2.5 pr-3 font-semibold text-[#0B1D4A]">{spec}</td>
                     <td className="py-2.5 pr-3 text-[#1A2340] tabular-nums">{stats.deptFaculty.length}</td>
-                    <td className="py-2.5 pr-3 text-[#1A2340] tabular-nums">{result ? stats.loadPct + "%" : "—"}</td>
+                    <td className="py-2.5 pr-3 text-[#1A2340] tabular-nums min-w-[10rem]">{!result ? "—" : (
+                      <span className="flex items-center gap-2.5">
+                        <span className="flex-1 h-2 rounded-full bg-[#EEF1F6] overflow-hidden"><span className="block h-full rounded-full"
+                          style={{ width: Math.min(100, stats.loadPct) + "%", background: stats.loadPct > 100 ? "#E11D48" : stats.loadPct >= 80 ? "#F97316" : stats.loadPct >= 50 ? "#10B981" : "#60A5FA" }} /></span>
+                        {stats.loadPct}%
+                      </span>
+                    )}</td>
                     <td className={"py-2.5 pr-3 tabular-nums " + (stats.overloads ? "text-rose-700 font-semibold" : "text-slate-500")}>{stats.overloads}</td>
                     <td className={"py-2.5 tabular-nums " + (stats.conflicts ? "text-rose-700 font-semibold" : "text-slate-500")}>{stats.conflicts}</td>
                   </tr>
@@ -5652,9 +5789,37 @@ function ChairOverview(props) {
             </table>
           </div>
         )}
-      </Panel>
+      </DetailCard>
+      <div>
+        <SectionLabel>Also here</SectionLabel>
+        <Accordion quiet title="Problems to fix" icon={visibleIssues.length ? IconAlertCircle : IconCheckCircle} defaultOpen={visibleIssues.length > 0}
+          summary={visibleIssues.length ? countOf(visibleIssues.length, "problem") + where : "none" + where}>
+          {visibleIssues.length ? <IssueLines issues={visibleIssues} max={5} /> : (
+            <p className={TODO_LINE}>{result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher."
+              : "Every subject area has a qualified teacher."}</p>
+          )}
+          <p className="text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]">{deptSentence}</p>
+        </Accordion>
+      </div>
     </div>
   );
+}
+// chairNextStep: what a Dean or Program Chair's "Your next step" card says, in this order: no schedule yet; a change waits
+// for an update; their part waits for their answer; they answered Not yet; their part is approved (or the whole schedule
+// is locked). -> { kind, icon, title, text: [sentences], open: the Class Schedules button's label or "" }
+function chairNextStep({ result, ownPart, department }) {
+  if (!result) return { kind: "none", icon: IconCalendar, title: "No schedule yet", open: "",
+    text: ["A Super Admin generates the schedule for the whole school. You will see " + department.name + "'s classes here once it is made."] };
+  if (result.needsRegeneration) return { kind: "update", icon: IconRefresh, title: "A change waits for an update", open: "",
+    text: [result.needsRegeneration.reason, "Update affected classes moves only the classes involved; every other class stays where it is."] };
+  if (ownPart && ownPart.status === "notyet") return { kind: "notyet", icon: IconAlert, title: "You answered Not yet", open: "Open Class Schedules",
+    text: ["“" + ownPart.comment + "”", "Approve " + department.name + "'s classes on Class Schedules once it is fixed."] };
+  if (ownPart) return { kind: "approve", icon: IconCheck, title: "Approve " + department.name + "'s classes", open: "Look over my classes",
+    text: ["Look over your classes on Class Schedules, then approve them, or answer Not yet with a reason."] };
+  return { kind: "done", icon: IconCheckCircle, title: E.isLocked(result) ? "The schedule is approved and locked" : "Your classes are approved",
+    open: "Open Class Schedules",
+    text: [E.isLocked(result) ? "Teachers see it as final. When something changes, only the classes it affects move."
+      : "The schedule is locked once every department has approved."] };
 }
 
 // ---------- FACULTY OVERVIEW ----------
@@ -5710,7 +5875,7 @@ function ScheduleNotice({ result }) {
   );
 }
 
-// NextClassCard: the class going on now, or the next one, as the Weekly Grid's card made larger: when (now, today,
+// NextClassCard: the class going on now, or the next one, as the Weekly Timetable's card made larger: when (now, today,
 // tomorrow or the weekday), the class, its subject, its room, and its codes on OrangeApps and ClassIn with Copy buttons.
 function NextClassCard({ next, roomById }) {
   const when = next.state === "now" ? "Now, until " + E.clockLabel(next.slot.end)
@@ -5755,9 +5920,9 @@ function WeekSummary({ classes, meetings, prefHits, status, maxUnits }) {
   );
 }
 
-// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Grid's cards. Today is marked, and today's classes are
+// MyWeek: the teacher's week, Monday to Saturday, in the Weekly Timetable's cards. Today is marked, and today's classes are
 // tagged Done (greyed, still readable), Now and Next. On a phone the other days without classes fold into one sentence.
-// "View My Full Schedule" opens the whole timetable (Weekly Grid, My Schedule, print) in a window: onOpenMySchedule.
+// "View My Full Schedule" opens the whole timetable (Weekly Timetable, My Schedule, print) in a window: onOpenMySchedule.
 const WEEK_TAGS = { done: "Done", now: "Now", next: "Next" };
 function MyWeek({ myClasses, roomById, now, hasSchedule, onOpenMySchedule }) {
   const { day: today, next } = todayAndNext(myClasses, now);
@@ -6668,13 +6833,13 @@ function UpdateSummary({ result, sections, facultyById, onlyFacultyId, inWindow 
 // UpdateSummaryLine: for those who see the whole timetable, the "What changed" card of Class Schedules' right column:
 // the last update in one sentence, with the full list (UpdateSummary) in a pop-up. Nothing after a full generation.
 function UpdateSummaryLine(props) {
-  const { result } = props;
+  const { result, bare } = props;
   const [open, setOpen] = useState(false);
   const u = result.updateSummary;
   if (result.kind !== "update" || !u) return null;
   return (
-    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2">
-      <h3 className="font-semibold text-slate-900">What changed</h3>
+    <div className={bare ? "space-y-2" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-2"}>
+      {!bare && <h3 className="font-semibold text-slate-900">What changed</h3>}
       <p className="text-sm text-slate-700">
         {gaveClasses(result) ? countOf(u.moved, "class", "classes") + " given to " + (u.gaveTo || "another teacher") + "."
           : "This update moved " + countOf(u.moved, "class", "classes") + "; " + countOf(u.unchanged, "class", "classes") + " stayed where they were."}
@@ -6852,7 +7017,7 @@ function ClassTime({ time }) {
   );
 }
 
-// GridClassLines: the lines of one meeting's card on the Weekly Grid, on screen and on paper: its time (with "Moved",
+// GridClassLines: the lines of one meeting's card on the Weekly Timetable, on screen and on paper: its time (with "Moved",
 // "New teacher" or "In conflict"), the subject and section, the teacher, and the room with the seats used.
 function GridClassLines({ cell, moved, roomById }) {
   return (
@@ -6870,7 +7035,7 @@ function GridClassLines({ cell, moved, roomById }) {
   );
 }
 
-// GridTimeLabel: a time in the Weekly Grid's Time column, centred on the line it names (the top edge of its row),
+// GridTimeLabel: a time in the Weekly Timetable's Time column, centred on the line it names (the top edge of its row),
 // as in a calendar: a class from 7:00 to 8:30 AM runs from the 7:00 line to the 8:30 line. The white background
 // keeps the line from crossing the text.
 function GridTimeLabel({ label, strong }) {
@@ -6879,7 +7044,7 @@ function GridTimeLabel({ label, strong }) {
   );
 }
 
-// WeeklyGridPrint: the Weekly Grid on paper. One row per time a class starts (Monday to Saturday across, as there are no
+// WeeklyGridPrint: the Weekly Timetable on paper. One row per time a class starts (Monday to Saturday across, as there are no
 // classes on Sunday), each meeting a card with its whole time. The screen's grid is drawn in half-hour rows; there, a
 // cell that covers several rows cannot grow when a card moves to the next page, so cards would slide under the next ones.
 // A plain row simply continues on the next page, and a card is never split. It is drawn only while printing.
@@ -6910,7 +7075,7 @@ function WeeklyGridPrint({ grid, roomById, movedSet, movedLabel }) {
   );
 }
 
-// ClassCodesButton: opens the Class codes window, from Class Schedules and from Subjects.
+// ClassCodesButton: opens the Class codes window, from Subjects (Class Schedules has it under More).
 function ClassCodesButton({ onClick }) {
   return (
     <button onClick={onClick} title="The codes of the classes on OrangeApps and ClassIn: enter many at once from an Excel list."
@@ -6924,7 +7089,7 @@ function ClassCodesButton({ onClick }) {
 // status, what is still wrong, the AI's score (a department sees its classes instead), and who has approved their classes:
 // Approve / Not yet for the part this account answers, Reopen for the Super Admin, Unlock… once every part has approved.
 // In the right column; full width for a Faculty Member.
-function ScheduleStatusCard({ result, sections, faculty, department, role, generating, onGenerate, canGenerate, approvals, onSignoff, onUnlock }) {
+function ScheduleStatusCard({ result, sections, faculty, department, role, generating, onGenerate, canGenerate, approvals, onSignoff, onUnlock, bare }) {
   const [reason, setReason] = useState(null);        // { id, text }: the part whose "Not yet" reason is being written
   const [sending, setSending] = useState(false);
   const canBuild = SA.can(role, "generateSchedule"), canApprove = SA.can(role, "approveSchedule");
@@ -6942,9 +7107,9 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
     if (ok) setReason(null);
   }
   return (
-    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+    <div className={bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 className="font-semibold text-slate-900 whitespace-nowrap">Schedule status</h3>
+        {!bare && <h3 className="font-semibold text-slate-900 whitespace-nowrap">Schedule status</h3>}
         {canBuild && canGenerate && !locked && (
           <button onClick={onGenerate} disabled={generating} title="Builds a brand-new schedule from scratch; the classes of departments that approved stay."
             className="shrink-0 flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-60">
@@ -7017,13 +7182,13 @@ function ScheduleStatusCard({ result, sections, faculty, department, role, gener
 // AiResultCard: "How the AI did" (Class Schedules, Super Admin): a pie of where the placed classes are, on a day
 // their teacher prefers or another day (the AI scores the first: E.preferredDayCounts), and the AI's learning curve
 // (ConvergenceCard) in a pop-up.
-function AiResultCard({ result, facultyById, timeSlots }) {
+function AiResultCard({ result, facultyById, timeSlots, bare }) {
   const [open, setOpen] = useState(false);
   const c = E.preferredDayCounts(result.genes, facultyById, timeSlots);
   if (c.preferred + c.other === 0) return null;
   return (
-    <div className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
-      <h3 className="font-semibold text-slate-900">How the AI did</h3>
+    <div className={bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"}>
+      {!bare && <h3 className="font-semibold text-slate-900">How the AI did</h3>}
       <p className="text-xs text-slate-500">The AI tries to put each class meeting on a day its teacher prefers. This is where they are now.</p>
       <PieChart stacked title="Where the class meetings are" slices={[{ label: "On the teacher's preferred days", value: c.preferred, color: "#b7791f" },
         { label: "On other days", value: c.other, color: "#94a3b8" }]} />
@@ -7035,17 +7200,22 @@ function AiResultCard({ result, facultyById, timeSlots }) {
   );
 }
 
+// secondTabLabel: the name of Class Schedules' one-teacher tab for each role.
+function secondTabLabel(role) {
+  return role === "admin" ? "Faculty" : role === "faculty" ? "My Schedule" : "My Faculty";   // dean and chair: "My Faculty"
+}
+
 // SchedulesPage: where schedules are generated, reviewed, approved, and edited.
 //   • The timetable on the left, with its tools (Class codes, Schedule history, Export CSV, Print/PDF)
 //   • For those who see the whole timetable, cards on the right: ScheduleStatusCard (Approve/Reject),
 //     AiResultCard (Super Admin), What changed (UpdateSummaryLine) and the Excel importer (importer, Super Admin)
-//   • "Weekly Grid": builds grid[day][period] from the genes, then draws it
-//   • "By Faculty" / "My Schedule": one person's classes in time order
+//   • "Weekly Timetable": builds grid[day][period] from the genes, then draws it
+//   • "Faculty" / "My Faculty" / "My Schedule" (secondTabLabel): one person's classes in time order
 // Clicking a class opens AssignmentModal (not available to Faculty role, nor while the schedule is locked).
 // For the Faculty role, the person shown is always myFacultyId.
 // department: a Dean's or Program Chair's. Everything on this page is then their department's only; building and approving the
 // timetable, and the AI's figures, which are the whole school's, are the Super Admin's.
-function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, approvals, onSignoff, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer }) {
+function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, generating, onGenerate, canGenerate, onOpenSetup, department, tab, setTab, role, faculty, rooms, selectedFacultyId, setSelectedFacultyId, onEditAssignment, approvals, onSignoff, onUnlock, onGiveClasses, onClassCodes, myFacultyId, onUpdateSchedule, accountId, history, onRestoreHistory, restoreLockedWhy, focus, onBackToConflicts, importer, importerWanted }) {
   // Permissions for this page come from the permission table (accounts.js): who may generate
   // and edit, who may approve, and who sees the whole timetable (a Faculty Member sees only
   // their own classes: in the grid, in Export CSV and in "What changed").
@@ -7053,6 +7223,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   const locked = E.isLocked(result), canEditClass = canEdit && !locked;   // an approved schedule is locked
   const seeWhole = SA.can(role, "seeWholeTimetable");
   const shownGene = g => seeWhole || (myFacultyId != null && g.facultyId === myFacultyId);
+  const [detailsIndex, setDetailsIndex] = useState(null); // the class whose Class details pop-up is open
+  const [printOpen, setPrintOpen] = useState(false);      // the Print or download pop-up
   const [historyOpen, setHistoryOpen] = useState(false); // the Schedule history window (history: the Super Admin's)
   // Course and section view of the timetable (those who see the whole timetable; see
   // courseOptions). Remembered for this account. A course or section that no longer exists
@@ -7072,7 +7244,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
     const t = setTimeout(() => { window.print(); setPrintingSections(false); }, 60);
     return () => clearTimeout(t);
   }, [printingSections]);
-  // The paper version of the Weekly Grid (WeeklyGridPrint) exists only while printing: drawing every class twice
+  // The paper version of the Weekly Timetable (WeeklyGridPrint) exists only while printing: drawing every class twice
   // on screen would slow a big timetable down. The browser says when it is about to print (the Print button and
   // Ctrl+P alike), and flushSync draws the paper version before it takes the page.
   const [printingGrid, setPrintingGrid] = useState(false);
@@ -7101,14 +7273,26 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   // For those who see the whole timetable, the cards go in a column on the right of it (under it below 1280 px);
   // they never print, and the timetable prints full width. A Faculty Member's page keeps one column.
   const twoColumns = seeWhole && (!!result || !!importer);
+  // How the AI did: the Super Admin's, when there are placed classes to score (AiResultCard is empty otherwise).
+  const aiCounts = result && !department && SA.can(role, "seeConvergence") ? E.preferredDayCounts(result.genes, facultyById, timeSlots) : null;
+  const showAi = !!aiCounts && aiCounts.preferred + aiCounts.other > 0;
   const withCards = left => !twoColumns ? left : (
     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_18rem] gap-5 items-start print:block">
       {left}
-      <aside className="no-print space-y-5 min-w-0">
-        {statusCard}
-        {result && !department && SA.can(role, "seeConvergence") && <AiResultCard result={result} facultyById={facultyById} timeSlots={timeSlots} />}
-        {result && <UpdateSummaryLine result={result} sections={sections} facultyById={facultyById} />}
-        {importer}
+      <aside className="no-print space-y-3 min-w-0">
+        {result && <Accordion title="Schedule status" icon={IconCheck} summary={result.approvalStatus || "Pending Review"} defaultOpen>
+          {React.cloneElement(statusCard, { bare: true })}</Accordion>}
+        {result && result.kind === "update" && result.updateSummary && (
+          <Accordion title="What changed" icon={IconHistory} defaultOpen
+            summary={gaveClasses(result) ? result.updateSummary.moved + " given" : result.updateSummary.moved + " moved"}>
+            <UpdateSummaryLine result={result} sections={sections} facultyById={facultyById} bare />
+          </Accordion>
+        )}
+        {showAi && (
+          <Accordion title="How the AI did" icon={IconChart}><AiResultCard result={result} facultyById={facultyById} timeSlots={timeSlots} bare /></Accordion>
+        )}
+        {importer && <Accordion title="Upload a workbook" icon={IconUpload} summary="Excel importer" defaultOpen={!result} forceOpen={importerWanted}>
+          {React.cloneElement(importer, { bare: true })}</Accordion>}
       </aside>
     </div>
   );
@@ -7145,7 +7329,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
     ? myFacultyId
     : (selectedFacultyId != null ? selectedFacultyId : facultyList[0]?.id);
 
-  // Build the weekly grid: grid["Mon"] = every meeting held on Monday. Several sections can meet at the same time in
+  // Build the weekly timetable: grid["Mon"] = every meeting held on Monday. Several sections can meet at the same time in
   // different rooms (or online). Removed and unscheduled classes have no meetings.
   const grid = {};
   E.DAYS.forEach(d => grid[d] = []);
@@ -7165,7 +7349,7 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   const rows = E.halfHourRows();
   const dayEnd = E.clockLabel(timeSlots.find(t => t.day === E.DAYS[0] && t.period === E.PERIODS).end);
   // Only the line above a cell is drawn (the line below is the next row's), a little darker where a period starts.
-  const lineCls = first => " border-x border-t border-x-[#E3E8F0] " + (first ? "border-t-[#C9D2E0]" : "border-t-[#EFF2F7]");
+  const lineCls = first => " border-x border-t border-x-[#E8ECF2] " + (first ? "border-t-[#D5DCE7]" : "border-t-[#F1F4F8]");   // light, so the classes stand out
   // The thin rows above the first line and below the last one, where half of 7:00 AM and 8:30 PM is written.
   const edgeRow = (height, bottom) => (
     <tr aria-hidden={bottom ? undefined : true}>
@@ -7199,50 +7383,85 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
         .filter(t => courseView.section === "all" || t.section === courseView.section)
     : [];
 
+  // Export CSV: one row per meeting (a lecture's room is "Online"); a class with none has one "Unscheduled" row.
+  const exportCsv = () => {
+    const rows = result.genes.flatMap((g, i) => {
+      const sec = sections[i], fac = facultyById[g.facultyId];
+      if (!sec) return [];     // safety: a gene with no matching subject is skipped
+      if (!shownGene(g)) return [];   // a Faculty Member exports only their own classes
+      if (!inView(i)) return [];       // the chosen course and section
+      const row = (day, time, type, room) => [day, time, sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), type, fac ? fac.name : "", room].concat(codeValues(sec));
+      const meetings = shownMeetings(sec, g);
+      return meetings.length ? meetings.map(m => row(m.at.day, m.at.label, m.roomId === E.ONLINE_ROOM_ID ? "Online" : "Laboratory", roomLabel(m.roomId, roomById)))
+        : [row("Unscheduled", "", classTypeLabel(sec), "")];
+    });
+    const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
+    downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
+  };
+  // The section-timetables choice in Print or download: its name once a course with sections is chosen, else null.
+  const courseSections = courseView.course === "all" ? [] : sectionOptions(sections, courseView.course);
+  const sectionsLabel = !courseSections.length ? null
+    : courseView.section === "all" ? "Print section timetables (" + courseSections.length + ")" : "Print " + courseView.section + " timetable";
+  const moreItems = [onClassCodes && { label: "Class codes…", icon: IconKey, onClick: onClassCodes },
+    history && { label: "Schedule history (" + history.length + ")…", icon: IconHistory, onClick: () => setHistoryOpen(true) }].filter(Boolean);
+  // The tabs, with the page's buttons on the right (Super Admin, Dean, Program Chair). Above the two columns, so the side
+  // cards start level with the Course card (or the Teacher card).
+  const tabRow = (
+    <div className="no-print flex flex-wrap items-center justify-between gap-3">
+      <div role="tablist" className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
+        {[["grid", IconCalendar, "Weekly Timetable"], ["faculty", IconUsers, secondTabLabel(role)]].map(([key, Ic, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={"flex items-center justify-center gap-2 text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")}>
+            <Ic size={15} /> {label}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => setPrintOpen(true)} aria-haspopup="dialog"
+          className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+          <IconPrinter size={15} /> Print or download…
+        </button>
+        {moreItems.length > 0 && <MenuButton label="More" items={moreItems} />}
+      </div>
+    </div>
+  );
+
   return (
     <>
     {printingSections && <SectionTimetablesPrint course={courseView.course} timetables={printTimetables} codes={printCodes} />}
     <div className={"space-y-5" + (printingSections ? " no-print" : "")}>
+      {detailsIndex != null && sections[detailsIndex] && result.genes[detailsIndex] && (
+        <ClassDetailsModal section={sections[detailsIndex]} gene={result.genes[detailsIndex]} roomById={roomById}
+          faculty={facultyById[result.genes[detailsIndex].facultyId]} isFaculty={role === "faculty"} canChange={canEditClass}
+          onChange={() => { const i = detailsIndex; setDetailsIndex(null); onEditAssignment(i, result.genes[i]); }}
+          onClose={() => setDetailsIndex(null)} />
+      )}
+      {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
+        onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
+      {printOpen && <PrintDownloadModal printLabel={tab === "grid" ? "Print this timetable" : "Print this teacher's classes"}
+        sectionsLabel={sectionsLabel} hasCodes={viewSections.some(s => E.codesOf(s).length > 0)} printCodes={printCodes} onPrintCodes={setPrintCodes}
+        onPrint={() => window.print()} onPrintSections={tab === "grid" ? () => setPrintingSections(true) : undefined} onCsv={exportCsv}
+        onClose={() => setPrintOpen(false)} />}
       <RegenerationBanner result={result} sections={sections} faculty={faculty} canEdit={canEdit} generating={generating} onGenerate={onGenerate} canGenerate={canGenerate && canBuild} onUpdate={onUpdateSchedule}
         department={department} />
+      {/* The weekly timetable prints on landscape paper (the person's own paper size), so all seven columns fit.
+          Only while the grid is open: the section timetables, the Faculty tab and Reports print upright, as before.
+          Outside the column below, where it would count as its first item and push the Course card down. */}
+      {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
+      {seeWhole && tabRow}
       {withCards(
       <div className="min-w-0 space-y-5">
       {!seeWhole && <UpdateSummary result={result} sections={sections} facultyById={facultyById} onlyFacultyId={myFacultyId} />}
       {!seeWhole && statusCard}
-      {/* The weekly grid prints on landscape paper (the person's own paper size), so all seven columns fit.
-          Only while the grid is open: the section timetables, By Faculty and Reports print upright, as before. */}
-      {tab === "grid" && !printingSections && <style media="print">{"@page { size: landscape; margin: 10mm; }"}</style>}
-      {/* The tabs, with the timetable's tools beside them. */}
+      {/* The tabs. A Faculty Member keeps the timetable's tools beside them; the others have them in the page header. */}
+      {!seeWhole && (
       <div className="no-print flex items-center justify-between flex-wrap gap-3">
         <div className="flex gap-2">
-          <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Grid</button>
-          <button onClick={()=>setTab("faculty")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="faculty"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>{role === "faculty" ? "My Schedule" : "By Faculty"}</button>
+          <button onClick={()=>setTab("grid")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="grid"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>Weekly Timetable</button>
+          <button onClick={()=>setTab("faculty")} className={"text-sm font-medium px-4 py-2 rounded-lg " + (tab==="faculty"?"bg-slate-900 text-white":"bg-white text-slate-600 border border-slate-200")}>{secondTabLabel(role)}</button>
         </div>
         <div className="flex items-center flex-wrap gap-2">
-          {onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
-          {history && (
-            <button onClick={() => setHistoryOpen(true)} title="The saved versions: how they were made, to compare and restore one."
-              className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-              <IconHistory size={15} /> Schedule history ({history.length})
-            </button>
-          )}
-          {historyOpen && history && <HistoryWindow history={history} currentId={result.id} lockedWhy={restoreLockedWhy}
-            onRestore={h => { setHistoryOpen(false); onRestoreHistory(h); }} onClose={() => setHistoryOpen(false)} />}
-          <button onClick={() => {
-              // One row per meeting (a lecture's room is "Online"); a class with none has one "Unscheduled" row.
-              const rows = result.genes.flatMap((g, i) => {
-                const sec = sections[i], fac = facultyById[g.facultyId];
-                if (!sec) return [];     // safety: a gene with no matching subject is skipped
-                if (!shownGene(g)) return [];   // a Faculty Member exports only their own classes
-                if (!inView(i)) return [];       // the chosen course and section
-                const row = (day, time, type, room) => [day, time, sec.program || "", sec.subjectCode, sec.subjectName, sec.sectionName, yearLabel(sec.yearLevel), type, fac ? fac.name : "", room].concat(codeValues(sec));
-                const meetings = shownMeetings(sec, g);
-                return meetings.length ? meetings.map(m => row(m.at.day, m.at.label, m.roomId === E.ONLINE_ROOM_ID ? "Online" : "Laboratory", roomLabel(m.roomId, roomById)))
-                  : [row("Unscheduled", "", classTypeLabel(sec), "")];
-              });
-              const name = courseView.course === "all" ? "timetable" : "timetable-" + (courseView.section === "all" ? courseView.course : courseView.section);
-              downloadCSV(name.replace(/[^A-Za-z0-9-]+/g, "_") + ".csv", ["Day","Time","Program","Code","Subject","Section","Year Level","Class Type","Faculty","Room"].concat(E.PLATFORMS.map(p => p.header)), rows);
-            }}
+          <button onClick={exportCsv}
             className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
             <IconDownload size={15} /> Export CSV
           </button>
@@ -7252,25 +7471,28 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
           </button>
         </div>
       </div>
-      <div className="no-print flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-        <span className="flex items-center gap-1.5"><span className="class-swatch online" />Online</span>
-        <span className="flex items-center gap-1.5"><span className="class-swatch lab" />Laboratory</span>
-        {canEdit && <span>· {locked ? "Locked: classes cannot be edited or removed" : "Click any class to edit or remove it"}</span>}
-      </div>
+      )}
+      {!seeWhole && (
+        <div className="no-print flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5"><span className="class-swatch online" />Online</span>
+          <span className="flex items-center gap-1.5"><span className="class-swatch lab" />Laboratory</span>
+          <span>· Click a class to see its details</span>
+        </div>
+      )}
 
-      {/* Course and section view (Super Admin and Chair): the Weekly Grid, Export CSV and
-          Print show only these classes; students' timetables print one page per section. */}
-      {tab === "grid" && seeWhole && courses.length > 0 && (
+      {/* What the Weekly Timetable shows (Super Admin, Dean, Program Chair): the course and section, how many, the colour key.
+          Export CSV and Print follow the same choice; students' timetables print one page per section. */}
+      {tab === "grid" && seeWhole && (
         <CourseViewBar sections={sections} courses={courses} view={courseView} onChange={setView}
           shown={sections.filter((s, i) => inView(i)).length} total={sections.length}
-          hasCodes={viewSections.some(s => E.codesOf(s).length > 0)} printCodes={printCodes} onPrintCodes={setPrintCodes}
-          onPrintSections={() => setPrintingSections(true)} />
+          hint={!canEdit ? "Click a class to see its details." : locked ? "Locked: click a class to see its details; classes cannot be changed until the schedule is unlocked."
+            : "Click a class to see its details or change it."} />
       )}
       {tab === "grid" && focus && (
         <div role="status" className="no-print bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p><span className="font-semibold">{focus.text}</span>{" "}
+          <p className="flex items-start gap-2"><IconAlert size={17} className="text-rose-600 shrink-0 mt-0.5" /><span><span className="font-semibold">{focus.text}</span>{" "}
             {locked ? "The schedule is approved, so its classes are locked: press Unlock… in Schedule status first, then click a class outlined in red."
-              : "Click a class outlined in red to move it to another time or room."}</p>
+              : "Click a class outlined in red to move it to another time or room."}</span></p>
           <button onClick={onBackToConflicts} className="shrink-0 font-medium text-rose-800 underline hover:no-underline">Back to Conflict Detection</button>
         </div>
       )}
@@ -7291,8 +7513,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
           <table className="grid-table w-full text-xs border-collapse">
             <thead><tr>
               {/* Its labels are drawn on the lines, so they give the column no width of their own: min-w keeps it. */}
-              <th className="px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] w-24 min-w-[96px] text-xs font-medium text-slate-500">Time</th>
-              {E.CALENDAR_DAYS.map(d => <th key={d} colSpan={d === "Sun" ? 1 : dayLanes[d].length} className={"px-2 py-2.5 border border-[#E3E8F0] border-t-0 border-b-[#D5DCE7] bg-[#F6F8FB] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")}>{d}</th>)}
+              <th className="px-2 py-3 border border-[#E8ECF2] border-t-0 border-b-[#D5DCE7] bg-[#F8FAFC] w-24 min-w-[96px] text-xs font-medium text-slate-500">Time</th>
+              {E.CALENDAR_DAYS.map(d => <th key={d} colSpan={d === "Sun" ? 1 : dayLanes[d].length} className={"px-2 py-3 border border-[#E8ECF2] border-t-0 border-b-[#D5DCE7] bg-[#F8FAFC] text-[14px] " + (d === "Sun" ? "grid-sun font-medium text-slate-400" : "font-semibold text-[#0B1D4A]")}>{d}</th>)}
             </tr></thead>
             <tbody>
               {edgeRow("h-2.5", false)}
@@ -7321,9 +7543,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
                         <td key={d + k} rowSpan={Math.min(cell.halves, rows.length - r)} className={"grid-day h-px px-1 py-px align-top min-w-[120px]" + lineCls(row.first)}>
                           <div className="grid-period h-full flex">
                             <div data-conflict={inConflict.has(cell.section.id) || undefined}
-                              onClick={() => canEditClass && onEditAssignment(cell.index, result.genes[cell.index])}
-                              className={classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min " +
-                                (canEditClass ? "cursor-pointer hover:brightness-95 transition" : "")}>
+                              onClick={() => setDetailsIndex(cell.index)}
+                              className={classCardCls(cell.section, movedSet.has(cell.index), cell.roomId === E.ONLINE_ROOM_ID) + (inConflict.has(cell.section.id) ? " conflict" : "") + " grid-class flex-1 min-w-min cursor-pointer hover:brightness-95 transition"}>
                               <GridClassLines cell={cell} moved={inConflict.has(cell.section.id) ? "In conflict" : movedSet.has(cell.index) && movedLabel} roomById={roomById} />
                             </div>
                           </div>
@@ -7339,13 +7560,14 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
         </div>
       )}
 
-      {tab === "faculty" && (
+      {tab === "faculty" && seeWhole && (
+        <FacultyWeek teacher={facultyById[activeFacultyId]} facultyList={facultyList} department={department}
+          onPick={id => setSelectedFacultyId(id)} onGiveClasses={onGiveClasses} onOpen={i => setDetailsIndex(i)}
+          classes={result.genes.map((g, i) => ({ index: i, section: sections[i], gene: g })).filter(c => c.section && c.gene.facultyId === activeFacultyId)}
+          roomById={roomById} />
+      )}
+      {tab === "faculty" && !seeWhole && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-          {seeWhole && (
-            <select value={activeFacultyId} onChange={e=>setSelectedFacultyId(Number(e.target.value))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
-              {facultyList.map(f => <option key={f.id} value={f.id}>{f.name}{f.shared ? " (shared)" : ""}</option>)}
-            </select>
-          )}
           {onGiveClasses && facultyById[activeFacultyId] && (
             <button onClick={() => onGiveClasses(activeFacultyId)} className="no-print ml-2 inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg align-top">
               <IconCalendarPlus size={15} /> Give classes…
@@ -7361,8 +7583,8 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
               .map(({g,i}) => {
                 const sec = sections[i];
                 return (
-                  <div key={i} onClick={() => canEditClass && onEditAssignment(i, g)}
-                    className={"flex items-center justify-between border border-slate-100 rounded-lg px-4 py-2.5 " + (canEditClass ? "cursor-pointer hover:bg-slate-50 transition-colors" : "")}>
+                  <div key={i} onClick={() => setDetailsIndex(i)}
+                    className="flex items-center justify-between border border-slate-100 rounded-lg px-4 py-2.5 cursor-pointer hover:bg-slate-50 transition-colors">
                     <div>
                       <div className="font-medium text-slate-900 text-sm">{sec.subjectCode} — {sec.subjectName}</div>
                       <div className="text-xs text-slate-400">{sec.sectionName} · {yearLabel(sec.yearLevel)} · {roomLabel(g.roomId, roomById)}</div>
@@ -7384,20 +7606,116 @@ function SchedulesPage({ result, sections, facultyById, roomById, timeSlots, gen
   );
 }
 
-// CourseViewBar: the Course and Section filters above the Weekly Grid, how many classes are
-// shown, and "Print section timetables" (one page per section of the chosen course, for students),
-// with or without the platform codes when any of these classes has one.
-function CourseViewBar({ sections, courses, view, onChange, shown, total, hasCodes, printCodes, onPrintCodes, onPrintSections }) {
-  const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
-  const sel = "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
+// FacultyWeek: Class Schedules' Faculty / My Faculty tab (Super Admin, Dean, Program Chair): a teacher picker, then the
+// teacher's week as a strip, Monday to Saturday, in the same cards as a teacher's My week (MyWeek); today is marked.
+// Clicking a class opens its Class details (onOpen(index)). classes: [{ index, section, gene }]. A class not placed yet is
+// listed under the strip.
+function FacultyWeek({ teacher, facultyList, department, onPick, onGiveClasses, onOpen, classes, roomById }) {
+  const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+  const meetings = classes.flatMap(c => shownMeetings(c.section, c.gene).map(m => ({ ...m, c })));
+  const unplaced = classes.filter(c => !shownMeetings(c.section, c.gene).length);
   return (
-    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 text-sm text-slate-600">Course
+    <div className="space-y-3">
+      <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 flex flex-wrap items-end gap-3">
+        <label className="text-sm text-slate-600"><span className="block text-xs font-medium mb-1">Teacher</span>
+          <select value={teacher ? teacher.id : ""} onChange={e => onPick(Number(e.target.value))}
+            className="border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white min-w-[16rem] focus:outline-none focus:ring-2 focus:ring-amber-400">
+            {facultyList.map(f => <option key={f.id} value={f.id}>{f.name}{f.shared ? " (shared)" : ""}</option>)}
+          </select>
+        </label>
+        {onGiveClasses && teacher && (
+          <button type="button" onClick={() => onGiveClasses(teacher.id)} className="inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2.5 rounded-lg">
+            <IconCalendarPlus size={15} /> Give classes…
+          </button>
+        )}
+      </div>
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 space-y-3">
+        {teacher && (
+          <p className="text-sm text-slate-600"><span className="font-medium text-slate-900">{teacher.name}</span> · {countOf(classes.length, "class", "classes")}, {countOf(meetings.length, "meeting", "meetings")} a week
+            {teacher.shared && department && <span className="block text-xs text-slate-500 mt-1">{teacher.name} also teaches for other departments ({countOf(teacher.unitsElsewhere, "hour")}). Only the classes of {department.name} are shown.</span>}
+          </p>
+        )}
+        {classes.length === 0 ? <div className="text-sm text-slate-400 text-center py-8">No sections assigned to this faculty member in the current schedule.</div> : (<>
+          <div className="my-week grid grid-cols-1 sm:grid-cols-3 2xl:grid-cols-6 gap-2 sm:gap-2.5">
+            {E.DAYS.map(d => {
+              const list = meetings.filter(m => m.at.day === d).sort((a, b) => a.start - b.start), isToday = d === today;
+              return (
+                <div key={d} className={"min-w-0 rounded-xl p-2.5 sm:min-h-[132px] " + (isToday ? "bg-[#FFFBEB] ring-1 ring-inset ring-[#F7E3A3]" : "bg-[#F6F8FB]")}>
+                  <div className="flex items-center justify-between gap-1.5 mx-0.5 mb-2 text-sm font-medium text-[#0B1D4A]">
+                    {d}{isToday && <span className="text-xs font-medium text-[#845400] bg-[#FDECB5] px-2 py-px rounded-full">Today</span>}
+                  </div>
+                  {list.length === 0 ? <div className="text-[13px] text-slate-400 mx-0.5">No classes</div> : (
+                    <div className="space-y-2">
+                      {list.map((m, k) => (
+                        <button key={k} type="button" onClick={() => onOpen(m.c.index)} title="See this class's details"
+                          className={classCardCls(m.c.section, false, m.roomId === E.ONLINE_ROOM_ID) + " block w-full text-left cursor-pointer"}>
+                          <div className="cc-time"><ClassTime time={m.at.time} /></div>
+                          <div className="cc-code"><span className="whitespace-nowrap">{m.c.section.subjectCode}</span> · <span className="whitespace-nowrap">{m.c.section.sectionName}</span></div>
+                          <div className="cc-room">{m.label && m.label + " · "}{roomLabel(m.roomId, roomById)}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {unplaced.length > 0 && (
+            <p className="text-sm text-slate-600">Not scheduled yet: {unplaced.map((c, k) => (
+              <React.Fragment key={c.index}>{k > 0 && ", "}<button type="button" onClick={() => onOpen(c.index)} className="font-medium text-[#0B1D4A] underline hover:no-underline">{c.section.subjectCode} · {c.section.sectionName}</button></React.Fragment>
+            ))}</p>
+          )}
+          <p className="text-xs text-slate-500">Click a class to see its details.</p>
+        </>)}
+      </div>
+    </div>
+  );
+}
+
+// PrintDownloadModal ("Print or download…", Class Schedules): the page's printing and export choices, each explained in a
+// line. A choice closes the pop-up first and acts a moment later, so the pop-up is never what prints.
+// sectionsLabel: the section-timetables choice's name, or null when no course is chosen (then it is greyed).
+function PrintDownloadModal({ printLabel, sectionsLabel, hasCodes, printCodes, onPrintCodes, onPrint, onPrintSections, onCsv, onClose }) {
+  const act = fn => () => { onClose(); setTimeout(fn, 0); };
+  const choice = (Ic, title, text, onClick) => (
+    <button type="button" onClick={onClick} disabled={!onClick}
+      className="w-full text-left flex gap-3 p-4 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200">
+      <Ic size={20} className="text-[#0b1d4a] mt-0.5 shrink-0" />
+      <span><span className="block font-semibold text-slate-900 text-sm">{title}</span><span className="block text-xs text-slate-500 mt-0.5">{text}</span></span>
+    </button>
+  );
+  return (
+    <Modal title="Print or download" onClose={onClose}>
+      <div className="space-y-3">
+        {choice(IconPrinter, printLabel, "What you see now. The weekly timetable prints on landscape paper; in the print window you can also save it as a PDF.", act(onPrint))}
+        {onPrintSections !== undefined && choice(IconPrinter, sectionsLabel || "Print a timetable for each section",
+          sectionsLabel ? "One page per section, to hand to students." : "Choose a course above the timetable first.", sectionsLabel ? act(onPrintSections) : null)}
+        {sectionsLabel && hasCodes && (
+          <label className="flex items-center gap-2 text-sm text-slate-600 pl-4">
+            <input type="checkbox" className="accent-amber-500" checked={printCodes} onChange={e => onPrintCodes(e.target.checked)} />
+            Include platform codes on the section timetables
+          </label>
+        )}
+        {choice(IconDownload, "Download as a spreadsheet", "A CSV file that opens in Excel: one row per class meeting, for the classes shown.", act(onCsv))}
+      </div>
+    </Modal>
+  );
+}
+
+// CourseViewBar: above the Weekly Timetable, in one place, what is shown: the Course and Section choice, how many classes,
+// the colour key and how to open a class (hint). Printing the sections' timetables is in Print or download.
+function CourseViewBar({ sections, courses, view, onChange, shown, total, hint }) {
+  const sectionList = view.course === "all" ? [] : sectionOptions(sections, view.course);
+  const sel = "border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400";
+  return (
+    <div className="no-print bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3 space-y-2">
+    <div className="flex flex-wrap items-center gap-3">
+      {courses.length > 0 && <label className="flex items-center gap-2 text-sm text-slate-600">Course
         <select className={sel} value={view.course} onChange={e => onChange({ course: e.target.value, section: "all" })}>
           <option value="all">All courses</option>
           {courses.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-      </label>
+      </label>}
       {view.course !== "all" && (
         <label className="flex items-center gap-2 text-sm text-slate-600">Section
           <select className={sel} value={view.section} onChange={e => onChange({ course: view.course, section: e.target.value })}>
@@ -7406,21 +7724,11 @@ function CourseViewBar({ sections, courses, view, onChange, shown, total, hasCod
           </select>
         </label>
       )}
-      <span className="text-xs text-slate-500">Showing {shown} of {countOf(total, "class", "classes")}</span>
-      {view.course !== "all" && sectionList.length > 0 && (
-        <div className="sm:ml-auto flex flex-wrap items-center gap-3">
-          {hasCodes && (
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" className="accent-amber-500" checked={printCodes} onChange={e => onPrintCodes(e.target.checked)} />
-              Include platform codes
-            </label>
-          )}
-          <button onClick={onPrintSections}
-            className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-            <IconPrinter size={15} /> {view.section === "all" ? "Print section timetables (" + sectionList.length + ")" : "Print " + view.section + " timetable"}
-          </button>
-        </div>
-      )}
+      <span className="text-xs text-slate-500">Showing <b className="text-slate-700">{shown}</b> of {countOf(total, "class", "classes")}</span>
+      <span className="flex items-center gap-1.5 text-xs text-slate-500"><span className="class-swatch online" />Online</span>
+      <span className="flex items-center gap-1.5 text-xs text-slate-500"><span className="class-swatch lab" />Laboratory</span>
+    </div>
+    <p className="flex items-center gap-2 text-xs text-slate-500"><IconInfo size={15} className="text-slate-400 shrink-0" />{hint}</p>
     </div>
   );
 }
@@ -7555,7 +7863,7 @@ function conflictText(e, t) {
 
 // ConflictsPage: the hard-constraint report from countViolations(), one row per rule, with a plain-language description,
 // and for the Super Admin each conflict in words (conflictText), two at a time under each rule (Paged), so a rule with many
-// does not make a long list. Clicking one opens the Weekly Grid with its classes outlined in red, to be moved by hand
+// does not make a long list. Clicking one opens the Weekly Timetable with its classes outlined in red, to be moved by hand
 // (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.
@@ -7955,7 +8263,7 @@ function RestorePasswordModal({ fileName, onOpen, onClose }) {
 // third argument is { make, follow }: whether to make them, and the changed names whose accounts follow.
 // lockedWhy: the schedule is approved and locked, so a file can be checked but not put in place of the data.
 // codesLost(subjects): how many classes have platform codes now that the checked file does not have for them.
-function SchoolDataCard({ wanted, onShown, datasetKind, datasetInfo, faculty, canMakeAccounts, meId, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
+function SchoolDataCard({ bare, wanted, onShown, datasetKind, datasetInfo, faculty, canMakeAccounts, meId, lockedWhy, codesLost, onDownloadTemplate, onDownloadCurrent, onApply, onDownloadBackup }) {
   const [plan, setPlan] = useState(null);                // for "Replace your data?": null while the accounts are asked for, { error }, or the plan
   const [makeAccounts, setMakeAccounts] = useState(true);
   const [makeChairs, setMakeChairs] = useState(true);    // accounts for the Deans and Program Chairs sheet
@@ -8039,12 +8347,12 @@ function SchoolDataCard({ wanted, onShown, datasetKind, datasetInfo, faculty, ca
   const deansText = c && c.chairs > 0 ? (deanRoles.length === c.chairs && deanRoles.every(Boolean) ? SA.roleCount(deanRoles) : countOf(c.chairs, DEAN, DEANS)) : "";
   const lost = confirming && check && check.data ? codesLost(check.data.sections) : 0;
   return (
-    <div ref={cardRef} className="no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3">
+    <div ref={cardRef} className={bare ? "space-y-3" : "no-print bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3"}>
       <div>
-        <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+        {!bare && <h2 className="font-semibold text-slate-900 flex items-center gap-2">
           <span aria-hidden="true" className="inline-grid place-items-center w-5 h-5 rounded bg-[#107c41] text-white text-[11px] font-bold">X</span>
           Excel importer
-        </h2>
+        </h2>}
         <p className="text-xs text-slate-500 mt-1">Your school's teachers, subjects and rooms, from one Excel workbook.</p>
         <p className="text-xs text-slate-600 mt-2">Currently loaded: <span className="font-medium text-slate-800">{loaded}</span></p>
       </div>

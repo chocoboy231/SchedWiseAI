@@ -99,24 +99,17 @@
     .nc-code { font-size: 22px; line-height: 28px; }
   }
 
-  /* THE OVERVIEW: the four steps of this term's schedule (the Super Admin's), done, now or later, joined by a line.
-     On a phone they make two rows of two. */
-  .ov-path { list-style: none; margin: 16px 0 22px; padding: 0 0 22px; display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid #E3E8F0; }
-  .ov-path li { position: relative; padding-right: 14px; }
-  .ov-path li:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: 42px; right: 8px; height: 2px; border-radius: 1px; background: #D5DCE7; }
-  .ov-path li.done:not(:last-child)::after { background: #0B1D4A; }
-  .ov-path .dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
-  .ov-path .done .dot { background: #0B1D4A; color: #fff; }
-  .ov-path .now .dot { background: #FBBF24; color: #0B1D4A; box-shadow: 0 0 0 5px #FEF0C2; }
-  .ov-path .later .dot { background: #fff; color: #636E87; border: 2px solid #D5DCE7; }
-  .ov-path .name { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; color: #0B1D4A; }
-  .ov-path .later .name { color: #5B6680; font-weight: 500; }
-  .ov-path .when { display: block; font-size: 13px; color: #5B6680; margin-top: 2px; }
+  /* THE OVERVIEW: the four steps of this term's schedule (the Super Admin's), as short bars: green done, amber now,
+     grey later, each with its name and when. On a phone they make two rows of two. */
+  .ov-path { list-style: none; margin: 14px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .ov-path .bar { display: block; height: 6px; border-radius: 6px; background: #E3E8F0; margin-bottom: 8px; }
+  .ov-path .done .bar { background: #10B981; }
+  .ov-path .now .bar { background: #FBBF24; }
+  .ov-path .name { display: block; font-size: 13px; font-weight: 500; line-height: 1.3; color: #5B6680; }
+  .ov-path .now .name { color: #0B1D4A; font-weight: 600; }
+  .ov-path .when { display: block; font-size: 12px; color: #7A869E; margin-top: 2px; }
   .ov-path .now .when { color: #845400; font-weight: 600; }
-  @media (max-width: 767px) {
-    .ov-path { grid-template-columns: 1fr 1fr; row-gap: 18px; }
-    .ov-path li:nth-child(2)::after { display: none; }   /* step 2 ends the first row: no line leads on from it */
-  }
+  @media (max-width: 767px) { .ov-path { grid-template-columns: 1fr 1fr; row-gap: 14px; } }
 
   /* PRINT MODE — used by the "Print / Save PDF" buttons.
      Anything with class "no-print" (sidebar, header, buttons) is hidden,

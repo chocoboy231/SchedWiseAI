@@ -3018,7 +3018,7 @@ function AccountListModal({ title, accounts, row, onClose }) {
 // The Accounts page's filters (SA.filterAccounts): "" is any. The Status choices, as the Status column says them.
 const NO_ACCOUNT_FILTER = { text: "", role: "", department: "", status: "" };
 const ACCOUNT_STATUS_FILTERS = [["active", "Active"], ["password", "Must choose a password"], ["off", "Turned off"], ["twoStep", "Two-step on"], ["notLinked", "Not linked to a teacher"]];
-function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, onSession, onSignedOut }) {
+function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, onSession, onSignedOut, openAccountId, openRequest }) {
   const [filter, setFilter] = useState(NO_ACCOUNT_FILTER);
   const [busy, setBusy] = useState(false);          // a step for several accounts is running
   const [accounts, setAccounts] = useState(null);   // the server's list (never a password hash or two-step key); null while loading
@@ -3031,6 +3031,7 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
   const [listKey, setListKey] = useState(null);     // the card whose "Show all…" pop-up is open
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  useEffect(() => { if (openAccountId) { setListKey(null); setOpenId(openAccountId); } }, [openRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   const canLog = SA.can(me.role, "viewSecurityLog");
   // A refused call: a session that has ended signs out; otherwise the server's reason.
   function reasonOf(e) { if (e.body && e.body.signedOut) { onSignedOut(e.message); return null; } return e.message; }
@@ -3176,8 +3177,6 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
         </Accordion>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <input type="search" className={searchCls} placeholder="Name, username, ID or department" aria-label="Search accounts"
-          value={filter.text} onChange={e => setOne("text", e.target.value)} />
         <FiltersButton onClick={() => setFiltersOpen(true)} count={["role", "department", "status"].filter(k => filter[k]).length} />
         <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {accounts.length}</span>
         {filtered && <button type="button" onClick={clearFilters} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
@@ -3353,7 +3352,7 @@ function SecurityLogCard({ log }) {
 // lockout like one at the sign-in screen, and the fifth in a row signs the person out
 // (onSignedOut), so a computer left signed in cannot be used to guess it. onSession gets the
 // server's answer after a change.
-function YourAccountCard({ me, onSession, onSignedOut }) {
+function YourAccountCard({ bare, me, onSession, onSignedOut }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -3377,8 +3376,8 @@ function YourAccountCard({ me, onSession, onSignedOut }) {
     }
   }
   return (
-    <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100">
-      <h2 className="font-semibold text-slate-900">Your account</h2>
+    <div className={bare ? "" : "bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100"}>
+      {!bare && <h2 className="font-semibold text-slate-900">Your account</h2>}
       <p className="text-sm text-slate-500 mt-1">{me.name} · <span className="font-mono text-xs">{me.username}</span> · {roleLabelOf(me.role)}</p>
       <form onSubmit={submit} noValidate className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-x-3">
         <Field label="Current password"><input className={inputCls} type="password" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" /></Field>
@@ -3575,11 +3574,17 @@ function TwoStepSection({ me, onSession, onSignedOut }) {
 }
 
 // GlobalSearch: the search box in the top bar. As the user types it lists matching
-// faculty (open their profile), subjects (open the subject) and rooms (open the room),
-// up to 5 of each. Arrow keys move through the results, Enter opens one, Esc clears.
+// faculty (open their profile), subjects (open the subject), rooms (open the room's week) and, for a Super Admin,
+// accounts (open the account on Accounts), up to 5 of each. The list pages have no search box of their own. Arrow keys move through the results, Enter opens one, Esc clears.
 // A Faculty Member only searches their OWN classes, and a result opens their schedule.
-function GlobalSearch({ role, faculty, sections, rooms, result, myFacultyId, onOpenFaculty, onOpenSection, onOpenRoom, onOpenMySchedule }) {
+function GlobalSearch({ role, faculty, sections, rooms, result, myFacultyId, onOpenFaculty, onOpenSection, onOpenRoom, onOpenMySchedule, onOpenAccount }) {
   const [q, setQ] = useState("");
+  const [accounts, setAccounts] = useState(null);   // a Super Admin's accounts, loaded fresh when a search starts (the Accounts page has no search box)
+  const canAccounts = SA.canSeePage(role, "accounts");
+  useEffect(() => {
+    if (!q.trim()) setAccounts(null);
+    else if (canAccounts && !accounts) api.get("/api/accounts").then(r => setAccounts(r.accounts), () => setAccounts([]));
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const listId = React.useId();
@@ -3599,6 +3604,8 @@ function GlobalSearch({ role, faculty, sections, rooms, result, myFacultyId, onO
           .map(s => ({ key: "s" + s.id, label: s.subjectCode + " · " + (s.subjectName || ""), sub: s.sectionName, go: () => onOpenSection(s) })) },
         { title: "Rooms", items: rooms.filter(r => hit(r.name)).slice(0, 5)
           .map(r => ({ key: "r" + r.id, label: r.name, sub: r.capacity + " seats", go: () => onOpenRoom(r) })) },
+        { title: "Accounts", items: (canAccounts && accounts ? accounts : []).filter(a => hit(a.name, a.username, roleLabelOf(a.role))).slice(0, 5)
+          .map(a => ({ key: "a" + a.id, label: listName(a), sub: a.username + " · " + roleLabelOf(a.role), go: () => onOpenAccount(a.id) })) },
       ];
     }
     groups = groups.filter(g => g.items.length);
@@ -3616,7 +3623,7 @@ function GlobalSearch({ role, faculty, sections, rooms, result, myFacultyId, onO
   return (
     <div className="flex-1 relative max-w-xl min-w-0">
       <IconSearch size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-      <input value={q} placeholder={role === "faculty" ? "Search my classes..." : "Search faculty, subjects, rooms..."}
+      <input value={q} placeholder={role === "faculty" ? "Search my classes..." : canAccounts ? "Search faculty, subjects, rooms, accounts..." : "Search faculty, subjects, rooms..."}
         role="combobox" aria-expanded={showList} aria-controls={listId} aria-autocomplete="list" aria-label="Search"
         aria-activedescendant={showList && flat[active] ? listId + "-" + active : undefined}
         onChange={e => { setQ(e.target.value); setOpen(true); setActive(0); }} onFocus={() => setOpen(true)}
@@ -4157,6 +4164,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   const [facultyModal, setFacultyModal] = useState(null);
   const [sectionModal, setSectionModal] = useState(null);
   const [roomModal, setRoomModal] = useState(null);
+  const [roomPopup, setRoomPopup] = useState(null);          // the room whose week pop-up is open on Rooms
+  const [accountPopup, setAccountPopup] = useState(null);    // an account chosen in the top bar's search: Accounts opens its pop-up
   const [scheduleTab, setScheduleTab] = useState("grid");
   // The conflict picked on Conflict Detection ({ text, ids: its classes' subject ids }), outlined on the Weekly Timetable
   // until another page is opened.
@@ -5002,6 +5011,8 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   function goToPage(key) {
     if (!SA.canSeePage(role, key)) return;
     setPage(key);
+    setRoomPopup(null);
+    setAccountPopup(null);
     setSidebarOpen(false);
   }
   // Brings the person to the Excel importer on Class Schedules, with the focus on it.
@@ -5123,7 +5134,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           {SA.can(role, "search") ? (
             <GlobalSearch role={role} faculty={faculty} sections={sections} rooms={rooms} result={result}
               myFacultyId={myFaculty ? myFaculty.id : null}
-              onOpenFaculty={f => setFacultyProfileModal(f)} onOpenSection={s => setSectionModal(s)} onOpenRoom={r => (SA.can(role, "editRooms") ? setRoomModal(r) : goToPage("rooms"))}
+              onOpenFaculty={f => setFacultyProfileModal(f)} onOpenSection={s => setSectionModal(s)} onOpenRoom={r => { goToPage("rooms"); setRoomPopup(r.id); }} onOpenAccount={id => { goToPage("accounts"); setAccountPopup({ id }); }}
               onOpenMySchedule={() => { setScheduleTab("faculty"); setMyScheduleOpen(true); }} />
           ) : <div className="flex-1" />}
           <div className="relative shrink-0">
@@ -5185,7 +5196,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           )}
 
           {onPage("rooms") && (
-            <RoomsPage rooms={rooms} canEdit={SA.can(role, "editRooms")}
+            <RoomsPage rooms={rooms} sections={sections} result={result} canEdit={SA.can(role, "editRooms")} openId={roomPopup} onOpen={setRoomPopup}
               onImport={() => setCsvImportKind("rooms")}
               onAdd={() => setRoomModal("new")}
               onEdit={r => setRoomModal(r)}
@@ -5206,7 +5217,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
           {onPage("reports") && <ReportsPage faculty={faculty} rooms={rooms} sections={sections} result={result} department={chair ? chair.department : null} />}
 
           {onPage("accounts") && (
-            <AccountsPage me={me} faculty={faculty} dataReady={canGenerate} onSession={onSession} onSignedOut={onSignedOut}
+            <AccountsPage me={me} faculty={faculty} dataReady={canGenerate} openAccountId={accountPopup && accountPopup.id} openRequest={accountPopup} onSession={onSession} onSignedOut={onSignedOut}
               onNewAccounts={(list, renewed) => setNewAccounts({ list, renewed })}
               onDataVersion={(from, to) => { if (versionRef.current === from) versionRef.current = to; }} />
           )}
@@ -6441,8 +6452,6 @@ function FacultyPage({ faculty, sections, result, onImport, onAdd, onViewProfile
         {onAdd && <AddButton onClick={onAdd} label="Add Faculty" />}
       </PageHead>
       <div className="flex flex-wrap items-center gap-2 no-print">
-        <input type="search" className={searchCls} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
-          value={filter.text} onChange={e => set("text", e.target.value)} />
         <FiltersButton onClick={() => setFiltersOpen(true)} count={inPopup} />
         <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {faculty.length}</span>
         {filtered && <button type="button" onClick={clear} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
@@ -6582,8 +6591,6 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCode
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 no-print">
-        <input type="search" className={searchCls} placeholder="Search a code, subject or section" aria-label="Search subjects"
-          value={filter.text} onChange={e => set("text", e.target.value)} />
         <FiltersButton onClick={() => setFiltersOpen(true)} count={inPopup} />
         <span className="text-xs text-slate-500" aria-live="polite">Showing {countOf(shown.length, "class", "classes")} of {sections.length}</span>
         {(q || inPopup > 0) && <button type="button" onClick={() => setFilter(NO_SUBJECT_FILTER)} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
@@ -6646,32 +6653,97 @@ function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCode
 
 // RoomsPage: laboratory room table with CSV import/export. canEdit: rooms are the whole school's, so a Dean or Program Chair only
 // reads them.
-function RoomsPage({ rooms, canEdit, onImport, onAdd, onEdit, onDelete }) {
+// RoomsPage: one soft card per laboratory (seats, and how full its week is). A card opens RoomWeekModal. Only a Super Admin
+// changes rooms (canEdit); everyone else looks. openId / onOpen: the room whose pop-up is open (the top bar's search opens one too).
+const roomUseWord = pct => pct === 0 ? ["Not used", "text-slate-500", "bg-slate-300"] : pct >= 85 ? ["Almost full", "text-rose-700", "bg-rose-600"]
+  : pct >= 65 ? ["Busy", "text-orange-700", "bg-orange-500"] : ["Has room", "text-[#2448C6]", "bg-[#1E3A8A]"];
+function RoomsPage({ rooms, sections, result, canEdit, onImport, onAdd, onEdit, onDelete, openId, onOpen }) {
+  const used = result ? roomHalves(sections, result.genes) : null, weekHalves = E.DAYS.length * E.HALVES;
+  const opened = openId != null ? rooms.find(r => r.id === openId) : null;     // room ids start at 0
+  const more = [canEdit && { label: "Upload rooms (CSV)", icon: IconUpload, onClick: onImport },
+    { label: "Download rooms (CSV)", icon: IconDownload, onClick: () => downloadCSV("rooms.csv", ["Name","Capacity"], rooms.map(r => [r.name, r.capacity])) }].filter(Boolean);
   return (
-    <TableShell title={"Laboratory Rooms (" + rooms.length + ")"} onAdd={canEdit ? onAdd : null} addLabel="Add Room" onImport={canEdit ? onImport : null}
-      onExport={() => downloadCSV("rooms.csv", ["Name","Capacity"], rooms.map(r => [r.name, r.capacity]))}>
-      <p className="px-6 pt-3 text-xs text-slate-500">Online classes don't need a room, so only laboratory rooms are listed here.{canEdit ? "" : " All departments share them: only a Super Admin changes them."}</p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-            <th className="px-6 py-3 font-medium">Name</th>
-            <th className="px-6 py-3 font-medium">Capacity</th><th className="px-6 py-3 font-medium"></th>
-          </tr></thead>
-          <tbody>
-            {rooms.map(r => (
-              <tr key={r.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                <td className="px-6 py-3 font-medium text-slate-900">{r.name}</td>
-                <td className="px-6 py-3 text-slate-500">{r.capacity}</td>
-                <td className="px-6 py-3 text-right whitespace-nowrap">
-                  {canEdit && <button onClick={()=>onEdit(r)} title="Edit" aria-label={"Edit " + r.name} className="text-slate-400 hover:text-blue-600 p-1"><IconEdit size={15}/></button>}
-                  {canEdit && <button onClick={()=>onDelete(r.id)} title="Delete" aria-label={"Delete " + r.name} className="text-slate-400 hover:text-rose-700 p-1"><IconTrash size={15}/></button>}
-                </td>
-              </tr>
+    <div className="space-y-5">
+      <PageHead title="Rooms" sub={countOf(rooms.length, "laboratory room") + ", shared by every department. Online classes need no room." + (canEdit ? "" : " Only a Super Admin changes them.")}>
+        <MenuButton label="More" items={more} />
+        {canEdit && <AddButton onClick={onAdd} label="Add room" />}
+      </PageHead>
+      {rooms.length === 0 ? <EmptyNote>No laboratory rooms yet.</EmptyNote> : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+          {rooms.map(r => {
+            const h = used ? (used[r.id] || 0) : 0, pct = Math.round(h / weekHalves * 100), [word, wordCls, barCls] = roomUseWord(pct);
+            return (
+              <button key={r.id} type="button" onClick={() => onOpen(r.id)} aria-haspopup="dialog"
+                className="text-left bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4 hover:shadow-md hover:border-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+                <span className="flex items-center gap-3">
+                  <IconChip icon={IconDoor} tone="info" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-[#0B1D4A] truncate">{r.name}</span>
+                    <span className="block text-[13px] text-slate-500">{countOf(r.capacity, "seat")}</span>
+                  </span>
+                </span>
+                {used && (
+                  <span className="block mt-4">
+                    <span className="flex justify-between text-[13px]"><span className="text-slate-600 tabular-nums">{h / 2} of {weekHalves / 2} hours</span><span className={"font-semibold " + wordCls}>{word}</span></span>
+                    <span className="block h-2 rounded-full bg-[#EEF1F6] mt-1.5 overflow-hidden"><span className={"block h-full rounded-full " + barCls} style={{ width: Math.min(100, pct) + "%" }} /></span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!!opened && <RoomWeekModal room={opened} sections={sections} result={result} canEdit={canEdit} onClose={() => onOpen(null)}
+        onEdit={() => { onOpen(null); onEdit(opened); }} onDelete={() => { onOpen(null); onDelete(opened.id); }} />}
+    </div>
+  );
+}
+// RoomWeekModal: one lab's week: its periods (shaded when a class is in it) and the classes in it.
+function RoomWeekModal({ room, sections, result, canEdit, onClose, onEdit, onDelete }) {
+  const perPeriod = E.HALVES / E.PERIODS;
+  const meetings = result ? result.genes.flatMap((g, i) => (sections[i] ? E.meetingsOf(sections[i], g) : []).filter(m => m.roomId === room.id).map(m => ({ m, s: sections[i] }))) : [];
+  meetings.sort((a, b) => a.m.start - b.m.start);
+  const taken = (d, p) => { const from = d * E.HALVES + p * perPeriod, to = from + perPeriod; return meetings.find(({ m }) => m.start < to && m.start + m.halves > from); };
+  const hours = meetings.reduce((n, { m }) => n + m.halves, 0) / 2;
+  return (
+    <Modal title={room.name} wide onClose={onClose}>
+      <p className="text-sm text-slate-500 -mt-2 mb-4">{countOf(room.capacity, "seat")}{result ? " · " + countOf(hours, "hour") + " of classes a week" : " · no schedule yet"}</p>
+      {result && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs border-separate" style={{ borderSpacing: 3 }}>
+            <thead><tr><th className="w-20" />{E.DAYS.map(d => <th key={d} className="font-medium text-slate-500 pb-1">{d}</th>)}</tr></thead>
+            <tbody>
+              {Array.from({ length: E.PERIODS }, (_, p) => (
+                <tr key={p}>
+                  <td className="text-slate-500 whitespace-nowrap pr-1">{E.timeOf(p * perPeriod, perPeriod).time}</td>
+                  {E.DAYS.map((d, di) => { const hit = taken(di, p); return (
+                    <td key={d} title={hit ? hit.s.subjectCode + " · " + hit.s.sectionName : "Free"}
+                      className={"h-6 rounded " + (hit ? "bg-[#C9D6F5]" : "bg-slate-50")} />
+                  ); })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-xs text-slate-500 mt-1.5">Shaded: a class is in this lab. Point at one to see which.</p>
+        </div>
+      )}
+      {meetings.length > 0 && (
+        <div className="mt-4">
+          <h4 className="text-sm font-semibold text-slate-800 mb-1.5">Classes in this lab</h4>
+          <ul className="border border-slate-100 rounded-xl divide-y divide-[#EEF1F6] text-sm max-h-56 overflow-y-auto">
+            {meetings.map(({ m, s }, k) => (
+              <li key={k} className="flex justify-between gap-3 px-3 py-2"><span className="text-slate-800">{s.subjectCode} · {s.sectionName}</span><span className="text-slate-500 whitespace-nowrap">{E.timeOf(m.start, m.halves).label}</span></li>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </TableShell>
+          </ul>
+        </div>
+      )}
+      {canEdit && (
+        <div className="flex gap-2 mt-5 pt-4 border-t border-slate-100">
+          <button type="button" onClick={onEdit} className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700"><IconEdit size={15} /> Edit</button>
+          <button type="button" onClick={onDelete} className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-rose-700"><IconTrash size={15} /> Delete</button>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -7974,8 +8046,8 @@ function conflictText(e, t) {
 // (onShowConflict). There is no update button here on purpose: Class Schedules has it.
 // department: a Dean's or Program Chair's, whose classes are the only ones counted. Other departments' classes count as far as they
 // hold a teacher or a laboratory one of these needs. They see the counts only.
-const CONFLICTS_PER_PAGE = 2;
 function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate, generating, canGenerate, onOpenSetup, department, onShowConflict }) {
+  const [ruleOpen, setRuleOpen] = useState(null);     // the rule whose conflicts are open in a pop-up
   if (!result) {
     return (
       <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center">
@@ -8021,16 +8093,17 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
   // Classes waiting because no teacher who could teach them has room for them within their maximum hours (not for a department: its shared
   // teachers' hours elsewhere count too).
   const noRoom = department ? [] : E.noRoomFor(faculty, sections, result.genes.slice(0, sections.length)).map(i => sections[i]);
+  const broken = rows.filter(([key]) => (v[key] || 0) > 0).length;
+  const open = ruleOpen && listed[ruleOpen] && rows.find(r => r[0] === ruleOpen);
   return (
     <div className="space-y-5">
-      <div className={"rounded-2xl p-6 border " + (result.feasible ? "bg-emerald-50 border-emerald-100" : "bg-rose-50 border-rose-100")}>
-        <div className="flex items-center gap-3">
-          {result.feasible ? <IconCheckCircle size={24} className="text-emerald-700" /> : <IconAlert size={24} className="text-rose-700" />}
-          <div>
-            <div className="font-semibold text-slate-900">{result.feasible ? "No conflicts detected" : v.total + " conflicts detected"}</div>
-            <div className="text-sm text-slate-500">{department ? "Checked across " + rows.length + " constraint categories: " + countOf(sections.length, "class", "classes") + " of " + department.name + "."
-              : "Checked across " + rows.length + " constraint categories after " + result.convergence.length + " generations of optimization."}</div>
-          </div>
+      <PageHead title="Conflict Detection" sub={department ? countOf(sections.length, "class", "classes") + " of " + department.name + ", checked against " + rows.length + " rules."
+        : "The whole schedule, checked against " + rows.length + " rules after " + result.convergence.length + " generations of optimization."} />
+      <div className={"flex items-center gap-3 rounded-2xl px-5 py-4 border " + (result.feasible ? "bg-emerald-50 border-emerald-100" : "bg-rose-50 border-rose-100")}>
+        {result.feasible ? <IconCheckCircle size={22} className="text-emerald-700 shrink-0" /> : <IconAlert size={22} className="text-rose-700 shrink-0" />}
+        <div className="text-sm text-slate-700">
+          <span className="font-semibold text-slate-900">{result.feasible ? "No conflicts detected." : countOf(v.total, "conflict") + " in " + countOf(broken, "rule") + "."}</span>
+          {!result.feasible && !department && " Click a red rule to see its conflicts; each one opens on the Weekly Timetable, where you can move the class."}
         </div>
       </div>
       {impossible.length > 0 && (
@@ -8061,32 +8134,39 @@ function ConflictsPage({ result, sections, faculty, rooms, timeSlots, onGenerate
           </ul>
         </div>
       )}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-            <th className="px-3 sm:px-6 py-3 font-medium">Constraint</th><th className="px-3 sm:px-6 py-3 font-medium">Count</th><th className="px-3 sm:px-6 py-3 font-medium">Description</th>
-          </tr></thead>
-          <tbody>
-            {rows.map(([key, name, desc]) => { const count = v[key] || 0; return (
-              <tr key={key} className="border-b border-slate-50">
-                <td className="px-3 sm:px-6 py-3 font-medium text-slate-900">{name}</td>
-                <td className="px-3 sm:px-6 py-3">
-                  <span className={"text-xs font-semibold px-2 py-1 rounded-full " + (count>0?"bg-rose-50 text-rose-700":"bg-emerald-50 text-emerald-700")}>{count}</span>
-                </td>
-                <td className="px-3 sm:px-6 py-3 text-slate-500">{desc}
-                  {listed[key] && <Paged items={listed[key]} per={CONFLICTS_PER_PAGE} label={"Pages of " + name.toLowerCase()}>{shown => (
-                    <ul className="mt-2 space-y-1 text-slate-800">{shown.map((c, k) => (
-                      <li key={k}><button onClick={() => onShowConflict(c)} className="w-full text-left bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500">
-                        {c.text} <span className="font-medium text-rose-800 underline whitespace-nowrap">Show on the grid</span>
-                      </button></li>
-                    ))}</ul>
-                  )}</Paged>}
-                </td>
-              </tr>
-            ); })}
-          </tbody>
-        </table>
-      </div>
+      <section aria-label="Rules" className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden divide-y divide-[#EEF1F6]">
+        {rows.map(([key, name, desc]) => {
+          const count = v[key] || 0, opens = count > 0 && !!listed[key];
+          const inner = (
+            <>
+              <IconChip icon={count > 0 ? IconAlert : IconCheck} tone={count > 0 ? "bad" : "ok"} />
+              <span className="flex-1 min-w-0">
+                <span className="block font-semibold text-[#0B1D4A]">{name}</span>
+                <span className="block text-[13px] text-slate-500">{desc}</span>
+              </span>
+              <span className={"shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full " + (count > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")}>
+                {count > 0 ? countOf(count, "conflict") : "None"}
+              </span>
+              {opens && <IconChevronDown size={16} className="text-slate-400 shrink-0 -rotate-90" />}
+            </>
+          );
+          return opens
+            ? <button key={key} type="button" onClick={() => setRuleOpen(key)} aria-haspopup="dialog" className="w-full text-left flex items-center gap-3 px-5 py-3.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400">{inner}</button>
+            : <div key={key} className="flex items-center gap-3 px-5 py-3.5">{inner}</div>;
+        })}
+      </section>
+      {open && (
+        <Modal title={open[1] + " (" + listed[open[0]].length + ")"} wide onClose={() => setRuleOpen(null)}>
+          <p className="text-sm text-slate-500 -mt-2 mb-3">{open[2]}. Press one to see it on the Weekly Timetable and move the class.</p>
+          <Paged items={listed[open[0]]} per={8} label={"Pages of " + open[1].toLowerCase()}>{shown => (
+            <ul className="space-y-1.5 text-sm text-slate-800">{shown.map((c, k) => (
+              <li key={k}><button onClick={() => { setRuleOpen(null); onShowConflict(c); }} className="w-full text-left bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                {c.text} <span className="font-medium text-rose-800 underline whitespace-nowrap">Show on the grid</span>
+              </button></li>
+            ))}</ul>
+          )}</Paged>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -8616,7 +8696,7 @@ function UploadAccounts({ plan, need, make, onMake, makeChairs, onMakeChairs, de
 
 // PrivacyCard (Settings, every role): the privacy notice, and (Super Admin only, permission
 // editPrivacyNotice) the school's Data Protection Officer, whom the notice names.
-function PrivacyCard({ privacy, canEdit, onSave }) {
+function PrivacyCard({ bare, privacy, canEdit, onSave }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(privacy.dpoName);
   const [contact, setContact] = useState(privacy.dpoContact);
@@ -8636,8 +8716,8 @@ function PrivacyCard({ privacy, canEdit, onSave }) {
     setMsg({ ok: true, text: n ? "Saved. The privacy notice now names " + n + "." : "Saved. The privacy notice now says no officer has been named yet." });
   }
   return (
-    <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100">
-      <h2 className="font-semibold text-slate-900">Privacy notice</h2>
+    <div className={bare ? "" : "bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100"}>
+      {!bare && <h2 className="font-semibold text-slate-900">Privacy notice</h2>}
       <p className="text-sm text-slate-500 mt-1 leading-relaxed">
         SchedWiseAI follows the Data Privacy Act of 2012 (Republic Act No. 10173). The notice says what personal information it keeps,
         why, who can see it, and people's rights.
@@ -8676,6 +8756,7 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
   const [backupMsg, setBackupMsg] = useState(null);     // { ok, message } shown under the backup buttons
   const [downloading, setDownloading] = useState(false);   // the backup password form is open
   const [restoring, setRestoring] = useState(null);        // { text, fileName } of a protected backup waiting for its password
+  const [openKey, setOpenKey] = useState(null);       // the section whose pop-up is open
   // Reads the chosen file as text and hands it to the app, which checks and restores it. A
   // password-protected file comes back as { needsPassword }: then its password is asked for.
   function onPickBackup(e) {
@@ -8703,35 +8784,17 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
     return r;
   }
   const btn = "text-left border border-slate-200 hover:border-amber-400 hover:bg-amber-50 rounded-lg px-3 py-2 text-sm text-slate-800 disabled:opacity-50 disabled:hover:bg-white";
-  return (
-    <div className="space-y-5 max-w-3xl">
-      <YourAccountCard me={me} onSession={onSession} onSignedOut={onSignedOut} />
-
-      <PrivacyCard privacy={privacy} canEdit={SA.can(role, "editPrivacyNotice")} onSave={onSavePrivacy} />
-
-      <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100">
-        <h2 className="font-semibold text-slate-900 mb-4">About this prototype</h2>
-        <p className="text-sm text-slate-500 leading-relaxed mb-3">
-          This is a working prototype of SchedWiseAI built for respondent testing as part of a capstone research study.
-          The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs in your browser. Everything is kept
-          by the SchedWiseAI server on this computer, in its database (data\schedwiseai.db); nothing is sent over the internet,
-          and no other device can reach the server.
-        </p>
-        <p className="text-sm text-slate-500 leading-relaxed">
-          Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair
-          or Faculty Member) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against
-          that role, so a page cannot be talked into showing or changing more. Super Admins create accounts and
-          reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account. Anyone
-          who can open this computer's files could still copy the database file: protect the computer with a password (and
-          Windows BitLocker).
-        </p>
-      </div>
-
-      {canBackup && (
-        <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100 space-y-4">
+  // One tile per section; a tile opens its section in a pop-up (the same contents and buttons as before).
+  const accepted = privacy && privacy.acceptedAt ? "Accepted " + new Date(privacy.acceptedAt).toLocaleDateString() + (privacy.acceptedBy ? " by " + privacy.acceptedBy : "") : "What SchedWiseAI keeps about people, and why";
+  const sections = [
+    { key: "account", icon: IconKey, tone: "amber", title: "Your account", line: "Password and two-step sign-in (" + (me.twoStep ? "on" : "off") + ")",
+      body: <YourAccountCard bare me={me} onSession={onSession} onSignedOut={onSignedOut} /> },
+    { key: "privacy", icon: IconLock, tone: "info", title: "Privacy notice", line: accepted,
+      body: <PrivacyCard bare privacy={privacy} canEdit={SA.can(role, "editPrivacyNotice")} onSave={onSavePrivacy} /> },
+    canBackup && { key: "backup", icon: IconDownload, tone: "ok", title: "Backup and restore", line: "A password-locked copy of the school's data", wide: true, body: (
+        <div className="space-y-4">
           <div>
-            <h2 className="font-semibold text-slate-900">Backup and restore</h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-sm text-slate-500">
               The school's data is kept by the SchedWiseAI server on this computer. A backup is a small file you can keep, or use to move the
               data to another computer. It holds personal information, so it is always locked with a password.
             </p>
@@ -8757,13 +8820,12 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
           )}
           {restoring && <RestorePasswordModal fileName={restoring.fileName} onOpen={openRestoring} onClose={() => setRestoring(null)} />}
         </div>
-      )}
-
-      {canTest && (
-        <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-100 space-y-6">
+    ) },
+    canTest && { key: "testing", icon: IconAlert, tone: "warn", title: "Testing tools",
+      line: "Loaded: " + (datasetKind === "school" ? "your school's data" : datasetKind === "expanded" ? "the expanded sample" : "the standard sample"), wide: true, body: (
+        <div className="space-y-6">
           <div>
-            <h2 className="font-semibold text-slate-900">Testing tools</h2>
-            <p className="text-xs text-slate-500 mt-1">For testers. These change the school's data in SchedWiseAI, for everyone.</p>
+            <p className="text-sm text-slate-500">For testers. These change the school's data in SchedWiseAI, for everyone.</p>
           </div>
           <LockedNote why={lockedWhy} />
 
@@ -8816,7 +8878,43 @@ function SettingsPage({ role, me, onSession, onSignedOut, hasSchedule, datasetKi
             )}
           </div>}
         </div>
-      )}
+    ) },
+    { key: "about", icon: IconBook, tone: "info", title: "About SchedWiseAI", line: "A capstone prototype; the data is kept on this computer", body: (
+      <div>
+        <p className="text-sm text-slate-500 leading-relaxed mb-3">
+          This is a working prototype of SchedWiseAI built for respondent testing as part of a capstone research study.
+          The AI Optimization Engine (a Genetic Algorithm with constraint checking) runs in your browser. Everything is kept
+          by the SchedWiseAI server on this computer, in its database (data\schedwiseai.db); nothing is sent over the internet,
+          and no other device can reach the server.
+        </p>
+        <p className="text-sm text-slate-500 leading-relaxed">
+          Each person signs in with their own account, and the account's role (Super Admin, Dean, Program Chair
+          or Faculty Member) decides what they can see and do; a Dean and a Program Chair can do the same. The server checks every request against
+          that role, so a page cannot be talked into showing or changing more. Super Admins create accounts and
+          reset forgotten passwords on the Accounts page; only a Super Admin can change a Super Admin's account. Anyone
+          who can open this computer's files could still copy the database file: protect the computer with a password (and
+          Windows BitLocker).
+        </p>
+      </div>
+    ) },
+  ].filter(Boolean);
+  const shown = sections.find(x => x.key === openKey);
+  return (
+    <div className="space-y-5 max-w-4xl">
+      <PageHead title="Settings" sub="Your account, and how SchedWiseAI keeps the school's data." />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        {sections.map(x => (
+          <button key={x.key} type="button" onClick={() => setOpenKey(x.key)} aria-haspopup="dialog"
+            className="text-left flex items-start gap-3.5 bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4 hover:shadow-md hover:border-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+            <IconChip icon={x.icon} tone={x.tone} big />
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-[#0B1D4A]">{x.title}</span>
+              <span className="block text-[13px] text-slate-500 mt-0.5">{x.line}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {shown && <Modal title={shown.title} wide={shown.wide} onClose={() => setOpenKey(null)}>{shown.body}</Modal>}
     </div>
   );
 }

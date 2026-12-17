@@ -2933,6 +2933,88 @@ function DepartmentsModal({ departments, programs, accounts, onSave, onClose }) 
   );
 }
 
+// The Accounts page's cards show this many accounts; "Show all…" opens the rest in a pop-up, page by page.
+const ACCOUNT_CARD_ROWS = 3;
+// AccountStatus: the account's state as pills (Active / Must choose a password / Turned off, and Two-step).
+function AccountStatus({ a }) {
+  return (
+    <span className="flex flex-wrap justify-end gap-1.5">
+      <span className={"inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")}>
+        {a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active"}
+      </span>
+      {a.twoStep && <span title="Two-step sign-in is on" className="inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800">Two-step</span>}
+    </span>
+  );
+}
+// Where an account belongs: a Dean's or Program Chair's department, a teacher account's teacher, or the whole school.
+function AccountWhere({ a, faculty, departmentOf, label }) {
+  if (SA.isScoped(a.role)) return departmentOf(a) ? <>{departmentOf(a).name}</> : <span className="text-rose-700">No department</span>;
+  if (a.role !== "faculty") return <>Whole school</>;
+  const teacher = SA.linkedFaculty(a, faculty);
+  return teacher ? <>{label && "Teacher: "}{teacher.name}{teacher.idNumber ? " (" + teacher.idNumber + ")" : ""}</>
+    : <span className="text-rose-700">Not linked{a.facultyName ? " (was " + a.facultyName + ")" : ""}</span>;
+}
+// AccountRow: one account on one line; it opens the account's pop-up.
+function AccountRow({ a, me, faculty, departmentOf, onOpen }) {
+  return (
+    <button type="button" onClick={onOpen} data-account={a.username}
+      className="w-full text-left flex items-center gap-3 px-5 py-3 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400">
+      <span className="w-9 h-9 rounded-full bg-[#E8EDF8] text-[#0B1D4A] grid place-items-center text-[13px] font-bold shrink-0">{initials(a.name)}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold text-[#0B1D4A] truncate">{listName(a)}{a.id === me.id && <span className="ml-1.5 text-[12px] font-normal text-slate-400">(you)</span>}</span>
+        <span className="block text-[13px] text-slate-500 truncate"><span className="font-mono text-xs">{a.username}</span> · {roleLabelOf(a.role)} · <AccountWhere a={a} faculty={faculty} departmentOf={departmentOf} label /></span>
+      </span>
+      <AccountStatus a={a} />
+    </button>
+  );
+}
+// AccountActionsModal: one account's details and today's buttons, with the same rules as before (only an account this role
+// manages; never Reset, Turn off or Delete for yourself; Turn off two-step only when it is on).
+function AccountActionsModal({ a, me, faculty, departmentOf, onClose, onEdit, onReset, onTwoStepOff, onToggle, onDelete }) {
+  const self = a.id === me.id, can = SA.canManageAccount(me.role, a.role);
+  const btn = "flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700";
+  return (
+    <Modal title={listName(a)} onClose={onClose}>
+      <div className="flex items-center justify-between gap-3 -mt-2 mb-4">
+        <span className="font-mono text-xs text-slate-500">{a.username}{self && <span className="ml-1.5 font-sans text-slate-400">(you)</span>}</span>
+        <AccountStatus a={a} />
+      </div>
+      <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-2 text-sm">
+        <dt className="text-slate-400">Role</dt><dd className="text-slate-800">{roleLabelOf(a.role)}</dd>
+        <dt className="text-slate-400">{a.role === "faculty" ? "Teacher" : "Department"}</dt><dd className="text-slate-800"><AccountWhere a={a} faculty={faculty} departmentOf={departmentOf} /></dd>
+        <dt className="text-slate-400">Two-step sign-in</dt><dd className="text-slate-800">{a.twoStep ? "On" : "Off"}</dd>
+      </dl>
+      {!can ? <p className="mt-5 text-sm text-slate-500">Super Admin only.</p> : (
+        <>
+          <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100">
+            <button type="button" onClick={onEdit} className={btn}><IconEdit size={15} /> Edit</button>
+            {!self && <button type="button" onClick={onReset} className={btn}><IconKey size={15} /> Reset password</button>}
+            {!self && a.twoStep && <button type="button" onClick={onTwoStepOff} className={btn}>Turn off two-step</button>}
+            {!self && <button type="button" onClick={onToggle} className={btn}>{a.disabled ? "Turn on" : "Turn off"}</button>}
+            {!self && <button type="button" onClick={onDelete} className={btn + " text-rose-700"}><IconTrash size={15} /> Delete</button>}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">{self ? "To change your own password or two-step sign-in, open Settings." : "Reset password, Turn off and Delete sign this person out at once."}</p>
+        </>
+      )}
+    </Modal>
+  );
+}
+// AccountListModal: every account of one card, with a search box and pages of 8.
+function AccountListModal({ title, accounts, row, onClose }) {
+  const [q, setQ] = useState("");
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list = accounts.filter(a => words.every(w => (a.name + " " + a.username).toLowerCase().includes(w)));
+  return (
+    <Modal title={title + " (" + accounts.length + ")"} onClose={onClose} wide>
+      <input type="search" className={inputCls + " mb-3"} placeholder="Search in this list" aria-label={"Search " + title} value={q} onChange={e => setQ(e.target.value)} />
+      {list.length === 0 ? <p className="text-sm text-slate-500 py-4 text-center">Nothing matches.</p> : (
+        <Paged key={q} items={list} per={8} label={title + " pages"}>
+          {items => <div className="border border-slate-100 rounded-xl divide-y divide-[#EEF1F6] overflow-hidden">{items.map(row)}</div>}
+        </Paged>
+      )}
+    </Modal>
+  );
+}
 // AccountsPage (Super Admin): everyone who can sign in. Add, edit, reset a
 // password, turn an account off or on, or delete it. The accounts are the server's (GET
 // /api/accounts), and every change is made there, which checks the rules again and logs it.
@@ -2955,6 +3037,10 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
   const [loadError, setLoadError] = useState("");
   const [modal, setModal] = useState(null);         // { kind: "add" | "chairs" | "departments" } | { kind: "edit" | "reset", account }
   const [msg, setMsg] = useState(null);             // { ok, text } about the last action
+  const [openId, setOpenId] = useState(null);       // the account whose pop-up is open
+  const [listKey, setListKey] = useState(null);     // the card whose "Show all…" pop-up is open
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const canLog = SA.can(me.role, "viewSecurityLog");
   // A refused call: a session that has ended signs out; otherwise the server's reason.
   function reasonOf(e) { if (e.body && e.body.signedOut) { onSignedOut(e.message); return null; } return e.message; }
@@ -3051,153 +3137,122 @@ function AccountsPage({ me, faculty, dataReady, onNewAccounts, onDataVersion, on
     if (!confirm("Delete the account “" + a.username + "” (" + a.name + ")? They will no longer be able to sign in. This cannot be undone.")) return;
     act("DELETE", "/api/accounts/" + a.id, {}, "Deleted the account “" + a.username + "”");
   }
-  const note = "rounded-xl px-4 py-3 text-sm border";
   const noteBtn = "shrink-0 text-sm font-medium px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:bg-amber-50 text-slate-800 disabled:opacity-60";
-  const link = "text-blue-800 hover:underline";
+  // The To do fold: today's notes, one row each, with the same words and buttons. tone: the icon's colour.
+  const todos = [
+    SA.managerCount(accounts) <= 1 && { key: "one", tone: "warn", text: "Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin account." },
+    unlinked.length > 0 && { key: "unlinked", tone: "bad",
+      text: <>{countOf(unlinked.length, "teacher account")} {unlinked.length === 1 ? "is" : "are"} not linked to anyone in the Faculty list ({unlinked.slice(0, 12).map(a => a.username).join(", ")}{unlinked.length > 12 ? ", and " + (unlinked.length - 12) + " more" : ""}).
+        {" "}{unlinked.length === 1 ? "That person sees" : "They see"} no schedule until you edit the account and choose the teacher. If {unlinked.length === 1 ? "that person has" : "they have"} left, delete {unlinked.length === 1 ? "it" : "them"}.</>,
+      button: <button disabled={busy} onClick={() => deleteUnlinked(unlinked)} className={noteBtn}>Delete {countOf(unlinked.length, "account")} that {unlinked.length === 1 ? "belongs" : "belong"} to nobody</button> },
+    noDepartment.length > 0 && { key: "nodept", tone: "warn",
+      text: <>{SA.roleCount(noDepartment.map(a => a.role))} {noDepartment.length === 1 ? "has" : "have"} no department yet ({noDepartment.slice(0, 12).map(a => a.username).join(", ")}{noDepartment.length > 12 ? ", and " + (noDepartment.length - 12) + " more" : ""}), so there is nothing for {noDepartment.length === 1 ? "that person" : "them"} to see. Open the account and press Edit to choose one.</> },
+    without.length > 0 && { key: "without", tone: "info", text: people(without.length) + " in the Faculty list " + (without.length === 1 ? "has" : "have") + " no account yet.",
+      button: <button disabled={busy} onClick={makeForAll} className={noteBtn}>{busy ? "Working…" : without.length === 1 ? "Make the account" : "Make their accounts"}</button> },
+    waiting.length > 0 && { key: "waiting", tone: "info", text: people(waiting.length) + " " + (waiting.length === 1 ? "has" : "have") + " not chosen their own password yet. If the list or a slip was lost, make a new one.",
+      button: <button disabled={busy} onClick={() => newListFor(waiting.length)} className={noteBtn}>{busy ? "Working…" : "Make a new list for them"}</button> },
+    !SA.can(me.role, "manageAdmins") && { key: "admins", tone: "info", text: "Only a Super Admin can add a Super Admin or change a Super Admin's account (including resetting its password)." },
+  ].filter(Boolean);
+  const groups = [
+    { key: "admin", title: "Super Admins", sub: "They manage everything, including accounts.", icon: IconKey, tone: "amber", list: shown.filter(a => a.role === "admin") },
+    { key: "scoped", title: "Deans and Program Chairs", sub: "Each sees only their department.", icon: IconBuilding, tone: "info", list: shown.filter(a => SA.isScoped(a.role)) },
+    { key: "faculty", title: "Teachers", sub: "Each sees only their own classes.", icon: IconUsers, tone: "ok", list: shown.filter(a => a.role === "faculty") },
+    { key: "other", title: "Role removed", sub: "Open the account to choose a new role for it, or delete it.", icon: IconAlert, tone: "warn", list: shown.filter(a => a.role !== "admin" && a.role !== "faculty" && !SA.isScoped(a.role)) },
+  ].filter(g => g.list.length);
+  const opened = openId && accounts.find(a => a.id === openId);
+  const listed = listKey && groups.find(g => g.key === listKey);
+  const row = a => <AccountRow key={a.id} a={a} me={me} faculty={faculty} departmentOf={departmentOf} onOpen={() => setOpenId(a.id)} />;
+  const more = [SA.can(me.role, "editDepartments") && { label: "Departments…", icon: IconBuilding, onClick: () => { setMsg(null); setModal({ kind: "departments" }); } },
+    { label: "Deans and Program Chairs from Excel…", icon: IconUpload, onClick: () => { setMsg(null); setModal({ kind: "chairs" }); } },
+    canLog && { label: "Download the security log (CSV)", icon: IconDownload, onClick: () => exportSecurityLog(securityLog || []) }].filter(Boolean);
   return (
     <div className="space-y-4">
-      {SA.managerCount(accounts) <= 1 && (
-        <div role="note" className={note + " bg-amber-50 border-amber-200 text-amber-900"}>
-          Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin account.
-        </div>
+      <PageHead title="Accounts" sub={countOf(accounts.length, "person", "people") + " can sign in. The role decides which pages they see; a Dean or Program Chair sees only their department."}>
+        <MenuButton label="More" items={more} />
+        <AddButton onClick={() => { setMsg(null); setModal({ kind: "add" }); }} label="Add account" />
+      </PageHead>
+      {msg && <div role={msg.ok ? "status" : "alert"} className={"rounded-xl px-4 py-3 text-sm border" + (msg.ok ? " bg-emerald-50 border-emerald-100 text-emerald-800" : " bg-rose-50 border-rose-100 text-rose-800")}>{msg.text}</div>}
+      {todos.length > 0 && (
+        <Accordion title="To do" icon={IconAlert} defaultOpen summary={<span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">{todos.length}</span>}>
+          <ul className="divide-y divide-slate-100 -mx-4 -mb-4">
+            {todos.map(t => (
+              <li key={t.key} role="note" className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3">
+                <IconChip icon={IconAlert} tone={t.tone} />
+                <span className="flex-1 text-sm text-slate-700">{t.text}</span>
+                {t.button}
+              </li>
+            ))}
+          </ul>
+        </Accordion>
       )}
-      {unlinked.length > 0 && (
-        <div role="note" className={note + " bg-amber-50 border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"}>
-          <span>
-            {countOf(unlinked.length, "teacher account")} {unlinked.length === 1 ? "is" : "are"} not linked to anyone in the Faculty list ({unlinked.slice(0, 12).map(a => a.username).join(", ")}{unlinked.length > 12 ? ", and " + (unlinked.length - 12) + " more" : ""}).
-            {" "}{unlinked.length === 1 ? "That person sees" : "They see"} no schedule until you edit the account and choose the teacher. If {unlinked.length === 1 ? "that person has" : "they have"} left, delete {unlinked.length === 1 ? "it" : "them"}.
-          </span>
-          <button disabled={busy} onClick={() => deleteUnlinked(unlinked)} className={noteBtn}>Delete {countOf(unlinked.length, "account")} that {unlinked.length === 1 ? "belongs" : "belong"} to nobody</button>
-        </div>
-      )}
-      {noDepartment.length > 0 && (
-        <div role="note" className={note + " bg-amber-50 border-amber-200 text-amber-900"}>
-          {SA.roleCount(noDepartment.map(a => a.role))} {noDepartment.length === 1 ? "has" : "have"} no department yet ({noDepartment.slice(0, 12).map(a => a.username).join(", ")}{noDepartment.length > 12 ? ", and " + (noDepartment.length - 12) + " more" : ""}), so there is nothing for {noDepartment.length === 1 ? "that person" : "them"} to see. Press Edit and choose one.
-        </div>
-      )}
-      {without.length > 0 && (
-        <div role="note" className={note + " bg-blue-50 border-blue-100 text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"}>
-          <span>{people(without.length)} in the Faculty list {without.length === 1 ? "has" : "have"} no account yet.</span>
-          <button disabled={busy} onClick={makeForAll} className={noteBtn}>{busy ? "Working…" : without.length === 1 ? "Make the account" : "Make their accounts"}</button>
-        </div>
-      )}
-      {waiting.length > 0 && (
-        <div role="note" className={note + " bg-slate-50 border-slate-200 text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2"}>
-          <span>{people(waiting.length)} {waiting.length === 1 ? "has" : "have"} not chosen their own password yet. If the list or a slip was lost, make a new one.</span>
-          <button disabled={busy} onClick={() => newListFor(waiting.length)} className={noteBtn}>{busy ? "Working…" : "Make a new list for them"}</button>
-        </div>
-      )}
-      {!SA.can(me.role, "manageAdmins") && (
-        <div role="note" className={note + " bg-slate-50 border-slate-200 text-slate-700"}>
-          Only a Super Admin can add a Super Admin or change a Super Admin's account (including resetting its password).
-        </div>
-      )}
-      {msg && <div role={msg.ok ? "status" : "alert"} className={note + (msg.ok ? " bg-emerald-50 border-emerald-100 text-emerald-800" : " bg-rose-50 border-rose-100 text-rose-800")}>{msg.text}</div>}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
-        <div className="flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100">
-          <div>
-            <h2 className="font-semibold text-slate-900">Accounts ({accounts.length})</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Everyone who can sign in. The role decides which pages they see; a Dean or Program Chair sees only their department.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {SA.can(me.role, "editDepartments") && (
-              <button onClick={() => { setMsg(null); setModal({ kind: "departments" }); }}
-                className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-                <IconBuilding size={15} /> Departments…
-              </button>
-            )}
-            <button onClick={() => { setMsg(null); setModal({ kind: "chairs" }); }}
-              className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
-              <IconUpload size={15} /> Deans and Program Chairs from Excel…
-            </button>
-            <button onClick={() => { setMsg(null); setModal({ kind: "add" }); }}
-              className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg">
-              <IconPlus size={15} /> Add account
-            </button>
-          </div>
-        </div>
-        {/* Search and filters; they work together. */}
-        <div className="px-5 sm:px-6 py-3 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center gap-2">
-          <input type="search" className={filterCls + " w-full sm:w-80"} placeholder="Name, username, ID or department" aria-label="Search accounts"
-            value={filter.text} onChange={e => setOne("text", e.target.value)} />
-          <select className={filterCls} aria-label="Role" value={filter.role} onChange={e => setOne("role", e.target.value)}>
-            <option value="">All roles</option>
-            {ROLES.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
-          </select>
-          <select className={filterCls} aria-label="Department" title="The department of a Dean or Program Chair" value={filter.department} onChange={e => setOne("department", e.target.value)}>
-            <option value="">All departments</option>
-            {departments.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-            <option value="none">No department</option>
-          </select>
-          <select className={filterCls} aria-label="Status" value={filter.status} onChange={e => setOne("status", e.target.value)}>
-            <option value="">All statuses</option>
-            {ACCOUNT_STATUS_FILTERS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select>
-          <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {accounts.length}</span>
-          {filtered && <button type="button" onClick={clearFilters} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-100">
-                <th className="px-5 sm:px-6 py-3 font-medium">Name</th>
-                <th className="px-3 py-3 font-medium">Username</th>
-                <th className="px-3 py-3 font-medium">Role</th>
-                <th className="px-3 py-3 font-medium">Teacher / Department</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-5 sm:px-6 py-3 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.length === 0 && (
-                <tr><td colSpan={6} className="px-5 sm:px-6 py-8 text-center text-sm text-slate-500">
-                  No account matches these filters. <button type="button" onClick={clearFilters} className="font-medium text-blue-800 hover:underline">Clear filters</button>
-                </td></tr>
-              )}
-              {shown.map(a => {
-                const self = a.id === me.id, teacher = a.role === "faculty" ? SA.linkedFaculty(a, faculty) : null;
-                return (
-                  <tr key={a.id} className="border-b border-slate-50 last:border-0">
-                    <td className="px-5 sm:px-6 py-3 text-slate-900 font-medium">{listName(a)}{self && <span className="ml-1.5 text-[12px] font-normal text-slate-400">(you)</span>}</td>
-                    <td className="px-3 py-3 font-mono text-xs text-slate-600">{a.username}</td>
-                    <td className="px-3 py-3 text-slate-600">{roleLabelOf(a.role)}</td>
-                    <td className="px-3 py-3">
-                      {SA.isScoped(a.role) ? (departmentOf(a) ? <span className="text-slate-600">{departmentOf(a).name}</span> : <span className="text-rose-700">No department</span>)
-                        : a.role !== "faculty" ? <span className="text-slate-400">—</span>
-                        : teacher ? <span className="text-slate-600">{teacher.name}{teacher.idNumber && <span className="block text-[12px] text-slate-400">{teacher.idNumber}</span>}</span>
-                        : <span className="text-rose-700">Not linked{a.facultyName && <span className="block text-[12px] text-slate-400">was {a.facultyName}</span>}</span>}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span className={"inline-block text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")}>
-                        {a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active"}
-                      </span>
-                      {a.twoStep && <span title="Two-step sign-in is on" className="ml-1.5 inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800">Two-step</span>}
-                    </td>
-                    <td className="px-5 sm:px-6 py-3 text-xs font-medium">
-                      {SA.canManageAccount(me.role, a.role) ? (
-                        <div className="flex flex-wrap justify-end gap-x-3 gap-y-1">
-                          <button onClick={() => { setMsg(null); setModal({ kind: "edit", account: a }); }} className={link}>Edit</button>
-                          {!self && <button onClick={() => { setMsg(null); setModal({ kind: "reset", account: a }); }} className={link}>Reset password</button>}
-                          {!self && a.twoStep && <button onClick={() => turnOffTwoStep(a)} className={link}>Turn off two-step</button>}
-                          {!self && <button onClick={() => toggle(a)} className={link}>{a.disabled ? "Turn on" : "Turn off"}</button>}
-                          {!self && <button onClick={() => remove(a)} className="text-rose-700 hover:underline">Delete</button>}
-                        </div>
-                      ) : <div className="text-right font-normal text-slate-400">Super Admin only</div>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed">
-          Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the
-          school's data: Reset Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for
-          teachers, Deans and Program Chairs who have none (and lets one follow a changed name). A password reset, turning an
-          account off, deleting it and another department sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.
-        </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="search" className={searchCls} placeholder="Name, username, ID or department" aria-label="Search accounts"
+          value={filter.text} onChange={e => setOne("text", e.target.value)} />
+        <FiltersButton onClick={() => setFiltersOpen(true)} count={["role", "department", "status"].filter(k => filter[k]).length} />
+        <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {accounts.length}</span>
+        {filtered && <button type="button" onClick={clearFilters} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
       </div>
+      {groups.length === 0 && (
+        <div className="bg-white rounded-2xl border border-slate-100 px-6 py-8 text-center text-sm text-slate-500">
+          No account matches these filters. <button type="button" onClick={clearFilters} className="font-medium text-blue-800 hover:underline">Clear filters</button>
+        </div>
+      )}
+      {groups.map(g => (
+        <DetailCard key={g.key} icon={g.icon} tone={g.tone} title={g.title} summary={g.sub} headerExtra={<span className="text-sm text-slate-500 tabular-nums">{g.list.length}</span>}>
+          <div className="-mx-5 -mt-4 -mb-[18px] divide-y divide-[#EEF1F6]">
+            {g.list.slice(0, ACCOUNT_CARD_ROWS).map(row)}
+            {g.list.length > ACCOUNT_CARD_ROWS && (
+              <div className="px-5 py-3"><button type="button" onClick={() => setListKey(g.key)} className={OV_LINK}>Show all {g.list.length}…</button></div>
+            )}
+          </div>
+        </DetailCard>
+      ))}
       {canLog && <SecurityLogCard log={securityLog || []} />}
+      <p className="text-xs text-slate-500">Passwords are never stored, only a scrambled form of them. <button type="button" onClick={() => setAboutOpen(true)} className={OV_LINK + " text-xs"}>How accounts are kept</button></p>
+      {filtersOpen && (
+        <FiltersModal onClose={() => setFiltersOpen(false)} onClear={() => setFilter({ ...NO_ACCOUNT_FILTER, text: filter.text })}>
+          <Field label="Role">
+            <select className={inputCls} value={filter.role} onChange={e => setOne("role", e.target.value)}>
+              <option value="">All roles</option>
+              {ROLES.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Department (of a Dean or Program Chair)">
+            <select className={inputCls} value={filter.department} onChange={e => setOne("department", e.target.value)}>
+              <option value="">All departments</option>
+              {departments.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+              <option value="none">No department</option>
+            </select>
+          </Field>
+          <Field label="Status">
+            <select className={inputCls} value={filter.status} onChange={e => setOne("status", e.target.value)}>
+              <option value="">All statuses</option>
+              {ACCOUNT_STATUS_FILTERS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+          </Field>
+        </FiltersModal>
+      )}
+      {listed && !opened && (
+        <AccountListModal title={listed.title} accounts={listed.list} row={row} onClose={() => setListKey(null)} />
+      )}
+      {opened && !modal && (
+        <AccountActionsModal a={opened} me={me} faculty={faculty} departmentOf={departmentOf} onClose={() => setOpenId(null)}
+          onEdit={() => { setOpenId(null); setListKey(null); setMsg(null); setModal({ kind: "edit", account: opened }); }}
+          onReset={() => { setOpenId(null); setListKey(null); setMsg(null); setModal({ kind: "reset", account: opened }); }}
+          onTwoStepOff={() => { setOpenId(null); setListKey(null); turnOffTwoStep(opened); }}
+          onToggle={() => { setOpenId(null); setListKey(null); toggle(opened); }}
+          onDelete={() => { setOpenId(null); setListKey(null); remove(opened); }} />
+      )}
+      {aboutOpen && (
+        <Modal title="How accounts are kept" onClose={() => setAboutOpen(false)}>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the
+            school's data: Reset Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for
+            teachers, Deans and Program Chairs who have none (and lets one follow a changed name). A password reset, turning an
+            account off, deleting it and another department sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.
+          </p>
+        </Modal>
+      )}
       {modal && modal.kind === "add" && (
         <AccountModal accounts={accounts} me={me} faculty={faculty} departments={departments.departments} onClose={() => setModal(null)}
           onSave={f => call("POST", "/api/accounts", f, "Created the account “" + usernameOf(f) + "” (" + roleLabelOf(f.role) + ")")} />
@@ -3230,68 +3285,76 @@ const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k =
 
 // SecurityLogCard (Accounts page, Super Admin): who signed in, who failed and why, who was
 // locked out, and who changed accounts, approved things or replaced the data. Kept by the server
-// apart from the school's data, newest first, the newest 500.
-function SecurityLogCard({ log }) {
+// apart from the school's data, newest first, the newest 500. The card shows the 3 newest;
+// "Show all…" opens SecurityLogModal (kind, search, pages). The CSV is under the page's More.
+const logWhen = iso => new Date(iso).toLocaleString();
+function exportSecurityLog(rows) {
+  downloadCSV("SchedWiseAI-security-log-" + new Date().toISOString().slice(0, 10) + ".csv", ["When", "Who", "What", "Details"],
+    rows.map(e => [logWhen(e.at), e.who || "—", e.kind, e.detail]));
+}
+function SecurityLogTable({ rows }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-slate-500 border-b border-slate-100">
+            <th className="px-5 py-3 font-medium">When</th>
+            <th className="px-3 py-3 font-medium">Who</th>
+            <th className="px-3 py-3 font-medium">What</th>
+            <th className="px-5 py-3 font-medium min-w-[16rem]">Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(e => (
+            <tr key={e.id} className="border-b border-slate-50 last:border-0 align-top">
+              <td className="px-5 py-2.5 text-xs text-slate-500 whitespace-nowrap">{logWhen(e.at)}</td>
+              <td className="px-3 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">{e.who || "—"}</td>
+              <td className="px-3 py-2.5"><span className={"inline-block text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap " + securityKindCls(e.kind)}>{e.kind}</span></td>
+              <td className="px-5 py-2.5 text-slate-600">{e.detail}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+function SecurityLogModal({ log, onClose }) {
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
-  const [shown, setShown] = useState(50);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows = log.filter(e => (!kind || e.kind === kind) && words.every(w => (e.who + " " + e.kind + " " + e.detail).toLowerCase().includes(w)));
-  const when = iso => new Date(iso).toLocaleString();
-  function exportCsv() {
-    downloadCSV("SchedWiseAI-security-log-" + new Date().toISOString().slice(0, 10) + ".csv", ["When", "Who", "What", "Details"],
-      rows.map(e => [when(e.at), e.who || "—", e.kind, e.detail]));
-  }
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
-      <div className="flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100">
-        <div>
-          <h2 className="font-semibold text-slate-900">Security log ({log.length})</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Sign-ins, failed sign-ins, lockouts, refusals and important changes, recorded by the server, newest first. The newest 500 are kept.</p>
-        </div>
-        <button onClick={exportCsv} disabled={!rows.length}
-          className="text-sm font-medium px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">Export CSV</button>
-      </div>
-      <div className="flex flex-col sm:flex-row gap-2 px-5 sm:px-6 py-3 border-b border-slate-100">
-        <select aria-label="Kind" value={kind} onChange={e => { setKind(e.target.value); setShown(50); }} className={inputCls + " sm:w-48"}>
+    <Modal title={"Security log (" + log.length + ")"} onClose={onClose} wide="table">
+      <div className="flex flex-col sm:flex-row gap-2 mb-3">
+        <select aria-label="Kind" value={kind} onChange={e => setKind(e.target.value)} className={inputCls + " sm:w-48"}>
           <option value="">All kinds</option>
           {SECURITY_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
         </select>
-        <input aria-label="Search the security log" placeholder="Search who or what…" value={q}
-          onChange={e => { setQ(e.target.value); setShown(50); }} className={inputCls} />
+        <input aria-label="Search the security log" placeholder="Search who or what…" value={q} onChange={e => setQ(e.target.value)} className={inputCls} />
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-slate-500 border-b border-slate-100">
-              <th className="px-5 sm:px-6 py-3 font-medium">When</th>
-              <th className="px-3 py-3 font-medium">Who</th>
-              <th className="px-3 py-3 font-medium">What</th>
-              <th className="px-5 sm:px-6 py-3 font-medium min-w-[16rem]">Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, shown).map(e => (
-              <tr key={e.id} className="border-b border-slate-50 last:border-0 align-top">
-                <td className="px-5 sm:px-6 py-2.5 text-xs text-slate-500 whitespace-nowrap">{when(e.at)}</td>
-                <td className="px-3 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">{e.who || "—"}</td>
-                <td className="px-3 py-2.5"><span className={"inline-block text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap " + securityKindCls(e.kind)}>{e.kind}</span></td>
-                <td className="px-5 sm:px-6 py-2.5 text-slate-600">{e.detail}</td>
-              </tr>
-            ))}
-            {!rows.length && (
-              <tr><td colSpan={4} className="px-5 sm:px-6 py-6 text-center text-sm text-slate-400">{log.length ? "Nothing matches." : "Nothing recorded yet."}</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      {rows.length > shown && (
-        <div className="px-5 sm:px-6 py-3 border-t border-slate-100 text-xs text-slate-500">
-          Showing {shown} of {rows.length}.{" "}
-          <button onClick={() => setShown(s => s + 50)} className="text-blue-800 hover:underline font-medium">Show 50 more</button>
-        </div>
+      {rows.length === 0 ? <p className="text-sm text-slate-400 py-6 text-center">{log.length ? "Nothing matches." : "Nothing recorded yet."}</p> : (
+        <Paged key={kind + "|" + q} items={rows} per={25} label="Security log pages">
+          {items => <div className="border border-slate-100 rounded-xl overflow-hidden"><SecurityLogTable rows={items} /></div>}
+        </Paged>
       )}
-    </div>
+    </Modal>
+  );
+}
+function SecurityLogCard({ log }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <DetailCard icon={IconLock} title="Security log" summary="Sign-ins, failed sign-ins, lockouts, refusals and important changes, recorded by the server, newest first. The newest 500 are kept."
+        headerExtra={<span className="text-sm text-slate-500 tabular-nums">{log.length}</span>}>
+        <div className="-mx-5 -mt-4 -mb-[18px]">
+          {log.length ? <SecurityLogTable rows={log.slice(0, ACCOUNT_CARD_ROWS)} /> : <p className="px-5 py-6 text-center text-sm text-slate-400">Nothing recorded yet.</p>}
+          {log.length > ACCOUNT_CARD_ROWS && (
+            <div className="px-5 py-3 border-t border-[#EEF1F6]"><button type="button" onClick={() => setOpen(true)} className={OV_LINK}>Show all {log.length}…</button></div>
+          )}
+        </div>
+      </DetailCard>
+      {open && <SecurityLogModal log={log} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -5338,11 +5401,11 @@ function StatTile({ label, icon, tone = "info", value, sub }) {
 }
 // DetailCard: an always-open box: a header (icon, title, a one-line summary, a link and anything else on the right),
 // a thin line, then the content.
-function DetailCard({ icon, title, summary, action, onAction, headerExtra, children }) {
+function DetailCard({ icon, tone, title, summary, action, onAction, headerExtra, children }) {
   return (
     <section className="bg-white rounded-2xl shadow-sm border border-slate-100 min-w-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5 py-4 border-b border-[#EEF1F6]">
-        <IconChip icon={icon} />
+        <IconChip icon={icon} tone={tone} />
         <div className="flex-1 min-w-[12rem]">
           <h3 className="text-base font-semibold text-[#0B1D4A] leading-snug">{title}</h3>
           {summary && <p className="text-[13px] text-slate-500 mt-0.5 break-words">{summary}</p>}
@@ -6214,7 +6277,6 @@ const NO_FACULTY_FILTER = { text: "", area: "", time: "", employment: "", status
 const FACULTY_SORTS = [["name", "Name (A–Z)"], ["loadHigh", "Most loaded first"], ["loadLow", "Least loaded first"]];
 const LOAD_STATUS_FILTERS = [["Overloaded", "Overloaded"], ["Near capacity", "Near capacity"], ["Balanced", "Balanced"],
   ["Light load", "Light load"], ["Underloaded", "Underloaded (no classes)"]];
-const filterCls = "border border-slate-200 rounded-lg px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-50";
 // listName(teacher) -> "Dela Cruz, Juan Santos": how the Faculty list shows and sorts a name (Last, First Middle). A teacher
 // named before names had parts (2026-12-12) keeps the whole name.
 const listName = f => (f.lastName ? f.lastName + ", " + [f.firstName, f.middleName].filter(Boolean).join(" ") : f.name);

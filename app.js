@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-17T01:20:20.658Z with Babel 7.23.5. source-hash: 1118d3470240f6 */
+   Built 2026-12-17T01:46:38.115Z with Babel 7.23.5. source-hash: 344ce9dcd81a4 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -4833,6 +4833,183 @@ function DepartmentsModal({
   }, busy ? "Saving…" : "Save departments"))));
 }
 
+// The Accounts page's cards show this many accounts; "Show all…" opens the rest in a pop-up, page by page.
+const ACCOUNT_CARD_ROWS = 3;
+// AccountStatus: the account's state as pills (Active / Must choose a password / Turned off, and Two-step).
+function AccountStatus({
+  a
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    className: "flex flex-wrap justify-end gap-1.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")
+  }, a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active"), a.twoStep && /*#__PURE__*/React.createElement("span", {
+    title: "Two-step sign-in is on",
+    className: "inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800"
+  }, "Two-step"));
+}
+// Where an account belongs: a Dean's or Program Chair's department, a teacher account's teacher, or the whole school.
+function AccountWhere({
+  a,
+  faculty,
+  departmentOf,
+  label
+}) {
+  if (SA.isScoped(a.role)) return departmentOf(a) ? /*#__PURE__*/React.createElement(React.Fragment, null, departmentOf(a).name) : /*#__PURE__*/React.createElement("span", {
+    className: "text-rose-700"
+  }, "No department");
+  if (a.role !== "faculty") return /*#__PURE__*/React.createElement(React.Fragment, null, "Whole school");
+  const teacher = SA.linkedFaculty(a, faculty);
+  return teacher ? /*#__PURE__*/React.createElement(React.Fragment, null, label && "Teacher: ", teacher.name, teacher.idNumber ? " (" + teacher.idNumber + ")" : "") : /*#__PURE__*/React.createElement("span", {
+    className: "text-rose-700"
+  }, "Not linked", a.facultyName ? " (was " + a.facultyName + ")" : "");
+}
+// AccountRow: one account on one line; it opens the account's pop-up.
+function AccountRow({
+  a,
+  me,
+  faculty,
+  departmentOf,
+  onOpen
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onOpen,
+    "data-account": a.username,
+    className: "w-full text-left flex items-center gap-3 px-5 py-3 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "w-9 h-9 rounded-full bg-[#E8EDF8] text-[#0B1D4A] grid place-items-center text-[13px] font-bold shrink-0"
+  }, initials(a.name)), /*#__PURE__*/React.createElement("span", {
+    className: "flex-1 min-w-0"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "block font-semibold text-[#0B1D4A] truncate"
+  }, listName(a), a.id === me.id && /*#__PURE__*/React.createElement("span", {
+    className: "ml-1.5 text-[12px] font-normal text-slate-400"
+  }, "(you)")), /*#__PURE__*/React.createElement("span", {
+    className: "block text-[13px] text-slate-500 truncate"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-mono text-xs"
+  }, a.username), " \xB7 ", roleLabelOf(a.role), " \xB7 ", /*#__PURE__*/React.createElement(AccountWhere, {
+    a: a,
+    faculty: faculty,
+    departmentOf: departmentOf,
+    label: true
+  }))), /*#__PURE__*/React.createElement(AccountStatus, {
+    a: a
+  }));
+}
+// AccountActionsModal: one account's details and today's buttons, with the same rules as before (only an account this role
+// manages; never Reset, Turn off or Delete for yourself; Turn off two-step only when it is on).
+function AccountActionsModal({
+  a,
+  me,
+  faculty,
+  departmentOf,
+  onClose,
+  onEdit,
+  onReset,
+  onTwoStepOff,
+  onToggle,
+  onDelete
+}) {
+  const self = a.id === me.id,
+    can = SA.canManageAccount(me.role, a.role);
+  const btn = "flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700";
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: listName(a),
+    onClose: onClose
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center justify-between gap-3 -mt-2 mb-4"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-mono text-xs text-slate-500"
+  }, a.username, self && /*#__PURE__*/React.createElement("span", {
+    className: "ml-1.5 font-sans text-slate-400"
+  }, "(you)")), /*#__PURE__*/React.createElement(AccountStatus, {
+    a: a
+  })), /*#__PURE__*/React.createElement("dl", {
+    className: "grid grid-cols-[9rem_1fr] gap-x-3 gap-y-2 text-sm"
+  }, /*#__PURE__*/React.createElement("dt", {
+    className: "text-slate-400"
+  }, "Role"), /*#__PURE__*/React.createElement("dd", {
+    className: "text-slate-800"
+  }, roleLabelOf(a.role)), /*#__PURE__*/React.createElement("dt", {
+    className: "text-slate-400"
+  }, a.role === "faculty" ? "Teacher" : "Department"), /*#__PURE__*/React.createElement("dd", {
+    className: "text-slate-800"
+  }, /*#__PURE__*/React.createElement(AccountWhere, {
+    a: a,
+    faculty: faculty,
+    departmentOf: departmentOf
+  })), /*#__PURE__*/React.createElement("dt", {
+    className: "text-slate-400"
+  }, "Two-step sign-in"), /*#__PURE__*/React.createElement("dd", {
+    className: "text-slate-800"
+  }, a.twoStep ? "On" : "Off")), !can ? /*#__PURE__*/React.createElement("p", {
+    className: "mt-5 text-sm text-slate-500"
+  }, "Super Admin only.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onEdit,
+    className: btn
+  }, /*#__PURE__*/React.createElement(IconEdit, {
+    size: 15
+  }), " Edit"), !self && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onReset,
+    className: btn
+  }, /*#__PURE__*/React.createElement(IconKey, {
+    size: 15
+  }), " Reset password"), !self && a.twoStep && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onTwoStepOff,
+    className: btn
+  }, "Turn off two-step"), !self && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onToggle,
+    className: btn
+  }, a.disabled ? "Turn on" : "Turn off"), !self && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onDelete,
+    className: btn + " text-rose-700"
+  }, /*#__PURE__*/React.createElement(IconTrash, {
+    size: 15
+  }), " Delete")), /*#__PURE__*/React.createElement("p", {
+    className: "mt-3 text-xs text-slate-500"
+  }, self ? "To change your own password or two-step sign-in, open Settings." : "Reset password, Turn off and Delete sign this person out at once.")));
+}
+// AccountListModal: every account of one card, with a search box and pages of 8.
+function AccountListModal({
+  title,
+  accounts,
+  row,
+  onClose
+}) {
+  const [q, setQ] = useState("");
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list = accounts.filter(a => words.every(w => (a.name + " " + a.username).toLowerCase().includes(w)));
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: title + " (" + accounts.length + ")",
+    onClose: onClose,
+    wide: true
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    className: inputCls + " mb-3",
+    placeholder: "Search in this list",
+    "aria-label": "Search " + title,
+    value: q,
+    onChange: e => setQ(e.target.value)
+  }), list.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500 py-4 text-center"
+  }, "Nothing matches.") : /*#__PURE__*/React.createElement(Paged, {
+    key: q,
+    items: list,
+    per: 8,
+    label: title + " pages"
+  }, items => /*#__PURE__*/React.createElement("div", {
+    className: "border border-slate-100 rounded-xl divide-y divide-[#EEF1F6] overflow-hidden"
+  }, items.map(row))));
+}
 // AccountsPage (Super Admin): everyone who can sign in. Add, edit, reset a
 // password, turn an account off or on, or delete it. The accounts are the server's (GET
 // /api/accounts), and every change is made there, which checks the rules again and logs it.
@@ -4868,6 +5045,10 @@ function AccountsPage({
   const [loadError, setLoadError] = useState("");
   const [modal, setModal] = useState(null); // { kind: "add" | "chairs" | "departments" } | { kind: "edit" | "reset", account }
   const [msg, setMsg] = useState(null); // { ok, text } about the last action
+  const [openId, setOpenId] = useState(null); // the account whose pop-up is open
+  const [listKey, setListKey] = useState(null); // the card whose "Show all…" pop-up is open
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const canLog = SA.can(me.role, "viewSecurityLog");
   // A refused call: a session that has ended signs out; otherwise the server's reason.
   function reasonOf(e) {
@@ -5063,96 +5244,207 @@ function AccountsPage({
     if (!confirm("Delete the account “" + a.username + "” (" + a.name + ")? They will no longer be able to sign in. This cannot be undone.")) return;
     act("DELETE", "/api/accounts/" + a.id, {}, "Deleted the account “" + a.username + "”");
   }
-  const note = "rounded-xl px-4 py-3 text-sm border";
   const noteBtn = "shrink-0 text-sm font-medium px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:bg-amber-50 text-slate-800 disabled:opacity-60";
-  const link = "text-blue-800 hover:underline";
-  return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-4"
-  }, SA.managerCount(accounts) <= 1 && /*#__PURE__*/React.createElement("div", {
-    role: "note",
-    className: note + " bg-amber-50 border-amber-200 text-amber-900"
-  }, "Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin account."), unlinked.length > 0 && /*#__PURE__*/React.createElement("div", {
-    role: "note",
-    className: note + " bg-amber-50 border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-  }, /*#__PURE__*/React.createElement("span", null, countOf(unlinked.length, "teacher account"), " ", unlinked.length === 1 ? "is" : "are", " not linked to anyone in the Faculty list (", unlinked.slice(0, 12).map(a => a.username).join(", "), unlinked.length > 12 ? ", and " + (unlinked.length - 12) + " more" : "", ").", " ", unlinked.length === 1 ? "That person sees" : "They see", " no schedule until you edit the account and choose the teacher. If ", unlinked.length === 1 ? "that person has" : "they have", " left, delete ", unlinked.length === 1 ? "it" : "them", "."), /*#__PURE__*/React.createElement("button", {
-    disabled: busy,
-    onClick: () => deleteUnlinked(unlinked),
-    className: noteBtn
-  }, "Delete ", countOf(unlinked.length, "account"), " that ", unlinked.length === 1 ? "belongs" : "belong", " to nobody")), noDepartment.length > 0 && /*#__PURE__*/React.createElement("div", {
-    role: "note",
-    className: note + " bg-amber-50 border-amber-200 text-amber-900"
-  }, SA.roleCount(noDepartment.map(a => a.role)), " ", noDepartment.length === 1 ? "has" : "have", " no department yet (", noDepartment.slice(0, 12).map(a => a.username).join(", "), noDepartment.length > 12 ? ", and " + (noDepartment.length - 12) + " more" : "", "), so there is nothing for ", noDepartment.length === 1 ? "that person" : "them", " to see. Press Edit and choose one."), without.length > 0 && /*#__PURE__*/React.createElement("div", {
-    role: "note",
-    className: note + " bg-blue-50 border-blue-100 text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-  }, /*#__PURE__*/React.createElement("span", null, people(without.length), " in the Faculty list ", without.length === 1 ? "has" : "have", " no account yet."), /*#__PURE__*/React.createElement("button", {
-    disabled: busy,
-    onClick: makeForAll,
-    className: noteBtn
-  }, busy ? "Working…" : without.length === 1 ? "Make the account" : "Make their accounts")), waiting.length > 0 && /*#__PURE__*/React.createElement("div", {
-    role: "note",
-    className: note + " bg-slate-50 border-slate-200 text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-  }, /*#__PURE__*/React.createElement("span", null, people(waiting.length), " ", waiting.length === 1 ? "has" : "have", " not chosen their own password yet. If the list or a slip was lost, make a new one."), /*#__PURE__*/React.createElement("button", {
-    disabled: busy,
-    onClick: () => newListFor(waiting.length),
-    className: noteBtn
-  }, busy ? "Working…" : "Make a new list for them")), !SA.can(me.role, "manageAdmins") && /*#__PURE__*/React.createElement("div", {
-    role: "note",
-    className: note + " bg-slate-50 border-slate-200 text-slate-700"
-  }, "Only a Super Admin can add a Super Admin or change a Super Admin's account (including resetting its password)."), msg && /*#__PURE__*/React.createElement("div", {
-    role: msg.ok ? "status" : "alert",
-    className: note + (msg.ok ? " bg-emerald-50 border-emerald-100 text-emerald-800" : " bg-rose-50 border-rose-100 text-rose-800")
-  }, msg.text), /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl shadow-sm border border-slate-100"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
-    className: "font-semibold text-slate-900"
-  }, "Accounts (", accounts.length, ")"), /*#__PURE__*/React.createElement("p", {
-    className: "text-xs text-slate-500 mt-0.5"
-  }, "Everyone who can sign in. The role decides which pages they see; a Dean or Program Chair sees only their department.")), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap gap-2"
-  }, SA.can(me.role, "editDepartments") && /*#__PURE__*/React.createElement("button", {
+  // The To do fold: today's notes, one row each, with the same words and buttons. tone: the icon's colour.
+  const todos = [SA.managerCount(accounts) <= 1 && {
+    key: "one",
+    tone: "warn",
+    text: "Only one account can manage accounts. If its password is forgotten, nobody can reset it. Add a second Super Admin account."
+  }, unlinked.length > 0 && {
+    key: "unlinked",
+    tone: "bad",
+    text: /*#__PURE__*/React.createElement(React.Fragment, null, countOf(unlinked.length, "teacher account"), " ", unlinked.length === 1 ? "is" : "are", " not linked to anyone in the Faculty list (", unlinked.slice(0, 12).map(a => a.username).join(", "), unlinked.length > 12 ? ", and " + (unlinked.length - 12) + " more" : "", ").", " ", unlinked.length === 1 ? "That person sees" : "They see", " no schedule until you edit the account and choose the teacher. If ", unlinked.length === 1 ? "that person has" : "they have", " left, delete ", unlinked.length === 1 ? "it" : "them", "."),
+    button: /*#__PURE__*/React.createElement("button", {
+      disabled: busy,
+      onClick: () => deleteUnlinked(unlinked),
+      className: noteBtn
+    }, "Delete ", countOf(unlinked.length, "account"), " that ", unlinked.length === 1 ? "belongs" : "belong", " to nobody")
+  }, noDepartment.length > 0 && {
+    key: "nodept",
+    tone: "warn",
+    text: /*#__PURE__*/React.createElement(React.Fragment, null, SA.roleCount(noDepartment.map(a => a.role)), " ", noDepartment.length === 1 ? "has" : "have", " no department yet (", noDepartment.slice(0, 12).map(a => a.username).join(", "), noDepartment.length > 12 ? ", and " + (noDepartment.length - 12) + " more" : "", "), so there is nothing for ", noDepartment.length === 1 ? "that person" : "them", " to see. Open the account and press Edit to choose one.")
+  }, without.length > 0 && {
+    key: "without",
+    tone: "info",
+    text: people(without.length) + " in the Faculty list " + (without.length === 1 ? "has" : "have") + " no account yet.",
+    button: /*#__PURE__*/React.createElement("button", {
+      disabled: busy,
+      onClick: makeForAll,
+      className: noteBtn
+    }, busy ? "Working…" : without.length === 1 ? "Make the account" : "Make their accounts")
+  }, waiting.length > 0 && {
+    key: "waiting",
+    tone: "info",
+    text: people(waiting.length) + " " + (waiting.length === 1 ? "has" : "have") + " not chosen their own password yet. If the list or a slip was lost, make a new one.",
+    button: /*#__PURE__*/React.createElement("button", {
+      disabled: busy,
+      onClick: () => newListFor(waiting.length),
+      className: noteBtn
+    }, busy ? "Working…" : "Make a new list for them")
+  }, !SA.can(me.role, "manageAdmins") && {
+    key: "admins",
+    tone: "info",
+    text: "Only a Super Admin can add a Super Admin or change a Super Admin's account (including resetting its password)."
+  }].filter(Boolean);
+  const groups = [{
+    key: "admin",
+    title: "Super Admins",
+    sub: "They manage everything, including accounts.",
+    icon: IconKey,
+    tone: "amber",
+    list: shown.filter(a => a.role === "admin")
+  }, {
+    key: "scoped",
+    title: "Deans and Program Chairs",
+    sub: "Each sees only their department.",
+    icon: IconBuilding,
+    tone: "info",
+    list: shown.filter(a => SA.isScoped(a.role))
+  }, {
+    key: "faculty",
+    title: "Teachers",
+    sub: "Each sees only their own classes.",
+    icon: IconUsers,
+    tone: "ok",
+    list: shown.filter(a => a.role === "faculty")
+  }, {
+    key: "other",
+    title: "Role removed",
+    sub: "Open the account to choose a new role for it, or delete it.",
+    icon: IconAlert,
+    tone: "warn",
+    list: shown.filter(a => a.role !== "admin" && a.role !== "faculty" && !SA.isScoped(a.role))
+  }].filter(g => g.list.length);
+  const opened = openId && accounts.find(a => a.id === openId);
+  const listed = listKey && groups.find(g => g.key === listKey);
+  const row = a => /*#__PURE__*/React.createElement(AccountRow, {
+    key: a.id,
+    a: a,
+    me: me,
+    faculty: faculty,
+    departmentOf: departmentOf,
+    onOpen: () => setOpenId(a.id)
+  });
+  const more = [SA.can(me.role, "editDepartments") && {
+    label: "Departments…",
+    icon: IconBuilding,
     onClick: () => {
       setMsg(null);
       setModal({
         kind: "departments"
       });
-    },
-    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconBuilding, {
-    size: 15
-  }), " Departments\u2026"), /*#__PURE__*/React.createElement("button", {
+    }
+  }, {
+    label: "Deans and Program Chairs from Excel…",
+    icon: IconUpload,
     onClick: () => {
       setMsg(null);
       setModal({
         kind: "chairs"
       });
-    },
-    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconUpload, {
-    size: 15
-  }), " Deans and Program Chairs from Excel\u2026"), /*#__PURE__*/React.createElement("button", {
+    }
+  }, canLog && {
+    label: "Download the security log (CSV)",
+    icon: IconDownload,
+    onClick: () => exportSecurityLog(securityLog || [])
+  }].filter(Boolean);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "space-y-4"
+  }, /*#__PURE__*/React.createElement(PageHead, {
+    title: "Accounts",
+    sub: countOf(accounts.length, "person", "people") + " can sign in. The role decides which pages they see; a Dean or Program Chair sees only their department."
+  }, /*#__PURE__*/React.createElement(MenuButton, {
+    label: "More",
+    items: more
+  }), /*#__PURE__*/React.createElement(AddButton, {
     onClick: () => {
       setMsg(null);
       setModal({
         kind: "add"
       });
     },
-    className: "flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg"
-  }, /*#__PURE__*/React.createElement(IconPlus, {
-    size: 15
-  }), " Add account"))), /*#__PURE__*/React.createElement("div", {
-    className: "px-5 sm:px-6 py-3 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center gap-2"
+    label: "Add account"
+  })), msg && /*#__PURE__*/React.createElement("div", {
+    role: msg.ok ? "status" : "alert",
+    className: "rounded-xl px-4 py-3 text-sm border" + (msg.ok ? " bg-emerald-50 border-emerald-100 text-emerald-800" : " bg-rose-50 border-rose-100 text-rose-800")
+  }, msg.text), todos.length > 0 && /*#__PURE__*/React.createElement(Accordion, {
+    title: "To do",
+    icon: IconAlert,
+    defaultOpen: true,
+    summary: /*#__PURE__*/React.createElement("span", {
+      className: "text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700"
+    }, todos.length)
+  }, /*#__PURE__*/React.createElement("ul", {
+    className: "divide-y divide-slate-100 -mx-4 -mb-4"
+  }, todos.map(t => /*#__PURE__*/React.createElement("li", {
+    key: t.key,
+    role: "note",
+    className: "flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3"
+  }, /*#__PURE__*/React.createElement(IconChip, {
+    icon: IconAlert,
+    tone: t.tone
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "flex-1 text-sm text-slate-700"
+  }, t.text), t.button)))), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-2"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
-    className: filterCls + " w-full sm:w-80",
+    className: searchCls,
     placeholder: "Name, username, ID or department",
     "aria-label": "Search accounts",
     value: filter.text,
     onChange: e => setOne("text", e.target.value)
-  }), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Role",
+  }), /*#__PURE__*/React.createElement(FiltersButton, {
+    onClick: () => setFiltersOpen(true),
+    count: ["role", "department", "status"].filter(k => filter[k]).length
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-slate-500",
+    "aria-live": "polite"
+  }, "Showing ", shown.length, " of ", accounts.length), filtered && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: clearFilters,
+    className: "text-xs font-medium text-blue-800 hover:underline"
+  }, "Clear filters")), groups.length === 0 && /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl border border-slate-100 px-6 py-8 text-center text-sm text-slate-500"
+  }, "No account matches these filters. ", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: clearFilters,
+    className: "font-medium text-blue-800 hover:underline"
+  }, "Clear filters")), groups.map(g => /*#__PURE__*/React.createElement(DetailCard, {
+    key: g.key,
+    icon: g.icon,
+    tone: g.tone,
+    title: g.title,
+    summary: g.sub,
+    headerExtra: /*#__PURE__*/React.createElement("span", {
+      className: "text-sm text-slate-500 tabular-nums"
+    }, g.list.length)
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "-mx-5 -mt-4 -mb-[18px] divide-y divide-[#EEF1F6]"
+  }, g.list.slice(0, ACCOUNT_CARD_ROWS).map(row), g.list.length > ACCOUNT_CARD_ROWS && /*#__PURE__*/React.createElement("div", {
+    className: "px-5 py-3"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setListKey(g.key),
+    className: OV_LINK
+  }, "Show all ", g.list.length, "\u2026"))))), canLog && /*#__PURE__*/React.createElement(SecurityLogCard, {
+    log: securityLog || []
+  }), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-500"
+  }, "Passwords are never stored, only a scrambled form of them. ", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setAboutOpen(true),
+    className: OV_LINK + " text-xs"
+  }, "How accounts are kept")), filtersOpen && /*#__PURE__*/React.createElement(FiltersModal, {
+    onClose: () => setFiltersOpen(false),
+    onClear: () => setFilter({
+      ...NO_ACCOUNT_FILTER,
+      text: filter.text
+    })
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Role"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.role,
     onChange: e => setOne("role", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -5160,10 +5452,10 @@ function AccountsPage({
   }, "All roles"), ROLES.map(r => /*#__PURE__*/React.createElement("option", {
     key: r.key,
     value: r.key
-  }, r.label))), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Department",
-    title: "The department of a Dean or Program Chair",
+  }, r.label)))), /*#__PURE__*/React.createElement(Field, {
+    label: "Department (of a Dean or Program Chair)"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.department,
     onChange: e => setOne("department", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -5173,9 +5465,10 @@ function AccountsPage({
     value: d.id
   }, d.name)), /*#__PURE__*/React.createElement("option", {
     value: "none"
-  }, "No department")), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Status",
+  }, "No department"))), /*#__PURE__*/React.createElement(Field, {
+    label: "Status"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.status,
     onChange: e => setOne("status", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -5183,114 +5476,56 @@ function AccountsPage({
   }, "All statuses"), ACCOUNT_STATUS_FILTERS.map(([v, label]) => /*#__PURE__*/React.createElement("option", {
     key: v,
     value: v
-  }, label))), /*#__PURE__*/React.createElement("span", {
-    className: "text-xs text-slate-500",
-    "aria-live": "polite"
-  }, "Showing ", shown.length, " of ", accounts.length), filtered && /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: clearFilters,
-    className: "text-xs font-medium text-blue-800 hover:underline"
-  }, "Clear filters")), /*#__PURE__*/React.createElement("div", {
-    className: "overflow-x-auto"
-  }, /*#__PURE__*/React.createElement("table", {
-    className: "w-full text-sm"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
-    className: "text-left text-xs text-slate-500 border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("th", {
-    className: "px-5 sm:px-6 py-3 font-medium"
-  }, "Name"), /*#__PURE__*/React.createElement("th", {
-    className: "px-3 py-3 font-medium"
-  }, "Username"), /*#__PURE__*/React.createElement("th", {
-    className: "px-3 py-3 font-medium"
-  }, "Role"), /*#__PURE__*/React.createElement("th", {
-    className: "px-3 py-3 font-medium"
-  }, "Teacher / Department"), /*#__PURE__*/React.createElement("th", {
-    className: "px-3 py-3 font-medium"
-  }, "Status"), /*#__PURE__*/React.createElement("th", {
-    className: "px-5 sm:px-6 py-3 font-medium text-right"
-  }, "Actions"))), /*#__PURE__*/React.createElement("tbody", null, shown.length === 0 && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
-    colSpan: 6,
-    className: "px-5 sm:px-6 py-8 text-center text-sm text-slate-500"
-  }, "No account matches these filters. ", /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: clearFilters,
-    className: "font-medium text-blue-800 hover:underline"
-  }, "Clear filters"))), shown.map(a => {
-    const self = a.id === me.id,
-      teacher = a.role === "faculty" ? SA.linkedFaculty(a, faculty) : null;
-    return /*#__PURE__*/React.createElement("tr", {
-      key: a.id,
-      className: "border-b border-slate-50 last:border-0"
-    }, /*#__PURE__*/React.createElement("td", {
-      className: "px-5 sm:px-6 py-3 text-slate-900 font-medium"
-    }, listName(a), self && /*#__PURE__*/React.createElement("span", {
-      className: "ml-1.5 text-[12px] font-normal text-slate-400"
-    }, "(you)")), /*#__PURE__*/React.createElement("td", {
-      className: "px-3 py-3 font-mono text-xs text-slate-600"
-    }, a.username), /*#__PURE__*/React.createElement("td", {
-      className: "px-3 py-3 text-slate-600"
-    }, roleLabelOf(a.role)), /*#__PURE__*/React.createElement("td", {
-      className: "px-3 py-3"
-    }, SA.isScoped(a.role) ? departmentOf(a) ? /*#__PURE__*/React.createElement("span", {
-      className: "text-slate-600"
-    }, departmentOf(a).name) : /*#__PURE__*/React.createElement("span", {
-      className: "text-rose-700"
-    }, "No department") : a.role !== "faculty" ? /*#__PURE__*/React.createElement("span", {
-      className: "text-slate-400"
-    }, "\u2014") : teacher ? /*#__PURE__*/React.createElement("span", {
-      className: "text-slate-600"
-    }, teacher.name, teacher.idNumber && /*#__PURE__*/React.createElement("span", {
-      className: "block text-[12px] text-slate-400"
-    }, teacher.idNumber)) : /*#__PURE__*/React.createElement("span", {
-      className: "text-rose-700"
-    }, "Not linked", a.facultyName && /*#__PURE__*/React.createElement("span", {
-      className: "block text-[12px] text-slate-400"
-    }, "was ", a.facultyName))), /*#__PURE__*/React.createElement("td", {
-      className: "px-3 py-3"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "inline-block text-xs font-medium px-2 py-1 rounded-full " + (a.disabled ? "bg-slate-100 text-slate-500" : a.mustChangePassword ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")
-    }, a.disabled ? "Turned off" : a.mustChangePassword ? "Must choose a password" : "Active"), a.twoStep && /*#__PURE__*/React.createElement("span", {
-      title: "Two-step sign-in is on",
-      className: "ml-1.5 inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full bg-blue-50 text-blue-800"
-    }, "Two-step")), /*#__PURE__*/React.createElement("td", {
-      className: "px-5 sm:px-6 py-3 text-xs font-medium"
-    }, SA.canManageAccount(me.role, a.role) ? /*#__PURE__*/React.createElement("div", {
-      className: "flex flex-wrap justify-end gap-x-3 gap-y-1"
-    }, /*#__PURE__*/React.createElement("button", {
-      onClick: () => {
-        setMsg(null);
-        setModal({
-          kind: "edit",
-          account: a
-        });
-      },
-      className: link
-    }, "Edit"), !self && /*#__PURE__*/React.createElement("button", {
-      onClick: () => {
-        setMsg(null);
-        setModal({
-          kind: "reset",
-          account: a
-        });
-      },
-      className: link
-    }, "Reset password"), !self && a.twoStep && /*#__PURE__*/React.createElement("button", {
-      onClick: () => turnOffTwoStep(a),
-      className: link
-    }, "Turn off two-step"), !self && /*#__PURE__*/React.createElement("button", {
-      onClick: () => toggle(a),
-      className: link
-    }, a.disabled ? "Turn on" : "Turn off"), !self && /*#__PURE__*/React.createElement("button", {
-      onClick: () => remove(a),
-      className: "text-rose-700 hover:underline"
-    }, "Delete")) : /*#__PURE__*/React.createElement("div", {
-      className: "text-right font-normal text-slate-400"
-    }, "Super Admin only")));
-  })))), /*#__PURE__*/React.createElement("p", {
-    className: "px-5 sm:px-6 py-4 text-xs text-slate-500 border-t border-slate-100 leading-relaxed"
-  }, "Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the school's data: Reset Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for teachers, Deans and Program Chairs who have none (and lets one follow a changed name). A password reset, turning an account off, deleting it and another department sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.")), canLog && /*#__PURE__*/React.createElement(SecurityLogCard, {
-    log: securityLog || []
-  }), modal && modal.kind === "add" && /*#__PURE__*/React.createElement(AccountModal, {
+  }, label))))), listed && !opened && /*#__PURE__*/React.createElement(AccountListModal, {
+    title: listed.title,
+    accounts: listed.list,
+    row: row,
+    onClose: () => setListKey(null)
+  }), opened && !modal && /*#__PURE__*/React.createElement(AccountActionsModal, {
+    a: opened,
+    me: me,
+    faculty: faculty,
+    departmentOf: departmentOf,
+    onClose: () => setOpenId(null),
+    onEdit: () => {
+      setOpenId(null);
+      setListKey(null);
+      setMsg(null);
+      setModal({
+        kind: "edit",
+        account: opened
+      });
+    },
+    onReset: () => {
+      setOpenId(null);
+      setListKey(null);
+      setMsg(null);
+      setModal({
+        kind: "reset",
+        account: opened
+      });
+    },
+    onTwoStepOff: () => {
+      setOpenId(null);
+      setListKey(null);
+      turnOffTwoStep(opened);
+    },
+    onToggle: () => {
+      setOpenId(null);
+      setListKey(null);
+      toggle(opened);
+    },
+    onDelete: () => {
+      setOpenId(null);
+      setListKey(null);
+      remove(opened);
+    }
+  }), aboutOpen && /*#__PURE__*/React.createElement(Modal, {
+    title: "How accounts are kept",
+    onClose: () => setAboutOpen(false)
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600 leading-relaxed"
+  }, "Passwords are never stored, only a scrambled form of them (PBKDF2). Accounts are kept by the SchedWiseAI server, apart from the school's data: Reset Data and restoring a backup do not change them, and uploading a school's workbook only adds accounts for teachers, Deans and Program Chairs who have none (and lets one follow a changed name). A password reset, turning an account off, deleting it and another department sign that person out at once. To change your own password or turn on two-step sign-in, open Settings.")), modal && modal.kind === "add" && /*#__PURE__*/React.createElement(AccountModal, {
     accounts: accounts,
     me: me,
     faculty: faculty,
@@ -5336,40 +5571,62 @@ const securityKindCls = k => k === "Failed sign-in" || k === "Locked out" || k =
 
 // SecurityLogCard (Accounts page, Super Admin): who signed in, who failed and why, who was
 // locked out, and who changed accounts, approved things or replaced the data. Kept by the server
-// apart from the school's data, newest first, the newest 500.
-function SecurityLogCard({
-  log
+// apart from the school's data, newest first, the newest 500. The card shows the 3 newest;
+// "Show all…" opens SecurityLogModal (kind, search, pages). The CSV is under the page's More.
+const logWhen = iso => new Date(iso).toLocaleString();
+function exportSecurityLog(rows) {
+  downloadCSV("SchedWiseAI-security-log-" + new Date().toISOString().slice(0, 10) + ".csv", ["When", "Who", "What", "Details"], rows.map(e => [logWhen(e.at), e.who || "—", e.kind, e.detail]));
+}
+function SecurityLogTable({
+  rows
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "overflow-x-auto"
+  }, /*#__PURE__*/React.createElement("table", {
+    className: "w-full text-sm"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
+    className: "text-left text-xs text-slate-500 border-b border-slate-100"
+  }, /*#__PURE__*/React.createElement("th", {
+    className: "px-5 py-3 font-medium"
+  }, "When"), /*#__PURE__*/React.createElement("th", {
+    className: "px-3 py-3 font-medium"
+  }, "Who"), /*#__PURE__*/React.createElement("th", {
+    className: "px-3 py-3 font-medium"
+  }, "What"), /*#__PURE__*/React.createElement("th", {
+    className: "px-5 py-3 font-medium min-w-[16rem]"
+  }, "Details"))), /*#__PURE__*/React.createElement("tbody", null, rows.map(e => /*#__PURE__*/React.createElement("tr", {
+    key: e.id,
+    className: "border-b border-slate-50 last:border-0 align-top"
+  }, /*#__PURE__*/React.createElement("td", {
+    className: "px-5 py-2.5 text-xs text-slate-500 whitespace-nowrap"
+  }, logWhen(e.at)), /*#__PURE__*/React.createElement("td", {
+    className: "px-3 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap"
+  }, e.who || "—"), /*#__PURE__*/React.createElement("td", {
+    className: "px-3 py-2.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "inline-block text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap " + securityKindCls(e.kind)
+  }, e.kind)), /*#__PURE__*/React.createElement("td", {
+    className: "px-5 py-2.5 text-slate-600"
+  }, e.detail))))));
+}
+function SecurityLogModal({
+  log,
+  onClose
 }) {
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
-  const [shown, setShown] = useState(50);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows = log.filter(e => (!kind || e.kind === kind) && words.every(w => (e.who + " " + e.kind + " " + e.detail).toLowerCase().includes(w)));
-  const when = iso => new Date(iso).toLocaleString();
-  function exportCsv() {
-    downloadCSV("SchedWiseAI-security-log-" + new Date().toISOString().slice(0, 10) + ".csv", ["When", "Who", "What", "Details"], rows.map(e => [when(e.at), e.who || "—", e.kind, e.detail]));
-  }
-  return /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl shadow-sm border border-slate-100"
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Security log (" + log.length + ")",
+    onClose: onClose,
+    wide: "table"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center justify-between flex-wrap gap-3 px-5 sm:px-6 py-4 border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
-    className: "font-semibold text-slate-900"
-  }, "Security log (", log.length, ")"), /*#__PURE__*/React.createElement("p", {
-    className: "text-xs text-slate-500 mt-0.5"
-  }, "Sign-ins, failed sign-ins, lockouts, refusals and important changes, recorded by the server, newest first. The newest 500 are kept.")), /*#__PURE__*/React.createElement("button", {
-    onClick: exportCsv,
-    disabled: !rows.length,
-    className: "text-sm font-medium px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
-  }, "Export CSV")), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-col sm:flex-row gap-2 px-5 sm:px-6 py-3 border-b border-slate-100"
+    className: "flex flex-col sm:flex-row gap-2 mb-3"
   }, /*#__PURE__*/React.createElement("select", {
     "aria-label": "Kind",
     value: kind,
-    onChange: e => {
-      setKind(e.target.value);
-      setShown(50);
-    },
+    onChange: e => setKind(e.target.value),
     className: inputCls + " sm:w-48"
   }, /*#__PURE__*/React.createElement("option", {
     value: ""
@@ -5380,47 +5637,48 @@ function SecurityLogCard({
     "aria-label": "Search the security log",
     placeholder: "Search who or what\u2026",
     value: q,
-    onChange: e => {
-      setQ(e.target.value);
-      setShown(50);
-    },
+    onChange: e => setQ(e.target.value),
     className: inputCls
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "overflow-x-auto"
-  }, /*#__PURE__*/React.createElement("table", {
-    className: "w-full text-sm"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
-    className: "text-left text-xs text-slate-500 border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("th", {
-    className: "px-5 sm:px-6 py-3 font-medium"
-  }, "When"), /*#__PURE__*/React.createElement("th", {
-    className: "px-3 py-3 font-medium"
-  }, "Who"), /*#__PURE__*/React.createElement("th", {
-    className: "px-3 py-3 font-medium"
-  }, "What"), /*#__PURE__*/React.createElement("th", {
-    className: "px-5 sm:px-6 py-3 font-medium min-w-[16rem]"
-  }, "Details"))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(0, shown).map(e => /*#__PURE__*/React.createElement("tr", {
-    key: e.id,
-    className: "border-b border-slate-50 last:border-0 align-top"
-  }, /*#__PURE__*/React.createElement("td", {
-    className: "px-5 sm:px-6 py-2.5 text-xs text-slate-500 whitespace-nowrap"
-  }, when(e.at)), /*#__PURE__*/React.createElement("td", {
-    className: "px-3 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap"
-  }, e.who || "—"), /*#__PURE__*/React.createElement("td", {
-    className: "px-3 py-2.5"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "inline-block text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap " + securityKindCls(e.kind)
-  }, e.kind)), /*#__PURE__*/React.createElement("td", {
-    className: "px-5 sm:px-6 py-2.5 text-slate-600"
-  }, e.detail))), !rows.length && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
-    colSpan: 4,
-    className: "px-5 sm:px-6 py-6 text-center text-sm text-slate-400"
-  }, log.length ? "Nothing matches." : "Nothing recorded yet."))))), rows.length > shown && /*#__PURE__*/React.createElement("div", {
-    className: "px-5 sm:px-6 py-3 border-t border-slate-100 text-xs text-slate-500"
-  }, "Showing ", shown, " of ", rows.length, ".", " ", /*#__PURE__*/React.createElement("button", {
-    onClick: () => setShown(s => s + 50),
-    className: "text-blue-800 hover:underline font-medium"
-  }, "Show 50 more")));
+  })), rows.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-400 py-6 text-center"
+  }, log.length ? "Nothing matches." : "Nothing recorded yet.") : /*#__PURE__*/React.createElement(Paged, {
+    key: kind + "|" + q,
+    items: rows,
+    per: 25,
+    label: "Security log pages"
+  }, items => /*#__PURE__*/React.createElement("div", {
+    className: "border border-slate-100 rounded-xl overflow-hidden"
+  }, /*#__PURE__*/React.createElement(SecurityLogTable, {
+    rows: items
+  }))));
+}
+function SecurityLogCard({
+  log
+}) {
+  const [open, setOpen] = useState(false);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(DetailCard, {
+    icon: IconLock,
+    title: "Security log",
+    summary: "Sign-ins, failed sign-ins, lockouts, refusals and important changes, recorded by the server, newest first. The newest 500 are kept.",
+    headerExtra: /*#__PURE__*/React.createElement("span", {
+      className: "text-sm text-slate-500 tabular-nums"
+    }, log.length)
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "-mx-5 -mt-4 -mb-[18px]"
+  }, log.length ? /*#__PURE__*/React.createElement(SecurityLogTable, {
+    rows: log.slice(0, ACCOUNT_CARD_ROWS)
+  }) : /*#__PURE__*/React.createElement("p", {
+    className: "px-5 py-6 text-center text-sm text-slate-400"
+  }, "Nothing recorded yet."), log.length > ACCOUNT_CARD_ROWS && /*#__PURE__*/React.createElement("div", {
+    className: "px-5 py-3 border-t border-[#EEF1F6]"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setOpen(true),
+    className: OV_LINK
+  }, "Show all ", log.length, "\u2026")))), open && /*#__PURE__*/React.createElement(SecurityLogModal, {
+    log: log,
+    onClose: () => setOpen(false)
+  }));
 }
 
 // YourAccountCard (Settings, every role): who is signed in, changing one's own password, and
@@ -8778,6 +9036,7 @@ function StatTile({
 // a thin line, then the content.
 function DetailCard({
   icon,
+  tone,
   title,
   summary,
   action,
@@ -8790,7 +9049,8 @@ function DetailCard({
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5 py-4 border-b border-[#EEF1F6]"
   }, /*#__PURE__*/React.createElement(IconChip, {
-    icon: icon
+    icon: icon,
+    tone: tone
   }), /*#__PURE__*/React.createElement("div", {
     className: "flex-1 min-w-[12rem]"
   }, /*#__PURE__*/React.createElement("h3", {
@@ -10115,7 +10375,6 @@ const NO_FACULTY_FILTER = {
 };
 const FACULTY_SORTS = [["name", "Name (A–Z)"], ["loadHigh", "Most loaded first"], ["loadLow", "Least loaded first"]];
 const LOAD_STATUS_FILTERS = [["Overloaded", "Overloaded"], ["Near capacity", "Near capacity"], ["Balanced", "Balanced"], ["Light load", "Light load"], ["Underloaded", "Underloaded (no classes)"]];
-const filterCls = "border border-slate-200 rounded-lg px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-50";
 // listName(teacher) -> "Dela Cruz, Juan Santos": how the Faculty list shows and sorts a name (Last, First Middle). A teacher
 // named before names had parts (2026-12-12) keeps the whole name.
 const listName = f => f.lastName ? f.lastName + ", " + [f.firstName, f.middleName].filter(Boolean).join(" ") : f.name;

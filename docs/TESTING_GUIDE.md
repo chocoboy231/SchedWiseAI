@@ -55,7 +55,7 @@ A step-by-step manual test plan for the whole system. It is written for responde
 | Dean, Program Chair (the same access) | Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection, Reports: of **their own department only** (section O) |
 | Faculty Member | Overview only (their timetable opens from it: **View My Full Schedule**) |
 
-Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings starts with *Your account*, where anyone can change their own password and turn on two-step sign-in. Only the Super Admin also sees **Reset Data** there, and *Backup and restore* and *Testing tools* in Settings (*Create test conflicts* is for the Super Admin only). The **Excel importer** card is on the right of **Class Schedules** for the Super Admin. All of these rules come from one permission table (README, *Roles and access*).
+Every role also has **Settings** and **Sign Out** in the Account part of the sidebar; Settings is a set of tiles; each opens its section in a pop-up (so "Settings → Testing tools" means: open Settings and click the *Testing tools* tile). *Your account* is where anyone can change their own password and turn on two-step sign-in. Only the Super Admin also sees **Reset Data** there, and the *Backup and restore* and *Testing tools* tiles (*Create test conflicts* is for the Super Admin only). The **Excel importer** card is on the right of **Class Schedules** for the Super Admin. All of these rules come from one permission table (README, *Roles and access*).
 
 **Test accounts.** Everyone signs in with their own username and password, and the account decides the role; there is no way to switch role without signing out. The first time the app opens on a new database, it asks for the first Super Admin account (test A1). Then make one account for each other role (test A2): a Program Chair (`chair1`, of the department **Information Technology**, which every class of the samples belongs to), a Dean (`dean1`, of the same department) and a Faculty Member linked to any teacher in the Faculty list (its username is that teacher's ID number; this guide calls it `teacher1`). Write the usernames and passwords on your results sheet. In this guide, "sign in as Super Admin" (or another role) means "sign in with that role's test account"; "as Dean or Program Chair" means `dean1` or `chair1`, who may do exactly the same.
 
@@ -303,9 +303,9 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 2. Open **Accounts**. Press **Make a new list for them**.
 3. Try one of the old temporary passwords, then the new one.
 4. Delete one of the teachers who has an account in **Faculty**, then look at **Accounts** and press **Delete 1 account that belongs to nobody**.
-5. Type part of a name, a username and an ID number in the search box.
+5. Type part of a name, a username and an ID number in the search box at the top, and pick an account under **Accounts**.
 
-*Expected:* (1) It asks first, and says the passwords cannot be shown again. (2) It asks first; then a list with new passwords for exactly the teachers who have not chosen their own. (3) The old one is refused, the new one works. (4) The page says whose account is not linked; the question names it and says it cannot be undone; then the account is gone, and the security log says so. (5) The table shows only the matching accounts.
+*Expected:* (1) It asks first, and says the passwords cannot be shown again. (2) It asks first; then a list with new passwords for exactly the teachers who have not chosen their own. (3) The old one is refused, the new one works. (4) The page says whose account is not linked; the question names it and says it cannot be undone; then the account is gone, and the security log says so. (5) The top bar's list has an **Accounts** group with the matching accounts (up to 5); picking one opens Accounts with that account's pop-up. The Accounts page itself has no search box.
 ☐ Pass ☐ Fail
 
 **A30. One new teacher with an account**
@@ -328,11 +328,11 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 1. Open **Accounts**. Read the line under the To do fold, then press **Filters**.
 2. Choose **Program Chair** in the role list, then **Dean**, and press **Show results**.
 3. Press **Clear filters**. In **Filters** choose **Information Technology** in the department list, then **Must choose a password** in the status list.
-4. Press **Clear filters**. In **Filters** choose **Faculty Member**, then type part of a teacher's name in the search box.
+4. Press **Clear filters**. In **Filters** choose **Faculty Member**.
 5. In **Filters** choose **Super Admin** and **Turned off**.
 6. Make the window as narrow as a phone (or open the page on a phone).
 
-*Expected:* (1) A search box, **Filters** and "Showing N of N"; the pop-up has the lists *All roles*, *All departments* and *All statuses* (Active, Must choose a password, Turned off, Two-step on, Not linked to a teacher). (2) Only the Deans and Program Chairs card, with only the Program Chairs, then only the Deans; "Showing … of N" agrees, the **Filters** button shows how many are chosen, and **Clear filters** appears. (3) Everyone again; then only the Deans and Program Chairs of Information Technology; then only those of them who have not chosen their own password yet. (4) Only Faculty Member accounts whose name, username or ID number has the text. (5) No card: "No account matches these filters." with **Clear filters**, which shows everyone again. (6) The search box and buttons wrap onto several lines, and the page does not scroll sideways.
+*Expected:* (1) No search box (the one at the top finds accounts), **Filters** and "Showing N of N"; the pop-up has the lists *All roles*, *All departments* and *All statuses* (Active, Must choose a password, Turned off, Two-step on, Not linked to a teacher). (2) Only the Deans and Program Chairs card, with only the Program Chairs, then only the Deans; "Showing … of N" agrees, the **Filters** button shows how many are chosen, and **Clear filters** appears. (3) Everyone again; then only the Deans and Program Chairs of Information Technology; then only those of them who have not chosen their own password yet. (4) Only the Teachers card. (5) No card: "No account matches these filters." with **Clear filters**, which shows everyone again. (6) The search box and buttons wrap onto several lines, and the page does not scroll sideways.
 ☐ Pass ☐ Fail
 
 **A33. One browser per account: signing in somewhere else signs the first one out** *(two browsers, or a normal and a private window)*
@@ -599,12 +599,12 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 ☐ Pass ☐ Fail
 
 **C8. Who and what causes each conflict, and fixing it by hand on the Weekly Timetable** *(Super Admin, a generated schedule)*
-1. Open **Settings → Testing tools** and press **Create all of them**, then **Teacher double-booking** three more times. Open **Conflict Detection** and read under each rule. Under **Faculty double-booking**, press **2**, then **Previous**.
-2. Under **Faculty double-booking**, click a sentence. On the Weekly Timetable, click one of the classes outlined in red, press **Change time, room or teacher…**, choose a free **Time Slot**, and press **Save Changes**. Then press **Back to Conflict Detection**, and afterwards open **Class Schedules** from the sidebar.
+1. Open **Settings → Testing tools** and press **Create all of them**, then **Teacher double-booking** three more times. Open **Conflict Detection** and read the list of rules. Click **Faculty double-booking** (red); in its pop-up press **2**, then **Previous**.
+2. Click **Faculty double-booking** again and click a sentence. On the Weekly Timetable, click one of the classes outlined in red, press **Change time, room or teacher…**, choose a free **Time Slot**, and press **Save Changes**. Then press **Back to Conflict Detection**, and afterwards open **Class Schedules** from the sidebar.
 3. Approve the schedule (B5), open **Conflict Detection**, click another sentence, and click a class outlined in red.
 4. Sign in as a Dean or Program Chair whose department has a conflict (A2), and open **Conflict Detection**.
 
-*Expected:* (1) Under each rule that has conflicts there is one sentence per conflict. It names the classes (subject code · section), the teacher, the room and the time, for example "… teaches IT101 · BSIT-1A and GE102 · BSIT-2A at the same time (Fri 5:30-7:00 PM)." The sentences of a rule add up to its count (three classes at the same time are one sentence that counts 2). A teacher or room deleted since is "a removed teacher" or "a removed room". Each sentence ends with **Show on the grid**. Two sentences show at a time: under Faculty double-booking, "1–2 of N" (N sentences) with **Previous** (greyed), the page numbers and **Next**; **2** shows the next two, and Previous goes back. A rule with one or two sentences has no page buttons. There is no **Update affected classes** box on this page. (2) Class Schedules opens on the **Weekly Timetable** with all courses shown. The conflict's classes have a red outline and *In conflict*, the first one is in view, and a red line above the grid repeats the sentence and says "Click a class outlined in red to move it to another time or room." The class's **Class details** open; its Change button opens the edit window, and after saving it is at its new time. Back on Conflict Detection, Faculty double-booking is one lower and that sentence is gone. From the sidebar, Class Schedules shows no red outline. (3) The red line says the schedule is approved, so press **Unlock…** first; clicking a red class shows its Class details without a Change button. (4) The counts are there, but no sentences and no links.
+*Expected:* (1) One line per rule: a green tick and *None*, or a red count; only a red line opens. Its pop-up has one sentence per conflict. It names the classes (subject code · section), the teacher, the room and the time, for example "… teaches IT101 · BSIT-1A and GE102 · BSIT-2A at the same time (Fri 5:30-7:00 PM)." The sentences of a rule add up to its count (three classes at the same time are one sentence that counts 2). A teacher or room deleted since is "a removed teacher" or "a removed room". Each sentence ends with **Show on the grid**. Eight sentences show at a time: "1–8 of N" with **Previous** (greyed), the page numbers and **Next**; **2** shows the next eight, and Previous goes back. A rule with eight or fewer has no page buttons. There is no **Update affected classes** box on this page. (2) Class Schedules opens on the **Weekly Timetable** with all courses shown. The conflict's classes have a red outline and *In conflict*, the first one is in view, and a red line above the grid repeats the sentence and says "Click a class outlined in red to move it to another time or room." The class's **Class details** open; its Change button opens the edit window, and after saving it is at its new time. Back on Conflict Detection, Faculty double-booking is one lower and that sentence is gone. From the sidebar, Class Schedules shows no red outline. (3) The red line says the schedule is approved, so press **Unlock…** first; clicking a red class shows its Class details without a Change button. (4) The counts are there, but the red lines do not open (no sentences, no links).
 ☐ Pass ☐ Fail
 
 ---
@@ -688,17 +688,17 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 **E8. Find teachers: cards, chips, search, filters and sorting**
 1. With a generated schedule (for example from `SchedWiseAI-teaching-time-sample.xlsx`), open **Faculty**. Read the header, the chips and one card.
 2. Click the **Evening** chip, then click it again.
-3. Type part of a subject area in the search box (for example `math`), then press **Clear filters**.
+3. Type part of a teacher's name in the search box at the top (for example `ana`) and pick one; close the profile. The Faculty page has no search box of its own.
 4. Press **Filters**: choose **Part-time** under employment and **Sort: Most loaded first**, then **Show results**. Press **More → Download CSV (teachers shown)**.
 5. In **Settings → Testing tools** press **Teacher over the maximum**, come back to **Faculty** and click the **Overloaded** chip.
 6. Click a card.
 
-*Expected:* (1) The header says how many teachers, with **More** and **Add Faculty** on the right. The chips are Everyone, Overloaded, Without classes (these two only once a schedule exists), one per employment status and one per teaching time, each with its count. Each card has initials, name, ID number · employment, "N of M hours" with the load bar, the subject areas as tags and the load status. (2) Only teachers whose teaching time includes the evening are shown, "Showing N of M" agrees, and the chip is highlighted; the second click shows everyone again. (3) Teachers whose name or subject area contains the text are listed; Clear filters empties the box and shows everyone. (4) Only part-time teachers, the busiest (largest share of their maximum) first; the CSV holds exactly the teachers shown. (5) Only the overloaded teacher is shown and the **Filters** pop-up's load status reads *Overloaded*. (6) The **Faculty Profile** opens with **See schedule**, **Give classes**, **Edit** and **Delete** at the bottom (a Dean's or Chair's shared teacher has only the first two). With a school-sized list (153 teachers) the page opens and filters without a noticeable delay.
+*Expected:* (1) The header says how many teachers, with **More** and **Add Faculty** on the right. The chips are Everyone, Overloaded, Without classes (these two only once a schedule exists), one per employment status and one per teaching time, each with its count. Each card has initials, name, ID number · employment, "N of M hours" with the load bar, the subject areas as tags and the load status. (2) Only teachers whose teaching time includes the evening are shown, "Showing N of M" agrees, and the chip is highlighted; the second click shows everyone again. (3) The top bar lists matching teachers under **Faculty**; picking one opens their Faculty Profile. (4) Only part-time teachers, the busiest (largest share of their maximum) first; the CSV holds exactly the teachers shown. (5) Only the overloaded teacher is shown and the **Filters** pop-up's load status reads *Overloaded*. (6) The **Faculty Profile** opens with **See schedule**, **Give classes**, **Edit** and **Delete** at the bottom (a Dean's or Chair's shared teacher has only the first two). With a school-sized list (153 teachers) the page opens and filters without a noticeable delay.
 ☐ Pass ☐ Fail
 
 **E9. ID numbers**
 1. **Add Faculty**: type `a@b` as the ID number and save; then another teacher's number (in other capitals); then your own.
-2. Look for it on the teacher's card, in the Faculty search box, in the search box at the top, in the **Faculty Profile** and in **More → Download CSV**.
+2. Look for it on the teacher's card, in the search box at the top, in the **Faculty Profile** and in **More → Download CSV**.
 3. Edit the teacher and empty the field.
 4. **More → Upload from a CSV file…** with the columns `name,idNumber,specializations` and a number that is already taken.
 5. Sign in as a teacher and look at **My details** on the Overview.
@@ -755,17 +755,17 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 *Expected:* A confirmation names the subject and section first (Cancel changes nothing). After confirming, the subject and its class disappear and the other classes stay with the right subjects (none shift to another subject).
 ☐ Pass ☐ Fail
 
-**F5. The curriculum board, search and filters**
+**F5. The curriculum board and filters**
 1. Open **Subjects**. Read the columns and one card, then click a card.
-2. Type a code in the search box. Then press **Filters** and choose a **School Year**, **Program** or **Category**.
+2. Press **Filters** and choose a **School Year**, **Program** or **Category**.
 
 *Expected:* (1) One column per year level (1st to 4th Year, with its count; an "Other" column only when a class has another year level). Each card is one subject of one program: code, Online or Laboratory, name, "N sections · H hours" and a pin when a section has a fixed time. The card opens a pop-up with the program, year level, category, units and hours, specialization and prerequisite, then one row per section (school year and semester, type, enrolled, fixed time) with Edit and Delete. (2) The board and "Showing N classes of M" change to match; **Clear filters** brings everything back. **More** holds Upload from a CSV file, Download CSV (classes shown) and Class codes.
 ☐ Pass ☐ Fail
 
 **F6. Add a room**
-1. Open **Rooms → Add Room**. Enter a name and capacity. Save.
+1. Open **Rooms → Add room**. Enter a name and capacity. Save. Click its card.
 
-*Expected:* The room is listed under "Laboratory Rooms". There is no room type to choose (all rooms are laboratories).
+*Expected:* The room has its own card (name, seats and, once there is a schedule, "X of Y hours" with a bar and *Not used*, *Has room*, *Busy* or *Almost full*). Its pop-up shows the week (taken periods shaded), the classes in it, and **Edit** and **Delete**. There is no room type to choose (all rooms are laboratories). A Dean or Program Chair sees the same cards and pop-up without Add, Edit or Delete; picking a room in the top bar's search opens its pop-up.
 ☐ Pass ☐ Fail
 
 **F7. Delete a room that is in use**
@@ -782,7 +782,7 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 ☐ Pass ☐ Fail
 
 **F9. Room form messages**
-1. Open **Add Room**. Type the name of an existing room and save. Then use a new name with **Capacity** `-1` and save.
+1. Open **Add room**. Type the name of an existing room and save. Then use a new name with **Capacity** `-1` and save.
 
 *Expected:* Red messages: "There is already a room called …" and "Capacity must be a whole number." Nothing is saved until the values are valid.
 ☐ Pass ☐ Fail
@@ -829,7 +829,7 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **G1. Export**
-1. On Faculty and Subjects press **More → Download CSV**, and on Rooms **Export CSV**. Open one file in Excel or Google Sheets.
+1. On Faculty and Subjects press **More → Download CSV**, and on Rooms **More → Download rooms (CSV)**. Open one file in Excel or Google Sheets.
 
 *Expected:* A `.csv` file downloads with a header row and one row per record. Commas inside names do not break columns.
 ☐ Pass ☐ Fail
@@ -1319,7 +1319,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 ☐ Pass ☐ Fail
 
 **O7. A Dean or Program Chair changes only what is theirs**
-1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Reopen**, **Unlock…**, **Import CSV** (Rooms) or **Upload from a CSV file…** (Faculty and Subjects, under **More**), **Add Room** and **Reset Data**. Open **Rooms**.
+1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Reopen**, **Unlock…**, **Upload rooms (CSV)** (Rooms, under **More**) or **Upload from a CSV file…** (Faculty and Subjects, under **More**), **Add room** and **Reset Data**. Open **Rooms**.
 2. On **Faculty**, look at the buttons of Nina Reyes and of Gina Santos. Press **Edit** on Nina Reyes and look at the subject areas.
 3. On **Subjects** press **Add Subject** and look at **Program**; close it. Edit **NUR102**, change its name and save.
 4. On **Class Schedules** click the class of Gina Santos (GE101), press **Change time, room or teacher…** and open **Time Slot**; then do the same for NUR101.

@@ -388,7 +388,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 3. As Super Admin open **Overview**; then sign in as `teacher1` and open it too.
 4. As `chair1`, press **Approve**.
 
-*Expected:* (1) **Pending Review**, "0 of 1 departments approved". (2) The row says Not yet, with your reason, in red. (3) Under **Waiting for you**, "Information Technology says Not yet" with the reason, and **See answers**; the teacher is told nothing of it. (4) **Approved · locked** again.
+*Expected:* (1) **Pending Review**, "0 of 1 departments approved". (2) The row says Not yet, with your reason, in red. (3) On the Super Admin's Overview, **Waiting for you** (under **Also here**) is open by itself, with "Information Technology says Not yet" with the reason, and **See answers**; the teacher is told nothing of it. (4) **Approved · locked** again.
 ☐ Pass
 
 **B7. A change returns the schedule to Pending Review**
@@ -868,7 +868,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **H2. The statuses agree**
-1. Compare a few teachers' load status on Faculty (hover the bar in **Current Load**) with the Overview's *Teaching load* box (a sentence, then the number of teachers in each status) and the Faculty Teaching Load report. Press **See Faculty** on that box.
+1. Compare a few teachers' load status on Faculty (hover the bar in **Current Load**) with the Overview's *Teaching load* card (a sentence under its title, then the number of teachers in each status) and the Faculty Teaching Load report. Press **See Faculty** on that box.
 
 *Expected:* Every page gives each teacher the same status, the bars agree with it, and the Overview's numbers are the Faculty page's statuses counted. **See Faculty** opens the Faculty page.
 ☐ Pass ☐ Fail
@@ -877,6 +877,15 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 1. Open **Departments** (Super Admin).
 
 *Expected:* Each subject area found in the data (the teachers' and the subjects') appears as a department with load %, overload and conflict counts, and an "Issues Requiring Attention" list. Dean or Program Chair does not see this page.
+☐ Pass ☐ Fail
+
+**H4. The Overview, one next step** *(Super Admin, then a Dean or Program Chair)*
+1. As Super Admin, open **Overview**. Read it from the top.
+2. Sign in as a Dean or Program Chair whose department has not answered yet and open **Overview**. Choose a **Subject area** in the *Workload by subject area* card.
+3. Approve on Class Schedules (B5) and open **Overview** again. Then, after a Super Admin reopens the department, answer **Not yet** with a reason and open it again.
+4. Make the window as narrow as a phone.
+
+*Expected:* (1) Four levels, top to bottom: the **This term's schedule** card with an amber left edge (the four steps as short bars: green done, amber now, grey later; the title, its sentences and its buttons, as before); **At a glance** with three tiles (Classes "for N teachers in M rooms", Conflicts, Near or over their maximum; "—" and "no schedule yet" before a schedule); the **Teaching load** card, always open, with **See Faculty →**; then **Also here** with **Waiting for you** (open by itself when something waits) and **Notifications** ("n new"), which open and close. (2) **Your next step** says "Approve <department>'s classes" with **Look over my classes** (opens Class Schedules); the tiles are Classes, Teachers and Problems; the filter sits in the card's header and narrows both its table and **Problems to fix** (the tile and the row say "in <area>"). (3) After approving: "The schedule is approved and locked" (or "Your classes are approved" while another department has not); after Not yet: "You answered Not yet" with your reason in quotes. (4) Nothing scrolls sideways; the tiles stack and the buttons stay full width.
 ☐ Pass ☐ Fail
 
 ---
@@ -953,7 +962,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **J9. The Overview's notifications, three and See more…** *(Super Admin)*
-1. Make more than ten notifications: for example press a few buttons under **Settings → Testing tools → Create test conflicts**, and generate a schedule. Open **Overview** and look at **Notifications**.
+1. Make more than ten notifications: for example press a few buttons under **Settings → Testing tools → Create test conflicts**, and generate a schedule. Open **Overview** and press **Notifications** (under **Also here**; its row says how many are new).
 2. Press **See more…**, then **2**, then **Next**, then **Previous**.
 3. Make the window as narrow as a phone.
 
@@ -1300,7 +1309,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 3. Sign in as `2001-15` (Information Technology) and do the same.
 4. Sign in as `2009-01` (Pharmacy, which has no program), then as Super Admin.
 
-*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** (its **More** menu holds only **Class codes…**). The Overview's heading says "Nursing ·" and the date, and *Problems to fix* ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
+*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** (its **More** menu holds only **Class codes…**). The Overview's heading says "Nursing ·" and the date, and *Problems to fix* (under **Also here**, press it to open) ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
 ☐ Pass ☐ Fail
 
 **O7. A Dean or Program Chair changes only what is theirs**
@@ -1333,7 +1342,7 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 2. Add an online subject `NUR104` for BSN-1A with the subject area Nursing. Press **Update affected classes**, read the window and press **Apply**.
 3. As Super Admin look at the **Schedule status** card, the bell and the security log.
 
-*Expected:* (1) **Approved · locked** by All departments; no Unlock; the class shows its Class details without a Change button. The Overview says that each department approves its own classes. (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked**; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
+*Expected:* (1) **Approved · locked** by All departments; no Unlock; the class shows its Class details without a Change button. The Overview's **Your next step** says "The schedule is approved and locked". (2) "Changes to the locked schedule": 1 class changes, how many of Nursing do not change, and "No other department's class changes." (3) Still **Approved · locked**; "Schedule updated (Nursing): …" in the bell; "Changed the locked schedule: 1 class (NUR104 …)" by `2003-08` in the log.
 ☐ Pass ☐ Fail
 
 **O11. The server keeps the departments apart** *(developer test: needs the browser's developer tools)*
@@ -1436,7 +1445,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | E. Faculty | 11 | | | |
 | F. Subjects, rooms and platform codes | 13 | | | |
 | G. CSV | 5 | | | |
-| H. Teaching load and departments | 3 | | | |
+| H. Teaching load and departments | 4 | | | |
 | I. Unavailable times | 1 | | | |
 | J. History, reports, notifications, search | 11 | | | |
 | K. Saving, backup, reset | 10 | | | |
@@ -1445,7 +1454,7 @@ Please read the README section *Limitations and known issues*. Examples: the ser
 | N. Setting up with a school's data | 15 | | | |
 | O. Departments and their Deans and Program Chairs | 12 | | | |
 | End-to-end scenarios | 5 | | | |
-| **Total** | **163** | | | |
+| **Total** | **164** | | | |
 
 **Defect log**
 

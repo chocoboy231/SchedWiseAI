@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-16T19:13:31.110Z with Babel 7.23.5. source-hash: 7bbfdbcc54386 */
+   Built 2026-12-17T00:34:24.356Z with Babel 7.23.5. source-hash: 1dd262ef700f65 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -1516,19 +1516,21 @@ function LockedNote({
 // header. forceOpen: opens it (and keeps it open), e.g. when "Upload school data" asks for the importer inside. The body
 // stays in the page while closed, so what is typed in it is kept. shortcut: open state is not saved; save it per account
 // if users ask.
+// quiet: no shadow and a plainer border, for the Overview's "Also here" rows, which come after its cards.
 function Accordion({
   title,
   icon: Ic,
   summary,
   defaultOpen,
   forceOpen,
+  quiet,
   children
 }) {
   const [open, setOpen] = useState(!!defaultOpen);
   if (forceOpen && !open) setOpen(true);
   const id = React.useId();
   return /*#__PURE__*/React.createElement("div", {
-    className: "no-print bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"
+    className: "no-print bg-white rounded-2xl border overflow-hidden " + (quiet ? "border-[#E6EAF1]" : "shadow-sm border-slate-100")
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     "aria-expanded": open,
@@ -8684,6 +8686,140 @@ function OverviewHeading({
   }, children));
 }
 
+// THE OVERVIEW'S LEVELS (Super Admin, Dean, Program Chair): 1 NextStepCard, the one thing to do next; 2 "At a glance"
+// StatTiles; 3 one DetailCard, always open; 4 "Also here", quiet Accordions. SectionLabel names levels 2 and 4.
+function SectionLabel({
+  children
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E] mx-0.5 mb-2.5"
+  }, children);
+}
+const OV_TONES = {
+  info: "bg-[#EDF2FD] text-[#2448C6]",
+  ok: "bg-[#E7F6EE] text-[#047857]",
+  warn: "bg-[#FFF1E2] text-[#C2410C]",
+  bad: "bg-[#FFF1F3] text-[#BE123C]",
+  amber: "bg-[#FFF7DB] text-[#845400]"
+};
+const OV_TONE_TEXT = {
+  info: "text-[#0B1D4A]",
+  ok: "text-[#047857]",
+  warn: "text-[#C2410C]",
+  bad: "text-[#BE123C]"
+};
+function IconChip({
+  icon: Ic,
+  tone = "info",
+  big
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    className: "grid place-items-center shrink-0 " + (big ? "w-11 h-11 rounded-xl " : "w-[30px] h-[30px] rounded-[9px] ") + OV_TONES[tone]
+  }, /*#__PURE__*/React.createElement(Ic, {
+    size: big ? 21 : 16
+  }));
+}
+// StatTile: one number "At a glance": its label with a small icon, the number (in the tone's colour, navy for info) and a line.
+function StatTile({
+  label,
+  icon,
+  tone = "info",
+  value,
+  sub
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-[14px] border border-[#E6EAF1] px-4 pt-3.5 pb-4 min-w-0"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center justify-between gap-2 text-[13px] font-medium text-slate-500"
+  }, label, /*#__PURE__*/React.createElement(IconChip, {
+    icon: icon,
+    tone: tone
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "text-[28px] leading-tight font-bold tabular-nums mt-1.5 " + OV_TONE_TEXT[tone]
+  }, value), /*#__PURE__*/React.createElement("div", {
+    className: "text-[13px] text-slate-500 mt-0.5 break-words"
+  }, sub));
+}
+// DetailCard: an always-open box: a header (icon, title, a one-line summary, a link and anything else on the right),
+// a thin line, then the content.
+function DetailCard({
+  icon,
+  title,
+  summary,
+  action,
+  onAction,
+  headerExtra,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("section", {
+    className: "bg-white rounded-2xl shadow-sm border border-slate-100 min-w-0"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5 py-4 border-b border-[#EEF1F6]"
+  }, /*#__PURE__*/React.createElement(IconChip, {
+    icon: icon
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "flex-1 min-w-[12rem]"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "text-base font-semibold text-[#0B1D4A] leading-snug"
+  }, title), summary && /*#__PURE__*/React.createElement("p", {
+    className: "text-[13px] text-slate-500 mt-0.5 break-words"
+  }, summary)), headerExtra, action && /*#__PURE__*/React.createElement("button", {
+    onClick: onAction,
+    className: OV_LINK + " shrink-0"
+  }, action, " \u2192")), /*#__PURE__*/React.createElement("div", {
+    className: "px-5 pt-4 pb-[18px]"
+  }, children));
+}
+// NextStepCard: the top of the Overview, with an amber edge: a small label, the term's steps as bars (optional:
+// [{ name, state: "done"|"now"|"later", when }]), then an icon, the title, its sentences and its buttons.
+function NextStepCard({
+  eyebrow,
+  steps,
+  icon,
+  title,
+  text,
+  note,
+  actions,
+  aside
+}) {
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-label": eyebrow,
+    className: "bg-white rounded-2xl border border-slate-100 border-l-4 border-l-amber-400 shadow-[0_4px_14px_rgba(11,29,74,.06)] px-5 sm:px-7 pt-5 sm:pt-6 pb-6"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E]"
+  }, eyebrow), steps && /*#__PURE__*/React.createElement("ol", {
+    className: "ov-path"
+  }, steps.map(s => /*#__PURE__*/React.createElement("li", {
+    key: s.name,
+    className: s.state
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "bar"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "name"
+  }, s.name, s.state === "done" && " ✓"), s.when && /*#__PURE__*/React.createElement("span", {
+    className: "when"
+  }, s.when)))), /*#__PURE__*/React.createElement("div", {
+    className: "flex items-start gap-4 " + (steps ? "" : "mt-3")
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "hidden sm:grid"
+  }, /*#__PURE__*/React.createElement(IconChip, {
+    icon: icon,
+    tone: "amber",
+    big: true
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "min-w-0 flex-1"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "text-[22px] leading-tight font-bold text-[#0B1D4A]"
+  }, title), text.map((p, i) => /*#__PURE__*/React.createElement("p", {
+    key: i,
+    className: "text-[15px] leading-relaxed text-[#1A2340] mt-1.5 max-w-[70ch] break-words"
+  }, p)), note, (actions || aside) && /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-x-4 gap-y-3 mt-4"
+  }, actions, aside && /*#__PURE__*/React.createElement("span", {
+    className: "text-sm text-slate-500"
+  }, aside)))));
+}
+
 // A white box on an Overview: its title (with the number of things waiting in it, when there are any) and an
 // optional action, a link such as "See Faculty", which goes under the title when both do not fit.
 function Panel({
@@ -8759,7 +8895,8 @@ function NeedsWorkbookNote({
 const LOAD_ORDER = [["Overloaded", "#E11D48"], ["Near capacity", "#F97316"], ["Balanced", "#10B981"], ["Light load", "#60A5FA"], ["Underloaded", "#94A3B8"], ["No assignment yet", "#CBD5E1"]];
 function LoadSnapshotBar({
   buckets,
-  total
+  total,
+  wide
 }) {
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "flex h-3 w-full rounded-md overflow-hidden bg-[#EEF1F6]"
@@ -8771,7 +8908,7 @@ function LoadSnapshotBar({
     },
     title: label + ": " + buckets[label]
   }))), /*#__PURE__*/React.createElement("ul", {
-    className: "grid grid-cols-2 gap-x-[18px] gap-y-2 mt-3.5 text-sm"
+    className: "grid grid-cols-2 gap-x-[18px] gap-y-2 mt-3.5 text-sm" + (wide ? " lg:grid-cols-3 lg:gap-x-8" : "")
   }, LOAD_ORDER.map(([label, color]) => {
     const n = buckets[label] || 0;
     return /*#__PURE__*/React.createElement("li", {
@@ -8884,43 +9021,30 @@ function ScheduleCard({
       size: 16
     }), generating ? "Updating..." : "Update affected classes");
   }
-  return /*#__PURE__*/React.createElement("section", {
-    "aria-label": "This term's schedule",
-    className: "bg-white rounded-2xl shadow-sm border border-slate-100 px-5 sm:px-7 pt-5 sm:pt-[22px] pb-6"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-[15px] font-semibold text-slate-500"
-  }, "This term's schedule"), /*#__PURE__*/React.createElement("ol", {
-    className: "ov-path"
-  }, TERM_STEPS.map((name, i) => {
-    const k = i + 1,
-      state = k < step ? "done" : k === step ? "now" : "later",
-      when = caption(k);
-    return /*#__PURE__*/React.createElement("li", {
-      key: name,
-      className: state
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "dot"
-    }, state === "done" ? /*#__PURE__*/React.createElement(IconCheck, {
-      size: 16
-    }) : k), /*#__PURE__*/React.createElement("span", {
-      className: "name"
-    }, name), when && /*#__PURE__*/React.createElement("span", {
-      className: "when"
-    }, when));
-  })), /*#__PURE__*/React.createElement("h2", {
-    className: "text-2xl leading-tight font-bold text-[#0B1D4A]"
-  }, title), text.map((p, i) => /*#__PURE__*/React.createElement("p", {
-    key: i,
-    className: "text-base leading-relaxed text-[#1A2340] mt-2 max-w-[70ch] break-words"
-  }, p)), result && result.approvalComment && /*#__PURE__*/React.createElement("p", {
-    className: "text-sm text-slate-500 mt-2 break-words"
-  }, "Comment: \u201C", result.approvalComment, "\u201D"), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-x-4 gap-y-3 mt-5"
-  }, actions, aside && /*#__PURE__*/React.createElement("span", {
-    className: "text-sm text-slate-500"
-  }, aside)));
+  const icon = {
+    upload: IconUpload,
+    generate: IconZap,
+    review: IconCalendar,
+    rejected: IconAlert,
+    approved: IconCheckCircle
+  }[stage] || IconRefresh;
+  return /*#__PURE__*/React.createElement(NextStepCard, {
+    eyebrow: "This term's schedule",
+    icon: icon,
+    title: title,
+    text: text,
+    actions: actions,
+    aside: aside,
+    steps: TERM_STEPS.map((name, i) => ({
+      name,
+      state: i + 1 < step ? "done" : i + 1 === step ? "now" : "later",
+      when: caption(i + 1)
+    })),
+    note: result && result.approvalComment && /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-slate-500 mt-2 break-words"
+    }, "Comment: \u201C", result.approvalComment, "\u201D")
+  });
 }
-
 // The lines of "Waiting for you" (the Super Admin) and "Waiting for your decision" (a Dean or Program Chair): an icon,
 // a sentence, and the line's buttons, which go under the sentence on a phone.
 const TODO_LI = "flex flex-wrap sm:flex-nowrap items-start gap-x-3.5 gap-y-2.5 py-3.5 border-t border-[#E3E8F0] first:border-t-0 first:pt-0 last:pb-0";
@@ -8975,12 +9099,10 @@ function WaitingForYou({
   issues,
   answers,
   hasSchedule,
-  onNavigate
+  onNavigate,
+  bare
 }) {
-  return /*#__PURE__*/React.createElement(Panel, {
-    title: "Waiting for you",
-    count: issues.length + answers.length
-  }, /*#__PURE__*/React.createElement("ul", null, answers.length > 0 && /*#__PURE__*/React.createElement("li", {
+  const list = /*#__PURE__*/React.createElement("ul", null, answers.length > 0 && /*#__PURE__*/React.createElement("li", {
     className: TODO_LI
   }, /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconCalendar, {
     size: 19
@@ -9009,7 +9131,11 @@ function WaitingForYou({
   }, hasSchedule ? "No teacher is overloaded, no class has a conflict, every subject area has a qualified teacher, and prerequisites come in order." : "Every subject area has a qualified teacher, and prerequisites come in order.")), /*#__PURE__*/React.createElement(TodoButtons, null, /*#__PURE__*/React.createElement("button", {
     onClick: () => onNavigate("departments"),
     className: OV_LINK
-  }, "Open departments")))));
+  }, "Open departments"))));
+  return bare ? list : /*#__PURE__*/React.createElement(Panel, {
+    title: "Waiting for you",
+    count: issues.length + answers.length
+  }, list);
 }
 
 // TeachingLoadPanel: the teachers' load in one sentence (E.loadSentence), then the bar with its key.
@@ -9019,18 +9145,19 @@ function TeachingLoadPanel({
   hasSchedule,
   onNavigate
 }) {
-  return /*#__PURE__*/React.createElement(Panel, {
+  return /*#__PURE__*/React.createElement(DetailCard, {
+    icon: IconUsers,
     title: "Teaching load",
     action: "See Faculty",
-    onAction: () => onNavigate("faculty")
-  }, !hasSchedule ? /*#__PURE__*/React.createElement("p", {
-    className: "text-base text-[#1A2340]"
-  }, "Generate a schedule to see each teacher's load.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
-    className: "text-base text-[#1A2340] mb-3"
-  }, E.loadSentence(buckets, total)), /*#__PURE__*/React.createElement(LoadSnapshotBar, {
+    onAction: () => onNavigate("faculty"),
+    summary: hasSchedule ? E.loadSentence(buckets, total) : "Generate a schedule to see each teacher's load."
+  }, hasSchedule ? /*#__PURE__*/React.createElement(LoadSnapshotBar, {
     buckets: buckets,
-    total: total
-  })));
+    total: total,
+    wide: true
+  }) : /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500"
+  }, "Each teacher's hours show here once the AI has made a schedule."));
 }
 
 // Paged: a list shown `per` at a time, so it never grows long (the Super Admin's notifications, the conflicts of a rule).
@@ -9085,10 +9212,12 @@ function Paged({
 // it came, so the box never grows long; "See more…" opens all of them (AllNotificationsModal).
 function NotificationsPanel({
   notifications,
-  onSeeAll
+  onSeeAll,
+  bare
 }) {
   const now = new Date();
-  return /*#__PURE__*/React.createElement(Panel, {
+  const Box = bare ? React.Fragment : Panel;
+  return /*#__PURE__*/React.createElement(Box, bare ? {} : {
     title: "Notifications"
   }, notifications.length === 0 ? /*#__PURE__*/React.createElement(EmptyNote, null, "No notifications.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("ul", null, notifications.slice(0, NOTICES_SHOWN).map(n => /*#__PURE__*/React.createElement("li", {
     key: n.id,
@@ -9138,6 +9267,10 @@ function AdminOverview(props) {
     severity: "medium",
     text: a.name + " waits for your answer."
   }] : []) : [];
+  const conflicts = result ? result.violations.total : 0;
+  const nearMax = (buckets["Overloaded"] || 0) + (buckets["Near capacity"] || 0);
+  const waiting = allIssues.length + answers.length,
+    unread = notifications.filter(n => n.unread).length;
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-5"
   }, /*#__PURE__*/React.createElement(OverviewHeading, {
@@ -9162,22 +9295,54 @@ function AdminOverview(props) {
     onOpenSetup: onOpenSetup,
     onNavigate: onNavigate,
     onUpdateSchedule: props.onUpdateSchedule
-  }), /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start"
-  }, /*#__PURE__*/React.createElement(WaitingForYou, {
-    issues: allIssues,
-    answers: answers,
-    hasSchedule: !!result,
-    onNavigate: onNavigate
-  }), /*#__PURE__*/React.createElement(TeachingLoadPanel, {
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionLabel, null, "At a glance"), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 sm:grid-cols-3 gap-3.5"
+  }, /*#__PURE__*/React.createElement(StatTile, {
+    label: "Classes",
+    icon: IconBook,
+    value: sections.length,
+    sub: "for " + countOf(faculty.length, "teacher") + " in " + countOf(rooms.length, "room")
+  }), /*#__PURE__*/React.createElement(StatTile, {
+    label: "Conflicts",
+    icon: conflicts ? IconAlert : IconCheck,
+    tone: !result ? "info" : conflicts ? "bad" : "ok",
+    value: result ? conflicts : "—",
+    sub: !result ? "no schedule yet" : conflicts ? "to fix on Conflict Detection" : "nothing clashes"
+  }), /*#__PURE__*/React.createElement(StatTile, {
+    label: "Near or over their maximum",
+    icon: IconGauge,
+    tone: nearMax ? "warn" : "info",
+    value: result ? nearMax : "—",
+    sub: !result ? "no schedule yet" : nearMax ? "teachers to keep an eye on" : "everyone has room"
+  }))), /*#__PURE__*/React.createElement(TeachingLoadPanel, {
     buckets: buckets,
     total: faculty.length,
     hasSchedule: !!result,
     onNavigate: onNavigate
-  })), /*#__PURE__*/React.createElement(NotificationsPanel, {
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionLabel, null, "Also here"), /*#__PURE__*/React.createElement("div", {
+    className: "space-y-2.5"
+  }, /*#__PURE__*/React.createElement(Accordion, {
+    quiet: true,
+    title: "Waiting for you",
+    icon: waiting ? IconAlertCircle : IconCheckCircle,
+    defaultOpen: waiting > 0,
+    summary: waiting ? countOf(waiting, "thing", "things") + " to look at" : "nothing waiting"
+  }, /*#__PURE__*/React.createElement(WaitingForYou, {
+    bare: true,
+    issues: allIssues,
+    answers: answers,
+    hasSchedule: !!result,
+    onNavigate: onNavigate
+  })), /*#__PURE__*/React.createElement(Accordion, {
+    quiet: true,
+    title: "Notifications",
+    icon: IconBell,
+    summary: unread ? unread + " new" : countOf(notifications.length, "notification")
+  }, /*#__PURE__*/React.createElement(NotificationsPanel, {
+    bare: true,
     notifications: notifications,
     onSeeAll: props.onSeeAllNotifications
-  }));
+  })))));
 }
 
 // OverviewNote: an Overview with nothing to show yet: the greeting, and a sentence that says why and who can change it.
@@ -9232,87 +9397,79 @@ function ChairOverview(props) {
   const deptSentence = department.name + " has " + someOf(sections.length, "class", "classes") + (department.programs.length ? " (" + E.andList(department.programs) + ")" : "") + " and " + someOf(own, "teacher") + (shared ? ", plus " + shared + " shared with other departments" : "") + ". " + (!result ? "There is no schedule yet." : "The schedule has " + someOf(conflicts, "conflict") + ".");
   // Their part of the department approval, while it still waits for them.
   const ownPart = result && !E.isLocked(result) ? (props.approvals || []).find(a => a.id === department.id && a.status !== "approved") : null;
-  return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-5"
-  }, /*#__PURE__*/React.createElement(OverviewHeading, {
-    title: "Welcome back, " + firstName(userName),
-    sub: /*#__PURE__*/React.createElement(React.Fragment, null, department.name, " \xB7 ", /*#__PURE__*/React.createElement("span", {
-      className: "whitespace-nowrap"
-    }, todayText()))
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "flex items-center gap-2.5 text-sm text-slate-600"
+  const step = chairNextStep({
+    result,
+    ownPart,
+    department
+  });
+  const openSchedules = main => /*#__PURE__*/React.createElement("button", {
+    onClick: () => onNavigate("schedules"),
+    className: main ? OV_MAIN_BTN : OV_BTN
+  }, /*#__PURE__*/React.createElement(IconCalendar, {
+    size: 16
+  }), step.open);
+  const stepActions = step.kind === "update" ? /*#__PURE__*/React.createElement("button", {
+    onClick: props.onUpdateSchedule,
+    disabled: generating,
+    className: OV_MAIN_BTN
+  }, /*#__PURE__*/React.createElement(IconRefresh, {
+    size: 16
+  }), generating ? "Updating..." : "Update affected classes") : step.open ? openSchedules(step.kind === "approve") : null;
+  const subjectFilter = /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2 text-sm text-slate-600"
   }, /*#__PURE__*/React.createElement("span", {
     className: "shrink-0"
   }, "Subject area"), /*#__PURE__*/React.createElement("select", {
     value: chairDept,
     onChange: e => setChairDept(e.target.value),
-    className: "h-[42px] min-w-0 flex-1 sm:flex-none rounded-[10px] border border-[#D5DCE7] bg-white px-3 text-[15px] text-[#1A2340] focus:outline-none focus:ring-2 focus:ring-amber-400"
+    className: "h-9 min-w-0 rounded-[9px] border border-[#D5DCE7] bg-white px-2.5 text-sm text-[#1A2340] focus:outline-none focus:ring-2 focus:ring-amber-400"
   }, /*#__PURE__*/React.createElement("option", {
     value: "All"
   }, "All subject areas"), allSpecs.map(sp => /*#__PURE__*/React.createElement("option", {
     key: sp,
     value: sp
-  }, sp))))), sections.length === 0 && /*#__PURE__*/React.createElement("div", {
+  }, sp))));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "space-y-6"
+  }, /*#__PURE__*/React.createElement(OverviewHeading, {
+    title: "Welcome back, " + firstName(userName),
+    sub: /*#__PURE__*/React.createElement(React.Fragment, null, department.name, " \xB7 ", /*#__PURE__*/React.createElement("span", {
+      className: "whitespace-nowrap"
+    }, todayText()))
+  }), /*#__PURE__*/React.createElement(NextStepCard, {
+    eyebrow: "Your next step",
+    icon: step.icon,
+    title: step.title,
+    text: step.text,
+    actions: stepActions
+  }), sections.length === 0 && /*#__PURE__*/React.createElement("div", {
     role: "note",
     className: "no-print bg-[#EDF2FD] border border-[#CCD8F5] rounded-xl px-[18px] py-3 text-[15px] text-[#1B2A5C]"
-  }, department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask a Super Admin to add its programs on the Accounts page."), /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5 items-start"
-  }, /*#__PURE__*/React.createElement(Panel, {
-    title: "Problems to fix",
-    count: visibleIssues.length
-  }, ownPart && /*#__PURE__*/React.createElement("ul", {
-    className: "mb-3.5"
-  }, /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI
-  }, /*#__PURE__*/React.createElement(TodoIcon, null, /*#__PURE__*/React.createElement(IconCalendar, {
-    size: 19
-  })), /*#__PURE__*/React.createElement(TodoText, {
-    title: ownPart.status === "notyet" ? "You answered Not yet" : "Your answer is wanted"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, ownPart.status === "notyet" ? "“" + ownPart.comment + "” Approve on Class Schedules once it is fixed." : "Approve " + department.name + "'s classes on Class Schedules, or answer Not yet.")))), visibleIssues.length ? /*#__PURE__*/React.createElement(IssueLines, {
-    issues: visibleIssues,
-    max: 5
-  }) : /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", {
-    className: TODO_LI
-  }, /*#__PURE__*/React.createElement(TodoIcon, {
-    ok: true
-  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
-    size: 19
-  })), /*#__PURE__*/React.createElement(TodoText, {
-    title: "No problems found" + where
-  }, /*#__PURE__*/React.createElement("span", {
-    className: TODO_LINE
-  }, result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher." : "Every subject area has a qualified teacher.")))), /*#__PURE__*/React.createElement("p", {
-    className: "text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]"
-  }, deptSentence)), /*#__PURE__*/React.createElement(Panel, {
-    title: "Schedule",
-    action: "Open the schedule",
-    onAction: () => onNavigate("schedules")
-  }, !result ? /*#__PURE__*/React.createElement("p", {
-    className: "text-base text-[#1A2340]"
-  }, "There is no schedule yet. A Super Admin generates it for the whole school.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-x-3 gap-y-2"
-  }, /*#__PURE__*/React.createElement(ApprovalBadge, {
-    status: result.approvalStatus
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "text-sm font-semibold " + (conflicts ? "text-rose-700" : "text-emerald-700")
-  }, conflicts ? countOf(conflicts, "conflict") : "No conflicts")), result.needsRegeneration && /*#__PURE__*/React.createElement("div", {
-    className: "mt-3.5 rounded-xl bg-[#FFF4E8] border border-[#FCDDBA] px-4 py-3"
-  }, /*#__PURE__*/React.createElement("p", {
-    className: "text-sm text-[#9A3412] break-words"
-  }, "Needs an update: ", result.needsRegeneration.reason), /*#__PURE__*/React.createElement("button", {
-    onClick: props.onUpdateSchedule,
-    disabled: generating,
-    className: OV_SMALL_BTN + " mt-2.5"
-  }, /*#__PURE__*/React.createElement(IconRefresh, {
-    size: 15
-  }), generating ? "Updating..." : "Update affected classes")), /*#__PURE__*/React.createElement("p", {
-    className: "text-sm text-slate-500 mt-3.5"
-  }, "Each department approves its own classes on Class Schedules. Once every department has approved, the schedule is locked.")))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Workload by Subject Area",
-    action: "See Faculty",
-    onAction: () => onNavigate("faculty")
+  }, department.programs.length ? "There are no classes of " + department.programs.join(", ") + " yet." : department.name + " has no program yet, so there is nothing to show. Ask a Super Admin to add its programs on the Accounts page."), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionLabel, null, "At a glance"), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 sm:grid-cols-3 gap-3.5"
+  }, /*#__PURE__*/React.createElement(StatTile, {
+    label: "Classes",
+    icon: IconBook,
+    value: sections.length,
+    sub: "in " + department.name + (result ? ", " + someOf(conflicts, "conflict") : "")
+  }), /*#__PURE__*/React.createElement(StatTile, {
+    label: "Teachers",
+    icon: IconUsers,
+    value: own,
+    sub: shared ? shared + " more shared with other departments" : "none shared with other departments"
+  }), /*#__PURE__*/React.createElement(StatTile, {
+    label: "Problems" + where,
+    icon: visibleIssues.length ? IconAlert : IconCheck,
+    tone: visibleIssues.length ? "warn" : "ok",
+    value: visibleIssues.length,
+    sub: visibleIssues.length ? "listed under Problems to fix" : "nothing to fix"
+  }))), /*#__PURE__*/React.createElement(DetailCard, {
+    icon: IconChart,
+    title: "Workload by subject area",
+    summary: "How much of each area's teaching hours are used.",
+    action: "See My Faculty",
+    onAction: () => onNavigate("faculty"),
+    headerExtra: allSpecs.length > 1 && subjectFilter
   }, visibleDepts.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "text-base text-[#1A2340]"
   }, "There are no subject areas yet.") : /*#__PURE__*/React.createElement("div", {
@@ -9323,11 +9480,11 @@ function ChairOverview(props) {
     className: "text-left text-[13px] text-slate-500 border-b border-[#D5DCE7]"
   }, /*#__PURE__*/React.createElement("th", {
     className: "py-2 pr-3 font-medium"
-  }, "Specialization"), /*#__PURE__*/React.createElement("th", {
+  }, "Subject area"), /*#__PURE__*/React.createElement("th", {
     className: "py-2 pr-3 font-medium"
-  }, "Faculty"), /*#__PURE__*/React.createElement("th", {
+  }, "Teachers"), /*#__PURE__*/React.createElement("th", {
     className: "py-2 pr-3 font-medium"
-  }, "Load"), /*#__PURE__*/React.createElement("th", {
+  }, "Hours used"), /*#__PURE__*/React.createElement("th", {
     className: "py-2 pr-3 font-medium"
   }, "Overloads"), /*#__PURE__*/React.createElement("th", {
     className: "py-2 font-medium"
@@ -9342,12 +9499,79 @@ function ChairOverview(props) {
   }, spec), /*#__PURE__*/React.createElement("td", {
     className: "py-2.5 pr-3 text-[#1A2340] tabular-nums"
   }, stats.deptFaculty.length), /*#__PURE__*/React.createElement("td", {
-    className: "py-2.5 pr-3 text-[#1A2340] tabular-nums"
-  }, result ? stats.loadPct + "%" : "—"), /*#__PURE__*/React.createElement("td", {
+    className: "py-2.5 pr-3 text-[#1A2340] tabular-nums min-w-[10rem]"
+  }, !result ? "—" : /*#__PURE__*/React.createElement("span", {
+    className: "flex items-center gap-2.5"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "flex-1 h-2 rounded-full bg-[#EEF1F6] overflow-hidden"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "block h-full rounded-full",
+    style: {
+      width: Math.min(100, stats.loadPct) + "%",
+      background: stats.loadPct > 100 ? "#E11D48" : stats.loadPct >= 80 ? "#F97316" : stats.loadPct >= 50 ? "#10B981" : "#60A5FA"
+    }
+  })), stats.loadPct, "%")), /*#__PURE__*/React.createElement("td", {
     className: "py-2.5 pr-3 tabular-nums " + (stats.overloads ? "text-rose-700 font-semibold" : "text-slate-500")
   }, stats.overloads), /*#__PURE__*/React.createElement("td", {
     className: "py-2.5 tabular-nums " + (stats.conflicts ? "text-rose-700 font-semibold" : "text-slate-500")
-  }, stats.conflicts))))))));
+  }, stats.conflicts))))))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionLabel, null, "Also here"), /*#__PURE__*/React.createElement(Accordion, {
+    quiet: true,
+    title: "Problems to fix",
+    icon: visibleIssues.length ? IconAlertCircle : IconCheckCircle,
+    defaultOpen: visibleIssues.length > 0,
+    summary: visibleIssues.length ? countOf(visibleIssues.length, "problem") + where : "none" + where
+  }, visibleIssues.length ? /*#__PURE__*/React.createElement(IssueLines, {
+    issues: visibleIssues,
+    max: 5
+  }) : /*#__PURE__*/React.createElement("p", {
+    className: TODO_LINE
+  }, result ? "No teacher is overloaded, no class has a conflict, and every subject area has a qualified teacher." : "Every subject area has a qualified teacher."), /*#__PURE__*/React.createElement("p", {
+    className: "text-[13px] text-slate-500 mt-4 pt-3.5 border-t border-[#E3E8F0]"
+  }, deptSentence))));
+}
+// chairNextStep: what a Dean or Program Chair's "Your next step" card says, in this order: no schedule yet; a change waits
+// for an update; their part waits for their answer; they answered Not yet; their part is approved (or the whole schedule
+// is locked). -> { kind, icon, title, text: [sentences], open: the Class Schedules button's label or "" }
+function chairNextStep({
+  result,
+  ownPart,
+  department
+}) {
+  if (!result) return {
+    kind: "none",
+    icon: IconCalendar,
+    title: "No schedule yet",
+    open: "",
+    text: ["A Super Admin generates the schedule for the whole school. You will see " + department.name + "'s classes here once it is made."]
+  };
+  if (result.needsRegeneration) return {
+    kind: "update",
+    icon: IconRefresh,
+    title: "A change waits for an update",
+    open: "",
+    text: [result.needsRegeneration.reason, "Update affected classes moves only the classes involved; every other class stays where it is."]
+  };
+  if (ownPart && ownPart.status === "notyet") return {
+    kind: "notyet",
+    icon: IconAlert,
+    title: "You answered Not yet",
+    open: "Open Class Schedules",
+    text: ["“" + ownPart.comment + "”", "Approve " + department.name + "'s classes on Class Schedules once it is fixed."]
+  };
+  if (ownPart) return {
+    kind: "approve",
+    icon: IconCheck,
+    title: "Approve " + department.name + "'s classes",
+    open: "Look over my classes",
+    text: ["Look over your classes on Class Schedules, then approve them, or answer Not yet with a reason."]
+  };
+  return {
+    kind: "done",
+    icon: IconCheckCircle,
+    title: E.isLocked(result) ? "The schedule is approved and locked" : "Your classes are approved",
+    open: "Open Class Schedules",
+    text: [E.isLocked(result) ? "Teachers see it as final. When something changes, only the classes it affects move." : "The schedule is locked once every department has approved."]
+  };
 }
 
 // ---------- FACULTY OVERVIEW ----------

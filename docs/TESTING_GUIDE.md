@@ -100,7 +100,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **A4. Sidebar pages per role**
 1. For each role, compare the sidebar with the table in section 1.
 
-*Expected:* Faculty Member sees only the Overview (their timetable opens from **View My Full Schedule** there). Dean and Program Chair have the same pages, without Departments or Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). **Reset Data** is shown only to the Super Admin.
+*Expected:* Faculty Member sees only the Overview (their timetable opens from **View My Full Schedule** there). Dean and Program Chair have the same pages, with Departments (their own subject areas only) and without Accounts. The Super Admin sees all nine pages, including Accounts. Nobody has a Workload Management or Schedule History page (the load bars are on Faculty, the history is a window on Class Schedules). **Reset Data** is shown only to the Super Admin.
 ☐ Pass ☐ Fail
 
 **A5. Faculty see only their own classes**
@@ -319,7 +319,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 2. Sign in as `dean1`, then as `chair1`. Compare the sidebar, the Overview and **Class Schedules**.
 3. As Super Admin, press **Edit** on `dean1`, choose **Program Chair** and save; then make it a **Dean** again. (If `dean1` is signed in in a private window meanwhile, do something there.) Open **Accounts → Security log**.
 
-*Expected:* (1) Four roles: Super Admin, Dean, Program Chair and Faculty Member. A Dean, like a Program Chair, is asked for the employee number and the department, and the form says "A Dean or Program Chair sees and changes only this department." (2) Under the name the sidebar says "Dean" for `dean1` and "Program Chair" for `chair1`, both with Information Technology; the pages, the Overview and the classes are the same for both (no Accounts, no Departments). (3) Both changes are saved, and the Role column says Program Chair, then Dean. `dean1` stays signed in, because the access is the same (another department signs them out: O5). The log has "Updated the account “dean1” (role: Program Chair)" and "… (role: Dean)".
+*Expected:* (1) Four roles: Super Admin, Dean, Program Chair and Faculty Member. A Dean, like a Program Chair, is asked for the employee number and the department, and the form says "A Dean or Program Chair sees and changes only this department." (2) Under the name the sidebar says "Dean" for `dean1` and "Program Chair" for `chair1`, both with Information Technology; the pages, the Overview and the classes are the same for both (no Accounts; Departments shows only their own subject areas). (3) Both changes are saved, and the Role column says Program Chair, then Dean. `dean1` stays signed in, because the access is the same (another department signs them out: O5). The log has "Updated the account “dean1” (role: Program Chair)" and "… (role: Dean)".
 ☐ Pass ☐ Fail
 
 **A32. Finding an account: search and filters** *(after A2 and A28, so there are several teacher accounts)*
@@ -683,32 +683,33 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* (1) The form explains the three times (Morning 7:00-11:30 AM · Afternoon 11:30 AM-4:00 PM · Evening 4:00-8:30 PM; none ticked means any time). The Faculty list shows *Evening* for that teacher, the profile shows "Evening (4:00-8:30 PM)", and the conflict count rises straight away (the *Faculty unavailable* row: one per class outside the evening). (2) Only that teacher's daytime classes move, all into evening periods, and the schedule is conflict-free again.
 ☐ Pass ☐ Fail
 
-**E8. Find teachers: summary cards, search, filters and sorting**
-1. With a generated schedule (for example from `SchedWiseAI-teaching-time-sample.xlsx`), open **Faculty**. Read the four cards above the list.
-2. On the *Teaching time* card click **Evening**, then click it again.
+**E8. Find teachers: cards, chips, search, filters and sorting**
+1. With a generated schedule (for example from `SchedWiseAI-teaching-time-sample.xlsx`), open **Faculty**. Read the header, the chips and one card.
+2. Click the **Evening** chip, then click it again.
 3. Type part of a subject area in the search box (for example `math`), then press **Clear filters**.
-4. Choose **Part-time** under employment, then **Sort: Most loaded first**. Press **Export CSV**.
-5. In **Settings → Testing tools** press **Teacher over the maximum**, come back to **Faculty** and click the number on the *Overloaded* card.
+4. Press **Filters**: choose **Part-time** under employment and **Sort: Most loaded first**, then **Show results**. Press **More → Download CSV (teachers shown)**.
+5. In **Settings → Testing tools** press **Teacher over the maximum**, come back to **Faculty** and click the **Overloaded** chip.
+6. Click a card.
 
-*Expected:* (1) *Teachers* shows the total and a chip per employment status; *Teaching time* shows Morning, Afternoon, Evening and Any time counts; *Overloaded* and *Without classes* show counts (a dash before any schedule exists). (2) Only teachers whose teaching time includes the evening are listed, "Showing N of M" agrees, and the chip is highlighted; the second click shows everyone again. (3) Teachers whose name or subject area contains the text are listed; Clear filters empties the box and shows everyone. (4) Only part-time teachers, the busiest (largest share of their maximum) first; the CSV holds exactly the teachers shown. (5) The list shows just the overloaded teacher and the load status filter reads *Overloaded*. With a school-sized list (153 teachers) the page opens and filters without a noticeable delay.
+*Expected:* (1) The header says how many teachers, with **More** and **Add Faculty** on the right. The chips are Everyone, Overloaded, Without classes (these two only once a schedule exists), one per employment status and one per teaching time, each with its count. Each card has initials, name, ID number · employment, "N of M hours" with the load bar, the subject areas as tags and the load status. (2) Only teachers whose teaching time includes the evening are shown, "Showing N of M" agrees, and the chip is highlighted; the second click shows everyone again. (3) Teachers whose name or subject area contains the text are listed; Clear filters empties the box and shows everyone. (4) Only part-time teachers, the busiest (largest share of their maximum) first; the CSV holds exactly the teachers shown. (5) Only the overloaded teacher is shown and the **Filters** pop-up's load status reads *Overloaded*. (6) The **Faculty Profile** opens with **See schedule**, **Give classes**, **Edit** and **Delete** at the bottom (a Dean's or Chair's shared teacher has only the first two). With a school-sized list (153 teachers) the page opens and filters without a noticeable delay.
 ☐ Pass ☐ Fail
 
 **E9. ID numbers**
 1. **Add Faculty**: type `a@b` as the ID number and save; then another teacher's number (in other capitals); then your own.
-2. Look for it in the Faculty list, in the list's search box, in the search box at the top, in **View Profile** and in **Export CSV**.
+2. Look for it on the teacher's card, in the Faculty search box, in the search box at the top, in the **Faculty Profile** and in **More → Download CSV**.
 3. Edit the teacher and empty the field.
-4. **Import CSV** with the columns `name,idNumber,specializations` and a number that is already taken.
+4. **More → Upload from a CSV file…** with the columns `name,idNumber,specializations` and a number that is already taken.
 5. Sign in as a teacher and look at **My details** on the Overview.
 
 *Expected:* (1) The first two are refused with the reason (which characters are allowed; whose number it is); the third is saved. (2) It is there in all of them. (3) It is saved as none; several teachers may have none. (4) Refused with the row and whose number it is; nothing is imported. (5) The ID number is the first line. A teacher chosen from the workbook (E11) gets the workbook's ID number automatically, and that box is read-only until the workbook is corrected and uploaded again.
 ☐ Pass ☐ Fail
 
 **E10. Status: Full-time or Part-time** *(with a generated schedule)*
-1. Open **Faculty** and read the **Status** column. Point at a bar in **Current Load**.
-2. **Edit** a full-time teacher, choose **Part-time** as the employment status and save.
-3. Choose **Part-time** in the employment list above the table, then press **Export CSV**.
+1. Open **Faculty** and read the line under each card's name. Point at a load bar.
+2. **Edit** a full-time teacher (click the card, then **Edit**), choose **Part-time** as the employment status and save.
+3. Click the **Part-time** chip, then press **More → Download CSV (teachers shown)**.
 
-*Expected:* (1) Each teacher's Status is their employment status, Full-time or Part-time (a dash when none is set), never a load status such as Balanced or Overloaded. Pointing at the bar says the load status and why. (2) That teacher's Status says Part-time at once. (3) Only part-time teachers are listed; the CSV has a *Load Status* column (Balanced, Overloaded, …) and an *Employment Status* column.
+*Expected:* (1) The line under the name gives the ID number and the employment status, Full-time or Part-time; the load status (Balanced, Overloaded, …) is the pill at the card's corner. Pointing at the bar says the load status and why. (2) That teacher's card says Part-time at once. (3) Only part-time teachers are listed; the CSV has a *Load Status* column (Balanced, Overloaded, …) and an *Employment Status* column.
 ☐ Pass ☐ Fail
 
 **E11. Add a teacher from the workbook: the ID number is automatic** *(after a workbook upload, A28 or N9, whose Faculty sheet has a teacher not yet in Faculty, with an ID number)*
@@ -718,7 +719,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 4. Press **Not in the school's data? Type the details instead.** Add a teacher who is not in the workbook, with no ID number.
 5. If the workbook has a teacher with no ID number, choose that teacher and save.
 
-*Expected:* (1) The form opens with **Teacher from the school's workbook**, a filter box and a list of the workbook's teachers who are not in Faculty, sorted by name and shown "Last, First Middle - ID number" (or "no ID number"). (2) Picking one fills the last, first and middle names (or the whole name for an older workbook), the ID number, subject areas, employment status, preferred days, teaching time, times they can't teach and preferred time slots. The name and ID number boxes are grey and read-only, with a note that they come from the workbook; the scheduling fields stay editable. (3) The teacher is saved with the workbook's ID number and appears in the Faculty list. The list no longer offers them; the other workbook teachers remain. Deleting the teacher offers them again. The list is still there after a reload, because the workbook roster is saved with the school's data. (4) The typed form works as before; its optional ID box is labelled "ID number (if not in the workbook)". (5) A workbook row with no ID number fills an empty ID box that says the workbook has none, and the teacher is saved without an ID number. **Import CSV** is unchanged.
+*Expected:* (1) The form opens with **Teacher from the school's workbook**, a filter box and a list of the workbook's teachers who are not in Faculty, sorted by name and shown "Last, First Middle - ID number" (or "no ID number"). (2) Picking one fills the last, first and middle names (or the whole name for an older workbook), the ID number, subject areas, employment status, preferred days, teaching time, times they can't teach and preferred time slots. The name and ID number boxes are grey and read-only, with a note that they come from the workbook; the scheduling fields stay editable. (3) The teacher is saved with the workbook's ID number and appears in the Faculty list. The list no longer offers them; the other workbook teachers remain. Deleting the teacher offers them again. The list is still there after a reload, because the workbook roster is saved with the school's data. (4) The typed form works as before; its optional ID box is labelled "ID number (if not in the workbook)". (5) A workbook row with no ID number fills an empty ID box that says the workbook has none, and the teacher is saved without an ID number. **More → Upload from a CSV file…** is unchanged.
 
 ☐ Pass ☐ Fail
 
@@ -743,7 +744,7 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 **F3. Prerequisite check**
 1. Edit a first-year subject and choose a fourth-year subject as its **Prerequisite**.
 
-*Expected:* A warning box on the Subjects page says the prerequisite is scheduled in a later year or semester.
+*Expected:* An orange line on the Subjects page says "1 prerequisite issue"; **See them** opens the list, which says the prerequisite is scheduled in a later year or semester.
 ☐ Pass ☐ Fail
 
 **F4. Delete a subject**
@@ -752,10 +753,11 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 *Expected:* A confirmation names the subject and section first (Cancel changes nothing). After confirming, the subject and its class disappear and the other classes stay with the right subjects (none shift to another subject).
 ☐ Pass ☐ Fail
 
-**F5. Filters**
-1. On the Subjects page use the **School Year**, **Program** and **Category** filters and the year-level tabs.
+**F5. The curriculum board, search and filters**
+1. Open **Subjects**. Read the columns and one card, then click a card.
+2. Type a code in the search box. Then press **Filters** and choose a **School Year**, **Program** or **Category**.
 
-*Expected:* The list and its count change to match each filter.
+*Expected:* (1) One column per year level (1st to 4th Year, with its count; an "Other" column only when a class has another year level). Each card is one subject of one program: code, Online or Laboratory, name, "N sections · H hours" and a pin when a section has a fixed time. The card opens a pop-up with the program, year level, category, units and hours, specialization and prerequisite, then one row per section (school year and semester, type, enrolled, fixed time) with Edit and Delete. (2) The board and "Showing N classes of M" change to match; **Clear filters** brings everything back. **More** holds Upload from a CSV file, Download CSV (classes shown) and Class codes.
 ☐ Pass ☐ Fail
 
 **F6. Add a room**
@@ -825,19 +827,19 @@ Mark each test **Pass** or **Fail**. For a failure, add a line in the [defect lo
 Import works by **pasting** CSV text into a box. There is no file chooser.
 
 **G1. Export**
-1. On Faculty, Subjects and Rooms press **Export CSV**. Open one file in Excel or Google Sheets.
+1. On Faculty and Subjects press **More → Download CSV**, and on Rooms **Export CSV**. Open one file in Excel or Google Sheets.
 
 *Expected:* A `.csv` file downloads with a header row and one row per record. Commas inside names do not break columns.
 ☐ Pass ☐ Fail
 
 **G2. Import with the example template**
-1. On Faculty press **Import CSV**, then **Load example template**, then **Import**.
+1. On Faculty press **More → Upload from a CSV file…**, then **Load example template**, then **Import**.
 
 *Expected:* The dialog closes and the new teacher appears. Repeat for Subjects and Rooms.
 ☐ Pass ☐ Fail
 
 **G3. Bad rows are rejected**
-1. Press **Import CSV** on Faculty and press **Load example template**. In the data row, delete the specializations `"Programming;Databases"`, keeping the commas on both sides. Press **Import**.
+1. Press **More → Upload from a CSV file…** on Faculty and press **Load example template**. In the data row, delete the specializations `"Programming;Databases"`, keeping the commas on both sides. Press **Import**.
 
 *Expected:* A red message "Nothing was imported. Row 1: specialization is missing." and no teacher is added. Also try a blank name, and a subject with `lectureUnits` set to `abc` ("lectureUnits and labUnits must be whole numbers."). (Any subject area name is accepted, because every school has its own: a new name becomes a new subject area.)
 ☐ Pass ☐ Fail
@@ -849,7 +851,7 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 ☐ Pass ☐ Fail
 
 **G5. Spreadsheet formulas are not run**
-1. Add a teacher named `=1+1` (or `+SUM(1,1)`). Press **Export CSV** on the Faculty page and open the file in Excel or Google Sheets.
+1. Add a teacher named `=1+1` (or `+SUM(1,1)`). Press **More → Download CSV** on the Faculty page and open the file in Excel or Google Sheets.
 
 *Expected:* The cell shows the text `=1+1`, not the number 2. (The exported file puts an apostrophe in front, which spreadsheets hide.) Delete the test teacher afterwards.
 ☐ Pass ☐ Fail
@@ -861,22 +863,24 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 *Start with a generated schedule.*
 
 **H1. The load bars on the Faculty page**
-1. Open **Faculty** and look at **Current Load**. Hover a bar.
+1. Open **Faculty** and look at the load bars on the cards. Hover a bar.
 2. Look at the sidebar.
 
-*Expected:* (1) Each teacher's row has "N/M hours" and a bar: as wide as their load % of their own maximum (full at 100% and over), coloured by their status (Overloaded red, Near capacity orange, Balanced green, Light load blue, Underloaded grey), with a dark mark at 80%, and the % beside it; hovering says the load status and why (for example "Balanced: …"). The **Status** column says Full-time or Part-time (E10). A shared teacher of a Dean or Program Chair also has "… for other departments". (2) There is no Workload Management page.
+*Expected:* (1) Each teacher's card has "N of M hours" and a bar: as wide as their load % of their own maximum (full at 100% and over), coloured by their status (Overloaded red, Near capacity orange, Balanced green, Light load blue, Underloaded grey), with a dark mark at 80%, and the % beside it; hovering says the load status and why (for example "Balanced: …"). The line under the name says Full-time or Part-time (E10). A shared teacher of a Dean or Program Chair also has "… for other departments". (2) There is no Workload Management page.
 ☐ Pass ☐ Fail
 
 **H2. The statuses agree**
-1. Compare a few teachers' load status on Faculty (hover the bar in **Current Load**) with the Overview's *Teaching load* card (a sentence under its title, then the number of teachers in each status) and the Faculty Teaching Load report. Press **See Faculty** on that box.
+1. Compare a few teachers' load status on Faculty (the pill on each card) with the Overview's *Teaching load* card (a sentence under its title, then the number of teachers in each status) and the Faculty Teaching Load report. Press **See Faculty** on that box.
 
 *Expected:* Every page gives each teacher the same status, the bars agree with it, and the Overview's numbers are the Faculty page's statuses counted. **See Faculty** opens the Faculty page.
 ☐ Pass ☐ Fail
 
 **H3. Departments**
-1. Open **Departments** (Super Admin).
+1. Open **Departments** (Super Admin). In **Settings → Testing tools** press **Teacher over the maximum** and open it again. Click a card.
+2. Press **Download CSV**.
+3. Sign in as a Dean or Program Chair and open **Departments**.
 
-*Expected:* Each subject area found in the data (the teachers' and the subjects') appears as a department with load %, overload and conflict counts, and an "Issues Requiring Attention" list. Dean or Program Chair does not see this page.
+*Expected:* (1) Three tiles (Subject areas, Average load, Need attention), then one card per subject area found in the data (the teachers' and the subjects'): its name, a pill (No qualified teacher, Overloaded teacher, Conflict, No classes or All good), "N teachers · M classes" and a load bar with the %. Areas with a problem come first; after the test button the overloaded teacher's area says *Overloaded teacher* and *Need attention* is 1 or more. The card opens a pop-up with each problem and **What to do**, then each teacher's hours and status. (2) The file has Specialization, Faculty, Sections, Teaching Load, Overloads and Conflicts. (3) The page is titled "Subject areas of <department>" and shows only the subject areas of their own classes.
 ☐ Pass ☐ Fail
 
 **H4. The Overview, one next step** *(Super Admin, then a Dean or Program Chair)*
@@ -920,13 +924,13 @@ Import works by **pasting** CSV text into a box. There is no file chooser.
 **J3. Reports**
 1. Open **Reports**.
 
-*Expected:* Four reports: Faculty Teaching Load, Room Utilization (with a room × day heat map), Department Summary and Conflict Report. Press **CSV** on one report. The two charts have one bar per row with the full name on the left: no names overlap, even with many teachers (a long chart scrolls inside its box and prints whole).
+*Expected:* Four tabs: Teaching load, Room use, Department summary (Subject area summary for a Dean or Program Chair) and Conflicts. One report shows at a time: Faculty Teaching Load, Room Utilization (with a room × day heat map), the summary table, and the Conflict Report (the total, the approval and a table of rules, those with 0 in grey). Press **CSV** on one report. The two charts have one bar per row with the full name on the left: no names overlap, even with many teachers (a long chart scrolls inside its box and prints whole).
 ☐ Pass ☐ Fail
 
 **J4. Print or save as PDF**
-1. Press **Print All Reports / Save PDF** (or **Print or download… → Print this timetable** on Class Schedules). Choose "Save as PDF" in the print dialog.
+1. On **Reports** press **Print or save as PDF** (or **Print or download… → Print this timetable** on Class Schedules). Choose "Save as PDF" in the print dialog.
 
-*Expected:* The preview shows the report or timetable without the sidebar, menu or buttons.
+*Expected:* The preview shows the report or timetable without the sidebar, menu or buttons. From Reports all four reports print, whichever tab is open.
 ☐ Pass ☐ Fail
 
 **J5. Notifications**
@@ -1305,15 +1309,15 @@ The engine, the workbook checker, the data checks, the account rules, the backup
 
 **O6. A Dean or Program Chair sees only their own department** *(as Super Admin press **Generate Schedule** first)*
 1. Sign in as `2003-08` (Nursing) and go through every page. Search for `IT101`, `Ben Lim` and `Gina`. Open the bell.
-2. Press **Export CSV** on Faculty and Subjects, **Print or download… → Download as a spreadsheet** on Class Schedules, the **CSV** of each report, and **Class codes… → Download list (.xlsx)**, and look into the files.
+2. Press **More → Download CSV** on Faculty and Subjects, **Print or download… → Download as a spreadsheet** on Class Schedules, the **CSV** of each report, and **Class codes… → Download list (.xlsx)**, and look into the files.
 3. Sign in as `2001-15` (Information Technology) and do the same.
 4. Sign in as `2009-01` (Pharmacy, which has no program), then as Super Admin.
 
-*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Conflict Detection and Reports, and no Departments or Accounts; Class Schedules has no **Schedule history** (its **More** menu holds only **Class codes…**). The Overview's heading says "Nursing ·" and the date, and *Problems to fix* (under **Also here**, press it to open) ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
+*Expected:* (1) The sidebar has Overview, Faculty, Subjects, Class Schedules, Rooms, Departments, Conflict Detection and Reports, and no Accounts (Departments is titled "Subject areas of Nursing" and lists only Nursing's areas); Class Schedules has no **Schedule history** (its **More** menu holds only **Class codes…**). The Overview's heading says "Nursing ·" and the date, and *Problems to fix* (under **Also here**, press it to open) ends with "Nursing has 3 classes (BSN) and 1 teacher, plus 1 shared with other departments." Everywhere there are only the 3 classes of BSN-1A and the teachers Nina Reyes and Gina Santos, who is marked **Shared**; nowhere Ben Lim, Ana Cruz, IT101, IT102, ACC101, BSIT-1A or BSA-1A, on no page, in no count and in no search result ("No matches"). The bell has the news about the schedule. (2) The files hold only the same. (3) The same for Information Technology: IT101, IT102 and GE101 of BSIT-1A, Ben Lim and Gina Santos. (4) The Overview says that Pharmacy has no program yet. The Super Admin sees all 7 subjects and 4 teachers, and every page as before.
 ☐ Pass ☐ Fail
 
 **O7. A Dean or Program Chair changes only what is theirs**
-1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Reopen**, **Unlock…**, **Import CSV**, **Add Room** and **Reset Data**. Open **Rooms**.
+1. As `2003-08`, look for **Generate Schedule**, **Full Regenerate**, **Reopen**, **Unlock…**, **Import CSV** (Rooms) or **Upload from a CSV file…** (Faculty and Subjects, under **More**), **Add Room** and **Reset Data**. Open **Rooms**.
 2. On **Faculty**, look at the buttons of Nina Reyes and of Gina Santos. Press **Edit** on Nina Reyes and look at the subject areas.
 3. On **Subjects** press **Add Subject** and look at **Program**; close it. Edit **NUR102**, change its name and save.
 4. On **Class Schedules** click the class of Gina Santos (GE101), press **Change time, room or teacher…** and open **Time Slot**; then do the same for NUR101.

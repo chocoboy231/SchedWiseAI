@@ -63,7 +63,7 @@
     "departments", "conflicts", "reports", "accounts", "settings"]);
   const DEPARTMENT_ROW = {
     scope: "department",                          // only their own department's data
-    pages: ["dashboard", "faculty", "subjects", "schedules", "rooms", "conflicts", "reports", "settings"],
+    pages: ["dashboard", "faculty", "subjects", "schedules", "rooms", "departments", "conflicts", "reports", "settings"],
     actions: ["editSchedule", "seeAllNotices", "seeWholeTimetable", "search"],
   };
   const PERMISSIONS = deepFreeze({

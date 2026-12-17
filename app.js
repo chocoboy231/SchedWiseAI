@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-17T02:11:49.869Z with Babel 7.23.5. source-hash: 3a5ff0781b283 */
+   Built 2026-12-17T05:45:01.106Z with Babel 7.23.5. source-hash: dd11d4177b107 */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -3273,7 +3273,13 @@ function FacultyProfileModal({
     className: "text-xs text-slate-400 mb-1"
   }, "Unavailable Times"), /*#__PURE__*/React.createElement("div", {
     className: "text-sm text-slate-700"
-  }, (faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None")), actions && /*#__PURE__*/React.createElement("div", {
+  }, (faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None")), /*#__PURE__*/React.createElement("div", {
+    className: "mt-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-slate-400 mb-1"
+  }, "Preferred Time Slots"), /*#__PURE__*/React.createElement("div", {
+    className: "text-sm text-slate-700"
+  }, (faculty.preferredTimeSlotIds || []).length ? describeSlots(faculty.preferredTimeSlotIds, slotById) : "None")), actions && /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100"
   }, [[actions.onSchedule, IconCalendar, "See schedule"], [actions.onGive, IconCalendarPlus, "Give classes"], [!faculty.shared && actions.onEdit, IconEdit, "Edit"], [!faculty.shared && actions.onDelete, IconTrash, "Delete"]].filter(a => a[0]).map(([fn, Ic, label]) => /*#__PURE__*/React.createElement("button", {
     key: label,
@@ -7801,6 +7807,31 @@ function SchoolApp({
   // some class must be (re)placed — a new subject, a new fixed time, a new
   // requirement — the schedule is flagged so it can be updated. A change of only
   // the platform codes never is: they are part of the class, not of the timetable.
+  // After a change to teachers, rooms or subjects, re-counts the current schedule's conflicts and marks it as waiting
+  // for an update (Update affected classes). trigger = { kind, reason }; triggers pile up until the next update.
+  // A locked schedule keeps its approval: the update that follows changes only the classes concerned.
+  function flagForUpdate(nextFaculty, nextSections, trigger, nextRooms) {
+    if (!result) return;
+    const violations = DEP.conflicts({
+      ...dataNow,
+      faculty: nextFaculty,
+      rooms: nextRooms || rooms,
+      sections: nextSections
+    }, result.genes);
+    const prev = result.needsRegeneration;
+    const triggers = (prev && prev.triggers || []).concat([trigger]);
+    setResult({
+      ...result,
+      violations,
+      feasible: violations.total === 0,
+      approvalStatus: locked ? result.approvalStatus : "Pending Review",
+      needsRegeneration: {
+        reason: trigger.reason,
+        triggers,
+        at: new Date().toISOString()
+      }
+    });
+  }
   function handleSaveSection(sec, isNew) {
     const next = isNew ? [...sections, sec] : sections.map(x => x.id === sec.id ? sec : x);
     const old = isNew ? null : sections.find(x => x.id === sec.id);

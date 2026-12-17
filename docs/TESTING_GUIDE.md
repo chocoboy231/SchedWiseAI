@@ -643,7 +643,7 @@ On **Accounts**, people are grouped in cards (Super Admins, Deans and Program Ch
 **E1. Add a teacher**
 1. Open **Faculty → Add Faculty**. Enter a name, tick at least one subject area (or type a new one in the box under them and press **Add**), choose some preferred days, and click one or two **Preferred time slots**. Leave **Times they can't teach** empty, then save.
 
-*Expected:* The form starts with no subject area ticked. With sample data (no workbook uploaded yet) it also says teachers can be chosen from the school's workbook after one is uploaded with the Excel importer. The teacher appears in the list with the preferred periods shown separately from unavailable times, 0 hours, and the status **Underloaded** (or "No assignment yet" if no schedule exists). Preferred periods are a soft scheduling preference; they do not block other times.
+*Expected:* The form starts with no subject area ticked. With sample data (no workbook uploaded yet) it also says teachers can be chosen from the school's workbook after one is uploaded with the Excel importer. The teacher appears in the list with 0 hours; their **Faculty Profile** shows the preferred periods under **Preferred Time Slots**, separately from **Unavailable Times**; the card shows the status **Underloaded** (or "No assignment yet" if no schedule exists). Preferred periods are a soft scheduling preference; they do not block other times.
 ☐ Pass ☐ Fail
 
 **E2. Edit a teacher and see conflicts update**

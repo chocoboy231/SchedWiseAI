@@ -1970,6 +1970,10 @@ function FacultyProfileModal({ faculty, sections, result, slotById, actions, onC
         <div className="text-xs text-slate-400 mb-1">Unavailable Times</div>
         <div className="text-sm text-slate-700">{(faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None"}</div>
       </div>
+      <div className="mt-3">
+        <div className="text-xs text-slate-400 mb-1">Preferred Time Slots</div>
+        <div className="text-sm text-slate-700">{(faculty.preferredTimeSlotIds || []).length ? describeSlots(faculty.preferredTimeSlotIds, slotById) : "None"}</div>
+      </div>
       {actions && (
         <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100">
           {[[actions.onSchedule, IconCalendar, "See schedule"], [actions.onGive, IconCalendarPlus, "Give classes"],
@@ -4614,6 +4618,18 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
   // some class must be (re)placed — a new subject, a new fixed time, a new
   // requirement — the schedule is flagged so it can be updated. A change of only
   // the platform codes never is: they are part of the class, not of the timetable.
+  // After a change to teachers, rooms or subjects, re-counts the current schedule's conflicts and marks it as waiting
+  // for an update (Update affected classes). trigger = { kind, reason }; triggers pile up until the next update.
+  // A locked schedule keeps its approval: the update that follows changes only the classes concerned.
+  function flagForUpdate(nextFaculty, nextSections, trigger, nextRooms) {
+    if (!result) return;
+    const violations = DEP.conflicts({ ...dataNow, faculty: nextFaculty, rooms: nextRooms || rooms, sections: nextSections }, result.genes);
+    const prev = result.needsRegeneration;
+    const triggers = ((prev && prev.triggers) || []).concat([trigger]);
+    setResult({ ...result, violations, feasible: violations.total === 0, approvalStatus: locked ? result.approvalStatus : "Pending Review",
+      needsRegeneration: { reason: trigger.reason, triggers, at: new Date().toISOString() } });
+  }
+
   function handleSaveSection(sec, isNew) {
     const next = isNew ? [...sections, sec] : sections.map(x => x.id === sec.id ? sec : x);
     const old = isNew ? null : sections.find(x => x.id === sec.id);

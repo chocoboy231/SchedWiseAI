@@ -124,6 +124,7 @@ const IconHome = (p) => <Icon {...p} d={<path d="M3 11l9-8 9 8M5 10v10a1 1 0 0 0
 const IconUsers = (p) => <Icon {...p} d={<g><circle cx="9" cy="8" r="3"/><path d="M2 20c0-3.3 3-6 7-6s7 2.7 7 6"/><circle cx="17" cy="8" r="2.5"/><path d="M22 20c0-2.5-2-4.7-5-5.5"/></g>} />;
 const IconGauge = (p) => <Icon {...p} d={<g><path d="M12 14 15 10"/><circle cx="12" cy="14" r="1.2" fill="currentColor"/><path d="M4 14a8 8 0 0 1 16 0"/></g>} />;
 const IconBook = (p) => <Icon {...p} d={<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3V4z M18 20H7a3 3 0 0 1-3-3" />} />;
+const IconFilter = (p) => <Icon {...p} d={<path d="M22 3H2l8 9.46V19l4 2v-8.54z" />} />;
 const IconCalendar = (p) => <Icon {...p} d={<g><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></g>} />;
 const IconDoor = (p) => <Icon {...p} d={<g><rect x="5" y="3" width="14" height="18" rx="1"/><circle cx="15" cy="12" r="1" fill="currentColor"/></g>} />;
 const IconBuilding = (p) => <Icon {...p} d={<g><rect x="4" y="3" width="16" height="18"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1"/></g>} />;
@@ -1920,7 +1921,9 @@ function ClassCodesModal({ sections, onDownload, onApply, onClose }) {
 
 // FacultyProfileModal: read-only profile card (status, specializations,
 // preferred days, unavailable times, and current load from the live schedule).
-function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
+// actions (optional, from the Faculty page and search): { onSchedule, onGive, onEdit, onDelete }; each closes the pop-up first.
+// Edit and Delete are not offered for a shared teacher (only the Super Admin changes them).
+function FacultyProfileModal({ faculty, sections, result, slotById, actions, onClose }) {
   const units = assignedUnits(faculty, sections, result);
   const loadPct = faculty.maxUnits > 0 ? Math.round((units / faculty.maxUnits) * 100) : 0;   // guard: a maximum of 0 would show NaN%
   return (
@@ -1931,7 +1934,7 @@ function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
         </div>
         <div>
           <div className="font-semibold text-slate-900">{faculty.name}</div>
-          {faculty.shared && <div className="text-xs text-slate-400">Also teaches for other departments</div>}
+          {faculty.shared && <div className="text-xs text-slate-400">Also teaches for other departments{actions ? ": you can give them classes, and only a Super Admin changes them" : ""}</div>}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm mb-3">
@@ -1967,6 +1970,17 @@ function FacultyProfileModal({ faculty, sections, result, slotById, onClose }) {
         <div className="text-xs text-slate-400 mb-1">Unavailable Times</div>
         <div className="text-sm text-slate-700">{(faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None"}</div>
       </div>
+      {actions && (
+        <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100">
+          {[[actions.onSchedule, IconCalendar, "See schedule"], [actions.onGive, IconCalendarPlus, "Give classes"],
+            [!faculty.shared && actions.onEdit, IconEdit, "Edit"], [!faculty.shared && actions.onDelete, IconTrash, "Delete"]].filter(a => a[0]).map(([fn, Ic, label]) => (
+            <button key={label} type="button" onClick={() => { onClose(); fn(faculty); }}
+              className={"flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 " + (label === "Delete" ? "text-rose-700" : "text-slate-700")}>
+              <Ic size={15} /> {label}
+            </button>
+          ))}
+        </div>
+      )}
     </Modal>
   );
 }
@@ -5092,11 +5106,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
             <FacultyPage faculty={faculty} sections={sections} result={result}
               onImport={SA.can(role, "uploadData") ? () => setCsvImportKind("faculty") : null}
               onAdd={() => setFacultyModal("new")}
-              onEdit={f => setFacultyModal(f)}
-              onDelete={handleDeleteFaculty}
               onViewProfile={f => setFacultyProfileModal(f)}
-              onViewSchedule={f => { setSelectedFacultyId(f.id); setScheduleTab("faculty"); setPage("schedules"); }}
-              onGiveClasses={result && SA.can(role, "editSchedule") ? f => openGive(f.id) : null}
               department={chair ? chair.department : null}
             />
           )}
@@ -5120,7 +5130,7 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
             />
           )}
 
-          {onPage("departments") && <DepartmentsPage faculty={faculty} sections={sections} result={result} />}
+          {onPage("departments") && <DepartmentsPage faculty={faculty} sections={sections} result={result} department={chair ? chair.department : null} />}
 
           {/* Super Admins set up the school's data right where they generate the schedule: the Excel importer is
               in Class Schedules' right column. */}
@@ -5181,6 +5191,12 @@ function SchoolApp({ me, privacy: serverPrivacy, onSession, onSignOut, onSignedO
       )}
       {facultyProfileModal && (
         <FacultyProfileModal faculty={facultyProfileModal} sections={sections} result={result} slotById={slotById}
+          actions={SA.canSeePage(role, "faculty") ? {
+            onSchedule: f => { setSelectedFacultyId(f.id); setScheduleTab("faculty"); setPage("schedules"); },
+            onGive: result && SA.can(role, "editSchedule") ? f => openGive(f.id) : null,
+            onEdit: f => setFacultyModal(f),
+            onDelete: f => handleDeleteFaculty(f.id),
+          } : null}
           onClose={() => setFacultyProfileModal(null)} />
       )}
       {assignmentModal && (
@@ -6221,8 +6237,6 @@ function EmploymentPill({ status }) {
   return <span className={"inline-block whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full " + (EMPLOYMENT_PILL[status] || EMPLOYMENT_PILL["Full-time"])}>{status}</span>;
 }
 
-// FacultySummary: four cards (teachers by employment, by teaching time, overloaded,
-// without classes) whose numbers and chips filter the Faculty List.
 // LoadBar: a teacher's load as a bar (the Workload Management page's, which the Faculty page took over on 2026-12-03): the
 // load % of their own maximum hours, in the colour of their load status (loadStatusFor), with a mark at the near-capacity
 // cutoff; full width at 100% and over.
@@ -6242,269 +6256,328 @@ function LoadBar({ pct, label, reason, maxUnits }) {
   );
 }
 
-function FacultySummary({ faculty, statusById, hasSchedule, filter, setFilter }) {
-  const count = test => faculty.filter(test).length;
-  // One card filter at a time; clicking the active one clears it. The sort order is kept.
-  const pick = (key, value) => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort, [key]: filter[key] === value ? "" : value });
-  const chip = (key, value, label, n) => {
-    const on = filter[key] === value;
-    return (
-      <button key={value} type="button" onClick={() => pick(key, value)} aria-pressed={on} title={"Show only: " + label}
-        className={"text-xs font-medium px-2 py-1 rounded-full border " + (on ? "bg-amber-100 border-amber-300 text-amber-900" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100")}>
-        {label} <span className="font-semibold">{n}</span>
-      </button>
-    );
-  };
-  const big = (key, value, n, color, label) => (
-    <button type="button" onClick={() => pick(key, value)} aria-pressed={filter[key] === value} title={"Show only: " + label}
-      className={"text-2xl font-bold rounded-lg px-1 -mx-1 " + (filter[key] === value ? "bg-amber-100" : "hover:bg-slate-50")} style={{ color }}>{n}</button>
+// PageHead: a page's title, one line under it, and its buttons on the right (Faculty, Subjects, Departments, Reports).
+function PageHead({ title, sub, children }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-72">
+        <h2 className="text-xl font-semibold text-[#0B1D4A]">{title}</h2>
+        {sub && <p className="text-sm text-slate-500 mt-0.5">{sub}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 no-print shrink-0">{children}</div>
+    </div>
   );
-  const box = "bg-white rounded-2xl p-5 shadow-sm border border-slate-100";
+}
+function AddButton({ onClick, label }) {
+  return (
+    <button onClick={onClick} className="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-semibold px-3.5 py-2 rounded-lg">
+      <IconPlus size={15} /> {label}
+    </button>
+  );
+}
+function FiltersButton({ onClick, count }) {
+  return (
+    <button type="button" onClick={onClick} aria-haspopup="dialog"
+      className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+      <IconFilter size={15} /> Filters{count > 0 && <span className="ml-0.5 text-[12px] font-semibold bg-amber-100 text-amber-900 rounded-full px-1.5">{count}</span>}
+    </button>
+  );
+}
+// FiltersModal: the less-used filters of a list page, in a pop-up. The choices apply at once; Clear empties them.
+function FiltersModal({ onClear, onClose, children }) {
+  return (
+    <Modal title="Filters" onClose={onClose}>
+      {children}
+      <div className="flex justify-end gap-2 mt-4">
+        <button type="button" onClick={onClear} className="text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">Clear filters</button>
+        <button type="button" onClick={onClose} className="text-sm font-semibold px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0b1d4a]">Show results</button>
+      </div>
+    </Modal>
+  );
+}
+const searchCls = "w-full sm:w-80 border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400";
+function Chip({ on, onClick, label, n, title }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} title={title}
+      className={"text-[13px] px-3 py-1.5 rounded-full border " + (on ? "bg-amber-50 border-amber-300 text-amber-900 font-semibold" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50")}>
+      {label} <span className="font-semibold">{n}</span>
+    </button>
+  );
+}
+
+// FacultyChips: quick filters over the cards (everyone, load, employment, teaching time). One chip on at a time;
+// clicking the one that is on clears it. The sort order is kept.
+function FacultyChips({ faculty, statusById, hasSchedule, filter, setFilter }) {
+  const count = test => faculty.filter(test).length;
+  const pick = (key, value) => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort, [key]: filter[key] === value ? "" : value });
   const statuses = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(s => s && count(f => f.employmentStatus === s));
   const times = E.TEACHING_TIMES.map(t => t.name).concat(["Any time"]);
   const inTime = (f, t) => { const l = teachingTimesOrAny(f.teachingTimes); return t === "Any time" ? !l.length : l.includes(t); };
-  const over = count(f => statusById[f.id].label === "Overloaded"), none = count(f => statusById[f.id].label === "Underloaded");
+  const any = ["text", "area", "time", "employment", "status"].some(k => filter[k]);
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 no-print">
-      <div className={box}>
-        <div className="text-slate-400 text-xs font-medium mb-1">Teachers</div>
-        <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} title="Show everyone"
-          className="text-2xl font-bold text-slate-900 rounded-lg px-1 -mx-1 hover:bg-slate-50">{faculty.length}</button>
-        {faculty.some(f => f.shared) && <span className="ml-2 text-xs text-slate-400">{count(f => f.shared)} of them shared</span>}
-        <div className="flex flex-wrap gap-1.5 mt-2">{statuses.map(s => chip("employment", s, s, count(f => f.employmentStatus === s)))}</div>
-      </div>
-      <div className={box}>
-        <div className="text-slate-400 text-xs font-medium mb-2">Teaching time</div>
-        <div className="flex flex-wrap gap-1.5">{times.map(t => chip("time", t, t, count(f => inTime(f, t))))}</div>
-        <div className="text-xs text-slate-400 mt-2">A teacher with two teaching times counts in both.</div>
-      </div>
-      <div className={box}>
-        <div className="text-slate-400 text-xs font-medium mb-1">Overloaded</div>
-        {hasSchedule ? big("status", "Overloaded", over, over ? "#be123c" : "#047857", "Overloaded") : <div className="text-2xl font-bold text-slate-300">—</div>}
-        <div className="text-xs text-slate-400 mt-1">{hasSchedule ? "Over their maximum hours" : "No schedule yet"}</div>
-      </div>
-      <div className={box}>
-        <div className="text-slate-400 text-xs font-medium mb-1">Without classes</div>
-        {hasSchedule ? big("status", "Underloaded", none, none ? "#475569" : "#047857", "Underloaded (no classes)") : <div className="text-2xl font-bold text-slate-300">—</div>}
-        <div className="text-xs text-slate-400 mt-1">{hasSchedule ? "No classes in the current schedule" : "No schedule yet"}</div>
-      </div>
+    <div className="flex flex-wrap gap-1.5 no-print">
+      <Chip on={!any} onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} label="Everyone" n={faculty.length} title="Show everyone" />
+      {hasSchedule && <Chip on={filter.status === "Overloaded"} onClick={() => pick("status", "Overloaded")} label="Overloaded" n={count(f => statusById[f.id].label === "Overloaded")} title="Over their maximum hours" />}
+      {hasSchedule && <Chip on={filter.status === "Underloaded"} onClick={() => pick("status", "Underloaded")} label="Without classes" n={count(f => statusById[f.id].label === "Underloaded")} title="No classes in the current schedule" />}
+      {statuses.map(s => <Chip key={s} on={filter.employment === s} onClick={() => pick("employment", s)} label={s} n={count(f => f.employmentStatus === s)} title={"Show only: " + s} />)}
+      {times.map(t => { const n = count(f => inTime(f, t)); return n ? <Chip key={t} on={filter.time === t} onClick={() => pick("time", t)} label={t} n={n} title={"Teaching time: " + t + " (a teacher with two teaching times counts in both)"} /> : null; })}
     </div>
   );
 }
 
-function FacultyPage({ faculty, sections, result, onImport, onAdd, onEdit, onDelete, onViewProfile, onViewSchedule, onGiveClasses, department }) {
-  // Each teacher's load status, worked out once per change (the list, the filters and the cards all use it).
+// FacultyCard: one teacher: initials, name, ID and employment, the load bar, subject areas and the load status.
+// Clicking it opens the Faculty Profile, which has the teacher's buttons.
+function FacultyCard({ f, status, hasSchedule, onOpen }) {
+  return (
+    <button type="button" onClick={() => onOpen(f)} data-teacher={f.id}
+      className="text-left bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md p-4 flex flex-col gap-3 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+      <span className="flex items-center gap-3 min-w-0">
+        <span className="w-9 h-9 rounded-full bg-[#E8EDF8] text-[#0B1D4A] grid place-items-center text-[13px] font-bold shrink-0">{initials(f.name)}</span>
+        <span className="min-w-0">
+          <span className="block font-semibold text-[#0B1D4A] truncate" title={listName(f)}>{listName(f)}</span>
+          <span className="block text-[13px] text-slate-500 truncate">{[f.idNumber, f.employmentStatus].filter(Boolean).join(" · ") || (f.shared ? "" : "—")}{f.shared && <SharedBadge />}</span>
+        </span>
+      </span>
+      <span className="block">
+        <span className="flex justify-between text-[13px] text-slate-600"><span>{status.assigned} of {f.maxUnits} hours</span></span>
+        <LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} />
+        {f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400 mt-1">{f.unitsElsewhere} for other departments</span>}
+      </span>
+      <span className="flex items-end justify-between gap-2 mt-auto">
+        <span className="flex flex-wrap gap-1 min-w-0">{f.specializations.map(s => <span key={s} className="text-[12px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">{s}</span>)}</span>
+        {hasSchedule && <span title={status.reason} className={"shrink-0 whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full " + status.color}>{status.label === "Underloaded" ? "Without classes" : status.label}</span>}
+      </span>
+    </button>
+  );
+}
+
+function FacultyPage({ faculty, sections, result, onImport, onAdd, onViewProfile, department }) {
+  // Each teacher's load status, worked out once per change (the cards, the chips and the filters all use it).
   const statusById = useMemo(() => Object.fromEntries(faculty.map(f => [f.id, loadStatusFor(f, sections, result, faculty)])), [faculty, sections, result]);
   const [filter, setFilter] = useState(NO_FACULTY_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const shown = filterFaculty(faculty, statusById, filter);
   const filtered = ["text", "area", "time", "employment", "status"].some(k => filter[k]);
+  const inPopup = ["area", "time", "employment", "status"].filter(k => filter[k]).length + (filter.sort !== NO_FACULTY_FILTER.sort ? 1 : 0);
   const areas = Array.from(new Set(faculty.flatMap(f => f.specializations))).sort((a, b) => a.localeCompare(b));
   const employment = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(Boolean);
   const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
   const set = (key, value) => setFilter({ ...filter, [key]: value });
+  const clear = () => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort });
+  const own = faculty.filter(f => !f.shared).length, shared = faculty.length - own;
+  const sub = department
+    ? countOf(own, "teacher") + " of " + department.name + (shared ? ", and " + countOf(shared, "shared teacher") + " who also " + (shared === 1 ? "teaches" : "teach") + " for other departments" : "")
+    : countOf(faculty.length, "teacher") + " in the school";
+  const exportCSV = () => downloadCSV("faculty.csv",
+    ["Name","ID Number","Specializations","Max Hours","Current Load (hours)","Load Status","Preferred Days","Preferred Time Slots","Teaching Time","Employment Status"],
+    shown.map(f => { const st = statusById[f.id]; return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), describeSlots(f.preferredTimeSlotIds || [], slotById), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""]; }));
+  const more = [onImport && { label: "Upload from a CSV file…", icon: IconUpload, onClick: onImport }, { label: "Download CSV (teachers shown)", icon: IconDownload, onClick: exportCSV }].filter(Boolean);
   return (
     <div className="space-y-4">
-      {/* A Dean's or Program Chair's list: their own teachers, and those shared with other departments, who are only read. */}
-      {department && faculty.some(f => f.shared) && (
-        <p className="text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3">
-          <span className="font-medium text-slate-900">{countOf(faculty.filter(f => !f.shared).length, "teacher")} of {department.name}</span>, and {countOf(faculty.filter(f => f.shared).length, "teacher")} <SharedBadge /> who also {faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach"} for other departments: you can give them classes, and only a Super Admin changes them.
-        </p>
-      )}
-      {faculty.length > 0 && (
-        <FacultySummary faculty={faculty} statusById={statusById} hasSchedule={!!result} filter={filter} setFilter={setFilter} />
-      )}
-
-      <TableShell title={"Faculty (" + faculty.length + ")"} onAdd={onAdd} addLabel="Add Faculty" onImport={onImport}
-        onExport={() => downloadCSV("faculty.csv",
-          ["Name","ID Number","Specializations","Max Hours","Current Load (hours)","Load Status","Preferred Days","Preferred Time Slots","Teaching Time","Employment Status"],
-          shown.map(f => { const st = statusById[f.id]; return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), describeSlots(f.preferredTimeSlotIds || [], slotById), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""]; }))}>
-        {/* Search, filters and sort. Export CSV exports the teachers shown. */}
-        <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print">
-          <input type="search" className={filterCls + " w-full sm:w-56"} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
-            value={filter.text} onChange={e => set("text", e.target.value)} />
-          <select className={filterCls} aria-label="Subject area" value={filter.area} onChange={e => set("area", e.target.value)}>
-            <option value="">All subject areas</option>
-            {areas.map(a => <option key={a} value={a}>{a}</option>)}
-          </select>
-          <select className={filterCls} aria-label="Teaching time" value={filter.time} onChange={e => set("time", e.target.value)}>
-            <option value="">All teaching times</option>
-            {E.TEACHING_TIMES.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
-            <option value="Any time">Any time (none set)</option>
-          </select>
-          <select className={filterCls} aria-label="Employment status" value={filter.employment} onChange={e => set("employment", e.target.value)}>
-            <option value="">All employment</option>
-            {employment.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <select className={filterCls} aria-label="Load status" value={filter.status} onChange={e => set("status", e.target.value)}
-            disabled={!result} title={result ? "" : "Generate a schedule first"}>
-            <option value="">All load statuses</option>
-            {LOAD_STATUS_FILTERS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select>
-          <select className={filterCls} aria-label="Sort" value={filter.sort} onChange={e => set("sort", e.target.value)}>
-            {FACULTY_SORTS.map(([v, label]) => <option key={v} value={v}>Sort: {label}</option>)}
-          </select>
-          <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {faculty.length}</span>
-          {filtered && (
-            <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>
-          )}
+      <PageHead title="Faculty" sub={sub}>
+        <MenuButton label="More" items={more} />
+        {onAdd && <AddButton onClick={onAdd} label="Add Faculty" />}
+      </PageHead>
+      <div className="flex flex-wrap items-center gap-2 no-print">
+        <input type="search" className={searchCls} placeholder="Search name, ID number or subject area" aria-label="Search faculty"
+          value={filter.text} onChange={e => set("text", e.target.value)} />
+        <FiltersButton onClick={() => setFiltersOpen(true)} count={inPopup} />
+        <span className="text-xs text-slate-500" aria-live="polite">Showing {shown.length} of {faculty.length}</span>
+        {filtered && <button type="button" onClick={clear} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
+      </div>
+      {faculty.length > 0 && <FacultyChips faculty={faculty} statusById={statusById} hasSchedule={!!result} filter={filter} setFilter={setFilter} />}
+      {shown.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-100 px-6 py-10 text-center text-sm text-slate-400">
+          {faculty.length === 0 ? (department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules.") : "No teacher matches these filters."}
+          {filtered && <button type="button" onClick={clear} className="ml-2 text-blue-800 hover:underline">Clear filters</button>}
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-              <th className="px-6 py-3 font-medium">Name</th><th className="px-6 py-3 font-medium whitespace-nowrap">ID Number</th><th className="px-6 py-3 font-medium">Specializations</th>
-              <th className="px-6 py-3 font-medium">Current Load</th><th className="px-6 py-3 font-medium">Status</th>
-              <th className="px-6 py-3 font-medium">Preferred Days</th><th className="px-6 py-3 font-medium">Preferred Times</th><th className="px-6 py-3 font-medium">Teaching Time</th><th className="px-6 py-3 font-medium"></th>
-            </tr></thead>
-            <tbody>
-              {shown.length === 0 && (
-                <tr><td colSpan={9} className="px-6 py-10 text-center text-sm text-slate-400">
-                  {faculty.length === 0 ? (department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules.") : "No teacher matches these filters."}
-                  {filtered && <button type="button" onClick={() => setFilter({ ...NO_FACULTY_FILTER, sort: filter.sort })} className="ml-2 text-blue-800 hover:underline">Clear filters</button>}
-                </td></tr>
-              )}
-              {shown.map(f => {
-                const status = statusById[f.id];
-                return (
-                  <tr key={f.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                    <td className="px-6 py-3 font-medium text-slate-900">{listName(f)}{f.shared && <SharedBadge />}</td>
-                    <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{f.idNumber || "—"}</td>
-                    <td className="px-6 py-3 text-slate-500">{f.specializations.join(", ")}</td>
-                    <td className="px-6 py-3 text-slate-500">{status.assigned}/{f.maxUnits} hours{f.unitsElsewhere > 0 && <span className="block text-[12px] text-slate-400">{f.unitsElsewhere} for other departments</span>}<LoadBar pct={status.pct} label={status.label} reason={status.reason} maxUnits={f.maxUnits} /></td>
-                    <td className="px-6 py-3"><EmploymentPill status={f.employmentStatus} /></td>
-                    <td className="px-6 py-3 text-slate-500">{f.preferredDays.join(", ")}</td>
-                    <td className="px-6 py-3 text-slate-500">{(f.preferredTimeSlotIds || []).length ? describeSlots(f.preferredTimeSlotIds, slotById) : "None"}</td>
-                    <td className="px-6 py-3 text-slate-500">{teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"}</td>
-                    <td className="px-6 py-3 text-right whitespace-nowrap">
-                      <button onClick={()=>onViewProfile(f)} title="View Profile" className="text-slate-400 hover:text-blue-800 p-1"><IconEye size={15}/></button>
-                      <button onClick={()=>onViewSchedule(f)} title="View Schedule" className="text-slate-400 hover:text-blue-600 p-1"><IconCalendar size={15}/></button>
-                      {onGiveClasses && <button onClick={()=>onGiveClasses(f)} title="Give classes" className="text-slate-400 hover:text-blue-600 p-1"><IconCalendarPlus size={15}/></button>}
-                      {!f.shared && <button onClick={()=>onEdit(f)} title="Edit" className="text-slate-400 hover:text-blue-600 p-1"><IconEdit size={15}/></button>}
-                      {!f.shared && <button onClick={()=>onDelete(f.id)} title="Delete" className="text-slate-400 hover:text-rose-700 p-1"><IconTrash size={15}/></button>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      ) : (
+        <div className="grid gap-3.5 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
+          {shown.map(f => <FacultyCard key={f.id} f={f} status={statusById[f.id]} hasSchedule={!!result} onOpen={onViewProfile} />)}
         </div>
-      </TableShell>
+      )}
+      {filtersOpen && (
+        <FiltersModal onClose={() => setFiltersOpen(false)} onClear={() => setFilter({ ...NO_FACULTY_FILTER, text: filter.text })}>
+          <Field label="Subject area">
+            <select className={inputCls} value={filter.area} onChange={e => set("area", e.target.value)}>
+              <option value="">All subject areas</option>
+              {areas.map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </Field>
+          <Field label="Teaching time">
+            <select className={inputCls} value={filter.time} onChange={e => set("time", e.target.value)}>
+              <option value="">All teaching times</option>
+              {E.TEACHING_TIMES.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
+              <option value="Any time">Any time (none set)</option>
+            </select>
+          </Field>
+          <Field label="Employment status">
+            <select className={inputCls} value={filter.employment} onChange={e => set("employment", e.target.value)}>
+              <option value="">All employment</option>
+              {employment.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label={"Load status" + (result ? "" : " (generate a schedule first)")}>
+            <select className={inputCls} value={filter.status} onChange={e => set("status", e.target.value)} disabled={!result}>
+              <option value="">All load statuses</option>
+              {LOAD_STATUS_FILTERS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+          </Field>
+          <Field label="Sort">
+            <select className={inputCls} value={filter.sort} onChange={e => set("sort", e.target.value)}>
+              {FACULTY_SORTS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+          </Field>
+        </FiltersModal>
+      )}
     </div>
   );
 }
 
-// SubjectsPage: subject/section table (School Year, Major/Minor, Year Level,
-// Semester, Class Type, Fixed Time columns) with School Year / Category /
-// Year Level filters, plus a warning box for prerequisite-order problems.
-// Note: filters only change what is SHOWN — every listed subject is scheduled.
-function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCodes, department }) {
-  const curriculumIssues = validateCurriculumSequence(sections);
-  // Filters (only affect what's displayed, not what gets scheduled).
-  const [yearFilter, setYearFilter] = useState("all");
-  const [syFilter, setSyFilter] = useState("all");
-  const [catFilter, setCatFilter] = useState("all");
-  const [progFilter, setProgFilter] = useState("all");
-  const programs = Array.from(new Set(sections.map(s => s.program).filter(Boolean))).sort();
-  const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
-  const schoolYears = Array.from(new Set(sections.map(s => s.schoolYear).filter(Boolean))).sort();
-  const shown = sections.filter(s =>
-    (yearFilter === "all" || String(s.yearLevel) === yearFilter) &&
-    (syFilter === "all" || s.schoolYear === syFilter) &&
-    (catFilter === "all" || s.category === catFilter) &&
-    (progFilter === "all" || s.program === progFilter));
+// SubjectsPage: the curriculum as a board, one column per year level and one card per subject (the classes with the same
+// program, code and year level). A card opens SubjectClassesModal with every class's details and its Edit / Delete.
+// Search, and the School Year / Program / Category filters (in a pop-up), only change what is SHOWN: every listed class is
+// scheduled. Prerequisite-order problems are one line that opens their list.
+const NO_SUBJECT_FILTER = { text: "", sy: "", program: "", category: "" };
+function TypeChip({ s }) {
+  return <span className={"shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full " + (E.isOnline(s) ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800")}>{classTypeLabel(s)}</span>;
+}
+function SubjectClassesModal({ group, onEdit, onDelete, onClose }) {
+  const s = group.items[0], slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
+  const row = (label, value) => <div><div className="text-xs text-slate-400 mb-0.5">{label}</div><div className="font-medium text-slate-800">{value || "—"}</div></div>;
   return (
-    <div className="space-y-4">
-      {curriculumIssues.length > 0 && (
-        <div className="bg-orange-50 border border-orange-100 rounded-2xl p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <IconAlertCircle size={18} className="text-orange-700" />
-            <h3 className="font-semibold text-slate-900 text-sm">Curriculum Prerequisite Issues</h3>
-          </div>
-          <ul className="space-y-1">
-            {curriculumIssues.map((iss, i) => (
-              <li key={i} className="text-sm text-orange-800 flex items-start gap-2">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />{iss.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="text-sm text-slate-500 flex items-center gap-2">School Year:
-          <select className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white" value={syFilter} onChange={e => setSyFilter(e.target.value)}>
-            <option value="all">All</option>
-            {schoolYears.map(y => <option key={y} value={y}>SY {y}</option>)}
-          </select>
-        </label>
-        <label className="text-sm text-slate-500 flex items-center gap-2">Program:
-          <select className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white" value={progFilter} onChange={e => setProgFilter(e.target.value)}>
-            <option value="all">All</option>
-            {programs.map(pr => <option key={pr} value={pr}>{pr}</option>)}
-          </select>
-        </label>
-        <label className="text-sm text-slate-500 flex items-center gap-2">Category:
-          <select className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white" value={catFilter} onChange={e => setCatFilter(e.target.value)}>
-            <option value="all">All</option><option value="Major">Major</option><option value="Minor">Minor</option>
-          </select>
-        </label>
+    <Modal title={s.subjectCode + " · " + s.subjectName} onClose={onClose} wide>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm mb-4">
+        {row("Program", s.program)}{row("Year level", yearLabel(s.yearLevel))}{row("Category", s.category)}
+        {row("Units (hours a week)", s.units + " (" + countOf(E.hoursOf(s), "hour") + ")")}{row("Specialization", s.requiredSpecialization)}{row("Prerequisite", s.prerequisiteCode)}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-slate-500">Year Level:</span>
-        {[["all", "All"], ["1", "1st Year"], ["2", "2nd Year"], ["3", "3rd Year"], ["4", "4th Year"]].map(([val, lbl]) => (
-          <button key={val} onClick={() => setYearFilter(val)}
-            className={"text-sm font-medium px-3 py-1.5 rounded-lg " + (yearFilter === val ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")}>
-            {lbl} <span className={yearFilter === val ? "opacity-75" : "text-slate-500"}>({val === "all" ? sections.length : sections.filter(s => String(s.yearLevel) === val).length})</span>
-          </button>
+      <div className="text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E] mb-2">{countOf(group.items.length, "section")}</div>
+      <div className="border border-slate-100 rounded-xl divide-y divide-slate-100">
+        {group.items.map(x => (
+          <div key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
+            <span className="font-semibold text-[#0B1D4A] w-28">{x.sectionName}</span>
+            <span className="text-slate-500">{[x.schoolYear && "SY " + x.schoolYear, x.semester].filter(Boolean).join(" · ") || "—"}</span>
+            <TypeChip s={x} />
+            <span className="text-slate-500">{x.enrolledStudents} enrolled</span>
+            {x.fixedSlotId != null && <span className="text-slate-500">📌 {describeSlots([x.fixedSlotId], slotById)}</span>}
+            <span className="ml-auto flex">
+              <button onClick={() => { onClose(); onEdit(x); }} title="Edit" aria-label={"Edit " + x.subjectCode + " " + x.sectionName} className="text-slate-400 hover:text-blue-600 p-1.5"><IconEdit size={15}/></button>
+              <button onClick={() => { onClose(); onDelete(x.id); }} title="Delete" aria-label={"Delete " + x.subjectCode + " " + x.sectionName} className="text-slate-400 hover:text-rose-700 p-1.5"><IconTrash size={15}/></button>
+            </span>
+          </div>
         ))}
       </div>
+    </Modal>
+  );
+}
+function SubjectsPage({ sections, onImport, onAdd, onEdit, onDelete, onClassCodes, department }) {
+  const curriculumIssues = validateCurriculumSequence(sections);
+  const [filter, setFilter] = useState(NO_SUBJECT_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [openKey, setOpenKey] = useState(null);
+  const programs = Array.from(new Set(sections.map(s => s.program).filter(Boolean))).sort();
+  const schoolYears = Array.from(new Set(sections.map(s => s.schoolYear).filter(Boolean))).sort();
+  const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
+  const q = filter.text.trim().toLowerCase();
+  const shown = sections.filter(s =>
+    (!filter.sy || s.schoolYear === filter.sy) && (!filter.program || s.program === filter.program) && (!filter.category || s.category === filter.category) &&
+    (!q || [s.subjectCode, s.subjectName, s.sectionName].some(v => String(v || "").toLowerCase().includes(q))));
+  const groups = [];
+  const byKey = {};
+  shown.forEach(s => {
+    const key = [s.program || "", s.subjectCode, s.yearLevel].join("|");
+    if (!byKey[key]) { byKey[key] = { key, items: [] }; groups.push(byKey[key]); }
+    byKey[key].items.push(s);
+  });
+  groups.sort((a, b) => a.items[0].subjectCode.localeCompare(b.items[0].subjectCode));
+  const columns = [1, 2, 3, 4].map(y => ({ name: yearLabel(y), groups: groups.filter(g => Number(g.items[0].yearLevel) === y) }));
+  const other = groups.filter(g => !YEAR_LABELS[g.items[0].yearLevel]);
+  if (other.length) columns.push({ name: "Other", groups: other });
+  const open = openKey && byKey[openKey];
+  const set = (key, value) => setFilter({ ...filter, [key]: value });
+  const inPopup = ["sy", "program", "category"].filter(k => filter[k]).length;
+  const subjectsN = new Set(sections.map(s => [s.program || "", s.subjectCode, s.yearLevel].join("|"))).size;
+  const sub = countOf(subjectsN, "subject") + ", " + countOf(sections.length, "class", "classes") + (department && department.programs.length ? " in " + department.programs.join(", ") + " (" + department.name + ")" : "");
+  const exportCSV = () => downloadCSV("subjects.csv",
+    ["Program","School Year","Category","Code","Subject","Section","Year Level","Semester","Units","Hours a week","Specialization","Class Type","Fixed Time","Enrolled","Prerequisite"].concat(E.PLATFORMS.map(p => p.header)),
+    shown.map(s => [s.program || "", s.schoolYear || "", s.category || "", s.subjectCode, s.subjectName, s.sectionName, yearLabel(s.yearLevel), s.semester || "", s.units, E.hoursOf(s), s.requiredSpecialization, classTypeLabel(s),
+      s.fixedSlotId != null ? describeSlots([s.fixedSlotId], slotById) : "", s.enrolledStudents, s.prerequisiteCode || ""].concat(codeValues(s))));
+  const more = [onImport && { label: "Upload from a CSV file…", icon: IconUpload, onClick: onImport }, { label: "Download CSV (classes shown)", icon: IconDownload, onClick: exportCSV },
+    onClassCodes && { label: "Class codes…", icon: IconKey, onClick: onClassCodes }].filter(Boolean);
+  return (
+    <div className="space-y-4">
+      <PageHead title="Subjects" sub={sub}>
+        <MenuButton label="More" items={more} />
+        {onAdd && <AddButton onClick={onAdd} label="Add Subject" />}
+      </PageHead>
       {department && !department.programs.length && <p className="text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3">{department.name} has no program yet. Ask a Super Admin to add its programs on the Accounts page.</p>}
-      <TableShell title={"Subjects / Sections (" + shown.length + ")"} onAdd={onAdd} addLabel="Add Subject" onImport={onImport}
-        extra={onClassCodes && <ClassCodesButton onClick={onClassCodes} />}
-        onExport={() => downloadCSV("subjects.csv",
-          ["Program","School Year","Category","Code","Subject","Section","Year Level","Semester","Units","Hours a week","Specialization","Class Type","Fixed Time","Enrolled","Prerequisite"].concat(E.PLATFORMS.map(p => p.header)),
-          shown.map(s => [s.program || "", s.schoolYear || "", s.category || "", s.subjectCode, s.subjectName, s.sectionName, yearLabel(s.yearLevel), s.semester || "", s.units, E.hoursOf(s), s.requiredSpecialization, classTypeLabel(s),
-            s.fixedSlotId != null ? describeSlots([s.fixedSlotId], slotById) : "", s.enrolledStudents, s.prerequisiteCode || ""].concat(codeValues(s))))}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-              <th className="px-6 py-3 font-medium">Program</th><th className="px-6 py-3 font-medium">School Year</th><th className="px-6 py-3 font-medium">Category</th>
-              <th className="px-6 py-3 font-medium">Code</th><th className="px-6 py-3 font-medium">Subject</th>
-              <th className="px-6 py-3 font-medium">Section</th><th className="px-6 py-3 font-medium">Year Level</th>
-              <th className="px-6 py-3 font-medium">Semester</th><th className="px-6 py-3 font-medium">Units (hours)</th>
-              <th className="px-6 py-3 font-medium">Specialization</th><th className="px-6 py-3 font-medium">Class Type</th>
-              <th className="px-6 py-3 font-medium">Fixed Time</th><th className="px-6 py-3 font-medium">Prerequisite</th>
-              <th className="px-6 py-3 font-medium">Enrolled</th><th className="px-6 py-3 font-medium"></th>
-            </tr></thead>
-            <tbody>
-              {shown.map(s => (
-                <tr key={s.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                  <td className="px-6 py-3 text-slate-700 font-medium">{s.program || "—"}</td>
-                  <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{s.schoolYear ? "SY " + s.schoolYear : "—"}</td>
-                  <td className="px-6 py-3">
-                    <span className={"text-xs font-medium px-2 py-1 rounded-full " + (s.category === "Minor" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700")}>{s.category || "—"}</span>
-                  </td>
-                  <td className="px-6 py-3 font-medium text-slate-900">{s.subjectCode}</td>
-                  <td className="px-6 py-3 text-slate-500">{s.subjectName}</td>
-                  <td className="px-6 py-3 text-slate-500">{s.sectionName}</td>
-                  <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{yearLabel(s.yearLevel)}</td>
-                  <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{s.semester || "—"}</td>
-                  <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{s.units} <span className="text-[12px] text-slate-400">({countOf(E.hoursOf(s), "hour")})</span></td>
-                  <td className="px-6 py-3 text-slate-500">{s.requiredSpecialization}</td>
-                  <td className="px-6 py-3">
-                    <span className={"text-xs font-medium px-2 py-1 rounded-full " + (E.isOnline(s) ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800")}>{classTypeLabel(s)}</span>
-                  </td>
-                  <td className="px-6 py-3 text-slate-500 whitespace-nowrap">{s.fixedSlotId != null ? "📌 " + describeSlots([s.fixedSlotId], slotById) : "—"}</td>
-                  <td className="px-6 py-3 text-slate-500">{s.prerequisiteCode || "—"}</td>
-                  <td className="px-6 py-3 text-slate-500">{s.enrolledStudents}</td>
-                  <td className="px-6 py-3 text-right whitespace-nowrap">
-                    <button onClick={()=>onEdit(s)} title="Edit" aria-label={"Edit " + s.subjectCode + " " + s.sectionName} className="text-slate-400 hover:text-blue-600 p-1"><IconEdit size={15}/></button>
-                    <button onClick={()=>onDelete(s.id)} title="Delete" aria-label={"Delete " + s.subjectCode + " " + s.sectionName} className="text-slate-400 hover:text-rose-700 p-1"><IconTrash size={15}/></button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {curriculumIssues.length > 0 && (
+        <div className="flex items-center gap-3 bg-orange-50 border border-orange-100 text-orange-900 rounded-2xl px-4 py-3 text-sm">
+          <IconAlertCircle size={18} className="text-orange-700 shrink-0" />
+          <span className="flex-1"><span className="font-semibold">{countOf(curriculumIssues.length, "prerequisite issue")}</span> · a subject is offered before the subject it needs.</span>
+          <button type="button" onClick={() => setIssuesOpen(true)} className={OV_LINK}>See them</button>
         </div>
-      </TableShell>
+      )}
+      <div className="flex flex-wrap items-center gap-2 no-print">
+        <input type="search" className={searchCls} placeholder="Search a code, subject or section" aria-label="Search subjects"
+          value={filter.text} onChange={e => set("text", e.target.value)} />
+        <FiltersButton onClick={() => setFiltersOpen(true)} count={inPopup} />
+        <span className="text-xs text-slate-500" aria-live="polite">Showing {countOf(shown.length, "class", "classes")} of {sections.length}</span>
+        {(q || inPopup > 0) && <button type="button" onClick={() => setFilter(NO_SUBJECT_FILTER)} className="text-xs font-medium text-blue-800 hover:underline">Clear filters</button>}
+      </div>
+      {sections.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-100 px-6 py-10 text-center text-sm text-slate-400">No subjects yet. Press Add Subject{department ? "" : ", or upload your school's data on Class Schedules"}.</div>
+      ) : (
+        <div className={"grid gap-3.5 items-start grid-cols-1 sm:grid-cols-2 " + (columns.length > 4 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+          {columns.map(c => (
+            <section key={c.name} aria-label={c.name} className="bg-[#F6F8FB] rounded-2xl p-3 min-w-0">
+              <h3 className="flex justify-between px-1 mb-1 text-sm font-semibold text-[#0B1D4A]">{c.name}<span className="font-normal text-slate-500">{c.groups.length}</span></h3>
+              {c.groups.length === 0 && <p className="px-1 py-2 text-[13px] text-slate-400">{shown.length < sections.length ? "None matches" : "No subject"}</p>}
+              {c.groups.map(g => {
+                const s = g.items[0], fixed = g.items.some(x => x.fixedSlotId != null);
+                return (
+                  <button key={g.key} type="button" onClick={() => setOpenKey(g.key)} data-subject={s.subjectCode}
+                    className="mt-2 w-full text-left bg-white border border-[#E6EAF1] rounded-xl px-3 py-2.5 text-[13px] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+                    <span className="flex items-center justify-between gap-2"><span className="font-bold text-[#0B1D4A]">{s.subjectCode}</span><TypeChip s={s} /></span>
+                    <span className="block mt-1 text-slate-700">{s.subjectName}</span>
+                    <span className="block mt-1.5 text-slate-500">{countOf(g.items.length, "section")} · {countOf(E.hoursOf(s), "hour")}{s.program && !department ? " · " + s.program : ""}{fixed ? " · 📌" : ""}</span>
+                  </button>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+      )}
+      {open && <SubjectClassesModal group={open} onEdit={onEdit} onDelete={onDelete} onClose={() => setOpenKey(null)} />}
+      {issuesOpen && (
+        <Modal title="Curriculum prerequisite issues" onClose={() => setIssuesOpen(false)}>
+          <ul className="space-y-1.5">
+            {curriculumIssues.map((iss, i) => (
+              <li key={i} className="text-sm text-orange-800 flex items-start gap-2"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />{iss.text}</li>
+            ))}
+          </ul>
+        </Modal>
+      )}
+      {filtersOpen && (
+        <FiltersModal onClose={() => setFiltersOpen(false)} onClear={() => setFilter({ ...NO_SUBJECT_FILTER, text: filter.text })}>
+          <Field label="School year">
+            <select className={inputCls} value={filter.sy} onChange={e => set("sy", e.target.value)}>
+              <option value="">All</option>{schoolYears.map(y => <option key={y} value={y}>SY {y}</option>)}
+            </select>
+          </Field>
+          <Field label="Program">
+            <select className={inputCls} value={filter.program} onChange={e => set("program", e.target.value)}>
+              <option value="">All</option>{programs.map(pr => <option key={pr} value={pr}>{pr}</option>)}
+            </select>
+          </Field>
+          <Field label="Category">
+            <select className={inputCls} value={filter.category} onChange={e => set("category", e.target.value)}>
+              <option value="">All</option><option value="Major">Major</option><option value="Minor">Minor</option>
+            </select>
+          </Field>
+        </FiltersModal>
+      )}
     </div>
   );
 }
@@ -6607,126 +6680,98 @@ function computeAllDepartments(faculty, sections, result) {
   return { allSpecs, deptStats, avgLoadPct, issues };
 }
 
-// DepartmentsPage: summary cards, the "Issues Requiring Attention" box, and a
-// table where clicking a row expands it (the `expanded` object remembers
-// which rows are open) to show a workload chart and per-faculty statuses.
-function DepartmentsPage({ faculty, sections, result }) {
-  const [expanded, setExpanded] = useState({});
-  const { allSpecs, deptStats, avgLoadPct, issues } = computeAllDepartments(faculty, sections, result);
-  const totalFaculty = faculty.length;
-
-  function toggle(spec) { setExpanded(prev => ({ ...prev, [spec]: !prev[spec] })); }
-
+// DepartmentsPage: the subject areas as cards (problem areas first), with three numbers on top. A card opens its teachers'
+// hours and what to do about its problems. department: a Dean's or Program Chair's: only the subject areas of their own
+// classes, with the teachers who teach them (shared ones included).
+const AREA_TODO = {
+  noQualifiedFaculty: "Open Faculty and add this subject area to a teacher who can teach it, or add a new teacher. Then update the schedule.",
+  overloads: "Open the overloaded teacher on Faculty and give one of their classes to a teacher with room (Give classes). Then update the schedule.",
+  conflicts: "Open Conflict Detection: the class in conflict opens on the Weekly Timetable, where you can move it.",
+};
+function areaState(stats) {
+  if (stats.noQualifiedFaculty) return { label: "No qualified teacher", color: "text-rose-700 bg-rose-50", problem: true };
+  if (stats.overloads > 0) return { label: "Overloaded teacher", color: "text-rose-700 bg-rose-50", problem: true };
+  if (stats.conflicts > 0) return { label: "Conflict", color: "text-orange-700 bg-orange-50", problem: true };
+  if (!stats.deptSections.length) return { label: "No classes", color: "text-slate-600 bg-slate-100" };
+  return { label: "All good", color: "text-emerald-700 bg-emerald-50" };
+}
+function AreaModal({ spec, stats, issues, onClose }) {
+  return (
+    <Modal title={spec} onClose={onClose} wide>
+      <p className="text-sm text-slate-500 -mt-2 mb-4">{countOf(stats.deptFaculty.length, "teacher")} · {countOf(stats.deptSections.length, "class", "classes")} · load {stats.loadPct}%</p>
+      {issues.length > 0 && (
+        <div className="space-y-2 mb-4">
+          {issues.map((iss, i) => (
+            <div key={i} className="bg-orange-50 border border-orange-100 rounded-xl px-4 py-3 text-sm">
+              <div className="font-medium text-orange-900">{iss.text}</div>
+              <div className="text-slate-700 mt-1"><span className="font-semibold">What to do:</span> {AREA_TODO[iss.kind]}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E] mb-2">Hours per teacher</div>
+      {stats.facultyStats.length === 0 ? <p className="text-sm text-slate-500">No teacher lists {spec} as a specialization yet.</p> : (
+        <div className="space-y-2">
+          {stats.facultyStats.map(fs => (
+            <div key={fs.faculty.id} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-3 text-sm">
+              <span className="truncate text-slate-800" title={fs.faculty.name}>{fs.faculty.name}</span>
+              <LoadBar pct={fs.pct} label={fs.status} reason={fs.reason} maxUnits={fs.faculty.maxUnits} />
+              <span className="flex items-center gap-2 justify-end"><span className="text-slate-500 tabular-nums">{fs.assigned}/{fs.faculty.maxUnits} h</span>
+                <span title={fs.reason} className={"text-xs font-medium px-2 py-1 rounded-full whitespace-nowrap " + fs.color}>{fs.status}</span></span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}
+function DepartmentsPage({ faculty, sections, result, department }) {
+  const [openSpec, setOpenSpec] = useState(null);
+  const all = computeAllDepartments(faculty, sections, result);
+  const mine = department ? new Set(sections.map(s => s.requiredSpecialization).filter(Boolean)) : null;
+  const deptStats = mine ? all.deptStats.filter(d => mine.has(d.spec)) : all.deptStats;
+  const kindOf = d => [d.stats.noQualifiedFaculty && "noQualifiedFaculty", d.stats.overloads > 0 && "overloads", d.stats.conflicts > 0 && "conflicts"].filter(Boolean);
+  const issuesOf = d => {
+    const texts = all.issues.filter(i => i.spec === d.spec).map(i => i.text);
+    return kindOf(d).map((kind, i) => ({ kind, text: texts[i] }));
+  };
+  const rows = deptStats.map(d => ({ ...d, state: areaState(d.stats) }))
+    .sort((a, b) => (b.state.problem ? 1 : 0) - (a.state.problem ? 1 : 0) || a.spec.localeCompare(b.spec));
+  const attention = rows.filter(r => r.state.problem).length;
+  const avg = deptStats.length ? Math.round(deptStats.reduce((s, d) => s + d.stats.loadPct, 0) / deptStats.length) : 0;
+  const open = openSpec && rows.find(r => r.spec === openSpec);
+  const exportCSV = () => downloadCSV("department_summary.csv", ["Specialization","Faculty","Sections","Teaching Load","Overloads","Conflicts"],
+    deptStats.map(({ spec, stats }) => [spec, stats.deptFaculty.length, stats.deptSections.length, stats.loadPct + "%", stats.overloads, stats.conflicts]));
+  const barColor = pct => pct > 100 ? "bg-rose-500" : pct >= LOAD_RULES.nearCapacityPct ? "bg-orange-400" : "bg-[#1E3A8A]";
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Departments" value={allSpecs.length} />
-        <StatCard label="Total Faculty" value={totalFaculty} />
-        <StatCard label="Average Teaching Load" value={result ? avgLoadPct + "%" : "—"} color={result && avgLoadPct > 100 ? "#c0392b" : undefined} />
-        <StatCard label="Open Issues" value={issues.length} color={issues.length > 0 ? "#c0392b" : "#047857"} />
+      <PageHead title={department ? "Subject areas of " + department.name : "Departments"}
+        sub={department ? "Who teaches your subject areas and how full they are" : "Subject areas across the school: who teaches them and how full they are"}>
+        <button onClick={exportCSV} className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"><IconDownload size={15} /> Download CSV</button>
+      </PageHead>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <StatTile label="Subject areas" icon={IconBuilding} value={rows.length} sub={countOf(faculty.length, "teacher")} />
+        <StatTile label="Average load" icon={IconGauge} tone={result && avg > 100 ? "bad" : "info"} value={result ? avg + "%" : "—"} sub={result ? "of the teachers' maximum hours" : "No schedule yet"} />
+        <StatTile label="Need attention" icon={attention ? IconAlert : IconCheckCircle} tone={attention ? "warn" : "ok"} value={attention} sub={attention ? "open a card to see what to do" : "nothing to fix"} />
       </div>
-
-      {issues.length > 0 && (
-        <div className="bg-orange-50 border border-orange-100 rounded-2xl p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <IconAlertCircle size={18} className="text-orange-700" />
-            <h3 className="font-semibold text-slate-900 text-sm">Issues Requiring Attention</h3>
-          </div>
-          <ul className="space-y-1.5">
-            {issues.map((issue, idx) => (
-              <li key={idx} className="text-sm text-orange-800 flex items-start gap-2">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />
-                {issue.text}
-              </li>
-            ))}
-          </ul>
+      {rows.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-100 px-6 py-10 text-center text-sm text-slate-400">No subject areas yet: they come from the teachers' specializations and the subjects.</div>
+      ) : (
+        <div className="grid gap-3.5 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
+          {rows.map(({ spec, stats, state }) => (
+            <button key={spec} type="button" onClick={() => setOpenSpec(spec)} data-area={spec}
+              className="text-left bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+              <span className="flex items-start justify-between gap-2"><span className="font-semibold text-[#0B1D4A]">{spec}</span>
+                <span className={"shrink-0 text-xs font-medium px-2 py-1 rounded-full " + state.color}>{state.label}</span></span>
+              <span className="block text-[13px] text-slate-500 mt-1">{countOf(stats.deptFaculty.length, "teacher")} · {countOf(stats.deptSections.length, "class", "classes")}</span>
+              <span className="flex justify-between text-[13px] text-slate-600 mt-3"><span>Load</span><span className="tabular-nums">{result ? stats.loadPct + "%" : "—"}</span></span>
+              <span className="block h-2 rounded-full bg-slate-100 overflow-hidden mt-1.5" aria-hidden="true">
+                <span className={"block h-full rounded-full " + barColor(stats.loadPct)} style={{ width: (result ? Math.min(100, stats.loadPct) : 0) + "%" }} /></span>
+            </button>
+          ))}
         </div>
       )}
-      {issues.length === 0 && result && (
-        <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-4 flex items-center gap-2">
-          <IconCheckCircle size={18} className="text-emerald-700" />
-          <span className="text-sm text-emerald-800 font-medium">No department issues detected in the current schedule.</span>
-        </div>
-      )}
-
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100">
-          <h2 className="font-semibold text-slate-900">Departments (by specialization)</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Click a specialization area to view detailed workload and issues.</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100">
-              <th className="px-6 py-3 font-medium">Specialization Area</th>
-              <th className="px-6 py-3 font-medium">Faculty</th>
-              <th className="px-6 py-3 font-medium">Sections</th>
-              <th className="px-6 py-3 font-medium">Teaching Load</th>
-              <th className="px-6 py-3 font-medium">Overloads</th>
-              <th className="px-6 py-3 font-medium">Conflicts</th>
-              <th className="px-6 py-3 font-medium"></th>
-            </tr></thead>
-            <tbody>
-              {deptStats.map(({ spec, stats }) => (
-                <React.Fragment key={spec}>
-                  <tr onClick={() => toggle(spec)} className="border-b border-slate-50 hover:bg-slate-50/50 cursor-pointer">
-                    <td className="px-6 py-3 font-medium text-slate-900 flex items-center gap-2">
-                      <IconChevronDown size={14} className={"text-slate-400 transition-transform " + (expanded[spec] ? "rotate-180" : "")} />
-                      {spec}
-                    </td>
-                    <td className="px-6 py-3 text-slate-500">{stats.deptFaculty.length}</td>
-                    <td className="px-6 py-3 text-slate-500">{stats.deptSections.length}</td>
-                    <td className="px-6 py-3 text-slate-500">{result ? stats.loadPct + "%" : "—"}</td>
-                    <td className="px-6 py-3">
-                      {stats.overloads > 0
-                        ? <span className="text-xs font-medium px-2 py-1 rounded-full text-rose-700 bg-rose-50">{stats.overloads} overloaded</span>
-                        : <span className="text-xs font-medium px-2 py-1 rounded-full text-slate-400 bg-slate-50">—</span>}
-                    </td>
-                    <td className="px-6 py-3">
-                      {stats.conflicts > 0
-                        ? <span className="text-xs font-medium px-2 py-1 rounded-full text-rose-700 bg-rose-50">{stats.conflicts}</span>
-                        : <span className="text-xs font-medium px-2 py-1 rounded-full text-emerald-700 bg-emerald-50">0</span>}
-                    </td>
-                    <td className="px-6 py-3 text-right text-xs text-slate-400">{expanded[spec] ? "Hide" : "Details"}</td>
-                  </tr>
-                  {expanded[spec] && (
-                    <tr className="bg-slate-50/60">
-                      <td colSpan={7} className="px-6 py-5">
-                        {stats.deptFaculty.length === 0 ? (
-                          <div className="text-sm text-slate-500">No faculty members currently list {spec} as a specialization.</div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div>
-                              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Assigned Hours per Teacher</h4>
-                              <BarChart
-                                data={stats.facultyStats.map(fs => ({ label: fs.faculty.name, value: fs.assigned }))}
-                                colorFn={(d, i) => "#1e3a8a"}
-                              />
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {stats.facultyStats.map(fs => {
-                                const badgeColor = fs.color;   // same colours as every other page
-                                return (
-                                  <div key={fs.faculty.id} className="flex items-center justify-between bg-white border border-slate-100 rounded-lg px-3 py-2">
-                                    <div>
-                                      <div className="text-sm font-medium text-slate-900">{fs.faculty.name}</div>
-                                      <div className="text-xs text-slate-400">{fs.assigned}/{fs.faculty.maxUnits} hours ({fs.pct}%)</div>
-                                    </div>
-                                    <span title={fs.reason} className={"text-xs font-medium px-2 py-1 rounded-full " + badgeColor}>{fs.status}</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {open && <AreaModal spec={open.spec} stats={open.stats} issues={issuesOf(open)} onClose={() => setOpenSpec(null)} />}
     </div>
   );
 }
@@ -8067,7 +8112,9 @@ function RoomHeatmap({ rooms, sections, result }) {
 // Room Utilization + heatmap, Department Summary, Conflict Report), each
 // exportable to CSV, plus "Print All Reports" for a PDF.
 // department: a Dean's or Program Chair's: the reports are of their department only.
+const REPORT_TABS = [["load", "Teaching load"], ["rooms", "Room use"], ["areas", "Subject area summary"], ["conflicts", "Conflicts"]];
 function ReportsPage({ faculty, rooms, sections, result, department }) {
+  const [tab, setTab] = useState("load");
   if (!result) {
     return <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center text-slate-400">{department ? "Reports appear here once a Super Admin has generated the timetable." : "Generate a schedule to see analytics and reports here."}</div>;
   }
@@ -8077,6 +8124,19 @@ function ReportsPage({ faculty, rooms, sections, result, department }) {
   const sessions = id => result.genes.filter((g, i) => g.roomId === id && sections[i] && E.meetingsOf(sections[i], g).some(m => m.roomId === id)).length;
   const roomData = rooms.map(r => ({ label: r.name, value: (used[r.id] || 0) / 2 }));
 
+  const conflictRows = [["Faculty double-booking", result.violations.facultyConflicts],
+          ["Room double-booking", result.violations.roomConflicts],
+          ["Section double-booking", result.violations.sectionConflicts || 0],
+          ["Unqualified assignment", result.violations.unqualified],
+          ["Faculty unavailable", result.violations.unavailable],
+          ["Room type mismatch", result.violations.roomTypeMismatch],
+          ["Fixed time not respected", result.violations.fixedSlot || 0],
+          ["Room capacity exceeded", result.violations.capacityViol],
+          ["Cannot be scheduled (no qualified teacher, no big-enough lab, or a meeting too long for the day)", result.violations.unplaceable || 0],
+          ["Over the maximum hours (teachers)", result.violations.overloaded || 0],
+          ["Unscheduled (manually removed)", result.violations.unscheduled || 0],
+          ["Waiting to be placed (new subjects, or no teacher with room)", waitingCount(result, sections)],
+  ];
   const allSpecs = subjectAreasOf(faculty, sections);
   const deptRows = allSpecs.map(spec => {
     const st = computeDepartmentStats(spec, faculty, sections, result);
@@ -8085,19 +8145,29 @@ function ReportsPage({ faculty, rooms, sections, result, department }) {
 
   return (
     <div className="space-y-5">
-      {department && <h2 className="font-semibold text-slate-900">Reports of {department.name}</h2>}
-      <div className="no-print flex justify-end">
-        <button onClick={() => window.print()} className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg">
-          <IconPrinter size={15} /> Print All Reports / Save PDF
+      <PageHead title={department ? "Reports of " + department.name : "Reports"} sub="Every report from the current schedule, one at a time. Printing prints all four.">
+        <button onClick={() => window.print()} className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg">
+          <IconPrinter size={15} /> Print or save as PDF
         </button>
+      </PageHead>
+      <div role="tablist" aria-label="Reports" className="no-print grid grid-cols-2 sm:flex gap-2">
+        {REPORT_TABS.map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={"text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")}>
+            {key === "areas" && !department ? "Department summary" : label}
+          </button>
+        ))}
       </div>
-
+      {/* All four are on the page; only the chosen one shows on screen, and every one prints. */}
+      <div className={tab === "load" ? "" : "hidden print:block"}>
       <ReportCard title="Faculty Teaching Load Report" subtitle={"Assigned teaching hours a week per faculty member in the current schedule (a Laboratory unit counts 3 hours)" + (department && faculty.some(f => f.shared) ? " (a shared teacher's hours for other departments included)" : "")}
         onExport={() => downloadCSV("faculty_teaching_load_report.csv",
           ["Faculty","Employment Status","Assigned Hours","Max Hours","Load %","Status"],
           faculty.map(f => { const st = loadStatusFor(f, sections, result, faculty); return [f.name, f.employmentStatus || "", st.assigned, f.maxUnits, st.pct + "%", st.label]; }))}>
         <BarChart data={workloadData} colorFn={() => "#1e3a8a"} />
       </ReportCard>
+      </div>
+      <div className={tab === "rooms" ? "" : "hidden print:block"}>
 
       <ReportCard title="Room Utilization Report" subtitle={(department ? "Hours " + department.name + " uses each room a week" : "Hours each room is used a week") + " (out of " + weekHalves / 2 + " hours)"}
         onExport={() => downloadCSV("room_utilization_report.csv",
@@ -8109,6 +8179,8 @@ function ReportsPage({ faculty, rooms, sections, result, department }) {
           <RoomHeatmap rooms={rooms} sections={sections} result={result} />
         </div>
       </ReportCard>
+      </div>
+      <div className={tab === "areas" ? "" : "hidden print:block"}>
 
       <ReportCard title={department ? "Subject Area Summary" : "Department Summary"} subtitle="Teaching load, overloads, and conflicts per specialization area"
         onExport={() => downloadCSV("department_summary.csv",
@@ -8129,26 +8201,27 @@ function ReportsPage({ faculty, rooms, sections, result, department }) {
         </div>
       </ReportCard>
 
+      </div>
+      <div className={tab === "conflicts" ? "" : "hidden print:block"}>
       <ReportCard title="Conflict Report" subtitle={"Hard-constraint check across the current schedule" + (department ? " of " + department.name : "")}
-        onExport={() => downloadCSV("conflict_report.csv", ["Constraint","Count"], [
-          ["Faculty double-booking", result.violations.facultyConflicts],
-          ["Room double-booking", result.violations.roomConflicts],
-          ["Section double-booking", result.violations.sectionConflicts || 0],
-          ["Unqualified assignment", result.violations.unqualified],
-          ["Faculty unavailable", result.violations.unavailable],
-          ["Room type mismatch", result.violations.roomTypeMismatch],
-          ["Fixed time not respected", result.violations.fixedSlot || 0],
-          ["Room capacity exceeded", result.violations.capacityViol],
-          ["Cannot be scheduled (no qualified teacher, no big-enough lab, or a meeting too long for the day)", result.violations.unplaceable || 0],
-          ["Over the maximum hours (teachers)", result.violations.overloaded || 0],
-          ["Unscheduled (manually removed)", result.violations.unscheduled || 0],
-          ["Waiting to be placed (new subjects, or no teacher with room)", waitingCount(result, sections)],
-        ])}>
-        <div className="text-sm text-slate-600">
+        onExport={() => downloadCSV("conflict_report.csv", ["Constraint","Count"], conflictRows)}>
+        <div className="text-sm text-slate-600 mb-3">
           Total hard-constraint violations: <span className={"font-semibold " + (result.violations.total ? "text-rose-700" : "text-emerald-700")}>{result.violations.total}</span>
           {" "}· Approval: <span className="font-semibold">{result.approvalStatus || "Pending Review"}</span>
         </div>
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-slate-400 text-xs border-b border-slate-100"><th className="px-3 py-2 font-medium">Rule</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead>
+          <tbody>
+            {conflictRows.map(([label, n]) => (
+              <tr key={label} className="border-b border-slate-50">
+                <td className={"px-3 py-2 " + (n ? "text-slate-900" : "text-slate-400")}>{label}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{n ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full text-rose-700 bg-rose-50">{n}</span> : <span className="text-slate-400">0</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </ReportCard>
+      </div>
     </div>
   );
 }

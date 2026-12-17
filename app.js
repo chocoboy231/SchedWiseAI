@@ -1,5 +1,5 @@
 /* SchedWiseAI build. DO NOT EDIT: this file is app.jsx compiled by tools/build.html.
-   Built 2026-12-17T00:34:24.356Z with Babel 7.23.5. source-hash: 1dd262ef700f65 */
+   Built 2026-12-17T01:14:50.576Z with Babel 7.23.5. source-hash: 16c1501f24e0ed */
 function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 /* =====================================================================
    SchedWiseAI — USER INTERFACE  (app.jsx)
@@ -205,6 +205,11 @@ const IconGauge = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
 const IconBook = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
   d: /*#__PURE__*/React.createElement("path", {
     d: "M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3V4z M18 20H7a3 3 0 0 1-3-3"
+  })
+}));
+const IconFilter = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
+  d: /*#__PURE__*/React.createElement("path", {
+    d: "M22 3H2l8 9.46V19l4 2v-8.54z"
   })
 }));
 const IconCalendar = p => /*#__PURE__*/React.createElement(Icon, _extends({}, p, {
@@ -3195,11 +3200,14 @@ function ClassCodesModal({
 
 // FacultyProfileModal: read-only profile card (status, specializations,
 // preferred days, unavailable times, and current load from the live schedule).
+// actions (optional, from the Faculty page and search): { onSchedule, onGive, onEdit, onDelete }; each closes the pop-up first.
+// Edit and Delete are not offered for a shared teacher (only the Super Admin changes them).
 function FacultyProfileModal({
   faculty,
   sections,
   result,
   slotById,
+  actions,
   onClose
 }) {
   const units = assignedUnits(faculty, sections, result);
@@ -3215,7 +3223,7 @@ function FacultyProfileModal({
     className: "font-semibold text-slate-900"
   }, faculty.name), faculty.shared && /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-400"
-  }, "Also teaches for other departments"))), /*#__PURE__*/React.createElement("div", {
+  }, "Also teaches for other departments", actions ? ": you can give them classes, and only a Super Admin changes them" : ""))), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-2 gap-3 text-sm mb-3"
   }, !faculty.shared && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-400 mb-0.5"
@@ -3263,7 +3271,19 @@ function FacultyProfileModal({
     className: "text-xs text-slate-400 mb-1"
   }, "Unavailable Times"), /*#__PURE__*/React.createElement("div", {
     className: "text-sm text-slate-700"
-  }, (faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None")));
+  }, (faculty.unavailableSlotIds || []).length ? describeSlots(faculty.unavailableSlotIds, slotById) : "None")), actions && /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100"
+  }, [[actions.onSchedule, IconCalendar, "See schedule"], [actions.onGive, IconCalendarPlus, "Give classes"], [!faculty.shared && actions.onEdit, IconEdit, "Edit"], [!faculty.shared && actions.onDelete, IconTrash, "Delete"]].filter(a => a[0]).map(([fn, Ic, label]) => /*#__PURE__*/React.createElement("button", {
+    key: label,
+    type: "button",
+    onClick: () => {
+      onClose();
+      fn(faculty);
+    },
+    className: "flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 " + (label === "Delete" ? "text-rose-700" : "text-slate-700")
+  }, /*#__PURE__*/React.createElement(Ic, {
+    size: 15
+  }), " ", label))));
 }
 
 // ---------------------------------------------------------------------
@@ -8386,15 +8406,7 @@ function SchoolApp({
     result: result,
     onImport: SA.can(role, "uploadData") ? () => setCsvImportKind("faculty") : null,
     onAdd: () => setFacultyModal("new"),
-    onEdit: f => setFacultyModal(f),
-    onDelete: handleDeleteFaculty,
     onViewProfile: f => setFacultyProfileModal(f),
-    onViewSchedule: f => {
-      setSelectedFacultyId(f.id);
-      setScheduleTab("faculty");
-      setPage("schedules");
-    },
-    onGiveClasses: result && SA.can(role, "editSchedule") ? f => openGive(f.id) : null,
     department: chair ? chair.department : null
   }), onPage("subjects") && /*#__PURE__*/React.createElement(SubjectsPage, {
     sections: sections,
@@ -8414,7 +8426,8 @@ function SchoolApp({
   }), onPage("departments") && /*#__PURE__*/React.createElement(DepartmentsPage, {
     faculty: faculty,
     sections: sections,
-    result: result
+    result: result,
+    department: chair ? chair.department : null
   }), onPage("schedules") && schedulesPage, onPage("conflicts") && /*#__PURE__*/React.createElement(ConflictsPage, {
     result: result,
     sections: sections,
@@ -8510,6 +8523,16 @@ function SchoolApp({
     sections: sections,
     result: result,
     slotById: slotById,
+    actions: SA.canSeePage(role, "faculty") ? {
+      onSchedule: f => {
+        setSelectedFacultyId(f.id);
+        setScheduleTab("faculty");
+        setPage("schedules");
+      },
+      onGive: result && SA.can(role, "editSchedule") ? f => openGive(f.id) : null,
+      onEdit: f => setFacultyModal(f),
+      onDelete: f => handleDeleteFaculty(f.id)
+    } : null,
     onClose: () => setFacultyProfileModal(null)
   }), assignmentModal && /*#__PURE__*/React.createElement(AssignmentModal, {
     assignment: assignmentModal,
@@ -10125,8 +10148,6 @@ function EmploymentPill({
   }, status);
 }
 
-// FacultySummary: four cards (teachers by employment, by teaching time, overloaded,
-// without classes) whose numbers and chips filter the Faculty List.
 // LoadBar: a teacher's load as a bar (the Workload Management page's, which the Faculty page took over on 2026-12-03): the
 // load % of their own maximum hours, in the colour of their load status (loadStatusFor), with a mark at the near-capacity
 // cutoff; full width at 100% and over.
@@ -10170,7 +10191,94 @@ function LoadBar({
     className: "text-xs text-slate-600"
   }, maxUnits > 0 ? pct + "%" : "—"));
 }
-function FacultySummary({
+
+// PageHead: a page's title, one line under it, and its buttons on the right (Faculty, Subjects, Departments, Reports).
+function PageHead({
+  title,
+  sub,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-start justify-between gap-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "min-w-0 flex-1 basis-72"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "text-xl font-semibold text-[#0B1D4A]"
+  }, title), sub && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500 mt-0.5"
+  }, sub)), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-2 no-print shrink-0"
+  }, children));
+}
+function AddButton({
+  onClick,
+  label
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    onClick: onClick,
+    className: "flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-[#0b1d4a] text-sm font-semibold px-3.5 py-2 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconPlus, {
+    size: 15
+  }), " ", label);
+}
+function FiltersButton({
+  onClick,
+  count
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClick,
+    "aria-haspopup": "dialog",
+    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconFilter, {
+    size: 15
+  }), " Filters", count > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "ml-0.5 text-[12px] font-semibold bg-amber-100 text-amber-900 rounded-full px-1.5"
+  }, count));
+}
+// FiltersModal: the less-used filters of a list page, in a pop-up. The choices apply at once; Clear empties them.
+function FiltersModal({
+  onClear,
+  onClose,
+  children
+}) {
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Filters",
+    onClose: onClose
+  }, children, /*#__PURE__*/React.createElement("div", {
+    className: "flex justify-end gap-2 mt-4"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClear,
+    className: "text-sm px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50"
+  }, "Clear filters"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClose,
+    className: "text-sm font-semibold px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0b1d4a]"
+  }, "Show results")));
+}
+const searchCls = "w-full sm:w-80 border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400";
+function Chip({
+  on,
+  onClick,
+  label,
+  n,
+  title
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onClick,
+    "aria-pressed": on,
+    title: title,
+    className: "text-[13px] px-3 py-1.5 rounded-full border " + (on ? "bg-amber-50 border-amber-300 text-amber-900 font-semibold" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50")
+  }, label, " ", /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold"
+  }, n));
+}
+
+// FacultyChips: quick filters over the cards (everyone, load, employment, teaching time). One chip on at a time;
+// clicking the one that is on clears it. The sort order is kept.
+function FacultyChips({
   faculty,
   statusById,
   hasSchedule,
@@ -10178,87 +10286,107 @@ function FacultySummary({
   setFilter
 }) {
   const count = test => faculty.filter(test).length;
-  // One card filter at a time; clicking the active one clears it. The sort order is kept.
   const pick = (key, value) => setFilter({
     ...NO_FACULTY_FILTER,
     sort: filter.sort,
     [key]: filter[key] === value ? "" : value
   });
-  const chip = (key, value, label, n) => {
-    const on = filter[key] === value;
-    return /*#__PURE__*/React.createElement("button", {
-      key: value,
-      type: "button",
-      onClick: () => pick(key, value),
-      "aria-pressed": on,
-      title: "Show only: " + label,
-      className: "text-xs font-medium px-2 py-1 rounded-full border " + (on ? "bg-amber-100 border-amber-300 text-amber-900" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100")
-    }, label, " ", /*#__PURE__*/React.createElement("span", {
-      className: "font-semibold"
-    }, n));
-  };
-  const big = (key, value, n, color, label) => /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => pick(key, value),
-    "aria-pressed": filter[key] === value,
-    title: "Show only: " + label,
-    className: "text-2xl font-bold rounded-lg px-1 -mx-1 " + (filter[key] === value ? "bg-amber-100" : "hover:bg-slate-50"),
-    style: {
-      color
-    }
-  }, n);
-  const box = "bg-white rounded-2xl p-5 shadow-sm border border-slate-100";
   const statuses = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(s => s && count(f => f.employmentStatus === s));
   const times = E.TEACHING_TIMES.map(t => t.name).concat(["Any time"]);
   const inTime = (f, t) => {
     const l = teachingTimesOrAny(f.teachingTimes);
     return t === "Any time" ? !l.length : l.includes(t);
   };
-  const over = count(f => statusById[f.id].label === "Overloaded"),
-    none = count(f => statusById[f.id].label === "Underloaded");
+  const any = ["text", "area", "time", "employment", "status"].some(k => filter[k]);
   return /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 no-print"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: box
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-xs font-medium mb-1"
-  }, "Teachers"), /*#__PURE__*/React.createElement("button", {
-    type: "button",
+    className: "flex flex-wrap gap-1.5 no-print"
+  }, /*#__PURE__*/React.createElement(Chip, {
+    on: !any,
     onClick: () => setFilter({
       ...NO_FACULTY_FILTER,
       sort: filter.sort
     }),
-    title: "Show everyone",
-    className: "text-2xl font-bold text-slate-900 rounded-lg px-1 -mx-1 hover:bg-slate-50"
-  }, faculty.length), faculty.some(f => f.shared) && /*#__PURE__*/React.createElement("span", {
-    className: "ml-2 text-xs text-slate-400"
-  }, count(f => f.shared), " of them shared"), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap gap-1.5 mt-2"
-  }, statuses.map(s => chip("employment", s, s, count(f => f.employmentStatus === s))))), /*#__PURE__*/React.createElement("div", {
-    className: box
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-xs font-medium mb-2"
-  }, "Teaching time"), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap gap-1.5"
-  }, times.map(t => chip("time", t, t, count(f => inTime(f, t))))), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-400 mt-2"
-  }, "A teacher with two teaching times counts in both.")), /*#__PURE__*/React.createElement("div", {
-    className: box
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-xs font-medium mb-1"
-  }, "Overloaded"), hasSchedule ? big("status", "Overloaded", over, over ? "#be123c" : "#047857", "Overloaded") : /*#__PURE__*/React.createElement("div", {
-    className: "text-2xl font-bold text-slate-300"
-  }, "\u2014"), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-400 mt-1"
-  }, hasSchedule ? "Over their maximum hours" : "No schedule yet")), /*#__PURE__*/React.createElement("div", {
-    className: box
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-slate-400 text-xs font-medium mb-1"
-  }, "Without classes"), hasSchedule ? big("status", "Underloaded", none, none ? "#475569" : "#047857", "Underloaded (no classes)") : /*#__PURE__*/React.createElement("div", {
-    className: "text-2xl font-bold text-slate-300"
-  }, "\u2014"), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-400 mt-1"
-  }, hasSchedule ? "No classes in the current schedule" : "No schedule yet")));
+    label: "Everyone",
+    n: faculty.length,
+    title: "Show everyone"
+  }), hasSchedule && /*#__PURE__*/React.createElement(Chip, {
+    on: filter.status === "Overloaded",
+    onClick: () => pick("status", "Overloaded"),
+    label: "Overloaded",
+    n: count(f => statusById[f.id].label === "Overloaded"),
+    title: "Over their maximum hours"
+  }), hasSchedule && /*#__PURE__*/React.createElement(Chip, {
+    on: filter.status === "Underloaded",
+    onClick: () => pick("status", "Underloaded"),
+    label: "Without classes",
+    n: count(f => statusById[f.id].label === "Underloaded"),
+    title: "No classes in the current schedule"
+  }), statuses.map(s => /*#__PURE__*/React.createElement(Chip, {
+    key: s,
+    on: filter.employment === s,
+    onClick: () => pick("employment", s),
+    label: s,
+    n: count(f => f.employmentStatus === s),
+    title: "Show only: " + s
+  })), times.map(t => {
+    const n = count(f => inTime(f, t));
+    return n ? /*#__PURE__*/React.createElement(Chip, {
+      key: t,
+      on: filter.time === t,
+      onClick: () => pick("time", t),
+      label: t,
+      n: n,
+      title: "Teaching time: " + t + " (a teacher with two teaching times counts in both)"
+    }) : null;
+  }));
+}
+
+// FacultyCard: one teacher: initials, name, ID and employment, the load bar, subject areas and the load status.
+// Clicking it opens the Faculty Profile, which has the teacher's buttons.
+function FacultyCard({
+  f,
+  status,
+  hasSchedule,
+  onOpen
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => onOpen(f),
+    "data-teacher": f.id,
+    className: "text-left bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md p-4 flex flex-col gap-3 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "flex items-center gap-3 min-w-0"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "w-9 h-9 rounded-full bg-[#E8EDF8] text-[#0B1D4A] grid place-items-center text-[13px] font-bold shrink-0"
+  }, initials(f.name)), /*#__PURE__*/React.createElement("span", {
+    className: "min-w-0"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "block font-semibold text-[#0B1D4A] truncate",
+    title: listName(f)
+  }, listName(f)), /*#__PURE__*/React.createElement("span", {
+    className: "block text-[13px] text-slate-500 truncate"
+  }, [f.idNumber, f.employmentStatus].filter(Boolean).join(" · ") || (f.shared ? "" : "—"), f.shared && /*#__PURE__*/React.createElement(SharedBadge, null)))), /*#__PURE__*/React.createElement("span", {
+    className: "block"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "flex justify-between text-[13px] text-slate-600"
+  }, /*#__PURE__*/React.createElement("span", null, status.assigned, " of ", f.maxUnits, " hours")), /*#__PURE__*/React.createElement(LoadBar, {
+    pct: status.pct,
+    label: status.label,
+    reason: status.reason,
+    maxUnits: f.maxUnits
+  }), f.unitsElsewhere > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "block text-[12px] text-slate-400 mt-1"
+  }, f.unitsElsewhere, " for other departments")), /*#__PURE__*/React.createElement("span", {
+    className: "flex items-end justify-between gap-2 mt-auto"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "flex flex-wrap gap-1 min-w-0"
+  }, f.specializations.map(s => /*#__PURE__*/React.createElement("span", {
+    key: s,
+    className: "text-[12px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md"
+  }, s))), hasSchedule && /*#__PURE__*/React.createElement("span", {
+    title: status.reason,
+    className: "shrink-0 whitespace-nowrap text-xs font-medium px-2 py-1 rounded-full " + status.color
+  }, status.label === "Underloaded" ? "Without classes" : status.label)));
 }
 function FacultyPage({
   faculty,
@@ -10266,18 +10394,16 @@ function FacultyPage({
   result,
   onImport,
   onAdd,
-  onEdit,
-  onDelete,
   onViewProfile,
-  onViewSchedule,
-  onGiveClasses,
   department
 }) {
-  // Each teacher's load status, worked out once per change (the list, the filters and the cards all use it).
+  // Each teacher's load status, worked out once per change (the cards, the chips and the filters all use it).
   const statusById = useMemo(() => Object.fromEntries(faculty.map(f => [f.id, loadStatusFor(f, sections, result, faculty)])), [faculty, sections, result]);
   const [filter, setFilter] = useState(NO_FACULTY_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const shown = filterFaculty(faculty, statusById, filter);
   const filtered = ["text", "area", "time", "employment", "status"].some(k => filter[k]);
+  const inPopup = ["area", "time", "employment", "status"].filter(k => filter[k]).length + (filter.sort !== NO_FACULTY_FILTER.sort ? 1 : 0);
   const areas = Array.from(new Set(faculty.flatMap(f => f.specializations))).sort((a, b) => a.localeCompare(b));
   const employment = choicesOf(E.EMPLOYMENT_STATUSES, faculty.map(f => f.employmentStatus), []).filter(Boolean);
   const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
@@ -10285,39 +10411,86 @@ function FacultyPage({
     ...filter,
     [key]: value
   });
+  const clear = () => setFilter({
+    ...NO_FACULTY_FILTER,
+    sort: filter.sort
+  });
+  const own = faculty.filter(f => !f.shared).length,
+    shared = faculty.length - own;
+  const sub = department ? countOf(own, "teacher") + " of " + department.name + (shared ? ", and " + countOf(shared, "shared teacher") + " who also " + (shared === 1 ? "teaches" : "teach") + " for other departments" : "") : countOf(faculty.length, "teacher") + " in the school";
+  const exportCSV = () => downloadCSV("faculty.csv", ["Name", "ID Number", "Specializations", "Max Hours", "Current Load (hours)", "Load Status", "Preferred Days", "Preferred Time Slots", "Teaching Time", "Employment Status"], shown.map(f => {
+    const st = statusById[f.id];
+    return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), describeSlots(f.preferredTimeSlotIds || [], slotById), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""];
+  }));
+  const more = [onImport && {
+    label: "Upload from a CSV file…",
+    icon: IconUpload,
+    onClick: onImport
+  }, {
+    label: "Download CSV (teachers shown)",
+    icon: IconDownload,
+    onClick: exportCSV
+  }].filter(Boolean);
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4"
-  }, department && faculty.some(f => f.shared) && /*#__PURE__*/React.createElement("p", {
-    className: "text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "font-medium text-slate-900"
-  }, countOf(faculty.filter(f => !f.shared).length, "teacher"), " of ", department.name), ", and ", countOf(faculty.filter(f => f.shared).length, "teacher"), " ", /*#__PURE__*/React.createElement(SharedBadge, null), " who also ", faculty.filter(f => f.shared).length === 1 ? "teaches" : "teach", " for other departments: you can give them classes, and only a Super Admin changes them."), faculty.length > 0 && /*#__PURE__*/React.createElement(FacultySummary, {
+  }, /*#__PURE__*/React.createElement(PageHead, {
+    title: "Faculty",
+    sub: sub
+  }, /*#__PURE__*/React.createElement(MenuButton, {
+    label: "More",
+    items: more
+  }), onAdd && /*#__PURE__*/React.createElement(AddButton, {
+    onClick: onAdd,
+    label: "Add Faculty"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-2 no-print"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    className: searchCls,
+    placeholder: "Search name, ID number or subject area",
+    "aria-label": "Search faculty",
+    value: filter.text,
+    onChange: e => set("text", e.target.value)
+  }), /*#__PURE__*/React.createElement(FiltersButton, {
+    onClick: () => setFiltersOpen(true),
+    count: inPopup
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-slate-500",
+    "aria-live": "polite"
+  }, "Showing ", shown.length, " of ", faculty.length), filtered && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: clear,
+    className: "text-xs font-medium text-blue-800 hover:underline"
+  }, "Clear filters")), faculty.length > 0 && /*#__PURE__*/React.createElement(FacultyChips, {
     faculty: faculty,
     statusById: statusById,
     hasSchedule: !!result,
     filter: filter,
     setFilter: setFilter
-  }), /*#__PURE__*/React.createElement(TableShell, {
-    title: "Faculty (" + faculty.length + ")",
-    onAdd: onAdd,
-    addLabel: "Add Faculty",
-    onImport: onImport,
-    onExport: () => downloadCSV("faculty.csv", ["Name", "ID Number", "Specializations", "Max Hours", "Current Load (hours)", "Load Status", "Preferred Days", "Preferred Time Slots", "Teaching Time", "Employment Status"], shown.map(f => {
-      const st = statusById[f.id];
-      return [listName(f), f.idNumber || "", f.specializations.join("; "), f.maxUnits, st.assigned, st.label, f.preferredDays.join("; "), describeSlots(f.preferredTimeSlotIds || [], slotById), teachingTimesOrAny(f.teachingTimes).join("; ") || "Any time", f.employmentStatus || ""];
-    }))
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/60 no-print"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "search",
-    className: filterCls + " w-full sm:w-56",
-    placeholder: "Search name, ID number or subject area",
-    "aria-label": "Search faculty",
-    value: filter.text,
-    onChange: e => set("text", e.target.value)
-  }), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Subject area",
+  }), shown.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl border border-slate-100 px-6 py-10 text-center text-sm text-slate-400"
+  }, faculty.length === 0 ? department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules." : "No teacher matches these filters.", filtered && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: clear,
+    className: "ml-2 text-blue-800 hover:underline"
+  }, "Clear filters")) : /*#__PURE__*/React.createElement("div", {
+    className: "grid gap-3.5 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]"
+  }, shown.map(f => /*#__PURE__*/React.createElement(FacultyCard, {
+    key: f.id,
+    f: f,
+    status: statusById[f.id],
+    hasSchedule: !!result,
+    onOpen: onViewProfile
+  }))), filtersOpen && /*#__PURE__*/React.createElement(FiltersModal, {
+    onClose: () => setFiltersOpen(false),
+    onClear: () => setFilter({
+      ...NO_FACULTY_FILTER,
+      text: filter.text
+    })
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Subject area"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.area,
     onChange: e => set("area", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -10325,9 +10498,10 @@ function FacultyPage({
   }, "All subject areas"), areas.map(a => /*#__PURE__*/React.createElement("option", {
     key: a,
     value: a
-  }, a))), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Teaching time",
+  }, a)))), /*#__PURE__*/React.createElement(Field, {
+    label: "Teaching time"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.time,
     onChange: e => set("time", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -10337,9 +10511,10 @@ function FacultyPage({
     value: t.name
   }, t.name)), /*#__PURE__*/React.createElement("option", {
     value: "Any time"
-  }, "Any time (none set)")), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Employment status",
+  }, "Any time (none set)"))), /*#__PURE__*/React.createElement(Field, {
+    label: "Employment status"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.employment,
     onChange: e => set("employment", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -10347,140 +10522,107 @@ function FacultyPage({
   }, "All employment"), employment.map(s => /*#__PURE__*/React.createElement("option", {
     key: s,
     value: s
-  }, s))), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Load status",
+  }, s)))), /*#__PURE__*/React.createElement(Field, {
+    label: "Load status" + (result ? "" : " (generate a schedule first)")
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.status,
     onChange: e => set("status", e.target.value),
-    disabled: !result,
-    title: result ? "" : "Generate a schedule first"
+    disabled: !result
   }, /*#__PURE__*/React.createElement("option", {
     value: ""
   }, "All load statuses"), LOAD_STATUS_FILTERS.map(([v, label]) => /*#__PURE__*/React.createElement("option", {
     key: v,
     value: v
-  }, label))), /*#__PURE__*/React.createElement("select", {
-    className: filterCls,
-    "aria-label": "Sort",
+  }, label)))), /*#__PURE__*/React.createElement(Field, {
+    label: "Sort"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
     value: filter.sort,
     onChange: e => set("sort", e.target.value)
   }, FACULTY_SORTS.map(([v, label]) => /*#__PURE__*/React.createElement("option", {
     key: v,
     value: v
-  }, "Sort: ", label))), /*#__PURE__*/React.createElement("span", {
-    className: "text-xs text-slate-500",
-    "aria-live": "polite"
-  }, "Showing ", shown.length, " of ", faculty.length), filtered && /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => setFilter({
-      ...NO_FACULTY_FILTER,
-      sort: filter.sort
-    }),
-    className: "text-xs font-medium text-blue-800 hover:underline"
-  }, "Clear filters")), /*#__PURE__*/React.createElement("div", {
-    className: "overflow-x-auto"
-  }, /*#__PURE__*/React.createElement("table", {
-    className: "w-full text-sm"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
-    className: "text-left text-slate-400 text-xs border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Name"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium whitespace-nowrap"
-  }, "ID Number"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Specializations"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Current Load"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Status"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Preferred Days"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Preferred Times"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Teaching Time"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }))), /*#__PURE__*/React.createElement("tbody", null, shown.length === 0 && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
-    colSpan: 9,
-    className: "px-6 py-10 text-center text-sm text-slate-400"
-  }, faculty.length === 0 ? department ? "No teachers yet. Press Add Faculty." : "No faculty yet. Press Add Faculty, or upload your school's data on Class Schedules." : "No teacher matches these filters.", filtered && /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => setFilter({
-      ...NO_FACULTY_FILTER,
-      sort: filter.sort
-    }),
-    className: "ml-2 text-blue-800 hover:underline"
-  }, "Clear filters"))), shown.map(f => {
-    const status = statusById[f.id];
-    return /*#__PURE__*/React.createElement("tr", {
-      key: f.id,
-      className: "border-b border-slate-50 hover:bg-slate-50/50"
-    }, /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 font-medium text-slate-900"
-    }, listName(f), f.shared && /*#__PURE__*/React.createElement(SharedBadge, null)), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500 whitespace-nowrap"
-    }, f.idNumber || "—"), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500"
-    }, f.specializations.join(", ")), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500"
-    }, status.assigned, "/", f.maxUnits, " hours", f.unitsElsewhere > 0 && /*#__PURE__*/React.createElement("span", {
-      className: "block text-[12px] text-slate-400"
-    }, f.unitsElsewhere, " for other departments"), /*#__PURE__*/React.createElement(LoadBar, {
-      pct: status.pct,
-      label: status.label,
-      reason: status.reason,
-      maxUnits: f.maxUnits
-    })), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3"
-    }, /*#__PURE__*/React.createElement(EmploymentPill, {
-      status: f.employmentStatus
-    })), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500"
-    }, f.preferredDays.join(", ")), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500"
-    }, (f.preferredTimeSlotIds || []).length ? describeSlots(f.preferredTimeSlotIds, slotById) : "None"), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-slate-500"
-    }, teachingTimesOrAny(f.teachingTimes).join(", ") || "Any time"), /*#__PURE__*/React.createElement("td", {
-      className: "px-6 py-3 text-right whitespace-nowrap"
-    }, /*#__PURE__*/React.createElement("button", {
-      onClick: () => onViewProfile(f),
-      title: "View Profile",
-      className: "text-slate-400 hover:text-blue-800 p-1"
-    }, /*#__PURE__*/React.createElement(IconEye, {
-      size: 15
-    })), /*#__PURE__*/React.createElement("button", {
-      onClick: () => onViewSchedule(f),
-      title: "View Schedule",
-      className: "text-slate-400 hover:text-blue-600 p-1"
-    }, /*#__PURE__*/React.createElement(IconCalendar, {
-      size: 15
-    })), onGiveClasses && /*#__PURE__*/React.createElement("button", {
-      onClick: () => onGiveClasses(f),
-      title: "Give classes",
-      className: "text-slate-400 hover:text-blue-600 p-1"
-    }, /*#__PURE__*/React.createElement(IconCalendarPlus, {
-      size: 15
-    })), !f.shared && /*#__PURE__*/React.createElement("button", {
-      onClick: () => onEdit(f),
-      title: "Edit",
-      className: "text-slate-400 hover:text-blue-600 p-1"
-    }, /*#__PURE__*/React.createElement(IconEdit, {
-      size: 15
-    })), !f.shared && /*#__PURE__*/React.createElement("button", {
-      onClick: () => onDelete(f.id),
-      title: "Delete",
-      className: "text-slate-400 hover:text-rose-700 p-1"
-    }, /*#__PURE__*/React.createElement(IconTrash, {
-      size: 15
-    }))));
-  }))))));
+  }, label))))));
 }
 
-// SubjectsPage: subject/section table (School Year, Major/Minor, Year Level,
-// Semester, Class Type, Fixed Time columns) with School Year / Category /
-// Year Level filters, plus a warning box for prerequisite-order problems.
-// Note: filters only change what is SHOWN — every listed subject is scheduled.
+// SubjectsPage: the curriculum as a board, one column per year level and one card per subject (the classes with the same
+// program, code and year level). A card opens SubjectClassesModal with every class's details and its Edit / Delete.
+// Search, and the School Year / Program / Category filters (in a pop-up), only change what is SHOWN: every listed class is
+// scheduled. Prerequisite-order problems are one line that opens their list.
+const NO_SUBJECT_FILTER = {
+  text: "",
+  sy: "",
+  program: "",
+  category: ""
+};
+function TypeChip({
+  s
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    className: "shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full " + (E.isOnline(s) ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800")
+  }, classTypeLabel(s));
+}
+function SubjectClassesModal({
+  group,
+  onEdit,
+  onDelete,
+  onClose
+}) {
+  const s = group.items[0],
+    slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
+  const row = (label, value) => /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-slate-400 mb-0.5"
+  }, label), /*#__PURE__*/React.createElement("div", {
+    className: "font-medium text-slate-800"
+  }, value || "—"));
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: s.subjectCode + " · " + s.subjectName,
+    onClose: onClose,
+    wide: true
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm mb-4"
+  }, row("Program", s.program), row("Year level", yearLabel(s.yearLevel)), row("Category", s.category), row("Units (hours a week)", s.units + " (" + countOf(E.hoursOf(s), "hour") + ")"), row("Specialization", s.requiredSpecialization), row("Prerequisite", s.prerequisiteCode)), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E] mb-2"
+  }, countOf(group.items.length, "section")), /*#__PURE__*/React.createElement("div", {
+    className: "border border-slate-100 rounded-xl divide-y divide-slate-100"
+  }, group.items.map(x => /*#__PURE__*/React.createElement("div", {
+    key: x.id,
+    className: "flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold text-[#0B1D4A] w-28"
+  }, x.sectionName), /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500"
+  }, [x.schoolYear && "SY " + x.schoolYear, x.semester].filter(Boolean).join(" · ") || "—"), /*#__PURE__*/React.createElement(TypeChip, {
+    s: x
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500"
+  }, x.enrolledStudents, " enrolled"), x.fixedSlotId != null && /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500"
+  }, "\uD83D\uDCCC ", describeSlots([x.fixedSlotId], slotById)), /*#__PURE__*/React.createElement("span", {
+    className: "ml-auto flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      onClose();
+      onEdit(x);
+    },
+    title: "Edit",
+    "aria-label": "Edit " + x.subjectCode + " " + x.sectionName,
+    className: "text-slate-400 hover:text-blue-600 p-1.5"
+  }, /*#__PURE__*/React.createElement(IconEdit, {
+    size: 15
+  })), /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      onClose();
+      onDelete(x.id);
+    },
+    title: "Delete",
+    "aria-label": "Delete " + x.subjectCode + " " + x.sectionName,
+    className: "text-slate-400 hover:text-rose-700 p-1.5"
+  }, /*#__PURE__*/React.createElement(IconTrash, {
+    size: 15
+  })))))));
+}
 function SubjectsPage({
   sections,
   onImport,
@@ -10491,180 +10633,195 @@ function SubjectsPage({
   department
 }) {
   const curriculumIssues = validateCurriculumSequence(sections);
-  // Filters (only affect what's displayed, not what gets scheduled).
-  const [yearFilter, setYearFilter] = useState("all");
-  const [syFilter, setSyFilter] = useState("all");
-  const [catFilter, setCatFilter] = useState("all");
-  const [progFilter, setProgFilter] = useState("all");
+  const [filter, setFilter] = useState(NO_SUBJECT_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [openKey, setOpenKey] = useState(null);
   const programs = Array.from(new Set(sections.map(s => s.program).filter(Boolean))).sort();
-  const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
   const schoolYears = Array.from(new Set(sections.map(s => s.schoolYear).filter(Boolean))).sort();
-  const shown = sections.filter(s => (yearFilter === "all" || String(s.yearLevel) === yearFilter) && (syFilter === "all" || s.schoolYear === syFilter) && (catFilter === "all" || s.category === catFilter) && (progFilter === "all" || s.program === progFilter));
+  const slotById = Object.fromEntries(E.buildTimeSlots().map(t => [t.id, t]));
+  const q = filter.text.trim().toLowerCase();
+  const shown = sections.filter(s => (!filter.sy || s.schoolYear === filter.sy) && (!filter.program || s.program === filter.program) && (!filter.category || s.category === filter.category) && (!q || [s.subjectCode, s.subjectName, s.sectionName].some(v => String(v || "").toLowerCase().includes(q))));
+  const groups = [];
+  const byKey = {};
+  shown.forEach(s => {
+    const key = [s.program || "", s.subjectCode, s.yearLevel].join("|");
+    if (!byKey[key]) {
+      byKey[key] = {
+        key,
+        items: []
+      };
+      groups.push(byKey[key]);
+    }
+    byKey[key].items.push(s);
+  });
+  groups.sort((a, b) => a.items[0].subjectCode.localeCompare(b.items[0].subjectCode));
+  const columns = [1, 2, 3, 4].map(y => ({
+    name: yearLabel(y),
+    groups: groups.filter(g => Number(g.items[0].yearLevel) === y)
+  }));
+  const other = groups.filter(g => !YEAR_LABELS[g.items[0].yearLevel]);
+  if (other.length) columns.push({
+    name: "Other",
+    groups: other
+  });
+  const open = openKey && byKey[openKey];
+  const set = (key, value) => setFilter({
+    ...filter,
+    [key]: value
+  });
+  const inPopup = ["sy", "program", "category"].filter(k => filter[k]).length;
+  const subjectsN = new Set(sections.map(s => [s.program || "", s.subjectCode, s.yearLevel].join("|"))).size;
+  const sub = countOf(subjectsN, "subject") + ", " + countOf(sections.length, "class", "classes") + (department && department.programs.length ? " in " + department.programs.join(", ") + " (" + department.name + ")" : "");
+  const exportCSV = () => downloadCSV("subjects.csv", ["Program", "School Year", "Category", "Code", "Subject", "Section", "Year Level", "Semester", "Units", "Hours a week", "Specialization", "Class Type", "Fixed Time", "Enrolled", "Prerequisite"].concat(E.PLATFORMS.map(p => p.header)), shown.map(s => [s.program || "", s.schoolYear || "", s.category || "", s.subjectCode, s.subjectName, s.sectionName, yearLabel(s.yearLevel), s.semester || "", s.units, E.hoursOf(s), s.requiredSpecialization, classTypeLabel(s), s.fixedSlotId != null ? describeSlots([s.fixedSlotId], slotById) : "", s.enrolledStudents, s.prerequisiteCode || ""].concat(codeValues(s))));
+  const more = [onImport && {
+    label: "Upload from a CSV file…",
+    icon: IconUpload,
+    onClick: onImport
+  }, {
+    label: "Download CSV (classes shown)",
+    icon: IconDownload,
+    onClick: exportCSV
+  }, onClassCodes && {
+    label: "Class codes…",
+    icon: IconKey,
+    onClick: onClassCodes
+  }].filter(Boolean);
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4"
-  }, curriculumIssues.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "bg-orange-50 border border-orange-100 rounded-2xl p-5"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-2 mb-2"
+  }, /*#__PURE__*/React.createElement(PageHead, {
+    title: "Subjects",
+    sub: sub
+  }, /*#__PURE__*/React.createElement(MenuButton, {
+    label: "More",
+    items: more
+  }), onAdd && /*#__PURE__*/React.createElement(AddButton, {
+    onClick: onAdd,
+    label: "Add Subject"
+  })), department && !department.programs.length && /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3"
+  }, department.name, " has no program yet. Ask a Super Admin to add its programs on the Accounts page."), curriculumIssues.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-3 bg-orange-50 border border-orange-100 text-orange-900 rounded-2xl px-4 py-3 text-sm"
   }, /*#__PURE__*/React.createElement(IconAlertCircle, {
     size: 18,
-    className: "text-orange-700"
-  }), /*#__PURE__*/React.createElement("h3", {
-    className: "font-semibold text-slate-900 text-sm"
-  }, "Curriculum Prerequisite Issues")), /*#__PURE__*/React.createElement("ul", {
-    className: "space-y-1"
+    className: "text-orange-700 shrink-0"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "flex-1"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold"
+  }, countOf(curriculumIssues.length, "prerequisite issue")), " \xB7 a subject is offered before the subject it needs."), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setIssuesOpen(true),
+    className: OV_LINK
+  }, "See them")), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-2 no-print"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    className: searchCls,
+    placeholder: "Search a code, subject or section",
+    "aria-label": "Search subjects",
+    value: filter.text,
+    onChange: e => set("text", e.target.value)
+  }), /*#__PURE__*/React.createElement(FiltersButton, {
+    onClick: () => setFiltersOpen(true),
+    count: inPopup
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-slate-500",
+    "aria-live": "polite"
+  }, "Showing ", countOf(shown.length, "class", "classes"), " of ", sections.length), (q || inPopup > 0) && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setFilter(NO_SUBJECT_FILTER),
+    className: "text-xs font-medium text-blue-800 hover:underline"
+  }, "Clear filters")), sections.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl border border-slate-100 px-6 py-10 text-center text-sm text-slate-400"
+  }, "No subjects yet. Press Add Subject", department ? "" : ", or upload your school's data on Class Schedules", ".") : /*#__PURE__*/React.createElement("div", {
+    className: "grid gap-3.5 items-start grid-cols-1 sm:grid-cols-2 " + (columns.length > 4 ? "xl:grid-cols-5" : "xl:grid-cols-4")
+  }, columns.map(c => /*#__PURE__*/React.createElement("section", {
+    key: c.name,
+    "aria-label": c.name,
+    className: "bg-[#F6F8FB] rounded-2xl p-3 min-w-0"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "flex justify-between px-1 mb-1 text-sm font-semibold text-[#0B1D4A]"
+  }, c.name, /*#__PURE__*/React.createElement("span", {
+    className: "font-normal text-slate-500"
+  }, c.groups.length)), c.groups.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "px-1 py-2 text-[13px] text-slate-400"
+  }, shown.length < sections.length ? "None matches" : "No subject"), c.groups.map(g => {
+    const s = g.items[0],
+      fixed = g.items.some(x => x.fixedSlotId != null);
+    return /*#__PURE__*/React.createElement("button", {
+      key: g.key,
+      type: "button",
+      onClick: () => setOpenKey(g.key),
+      "data-subject": s.subjectCode,
+      className: "mt-2 w-full text-left bg-white border border-[#E6EAF1] rounded-xl px-3 py-2.5 text-[13px] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "flex items-center justify-between gap-2"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "font-bold text-[#0B1D4A]"
+    }, s.subjectCode), /*#__PURE__*/React.createElement(TypeChip, {
+      s: s
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "block mt-1 text-slate-700"
+    }, s.subjectName), /*#__PURE__*/React.createElement("span", {
+      className: "block mt-1.5 text-slate-500"
+    }, countOf(g.items.length, "section"), " \xB7 ", countOf(E.hoursOf(s), "hour"), s.program && !department ? " · " + s.program : "", fixed ? " · 📌" : ""));
+  })))), open && /*#__PURE__*/React.createElement(SubjectClassesModal, {
+    group: open,
+    onEdit: onEdit,
+    onDelete: onDelete,
+    onClose: () => setOpenKey(null)
+  }), issuesOpen && /*#__PURE__*/React.createElement(Modal, {
+    title: "Curriculum prerequisite issues",
+    onClose: () => setIssuesOpen(false)
+  }, /*#__PURE__*/React.createElement("ul", {
+    className: "space-y-1.5"
   }, curriculumIssues.map((iss, i) => /*#__PURE__*/React.createElement("li", {
     key: i,
     className: "text-sm text-orange-800 flex items-start gap-2"
   }, /*#__PURE__*/React.createElement("span", {
     className: "mt-1.5 w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0"
-  }), iss.text)))), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-3"
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "text-sm text-slate-500 flex items-center gap-2"
-  }, "School Year:", /*#__PURE__*/React.createElement("select", {
-    className: "border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white",
-    value: syFilter,
-    onChange: e => setSyFilter(e.target.value)
+  }), iss.text)))), filtersOpen && /*#__PURE__*/React.createElement(FiltersModal, {
+    onClose: () => setFiltersOpen(false),
+    onClear: () => setFilter({
+      ...NO_SUBJECT_FILTER,
+      text: filter.text
+    })
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "School year"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
+    value: filter.sy,
+    onChange: e => set("sy", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
-    value: "all"
+    value: ""
   }, "All"), schoolYears.map(y => /*#__PURE__*/React.createElement("option", {
     key: y,
     value: y
-  }, "SY ", y)))), /*#__PURE__*/React.createElement("label", {
-    className: "text-sm text-slate-500 flex items-center gap-2"
-  }, "Program:", /*#__PURE__*/React.createElement("select", {
-    className: "border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white",
-    value: progFilter,
-    onChange: e => setProgFilter(e.target.value)
+  }, "SY ", y)))), /*#__PURE__*/React.createElement(Field, {
+    label: "Program"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
+    value: filter.program,
+    onChange: e => set("program", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
-    value: "all"
+    value: ""
   }, "All"), programs.map(pr => /*#__PURE__*/React.createElement("option", {
     key: pr,
     value: pr
-  }, pr)))), /*#__PURE__*/React.createElement("label", {
-    className: "text-sm text-slate-500 flex items-center gap-2"
-  }, "Category:", /*#__PURE__*/React.createElement("select", {
-    className: "border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white",
-    value: catFilter,
-    onChange: e => setCatFilter(e.target.value)
+  }, pr)))), /*#__PURE__*/React.createElement(Field, {
+    label: "Category"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: inputCls,
+    value: filter.category,
+    onChange: e => set("category", e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
-    value: "all"
+    value: ""
   }, "All"), /*#__PURE__*/React.createElement("option", {
     value: "Major"
   }, "Major"), /*#__PURE__*/React.createElement("option", {
     value: "Minor"
-  }, "Minor")))), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-2"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-sm text-slate-500"
-  }, "Year Level:"), [["all", "All"], ["1", "1st Year"], ["2", "2nd Year"], ["3", "3rd Year"], ["4", "4th Year"]].map(([val, lbl]) => /*#__PURE__*/React.createElement("button", {
-    key: val,
-    onClick: () => setYearFilter(val),
-    className: "text-sm font-medium px-3 py-1.5 rounded-lg " + (yearFilter === val ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200")
-  }, lbl, " ", /*#__PURE__*/React.createElement("span", {
-    className: yearFilter === val ? "opacity-75" : "text-slate-500"
-  }, "(", val === "all" ? sections.length : sections.filter(s => String(s.yearLevel) === val).length, ")")))), department && !department.programs.length && /*#__PURE__*/React.createElement("p", {
-    className: "text-sm text-slate-600 bg-white border border-slate-100 rounded-2xl px-5 py-3"
-  }, department.name, " has no program yet. Ask a Super Admin to add its programs on the Accounts page."), /*#__PURE__*/React.createElement(TableShell, {
-    title: "Subjects / Sections (" + shown.length + ")",
-    onAdd: onAdd,
-    addLabel: "Add Subject",
-    onImport: onImport,
-    extra: onClassCodes && /*#__PURE__*/React.createElement(ClassCodesButton, {
-      onClick: onClassCodes
-    }),
-    onExport: () => downloadCSV("subjects.csv", ["Program", "School Year", "Category", "Code", "Subject", "Section", "Year Level", "Semester", "Units", "Hours a week", "Specialization", "Class Type", "Fixed Time", "Enrolled", "Prerequisite"].concat(E.PLATFORMS.map(p => p.header)), shown.map(s => [s.program || "", s.schoolYear || "", s.category || "", s.subjectCode, s.subjectName, s.sectionName, yearLabel(s.yearLevel), s.semester || "", s.units, E.hoursOf(s), s.requiredSpecialization, classTypeLabel(s), s.fixedSlotId != null ? describeSlots([s.fixedSlotId], slotById) : "", s.enrolledStudents, s.prerequisiteCode || ""].concat(codeValues(s))))
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "overflow-x-auto"
-  }, /*#__PURE__*/React.createElement("table", {
-    className: "w-full text-sm"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
-    className: "text-left text-slate-400 text-xs border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Program"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "School Year"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Category"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Code"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Subject"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Section"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Year Level"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Semester"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Units (hours)"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Specialization"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Class Type"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Fixed Time"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Prerequisite"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Enrolled"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }))), /*#__PURE__*/React.createElement("tbody", null, shown.map(s => /*#__PURE__*/React.createElement("tr", {
-    key: s.id,
-    className: "border-b border-slate-50 hover:bg-slate-50/50"
-  }, /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-700 font-medium"
-  }, s.program || "—"), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500 whitespace-nowrap"
-  }, s.schoolYear ? "SY " + s.schoolYear : "—"), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-xs font-medium px-2 py-1 rounded-full " + (s.category === "Minor" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700")
-  }, s.category || "—")), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 font-medium text-slate-900"
-  }, s.subjectCode), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, s.subjectName), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, s.sectionName), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500 whitespace-nowrap"
-  }, yearLabel(s.yearLevel)), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500 whitespace-nowrap"
-  }, s.semester || "—"), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500 whitespace-nowrap"
-  }, s.units, " ", /*#__PURE__*/React.createElement("span", {
-    className: "text-[12px] text-slate-400"
-  }, "(", countOf(E.hoursOf(s), "hour"), ")")), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, s.requiredSpecialization), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "text-xs font-medium px-2 py-1 rounded-full " + (E.isOnline(s) ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800")
-  }, classTypeLabel(s))), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500 whitespace-nowrap"
-  }, s.fixedSlotId != null ? "📌 " + describeSlots([s.fixedSlotId], slotById) : "—"), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, s.prerequisiteCode || "—"), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, s.enrolledStudents), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-right whitespace-nowrap"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => onEdit(s),
-    title: "Edit",
-    "aria-label": "Edit " + s.subjectCode + " " + s.sectionName,
-    className: "text-slate-400 hover:text-blue-600 p-1"
-  }, /*#__PURE__*/React.createElement(IconEdit, {
-    size: 15
-  })), /*#__PURE__*/React.createElement("button", {
-    onClick: () => onDelete(s.id),
-    title: "Delete",
-    "aria-label": "Delete " + s.subjectCode + " " + s.sectionName,
-    className: "text-slate-400 hover:text-rose-700 p-1"
-  }, /*#__PURE__*/React.createElement(IconTrash, {
-    size: 15
-  }))))))))));
+  }, "Minor")))));
 }
 
 // RoomsPage: laboratory room table with CSV import/export. canEdit: rooms are the whole school's, so a Dean or Program Chair only
@@ -10832,163 +10989,187 @@ function computeAllDepartments(faculty, sections, result) {
   };
 }
 
-// DepartmentsPage: summary cards, the "Issues Requiring Attention" box, and a
-// table where clicking a row expands it (the `expanded` object remembers
-// which rows are open) to show a workload chart and per-faculty statuses.
+// DepartmentsPage: the subject areas as cards (problem areas first), with three numbers on top. A card opens its teachers'
+// hours and what to do about its problems. department: a Dean's or Program Chair's: only the subject areas of their own
+// classes, with the teachers who teach them (shared ones included).
+const AREA_TODO = {
+  noQualifiedFaculty: "Open Faculty and add this subject area to a teacher who can teach it, or add a new teacher. Then update the schedule.",
+  overloads: "Open the overloaded teacher on Faculty and give one of their classes to a teacher with room (Give classes). Then update the schedule.",
+  conflicts: "Open Conflict Detection: the class in conflict opens on the Weekly Timetable, where you can move it."
+};
+function areaState(stats) {
+  if (stats.noQualifiedFaculty) return {
+    label: "No qualified teacher",
+    color: "text-rose-700 bg-rose-50",
+    problem: true
+  };
+  if (stats.overloads > 0) return {
+    label: "Overloaded teacher",
+    color: "text-rose-700 bg-rose-50",
+    problem: true
+  };
+  if (stats.conflicts > 0) return {
+    label: "Conflict",
+    color: "text-orange-700 bg-orange-50",
+    problem: true
+  };
+  if (!stats.deptSections.length) return {
+    label: "No classes",
+    color: "text-slate-600 bg-slate-100"
+  };
+  return {
+    label: "All good",
+    color: "text-emerald-700 bg-emerald-50"
+  };
+}
+function AreaModal({
+  spec,
+  stats,
+  issues,
+  onClose
+}) {
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: spec,
+    onClose: onClose,
+    wide: true
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500 -mt-2 mb-4"
+  }, countOf(stats.deptFaculty.length, "teacher"), " \xB7 ", countOf(stats.deptSections.length, "class", "classes"), " \xB7 load ", stats.loadPct, "%"), issues.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "space-y-2 mb-4"
+  }, issues.map((iss, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    className: "bg-orange-50 border border-orange-100 rounded-xl px-4 py-3 text-sm"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "font-medium text-orange-900"
+  }, iss.text), /*#__PURE__*/React.createElement("div", {
+    className: "text-slate-700 mt-1"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold"
+  }, "What to do:"), " ", AREA_TODO[iss.kind])))), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs font-semibold uppercase tracking-[.06em] text-[#7A869E] mb-2"
+  }, "Hours per teacher"), stats.facultyStats.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500"
+  }, "No teacher lists ", spec, " as a specialization yet.") : /*#__PURE__*/React.createElement("div", {
+    className: "space-y-2"
+  }, stats.facultyStats.map(fs => /*#__PURE__*/React.createElement("div", {
+    key: fs.faculty.id,
+    className: "grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-3 text-sm"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "truncate text-slate-800",
+    title: fs.faculty.name
+  }, fs.faculty.name), /*#__PURE__*/React.createElement(LoadBar, {
+    pct: fs.pct,
+    label: fs.status,
+    reason: fs.reason,
+    maxUnits: fs.faculty.maxUnits
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "flex items-center gap-2 justify-end"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500 tabular-nums"
+  }, fs.assigned, "/", fs.faculty.maxUnits, " h"), /*#__PURE__*/React.createElement("span", {
+    title: fs.reason,
+    className: "text-xs font-medium px-2 py-1 rounded-full whitespace-nowrap " + fs.color
+  }, fs.status))))));
+}
 function DepartmentsPage({
   faculty,
   sections,
-  result
+  result,
+  department
 }) {
-  const [expanded, setExpanded] = useState({});
-  const {
-    allSpecs,
-    deptStats,
-    avgLoadPct,
-    issues
-  } = computeAllDepartments(faculty, sections, result);
-  const totalFaculty = faculty.length;
-  function toggle(spec) {
-    setExpanded(prev => ({
-      ...prev,
-      [spec]: !prev[spec]
+  const [openSpec, setOpenSpec] = useState(null);
+  const all = computeAllDepartments(faculty, sections, result);
+  const mine = department ? new Set(sections.map(s => s.requiredSpecialization).filter(Boolean)) : null;
+  const deptStats = mine ? all.deptStats.filter(d => mine.has(d.spec)) : all.deptStats;
+  const kindOf = d => [d.stats.noQualifiedFaculty && "noQualifiedFaculty", d.stats.overloads > 0 && "overloads", d.stats.conflicts > 0 && "conflicts"].filter(Boolean);
+  const issuesOf = d => {
+    const texts = all.issues.filter(i => i.spec === d.spec).map(i => i.text);
+    return kindOf(d).map((kind, i) => ({
+      kind,
+      text: texts[i]
     }));
-  }
-  return /*#__PURE__*/React.createElement("div", {
-    className: "space-y-5"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-2 md:grid-cols-4 gap-4"
-  }, /*#__PURE__*/React.createElement(StatCard, {
-    label: "Departments",
-    value: allSpecs.length
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Total Faculty",
-    value: totalFaculty
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Average Teaching Load",
-    value: result ? avgLoadPct + "%" : "—",
-    color: result && avgLoadPct > 100 ? "#c0392b" : undefined
-  }), /*#__PURE__*/React.createElement(StatCard, {
-    label: "Open Issues",
-    value: issues.length,
-    color: issues.length > 0 ? "#c0392b" : "#047857"
-  })), issues.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "bg-orange-50 border border-orange-100 rounded-2xl p-5"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-2 mb-3"
-  }, /*#__PURE__*/React.createElement(IconAlertCircle, {
-    size: 18,
-    className: "text-orange-700"
-  }), /*#__PURE__*/React.createElement("h3", {
-    className: "font-semibold text-slate-900 text-sm"
-  }, "Issues Requiring Attention")), /*#__PURE__*/React.createElement("ul", {
-    className: "space-y-1.5"
-  }, issues.map((issue, idx) => /*#__PURE__*/React.createElement("li", {
-    key: idx,
-    className: "text-sm text-orange-800 flex items-start gap-2"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "mt-1.5 w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0"
-  }), issue.text)))), issues.length === 0 && result && /*#__PURE__*/React.createElement("div", {
-    className: "bg-emerald-50 border border-emerald-100 rounded-2xl p-4 flex items-center gap-2"
-  }, /*#__PURE__*/React.createElement(IconCheckCircle, {
-    size: 18,
-    className: "text-emerald-700"
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "text-sm text-emerald-800 font-medium"
-  }, "No department issues detected in the current schedule.")), /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "px-6 py-4 border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("h2", {
-    className: "font-semibold text-slate-900"
-  }, "Departments (by specialization)"), /*#__PURE__*/React.createElement("p", {
-    className: "text-xs text-slate-400 mt-0.5"
-  }, "Click a specialization area to view detailed workload and issues.")), /*#__PURE__*/React.createElement("div", {
-    className: "overflow-x-auto"
-  }, /*#__PURE__*/React.createElement("table", {
-    className: "w-full text-sm"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
-    className: "text-left text-slate-400 text-xs border-b border-slate-100"
-  }, /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Specialization Area"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Faculty"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Sections"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Teaching Load"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Overloads"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }, "Conflicts"), /*#__PURE__*/React.createElement("th", {
-    className: "px-6 py-3 font-medium"
-  }))), /*#__PURE__*/React.createElement("tbody", null, deptStats.map(({
+  };
+  const rows = deptStats.map(d => ({
+    ...d,
+    state: areaState(d.stats)
+  })).sort((a, b) => (b.state.problem ? 1 : 0) - (a.state.problem ? 1 : 0) || a.spec.localeCompare(b.spec));
+  const attention = rows.filter(r => r.state.problem).length;
+  const avg = deptStats.length ? Math.round(deptStats.reduce((s, d) => s + d.stats.loadPct, 0) / deptStats.length) : 0;
+  const open = openSpec && rows.find(r => r.spec === openSpec);
+  const exportCSV = () => downloadCSV("department_summary.csv", ["Specialization", "Faculty", "Sections", "Teaching Load", "Overloads", "Conflicts"], deptStats.map(({
     spec,
     stats
-  }) => /*#__PURE__*/React.createElement(React.Fragment, {
-    key: spec
-  }, /*#__PURE__*/React.createElement("tr", {
-    onClick: () => toggle(spec),
-    className: "border-b border-slate-50 hover:bg-slate-50/50 cursor-pointer"
-  }, /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 font-medium text-slate-900 flex items-center gap-2"
-  }, /*#__PURE__*/React.createElement(IconChevronDown, {
-    size: 14,
-    className: "text-slate-400 transition-transform " + (expanded[spec] ? "rotate-180" : "")
-  }), spec), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, stats.deptFaculty.length), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, stats.deptSections.length), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-slate-500"
-  }, result ? stats.loadPct + "%" : "—"), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3"
-  }, stats.overloads > 0 ? /*#__PURE__*/React.createElement("span", {
-    className: "text-xs font-medium px-2 py-1 rounded-full text-rose-700 bg-rose-50"
-  }, stats.overloads, " overloaded") : /*#__PURE__*/React.createElement("span", {
-    className: "text-xs font-medium px-2 py-1 rounded-full text-slate-400 bg-slate-50"
-  }, "\u2014")), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3"
-  }, stats.conflicts > 0 ? /*#__PURE__*/React.createElement("span", {
-    className: "text-xs font-medium px-2 py-1 rounded-full text-rose-700 bg-rose-50"
-  }, stats.conflicts) : /*#__PURE__*/React.createElement("span", {
-    className: "text-xs font-medium px-2 py-1 rounded-full text-emerald-700 bg-emerald-50"
-  }, "0")), /*#__PURE__*/React.createElement("td", {
-    className: "px-6 py-3 text-right text-xs text-slate-400"
-  }, expanded[spec] ? "Hide" : "Details")), expanded[spec] && /*#__PURE__*/React.createElement("tr", {
-    className: "bg-slate-50/60"
-  }, /*#__PURE__*/React.createElement("td", {
-    colSpan: 7,
-    className: "px-6 py-5"
-  }, stats.deptFaculty.length === 0 ? /*#__PURE__*/React.createElement("div", {
-    className: "text-sm text-slate-500"
-  }, "No faculty members currently list ", spec, " as a specialization.") : /*#__PURE__*/React.createElement("div", {
-    className: "space-y-4"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h4", {
-    className: "text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2"
-  }, "Assigned Hours per Teacher"), /*#__PURE__*/React.createElement(BarChart, {
-    data: stats.facultyStats.map(fs => ({
-      label: fs.faculty.name,
-      value: fs.assigned
-    })),
-    colorFn: (d, i) => "#1e3a8a"
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-1 sm:grid-cols-2 gap-2"
-  }, stats.facultyStats.map(fs => {
-    const badgeColor = fs.color; // same colours as every other page
-    return /*#__PURE__*/React.createElement("div", {
-      key: fs.faculty.id,
-      className: "flex items-center justify-between bg-white border border-slate-100 rounded-lg px-3 py-2"
-    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-      className: "text-sm font-medium text-slate-900"
-    }, fs.faculty.name), /*#__PURE__*/React.createElement("div", {
-      className: "text-xs text-slate-400"
-    }, fs.assigned, "/", fs.faculty.maxUnits, " hours (", fs.pct, "%)")), /*#__PURE__*/React.createElement("span", {
-      title: fs.reason,
-      className: "text-xs font-medium px-2 py-1 rounded-full " + badgeColor
-    }, fs.status));
-  }))))))))))));
+  }) => [spec, stats.deptFaculty.length, stats.deptSections.length, stats.loadPct + "%", stats.overloads, stats.conflicts]));
+  const barColor = pct => pct > 100 ? "bg-rose-500" : pct >= LOAD_RULES.nearCapacityPct ? "bg-orange-400" : "bg-[#1E3A8A]";
+  return /*#__PURE__*/React.createElement("div", {
+    className: "space-y-5"
+  }, /*#__PURE__*/React.createElement(PageHead, {
+    title: department ? "Subject areas of " + department.name : "Departments",
+    sub: department ? "Who teaches your subject areas and how full they are" : "Subject areas across the school: who teaches them and how full they are"
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: exportCSV,
+    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
+  }, /*#__PURE__*/React.createElement(IconDownload, {
+    size: 15
+  }), " Download CSV")), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-1 sm:grid-cols-3 gap-3.5"
+  }, /*#__PURE__*/React.createElement(StatTile, {
+    label: "Subject areas",
+    icon: IconBuilding,
+    value: rows.length,
+    sub: countOf(faculty.length, "teacher")
+  }), /*#__PURE__*/React.createElement(StatTile, {
+    label: "Average load",
+    icon: IconGauge,
+    tone: result && avg > 100 ? "bad" : "info",
+    value: result ? avg + "%" : "—",
+    sub: result ? "of the teachers' maximum hours" : "No schedule yet"
+  }), /*#__PURE__*/React.createElement(StatTile, {
+    label: "Need attention",
+    icon: attention ? IconAlert : IconCheckCircle,
+    tone: attention ? "warn" : "ok",
+    value: attention,
+    sub: attention ? "open a card to see what to do" : "nothing to fix"
+  })), rows.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl border border-slate-100 px-6 py-10 text-center text-sm text-slate-400"
+  }, "No subject areas yet: they come from the teachers' specializations and the subjects.") : /*#__PURE__*/React.createElement("div", {
+    className: "grid gap-3.5 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]"
+  }, rows.map(({
+    spec,
+    stats,
+    state
+  }) => /*#__PURE__*/React.createElement("button", {
+    key: spec,
+    type: "button",
+    onClick: () => setOpenSpec(spec),
+    "data-area": spec,
+    className: "text-left bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "flex items-start justify-between gap-2"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold text-[#0B1D4A]"
+  }, spec), /*#__PURE__*/React.createElement("span", {
+    className: "shrink-0 text-xs font-medium px-2 py-1 rounded-full " + state.color
+  }, state.label)), /*#__PURE__*/React.createElement("span", {
+    className: "block text-[13px] text-slate-500 mt-1"
+  }, countOf(stats.deptFaculty.length, "teacher"), " \xB7 ", countOf(stats.deptSections.length, "class", "classes")), /*#__PURE__*/React.createElement("span", {
+    className: "flex justify-between text-[13px] text-slate-600 mt-3"
+  }, /*#__PURE__*/React.createElement("span", null, "Load"), /*#__PURE__*/React.createElement("span", {
+    className: "tabular-nums"
+  }, result ? stats.loadPct + "%" : "—")), /*#__PURE__*/React.createElement("span", {
+    className: "block h-2 rounded-full bg-slate-100 overflow-hidden mt-1.5",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "block h-full rounded-full " + barColor(stats.loadPct),
+    style: {
+      width: (result ? Math.min(100, stats.loadPct) : 0) + "%"
+    }
+  }))))), open && /*#__PURE__*/React.createElement(AreaModal, {
+    spec: open.spec,
+    stats: open.stats,
+    issues: issuesOf(open),
+    onClose: () => setOpenSpec(null)
+  }));
 }
 
 // RegenerationBanner: shown when something (a teacher's new unavailable times,
@@ -12951,6 +13132,7 @@ function RoomHeatmap({
 // Room Utilization + heatmap, Department Summary, Conflict Report), each
 // exportable to CSV, plus "Print All Reports" for a PDF.
 // department: a Dean's or Program Chair's: the reports are of their department only.
+const REPORT_TABS = [["load", "Teaching load"], ["rooms", "Room use"], ["areas", "Subject area summary"], ["conflicts", "Conflicts"]];
 function ReportsPage({
   faculty,
   rooms,
@@ -12958,6 +13140,7 @@ function ReportsPage({
   result,
   department
 }) {
+  const [tab, setTab] = useState("load");
   if (!result) {
     return /*#__PURE__*/React.createElement("div", {
       className: "bg-white rounded-2xl p-12 shadow-sm border border-slate-100 text-center text-slate-400"
@@ -12974,6 +13157,7 @@ function ReportsPage({
     label: r.name,
     value: (used[r.id] || 0) / 2
   }));
+  const conflictRows = [["Faculty double-booking", result.violations.facultyConflicts], ["Room double-booking", result.violations.roomConflicts], ["Section double-booking", result.violations.sectionConflicts || 0], ["Unqualified assignment", result.violations.unqualified], ["Faculty unavailable", result.violations.unavailable], ["Room type mismatch", result.violations.roomTypeMismatch], ["Fixed time not respected", result.violations.fixedSlot || 0], ["Room capacity exceeded", result.violations.capacityViol], ["Cannot be scheduled (no qualified teacher, no big-enough lab, or a meeting too long for the day)", result.violations.unplaceable || 0], ["Over the maximum hours (teachers)", result.violations.overloaded || 0], ["Unscheduled (manually removed)", result.violations.unscheduled || 0], ["Waiting to be placed (new subjects, or no teacher with room)", waitingCount(result, sections)]];
   const allSpecs = subjectAreasOf(faculty, sections);
   const deptRows = allSpecs.map(spec => {
     const st = computeDepartmentStats(spec, faculty, sections, result);
@@ -12981,16 +13165,27 @@ function ReportsPage({
   });
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-5"
-  }, department && /*#__PURE__*/React.createElement("h2", {
-    className: "font-semibold text-slate-900"
-  }, "Reports of ", department.name), /*#__PURE__*/React.createElement("div", {
-    className: "no-print flex justify-end"
+  }, /*#__PURE__*/React.createElement(PageHead, {
+    title: department ? "Reports of " + department.name : "Reports",
+    sub: "Every report from the current schedule, one at a time. Printing prints all four."
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => window.print(),
-    className: "flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg"
+    className: "flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-2 rounded-lg"
   }, /*#__PURE__*/React.createElement(IconPrinter, {
     size: 15
-  }), " Print All Reports / Save PDF")), /*#__PURE__*/React.createElement(ReportCard, {
+  }), " Print or save as PDF")), /*#__PURE__*/React.createElement("div", {
+    role: "tablist",
+    "aria-label": "Reports",
+    className: "no-print grid grid-cols-2 sm:flex gap-2"
+  }, REPORT_TABS.map(([key, label]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    role: "tab",
+    "aria-selected": tab === key,
+    onClick: () => setTab(key),
+    className: "text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap " + (tab === key ? "bg-[#0b1d4a] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")
+  }, key === "areas" && !department ? "Department summary" : label))), /*#__PURE__*/React.createElement("div", {
+    className: tab === "load" ? "" : "hidden print:block"
+  }, /*#__PURE__*/React.createElement(ReportCard, {
     title: "Faculty Teaching Load Report",
     subtitle: "Assigned teaching hours a week per faculty member in the current schedule (a Laboratory unit counts 3 hours)" + (department && faculty.some(f => f.shared) ? " (a shared teacher's hours for other departments included)" : ""),
     onExport: () => downloadCSV("faculty_teaching_load_report.csv", ["Faculty", "Employment Status", "Assigned Hours", "Max Hours", "Load %", "Status"], faculty.map(f => {
@@ -13000,7 +13195,9 @@ function ReportsPage({
   }, /*#__PURE__*/React.createElement(BarChart, {
     data: workloadData,
     colorFn: () => "#1e3a8a"
-  })), /*#__PURE__*/React.createElement(ReportCard, {
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: tab === "rooms" ? "" : "hidden print:block"
+  }, /*#__PURE__*/React.createElement(ReportCard, {
     title: "Room Utilization Report",
     subtitle: (department ? "Hours " + department.name + " uses each room a week" : "Hours each room is used a week") + " (out of " + weekHalves / 2 + " hours)",
     onExport: () => downloadCSV("room_utilization_report.csv", ["Room", "Type", "Capacity", "Sessions", "Hours", "Utilization %"], rooms.map(r => [r.name, r.type, r.capacity, sessions(r.id), (used[r.id] || 0) / 2, Math.round((used[r.id] || 0) / weekHalves * 100) + "%"]))
@@ -13015,7 +13212,9 @@ function ReportsPage({
     rooms: rooms,
     sections: sections,
     result: result
-  }))), /*#__PURE__*/React.createElement(ReportCard, {
+  })))), /*#__PURE__*/React.createElement("div", {
+    className: tab === "areas" ? "" : "hidden print:block"
+  }, /*#__PURE__*/React.createElement(ReportCard, {
     title: department ? "Subject Area Summary" : "Department Summary",
     subtitle: "Teaching load, overloads, and conflicts per specialization area",
     onExport: () => downloadCSV("department_summary.csv", ["Specialization", "Faculty", "Sections", "Teaching Load", "Overloads", "Conflicts"], deptRows)
@@ -13034,17 +13233,38 @@ function ReportsPage({
   }, r.map((c, i) => /*#__PURE__*/React.createElement("td", {
     key: i,
     className: "px-3 py-2 " + (i === 0 ? "font-medium text-slate-900" : "text-slate-500")
-  }, c)))))))), /*#__PURE__*/React.createElement(ReportCard, {
+  }, c))))))))), /*#__PURE__*/React.createElement("div", {
+    className: tab === "conflicts" ? "" : "hidden print:block"
+  }, /*#__PURE__*/React.createElement(ReportCard, {
     title: "Conflict Report",
     subtitle: "Hard-constraint check across the current schedule" + (department ? " of " + department.name : ""),
-    onExport: () => downloadCSV("conflict_report.csv", ["Constraint", "Count"], [["Faculty double-booking", result.violations.facultyConflicts], ["Room double-booking", result.violations.roomConflicts], ["Section double-booking", result.violations.sectionConflicts || 0], ["Unqualified assignment", result.violations.unqualified], ["Faculty unavailable", result.violations.unavailable], ["Room type mismatch", result.violations.roomTypeMismatch], ["Fixed time not respected", result.violations.fixedSlot || 0], ["Room capacity exceeded", result.violations.capacityViol], ["Cannot be scheduled (no qualified teacher, no big-enough lab, or a meeting too long for the day)", result.violations.unplaceable || 0], ["Over the maximum hours (teachers)", result.violations.overloaded || 0], ["Unscheduled (manually removed)", result.violations.unscheduled || 0], ["Waiting to be placed (new subjects, or no teacher with room)", waitingCount(result, sections)]])
+    onExport: () => downloadCSV("conflict_report.csv", ["Constraint", "Count"], conflictRows)
   }, /*#__PURE__*/React.createElement("div", {
-    className: "text-sm text-slate-600"
+    className: "text-sm text-slate-600 mb-3"
   }, "Total hard-constraint violations: ", /*#__PURE__*/React.createElement("span", {
     className: "font-semibold " + (result.violations.total ? "text-rose-700" : "text-emerald-700")
   }, result.violations.total), " ", "\xB7 Approval: ", /*#__PURE__*/React.createElement("span", {
     className: "font-semibold"
-  }, result.approvalStatus || "Pending Review"))));
+  }, result.approvalStatus || "Pending Review")), /*#__PURE__*/React.createElement("table", {
+    className: "w-full text-sm"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
+    className: "text-left text-slate-400 text-xs border-b border-slate-100"
+  }, /*#__PURE__*/React.createElement("th", {
+    className: "px-3 py-2 font-medium"
+  }, "Rule"), /*#__PURE__*/React.createElement("th", {
+    className: "px-3 py-2 font-medium text-right"
+  }, "Count"))), /*#__PURE__*/React.createElement("tbody", null, conflictRows.map(([label, n]) => /*#__PURE__*/React.createElement("tr", {
+    key: label,
+    className: "border-b border-slate-50"
+  }, /*#__PURE__*/React.createElement("td", {
+    className: "px-3 py-2 " + (n ? "text-slate-900" : "text-slate-400")
+  }, label), /*#__PURE__*/React.createElement("td", {
+    className: "px-3 py-2 text-right tabular-nums"
+  }, n ? /*#__PURE__*/React.createElement("span", {
+    className: "text-xs font-semibold px-2 py-0.5 rounded-full text-rose-700 bg-rose-50"
+  }, n) : /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-400"
+  }, "0")))))))));
 }
 
 // UploadIssueList: one list of the upload check (errors, warnings or notes), grouped by sheet,
